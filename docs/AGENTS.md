@@ -1,8 +1,8 @@
 # docs/AGENTS.md（文档标准）
 
-适用 `docs/**`。全仓常驻规矩见根 [AGENTS.md](../AGENTS.md)；本文件管**文档放哪、怎么写、预算与门禁**。
+适用 `docs/**`。全仓规矩见根 [AGENTS.md](../AGENTS.md)；本文件管**放置、写法、预算与门禁**。
 
-开工读序：`README.md` → 根 [AGENTS.md](../AGENTS.md) → 本文件 → [architecture.md](architecture.md) → 相关子树 `AGENTS.md`。
+开工读序：`README.md` → 根 [AGENTS.md](../AGENTS.md) → [architecture.md](architecture.md) → 子树 `AGENTS.md`。
 
 ## Tier（一事实一归宿）
 
@@ -22,7 +22,7 @@
 | [.agents/notes/](../.agents/notes/README.md) | 决策的 why、放弃的方案、必须的验证 | 操作教程、当前接口清单 |
 | [legacy/](legacy/README.md) | 旧 Unity 历史资料 | 作为设计依据或验收基线 |
 
-**放置判据**：读代码的人要的 → 注释；做决定的人要的 → notes；当前怎么运转 → architecture/subsystems；怎么做 → cookbook；事故 → postmortem；数据/证据 → TABLES/reference。
+**放置判据**：读代码 → 注释；决策 → notes；运转 → architecture/subsystems；做法 → cookbook；事故 → postmortem；数据/证据 → TABLES/reference。
 
 ## 写作规则
 
@@ -63,7 +63,7 @@
 | `docs/legacy/**` | 64 KB |
 | 各级 `README.md` / 模板 / `CLAUDE.md` | 4 KB |
 | 单篇 Note / milestone / postmortem / pitfall | 8 KB / 16 KB / 8 KB / 4 KB |
-| 单篇 task（`M<N>/T-*`）/ reference | 14 KB（T-5 16 KB）/ 64 KB |
+| 单篇 task（`M<N>/T-*`）/ reference | 14 KB（T-5 16 KB；经 Note 提额的按 `tools/doc-gate/doc-budgets.json` 精确登记）/ 64 KB |
 | handbook / specs / 实施规格 | 8 KB / 10 KB / 16 KB |
 | 索引行（milestones 等） | ≤300 字符 |
 

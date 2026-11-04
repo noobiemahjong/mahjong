@@ -49,6 +49,8 @@
 .agents/notes/implemented/process/2026-11-03-architecture-doc-budget-raise.md	8192
 .agents/notes/implemented/process/2026-11-03-m03-closeout-budget-raise.md	8192
 .agents/notes/implemented/process/2026-11-03-review-session-independence.md	8192
+.agents/notes/implemented/process/2026-11-04-m1-spec-split.md	8192
+.agents/notes/implemented/process/2026-11-04-m1-task-page-budget-raise.md	8192
 .agents/notes/implemented/testing/2026-10-29-perf-baseline-method.md	8192
 .agents/notes/rejected/process/2026-10-28-rejected-v1-design-space.md	8192
 AGENTS.md	6144
@@ -96,7 +98,10 @@ docs/milestones/M0.3/T-3-抢杠与承包.md	14336
 docs/milestones/M0.3/T-4-中马.md	14336
 docs/milestones/M0.3/T-5-回归与收口.md	16384
 docs/milestones/M1-回放与流正式化.md	12288
-docs/milestones/M1-实施规格.md	16384
+docs/milestones/M1/T-1-SessionStream正式化.md	16384
+docs/milestones/M1/T-2-回放文件.md	17408
+docs/milestones/M1/T-3-回放播放器.md	17408
+docs/milestones/M1/T-4-金标与收口.md	18432
 docs/milestones/M2-实施规格.md	16384
 docs/milestones/M2-局域网.md	12288
 docs/milestones/M3-公网服务器.md	12288

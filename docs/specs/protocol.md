@@ -40,7 +40,7 @@
   - verb：1 Discard、2 Pong、3 Kong、4 Win、5 Pass、6 Start（房主）、7 Ready。
   - 服务端按 `(seat, requestId)` 幂等；重复返回上次结果。
 - S→C `Batch`：`tick i64, seqBase i64, count u16, (eventType u8, payload)[]`；`seqBase` 为本批第一帧 seq，客户端可算后续 seq。
-- `eventType` 与 [M1 StreamEventKind](../milestones/M1-实施规格.md) 数值一致：0x10 RoundStarted、0x11 TurnStarted、0x12 Drew、0x13 Discarded、0x14 Meld、0x15 RequestOpened、0x16 RequestClosed、0x17 RoundEnded、0x18 GameEnded、0x19 SeatStateChanged、0x1A HorseRevealed。payload 字段以 [M0.2 T-5](../milestones/M0.2/T-5-本地会话.md) 与 [M0.3 T-1 §4](../milestones/M0.3/T-1-规则表与数值定稿.md#4-事件协议回放字段总表) 为权威。
+- `eventType` 与 [M1 StreamEventKind](../milestones/M1/T-1-SessionStream正式化.md) 数值一致：0x10 RoundStarted、0x11 TurnStarted、0x12 Drew、0x13 Discarded、0x14 Meld、0x15 RequestOpened、0x16 RequestClosed、0x17 RoundEnded、0x18 GameEnded、0x19 SeatStateChanged、0x1A HorseRevealed。payload 字段以 [M0.2 T-5](../milestones/M0.2/T-5-本地会话.md) 与 [M0.3 T-1 §4](../milestones/M0.3/T-1-规则表与数值定稿.md#4-事件协议回放字段总表) 为权威。
 - `0x1A` 对应本地 `SessionEventKind.HorseRevealed = 13`，payload 为 `horseSeat u8, tileId u16`（3B），公开事件、四座与观战者同载荷；本地 `Deal=3`/`HandSync=4` 没有对应 eventType。两域映射的唯一家是 [M0.3 T-1 §4](../milestones/M0.3/T-1-规则表与数值定稿.md#4-事件协议回放字段总表)。
 - S→C `Sync`：`kind u8, payload`；kind 0 庄家、1 鬼牌、2 座位在线状态、3 tick 校准。
 - C→S `Ack`：`lastAppliedSeq i64`；每 32 帧或 200ms 一次。

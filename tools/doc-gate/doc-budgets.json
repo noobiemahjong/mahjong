@@ -206,6 +206,14 @@
       "limitBytes": 8192
     },
     {
+      "path": ".agents/notes/implemented/process/2026-11-04-m1-spec-split.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": ".agents/notes/implemented/process/2026-11-04-m1-task-page-budget-raise.md",
+      "limitBytes": 8192
+    },
+    {
       "path": ".agents/notes/implemented/testing/2026-10-29-perf-baseline-method.md",
       "limitBytes": 8192
     },
@@ -394,8 +402,20 @@
       "limitBytes": 12288
     },
     {
-      "path": "docs/milestones/M1-实施规格.md",
+      "path": "docs/milestones/M1/T-1-SessionStream正式化.md",
       "limitBytes": 16384
+    },
+    {
+      "path": "docs/milestones/M1/T-2-回放文件.md",
+      "limitBytes": 17408
+    },
+    {
+      "path": "docs/milestones/M1/T-3-回放播放器.md",
+      "limitBytes": 17408
+    },
+    {
+      "path": "docs/milestones/M1/T-4-金标与收口.md",
+      "limitBytes": 18432
     },
     {
       "path": "docs/milestones/M2-实施规格.md",

@@ -201,6 +201,50 @@ public sealed class PayloadReaderTests
         Assert.Equal(new ushort[] { 1, 2, 3 }, second.TileIds);
     }
 
+    [Fact]
+    public void ReadGameEnded_SixteenHexReplayId_RoundTripsThirtySevenBytes()
+    {
+        var buffer = new SessionEventBuffer();
+        buffer.EmitGameEnded(
+            101,
+            new short[] { 100, -20, -30, -50 },
+            new byte[] { 0, 1, 2, 3 },
+            "0123456789abcdef");
+        SessionEvent encoded = Assert.Single(buffer.Drain(255));
+
+        Assert.Equal(37, encoded.Payload.Length);
+        GameEndedPayload decoded = SessionEventPayloadReader.ReadGameEnded(encoded);
+        Assert.Equal("0123456789abcdef", decoded.ReplayId);
+        Assert.Equal(new int[] { 100, -20, -30, -50 }, decoded.TotalScores);
+        Assert.Equal(new byte[] { 0, 1, 2, 3 }, decoded.Ranking);
+
+        // 读取器独立于编码器：手写 37B 载荷（4×i32 分数 + rank u8[4] + 前缀 0x10 + 16 ASCII）同样解出全部字段。
+        byte[] raw = new byte[37];
+        raw[0] = 100;
+        raw[4] = 0xEC;
+        raw[5] = 0xFF;
+        raw[6] = 0xFF;
+        raw[7] = 0xFF;
+        raw[8] = 0xE2;
+        raw[9] = 0xFF;
+        raw[10] = 0xFF;
+        raw[11] = 0xFF;
+        raw[12] = 0xCE;
+        raw[13] = 0xFF;
+        raw[14] = 0xFF;
+        raw[15] = 0xFF;
+        raw[16] = 0;
+        raw[17] = 1;
+        raw[18] = 2;
+        raw[19] = 3;
+        raw[20] = 0x10;
+        "0123456789abcdef"u8.CopyTo(raw.AsSpan(21));
+        GameEndedPayload fromRaw = SessionEventPayloadReader.ReadGameEnded(Raw(SessionEventKind.GameEnded, raw));
+        Assert.Equal(new int[] { 100, -20, -30, -50 }, fromRaw.TotalScores);
+        Assert.Equal("0123456789abcdef", fromRaw.ReplayId);
+        Assert.Equal(new byte[] { 0, 1, 2, 3 }, fromRaw.Ranking);
+    }
+
     private static SessionEvent Raw(SessionEventKind kind, params byte[] payload) =>
         new(1, 0, kind, payload);
 

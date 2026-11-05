@@ -158,12 +158,14 @@ public static class RulesVersion    { public const ushort Value = 2; }   // 规�
 
 | 文件 | 断言点 | 用例数 |
 |---|---|---|
-| `StreamSeqTests.cs` | 三流同序同 seq、seq 从 1 连续、`Drain`/`GetFramesFrom` 不丢不重 | 实现时填 |
-| `BatchFramingTests.cs` | 同 tick 合并、`frameCount` == 子帧数、`Kind != Batch` | 实现时填 |
-| `StreamVisibilityMatrixTests.cs` | 13 事件 × 4 视角逐格（C2）、`CanSeeTileOf` 与矩阵一致 | 实现时填 |
-| `StreamHistoryTests.cs` | `GetFramesFrom(1)` 覆盖整场、seq=1 重放、`Drain` 起点排他 | 实现时填 |
-| `RecorderFailureIsolationTests.cs` | `Complete` 失败 → `replayId` 保持装配值 + `GameEnded` 37B + `flags.bit0 = 0` 且对局继续、`Write` 异常不改 Step 结果 | 实现时填 |
-| `StreamRetentionTests.cs` | 整场帧保留、`LastSeq` 与释放语义、两会话不共享 | 实现时填 |
+| `StreamSeqTests.cs` | 三流同序同 seq、seq 从 1 连续、`Drain`/`GetFramesFrom` 不丢不重 | 7 |
+| `BatchFramingTests.cs` | 同 tick 合并、`frameCount` == 子帧数、`Kind != Batch` | 12 |
+| `StreamVisibilityMatrixTests.cs` | 13 事件 × 4 视角逐格（C2）、`CanSeeTileOf` 与矩阵一致 | 15 |
+| `StreamHistoryTests.cs` | `GetFramesFrom(1)` 覆盖整场、seq=1 重放、`Drain` 起点排他 | 7 |
+| `RecorderFailureIsolationTests.cs` | `Complete` 失败 → `replayId` 保持装配值 + `GameEnded` 37B + `flags.bit0 = 0` 且对局继续、`Write` 异常不改 Step 结果 | 6 |
+| `StreamRetentionTests.cs` | 整场帧保留、`LastSeq` 与释放语义、两会话不共享 | 3 |
+
+`StreamSurfaceTests.cs`（7 例）覆盖 C1/C3/C7 的公共面/常量/命名空间判据；新目录合计 57 例。
 
 ## 9 判据与实施前置
 
@@ -183,4 +185,37 @@ public static class RulesVersion    { public const ushort Value = 2; }   // 规�
 
 ## 实施记录
 
-未开工。
+日期：2026-11-05。强度 L1（`dotnet build -warnaserror` + 全量单测）+ L2（doc-gate）。
+
+实际改动（文件级）：
+
+- 代码（`src/Mahjong.Core/Protocol/`）：新增 `ProtocolVersion.cs`、`RulesVersion.cs`，各暴露 `public const ushort Value`（1 / 2）。
+- 代码（`src/Mahjong.Session/Stream/`，14 个新文件）：公开面 7 类型 `StreamEventKind`、`StreamFrame`、`StreamVisibility`、`VisibilityPolicy`、`ISessionStream`、`ISessionStreamFactory`、`ISessionRecorder`；internal 7 类型 `IStreamEventSource`、`StreamSourceEvent`、`SessionStream`、`SessionStreamFactory`、`BatchFramer`、`StreamKindMap`、`StreamPayloadEncoder`。
+- 代码（`src/Mahjong.Session/`，3 文件改造）：`SessionEventBuffer.cs`（源序列 + 懒编码缓存 + 每 viewer 游标 + 全景录制增量）、`GameSession.cs`（`Streams`/`ReplayId`/`AttachRecorder` 与录制失败隔离）、`GameSession.Flow.cs`（收尾顺序 `EmitGameEnded` → `StateHash.Compute` → `CompleteRecording`）。
+- 测试（`src/Mahjong.Tests/Session/Stream/`，7 个新文件 57 例）：`StreamSeqTests`、`BatchFramingTests`、`StreamVisibilityMatrixTests`、`StreamHistoryTests`、`RecorderFailureIsolationTests`、`StreamRetentionTests`、`StreamSurfaceTests`；`Session/Support/` 新增 `FakeSessionRecorder`、`FakeStreamSource`、`StreamTestData`。
+- 测试（既有 7 文件）：`EventBufferLifecycleTests`、`EventVisibilityTests`、`EventPayloadGoldenTests`、`PayloadReaderTests`、`EventConsumptionTests`、`DeterminismTests`、`InterleavedSessionTests`；两条破坏性断言改为每 viewer 语义（`EventBufferLifecycleTests`、`EventConsumptionTests`），七个文件各增 1 例（`EventConsumptionTests` 另在原方法内追加逐帧比对与 viewer 1–3 的 DrainEvents 载荷级断言）。
+- 文档与登记：`docs/specs/protocol.md` §0/§3、`docs/architecture.md` Seam 与组成表、`docs/subsystems/session.md` 计数与流层事实、本篇 §8 与本节、`docs/milestones/M1-回放与流正式化.md` 状态与开始日期、`docs/milestones/README.md` M1 行、两篇 Note、`docs/reference/mutation-ledger.md` ML-160…164、`tools/doc-gate/doc-budgets.json` 与 `doc-budgets-baseline.txt`。
+
+验证（真跑，2026-11-05）：
+
+| 命令 | 退出码 | 计数 |
+|---|---|---|
+| `dotnet build Mahjong.sln -warnaserror -v q --nologo` | 0 | 0 警告 / 0 错误 |
+| `dotnet test Mahjong.sln --no-build --nologo` | 0 | 通过 1254 / 失败 0 / 跳过 0 / 9 s；基线 1190，净增 64（57 新 + 7 既有文件新增） |
+| `pwsh -File .agent-work/m1t1/check-U1.ps1` | 0 | 9 条结构断言 PASS |
+| `pwsh -File .agent-work/m1t1/check-U2.ps1` | 0 | 7 条结构断言 PASS |
+| `pwsh -File .agent-work/m1t1/check-U3.ps1` | 0 | 11 条结构断言 PASS |
+| `pwsh -File tools/doc-gate/doc-gate.ps1 -Fail` | 0 | 141 files / 0 errors / 24 warnings |
+
+与计划的差异：
+
+- 流工厂改由 `SessionEventBuffer` 构造时装配并持有，`GameSession.Streams` 委托；公开面与 6 流同源语义不变（S12）。
+- 全景录制在装配录制器时于 emit 侧增量编码并立即 `Write`，座位/观战流仍首次 `Drain`/`GetFramesFrom` 时编码（S1）。
+- `Flush` 挂在每个产生录制帧的 `Step` 末，规格 §5 未写调用时点，按逐 Step 有界落盘（S3）。
+- `StreamSurfaceTests` 是 §8 六文件之外的公共面文件，覆盖 C1/C3/C7 的命名空间与常量判据。
+
+遗留与承接：
+
+- C6 的 Trailer `flags.bit0` 由 T-2 的 writer 承载；T-1 层可观测等价是 `Fail` 恰一次、`Complete` 未被接受、`GameEnded` 37B 且 `replayId` 保持装配值。
+- `ReplayWriter`/`ReplayReader`、播放器、金标回放与 AOT 冒烟归 T-2/T-3/T-4；`CR-M1SPEC-3/5/6/7` 的注记归 T-4 收口。
+- 变异 ML-160…164 只登记、结果「未跑」。

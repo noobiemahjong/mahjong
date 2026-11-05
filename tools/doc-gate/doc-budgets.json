@@ -78,6 +78,10 @@
       "limitBytes": 8192
     },
     {
+      "path": ".agents/notes/implemented/architecture/2026-11-05-session-stream-layer.md",
+      "limitBytes": 8192
+    },
+    {
       "path": ".agents/notes/implemented/feature/2026-10-29-client-smoke-arg.md",
       "limitBytes": 8192
     },
@@ -211,6 +215,10 @@
     },
     {
       "path": ".agents/notes/implemented/process/2026-11-04-m1-task-page-budget-raise.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": ".agents/notes/implemented/process/2026-11-05-m1t1-budget-raise.md",
       "limitBytes": 8192
     },
     {
@@ -403,7 +411,7 @@
     },
     {
       "path": "docs/milestones/M1/T-1-SessionStream正式化.md",
-      "limitBytes": 16384
+      "limitBytes": 20480
     },
     {
       "path": "docs/milestones/M1/T-2-回放文件.md",

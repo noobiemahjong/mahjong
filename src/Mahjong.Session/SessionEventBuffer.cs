@@ -1,24 +1,48 @@
-using System.Buffers.Binary;
-using System.Collections.ObjectModel;
 using System.Text;
 using Mahjong.Core.Flow;
 using Mahjong.Core.Rules;
+using Mahjong.Session.Stream;
 
 namespace Mahjong.Session;
 
 /// <summary>
-/// 会话事件缓冲：按产出顺序保存事件，Drain 时按 viewer 编码 payload 并清空。
-/// seq 在 Emit 时从 1 单调分配、Drain 后不重复；Tick 保留产出时的逻辑 tick。
-/// 可见性只在 Deal/HandSync/Drew 编码时生效：viewer 为该事件座位或 255 才给出牌 id，其他座位只给数量或 -1。
+/// 会话事件缓冲：按产出顺序保存整场未编码源事件，向六条流提供只读源序列；
+/// Drain 按 viewer 映射到对应的流，并只推进该 viewer 自己的游标。
+/// seq 在 Emit 时从 1 单调分配、不重复；Tick 保留产出时的逻辑 tick。
+/// 可见性只由流层按各自策略编码：Deal/HandSync/Drew 只对本座与全景给出牌 id，其他视角只给数量或 -1。
 /// 实例非线程安全；无静态可变状态。
 /// </summary>
-internal sealed class SessionEventBuffer
+internal sealed class SessionEventBuffer : IStreamEventSource
 {
     /// <summary>全景视图的 viewer 值。</summary>
     private const byte FullViewSeat = 255;
 
-    private readonly List<PendingEvent> _pending = [];
+    /// <summary>viewer 游标数：四个座位加全景。</summary>
+    private const int ViewerCursorCount = 5;
+
+    /// <summary>全景游标在 <see cref="_lastDrainedSeq"/> 中的下标。</summary>
+    private const int PanoramaCursorIndex = 4;
+
+    private readonly List<StreamSourceEvent> _source = [];
+    private readonly long[] _lastDrainedSeq = new long[ViewerCursorCount];
+    private readonly SessionStreamFactory _streams;
     private long _nextSeq = 1;
+    private long _recordedSeq;
+
+    /// <summary>创建缓冲并装配六条流的工厂；不产事件。</summary>
+    internal SessionEventBuffer()
+    {
+        _streams = new SessionStreamFactory(this);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<StreamSourceEvent> Events => _source;
+
+    /// <summary>本会话的六条流：四条座位流、一条观战流与一条全景流；构造后非 null。</summary>
+    internal ISessionStreamFactory Streams => _streams;
+
+    /// <summary>录制帧接收口；非 null 时每次追加源事件都把全景流新帧交给它。失败处置由接收方负责，本类不吞异常。</summary>
+    internal Action<StreamFrame>? FrameSink { get; set; }
 
     /// <summary>记录一局开始事件。</summary>
     /// <param name="tick">产出 tick。</param>
@@ -27,7 +51,7 @@ internal sealed class SessionEventBuffer
     /// <param name="wallCount">发牌后牌墙张数。</param>
     /// <param name="dealerStreak">本局连庄次数，载荷第 5 字节。</param>
     public void EmitRoundStarted(long tick, byte roundNo, byte bankerSeat, ushort wallCount, byte dealerStreak) =>
-        Add(new PendingEvent
+        Add(new StreamSourceEvent
         {
             Kind = SessionEventKind.RoundStarted,
             Tick = tick,
@@ -42,7 +66,7 @@ internal sealed class SessionEventBuffer
     /// <param name="seat">回合座位 0–3。</param>
     /// <param name="deadlineTick">本回合截止 tick。</param>
     public void EmitTurnStarted(long tick, byte seat, long deadlineTick) =>
-        Add(new PendingEvent
+        Add(new StreamSourceEvent
         {
             Kind = SessionEventKind.TurnStarted,
             Tick = tick,
@@ -57,7 +81,7 @@ internal sealed class SessionEventBuffer
     /// <exception cref="ArgumentNullException"><paramref name="tiles"/> 为 null。</exception>
     /// <exception cref="ArgumentException">张数超过 255。</exception>
     public void EmitDeal(long tick, byte seat, IReadOnlyList<Tile> tiles) =>
-        Add(new PendingEvent
+        Add(new StreamSourceEvent
         {
             Kind = SessionEventKind.Deal,
             Tick = tick,
@@ -72,7 +96,7 @@ internal sealed class SessionEventBuffer
     /// <exception cref="ArgumentNullException"><paramref name="tiles"/> 为 null。</exception>
     /// <exception cref="ArgumentException">张数超过 255。</exception>
     public void EmitHandSync(long tick, byte seat, IReadOnlyList<Tile> tiles) =>
-        Add(new PendingEvent
+        Add(new StreamSourceEvent
         {
             Kind = SessionEventKind.HandSync,
             Tick = tick,
@@ -86,7 +110,7 @@ internal sealed class SessionEventBuffer
     /// <param name="tileId">物理牌 id。</param>
     /// <param name="wallCount">摸牌后牌墙张数。</param>
     public void EmitDrew(long tick, byte seat, int tileId, ushort wallCount) =>
-        Add(new PendingEvent
+        Add(new StreamSourceEvent
         {
             Kind = SessionEventKind.Drew,
             Tick = tick,
@@ -101,7 +125,7 @@ internal sealed class SessionEventBuffer
     /// <param name="slot">弃牌区槽位。</param>
     /// <param name="tileId">物理牌 id。</param>
     public void EmitDiscarded(long tick, byte seat, ushort slot, ushort tileId) =>
-        Add(new PendingEvent
+        Add(new StreamSourceEvent
         {
             Kind = SessionEventKind.Discarded,
             Tick = tick,
@@ -119,7 +143,7 @@ internal sealed class SessionEventBuffer
     /// <exception cref="ArgumentNullException"><paramref name="tiles"/> 为 null。</exception>
     /// <exception cref="ArgumentException">张数超过 255。</exception>
     public void EmitMeld(long tick, byte seat, MeldKind kind, IReadOnlyList<Tile> tiles, byte targetSeat) =>
-        Add(new PendingEvent
+        Add(new StreamSourceEvent
         {
             Kind = SessionEventKind.Meld,
             Tick = tick,
@@ -133,7 +157,7 @@ internal sealed class SessionEventBuffer
     /// <param name="tick">产出 tick。</param>
     /// <param name="request">打开的请求。</param>
     public void EmitRequestOpened(long tick, PendingRequest request) =>
-        Add(new PendingEvent
+        Add(new StreamSourceEvent
         {
             Kind = SessionEventKind.RequestOpened,
             Tick = tick,
@@ -158,7 +182,7 @@ internal sealed class SessionEventBuffer
                 nameof(answer));
         }
 
-        Add(new PendingEvent
+        Add(new StreamSourceEvent
         {
             Kind = SessionEventKind.RequestClosed,
             Tick = tick,
@@ -176,7 +200,7 @@ internal sealed class SessionEventBuffer
     /// <exception cref="ArgumentNullException"><paramref name="scoreDelta"/> 为 null。</exception>
     /// <exception cref="ArgumentException"><paramref name="scoreDelta"/> 长度不是 4。</exception>
     public void EmitRoundEnded(long tick, sbyte winnerSeat, IReadOnlyList<short> scoreDelta, ScoreActionType actionType) =>
-        Add(new PendingEvent
+        Add(new StreamSourceEvent
         {
             Kind = SessionEventKind.RoundEnded,
             Tick = tick,
@@ -189,7 +213,7 @@ internal sealed class SessionEventBuffer
     /// <param name="tick">产出 tick。</param>
     /// <param name="totalScores">4 个座位的累计总分，下标即座位号。</param>
     /// <param name="ranking">长度 4 的座位名次，值必须在 0–3。</param>
-    /// <param name="replayId">回放 id；M0.2 为空字符串。</param>
+    /// <param name="replayId">回放 id；未装配录制器为空字符串。</param>
     /// <exception cref="ArgumentNullException">任一参数为 null。</exception>
     /// <exception cref="ArgumentException">分数或名次长度不是 4、名次座位越界、或 replayId 的 UTF-8 超过 255 字节。</exception>
     public void EmitGameEnded(long tick, IReadOnlyList<short> totalScores, IReadOnlyList<byte> ranking, string replayId)
@@ -202,7 +226,7 @@ internal sealed class SessionEventBuffer
             throw new ArgumentException("replayId 的 UTF-8 长度不得超过 255 字节。", nameof(replayId));
         }
 
-        Add(new PendingEvent
+        Add(new StreamSourceEvent
         {
             Kind = SessionEventKind.GameEnded,
             Tick = tick,
@@ -217,7 +241,7 @@ internal sealed class SessionEventBuffer
     /// <param name="seat">座位 0–3。</param>
     /// <param name="state">状态编码：0 Online、1 Grace、2 Bot、3 Offline。</param>
     public void EmitSeatStateChanged(long tick, byte seat, byte state) =>
-        Add(new PendingEvent
+        Add(new StreamSourceEvent
         {
             Kind = SessionEventKind.SeatStateChanged,
             Tick = tick,
@@ -230,7 +254,7 @@ internal sealed class SessionEventBuffer
     /// <param name="horseSeat">马牌座位 0–3。</param>
     /// <param name="tileId">马牌的物理牌 id 1–136。</param>
     public void EmitHorseRevealed(long tick, byte horseSeat, ushort tileId) =>
-        Add(new PendingEvent
+        Add(new StreamSourceEvent
         {
             Kind = SessionEventKind.HorseRevealed,
             Tick = tick,
@@ -239,7 +263,8 @@ internal sealed class SessionEventBuffer
         });
 
     /// <summary>
-    /// 破坏性读取：把当前全部事件按 viewer 编码成 payload 并清空缓冲；空缓冲返回空列表。
+    /// 增量读取：把 viewer 对应流中 seq 大于该 viewer 游标的事件返回，并把游标推进到该流可读到的最大 seq。
+    /// 只推进被读取 viewer 的游标：同一 viewer 第二次为空，不同 viewer 各自独立。
     /// </summary>
     /// <param name="viewerSeat">观察座位 0–3，或 255 表示全景。</param>
     /// <returns>按产出顺序排列的事件快照；不返回 null。</returns>
@@ -254,196 +279,50 @@ internal sealed class SessionEventBuffer
                 "viewer 必须是 0–3 或 255。");
         }
 
-        if (_pending.Count == 0)
+        int cursorIndex = viewerSeat == FullViewSeat ? PanoramaCursorIndex : viewerSeat;
+        ISessionStream stream = viewerSeat == FullViewSeat
+            ? _streams.ForPanorama()
+            : _streams.ForSeat(viewerSeat);
+        IReadOnlyList<StreamFrame> frames = stream.Drain(_lastDrainedSeq[cursorIndex]);
+        _lastDrainedSeq[cursorIndex] = stream.LastSeq;
+
+        if (frames.Count == 0)
         {
             return Array.Empty<SessionEvent>();
         }
 
-        SessionEvent[] events = new SessionEvent[_pending.Count];
-        for (int index = 0; index < events.Length; index++)
+        SessionEvent[] events = new SessionEvent[frames.Count];
+        for (int index = 0; index < frames.Count; index++)
         {
-            events[index] = Encode(_pending[index], viewerSeat);
+            StreamFrame frame = frames[index];
+            events[index] = new SessionEvent(
+                frame.Seq,
+                frame.Tick,
+                StreamKindMap.ToSession(frame.Kind),
+                frame.Payload);
         }
 
-        _pending.Clear();
         return Array.AsReadOnly(events);
     }
 
-    private void Add(PendingEvent pending)
+    /// <summary>追加一条源事件并分配 seq；装配录制器时把全景流新帧立即交给接收口。</summary>
+    private void Add(StreamSourceEvent sourceEvent)
     {
-        pending.Seq = _nextSeq++;
-        _pending.Add(pending);
-    }
+        sourceEvent.Seq = _nextSeq++;
+        _source.Add(sourceEvent);
 
-    private static SessionEvent Encode(PendingEvent pending, byte viewerSeat) =>
-        new(pending.Seq, pending.Tick, pending.Kind, EncodePayload(pending, viewerSeat));
-
-    private static byte[] EncodePayload(PendingEvent pending, byte viewerSeat) => pending.Kind switch
-    {
-        SessionEventKind.RoundStarted => EncodeRoundStarted(pending),
-        SessionEventKind.TurnStarted => EncodeTurnStarted(pending),
-        SessionEventKind.Deal => EncodeHand(pending, viewerSeat),
-        SessionEventKind.HandSync => EncodeHand(pending, viewerSeat),
-        SessionEventKind.Drew => EncodeDrew(pending, viewerSeat),
-        SessionEventKind.Discarded => EncodeDiscarded(pending),
-        SessionEventKind.Meld => EncodeMeld(pending),
-        SessionEventKind.RequestOpened => EncodeRequestOpened(pending),
-        SessionEventKind.RequestClosed => EncodeRequestClosed(pending),
-        SessionEventKind.RoundEnded => EncodeRoundEnded(pending),
-        SessionEventKind.GameEnded => EncodeGameEnded(pending),
-        SessionEventKind.SeatStateChanged => EncodeSeatStateChanged(pending),
-        SessionEventKind.HorseRevealed => EncodeHorseRevealed(pending),
-        _ => throw new InvalidOperationException($"未定义的事件种类 {pending.Kind}。"),
-    };
-
-    private static byte[] EncodeRoundStarted(PendingEvent pending)
-    {
-        byte[] payload = new byte[5];
-        payload[0] = pending.RoundNo;
-        payload[1] = pending.BankerSeat;
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(2, 2), pending.WallCount);
-        payload[4] = pending.DealerStreak;
-        return payload;
-    }
-
-    private static byte[] EncodeTurnStarted(PendingEvent pending)
-    {
-        byte[] payload = new byte[9];
-        payload[0] = pending.Seat;
-        BinaryPrimitives.WriteInt64LittleEndian(payload.AsSpan(1, 8), pending.DeadlineTick);
-        return payload;
-    }
-
-    private static byte[] EncodeHand(PendingEvent pending, byte viewerSeat)
-    {
-        ushort[] tileIds = pending.TileIds ?? [];
-        bool visible = viewerSeat == FullViewSeat || viewerSeat == pending.Seat;
-        if (!visible)
+        Action<StreamFrame>? sink = FrameSink;
+        if (sink is null)
         {
-            return [pending.Seat, (byte)tileIds.Length];
+            return;
         }
 
-        byte[] payload = new byte[2 + (tileIds.Length * 2)];
-        payload[0] = pending.Seat;
-        payload[1] = (byte)tileIds.Length;
-        for (int index = 0; index < tileIds.Length; index++)
+        IReadOnlyList<StreamFrame> frames = _streams.ForPanorama().Drain(_recordedSeq);
+        foreach (StreamFrame frame in frames)
         {
-            BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(2 + (index * 2), 2), tileIds[index]);
+            sink(frame);
+            _recordedSeq = frame.Seq;
         }
-
-        return payload;
-    }
-
-    private static byte[] EncodeDrew(PendingEvent pending, byte viewerSeat)
-    {
-        byte[] payload = new byte[7];
-        payload[0] = pending.Seat;
-        bool visible = viewerSeat == FullViewSeat || viewerSeat == pending.Seat;
-        BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(1, 4), visible ? pending.TileId : -1);
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(5, 2), pending.WallCount);
-        return payload;
-    }
-
-    private static byte[] EncodeDiscarded(PendingEvent pending)
-    {
-        byte[] payload = new byte[5];
-        payload[0] = pending.Seat;
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(1, 2), pending.Slot);
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(3, 2), pending.TileId16);
-        return payload;
-    }
-
-    private static byte[] EncodeMeld(PendingEvent pending)
-    {
-        ushort[] tileIds = pending.TileIds ?? [];
-        byte[] payload = new byte[4 + (tileIds.Length * 2)];
-        payload[0] = pending.Seat;
-        payload[1] = (byte)pending.MeldKind;
-        payload[2] = (byte)tileIds.Length;
-        for (int index = 0; index < tileIds.Length; index++)
-        {
-            BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(3 + (index * 2), 2), tileIds[index]);
-        }
-
-        payload[3 + (tileIds.Length * 2)] = pending.TargetSeat;
-        return payload;
-    }
-
-    private static byte[] EncodeRequestOpened(PendingEvent pending)
-    {
-        PendingRequest request = pending.Request;
-        byte[] payload = new byte[20];
-        BinaryPrimitives.WriteInt64LittleEndian(payload.AsSpan(0, 8), request.RequestId);
-        payload[8] = request.Seat;
-        payload[9] = (byte)request.Kind;
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(10, 2), (ushort)request.Allowed);
-        BinaryPrimitives.WriteInt64LittleEndian(payload.AsSpan(12, 8), request.DeadlineTick);
-        return payload;
-    }
-
-    private static byte[] EncodeRequestClosed(PendingEvent pending)
-    {
-        PendingRequest request = pending.Request;
-        bool hasAnswer = pending.Outcome == RequestOutcomeKind.Answered && pending.Answer.HasValue;
-        byte[] payload = new byte[11 + (hasAnswer ? 5 : 0)];
-        BinaryPrimitives.WriteInt64LittleEndian(payload.AsSpan(0, 8), request.RequestId);
-        payload[8] = (byte)pending.Outcome;
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(9, 2), hasAnswer ? (ushort)5 : (ushort)0);
-        if (hasAnswer)
-        {
-            GameCommand answer = pending.Answer.GetValueOrDefault();
-            payload[11] = (byte)answer.Verb;
-            BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(12, 2), (ushort)answer.Slot);
-            BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(14, 2), answer.CardId);
-        }
-
-        return payload;
-    }
-
-    private static byte[] EncodeRoundEnded(PendingEvent pending)
-    {
-        short[] scores = pending.Scores ?? [];
-        byte[] payload = new byte[19];
-        payload[0] = unchecked((byte)pending.WinnerSeat);
-        for (int seat = 0; seat < GameState.PlayerCount; seat++)
-        {
-            BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(1 + (seat * 4), 4), scores[seat]);
-        }
-
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(17, 2), (ushort)pending.ActionType);
-        return payload;
-    }
-
-    private static byte[] EncodeGameEnded(PendingEvent pending)
-    {
-        short[] scores = pending.Scores ?? [];
-        byte[] ranking = pending.Ranking ?? [];
-        byte[] replayBytes = Encoding.UTF8.GetBytes(pending.ReplayId ?? string.Empty);
-        byte[] payload = new byte[21 + replayBytes.Length];
-        for (int seat = 0; seat < GameState.PlayerCount; seat++)
-        {
-            BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(seat * 4, 4), scores[seat]);
-        }
-
-        for (int index = 0; index < GameState.PlayerCount; index++)
-        {
-            payload[16 + index] = ranking[index];
-        }
-
-        payload[20] = (byte)replayBytes.Length;
-        replayBytes.CopyTo(payload, 21);
-        return payload;
-    }
-
-    private static byte[] EncodeSeatStateChanged(PendingEvent pending) => [pending.Seat, pending.State];
-
-    /// <summary>翻马载荷 3 字节：horseSeat u8 + tileId u16 小端，字段紧排无对齐。</summary>
-    private static byte[] EncodeHorseRevealed(PendingEvent pending)
-    {
-        byte[] payload = new byte[3];
-        payload[0] = pending.Seat;
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(1, 2), pending.TileId16);
-        return payload;
     }
 
     private static ushort[] CopyTileIds(IReadOnlyList<Tile> tiles)
@@ -501,34 +380,5 @@ internal sealed class SessionEventBuffer
         }
 
         return copy;
-    }
-
-    /// <summary>待编码事件：Emit 时填字段并分配 seq，Drain 时按 viewer 编码。</summary>
-    private sealed class PendingEvent
-    {
-        public long Seq;
-        public long Tick;
-        public SessionEventKind Kind;
-        public byte Seat;
-        public byte RoundNo;
-        public byte BankerSeat;
-        public ushort WallCount;
-        public byte DealerStreak;
-        public long DeadlineTick;
-        public int TileId;
-        public ushort Slot;
-        public ushort TileId16;
-        public MeldKind MeldKind;
-        public byte TargetSeat;
-        public PendingRequest Request;
-        public RequestOutcomeKind Outcome;
-        public GameCommand? Answer;
-        public sbyte WinnerSeat;
-        public ScoreActionType ActionType;
-        public byte State;
-        public ushort[]? TileIds;
-        public short[]? Scores;
-        public byte[]? Ranking;
-        public string? ReplayId;
     }
 }

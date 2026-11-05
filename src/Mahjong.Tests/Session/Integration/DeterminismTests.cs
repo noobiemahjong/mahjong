@@ -1,5 +1,6 @@
 using Mahjong.Core.Content.Tables;
 using Mahjong.Session;
+using Mahjong.Session.Stream;
 using Mahjong.Tests.Content.Tables;
 using Mahjong.Tests.Session.Support;
 using Xunit;
@@ -87,6 +88,65 @@ public sealed class DeterminismTests
         Assert.Equal(firstEnded.ReplayId, secondEnded.ReplayId);
         Assert.Equal(0, firstEnded.TotalScores.Sum());
         Assert.Equal(firstEnded.TotalScores, first.MirrorScores.Select(score => (int)score).ToArray());
+    }
+
+    [Fact]
+    public void WithFixedReplayId_AttachedRecorderRunReproducesFrameByFrame()
+    {
+        const ulong seed = 23;
+        const string replayId = "0123456789abcdef";
+
+        (IntegrationRun Run, FakeSessionRecorder Recorder) Once()
+        {
+            GameSession session = SessionTestSupport.CreateSinglePlayer(_fixture.Catalog, seed);
+            var recorder = new FakeSessionRecorder();
+            session.AttachRecorder(recorder, replayId);
+            IntegrationDriver driver = new(
+                session,
+                SessionTestSupport.CreateVerifier(_fixture.Catalog),
+                IntegrationSupport.FullViewSeat,
+                humanSeat: 0,
+                policy: IntegrationSupport.ScriptedHumanAnswer);
+            driver.Start();
+            driver.RunToGameOver();
+            return (driver.ToRun(), recorder);
+        }
+
+        (IntegrationRun firstRun, FakeSessionRecorder firstRecorder) = Once();
+        (IntegrationRun secondRun, FakeSessionRecorder secondRecorder) = Once();
+
+        Assert.True(firstRun.GameOver);
+        Assert.True(secondRun.GameOver);
+        Assert.True(firstRun.Events.Count > 100, "整场事件流过短，录制确定性断言可能空转。");
+        Assert.Equal(replayId, firstRun.Session.ReplayId);
+        Assert.Equal(replayId, secondRun.Session.ReplayId);
+
+        // C6：装配固定 replayId 后，事件流（含 37B 的 GameEnded）与终态哈希两遍逐帧相等。
+        Assert.Equal(firstRun.SerializedEvents, secondRun.SerializedEvents);
+        Assert.Equal(firstRun.FinalStateHash, secondRun.FinalStateHash);
+        Assert.Matches("^[0-9a-f]{64}$", firstRun.FinalStateHash);
+
+        IReadOnlyList<StreamFrame> firstFrames = firstRun.Session.Streams.ForPanorama().GetFramesFrom(1);
+        IReadOnlyList<StreamFrame> secondFrames = secondRun.Session.Streams.ForPanorama().GetFramesFrom(1);
+        Assert.Equal(firstFrames.Count, secondFrames.Count);
+        Assert.True(firstFrames.Count > 100, "整场帧数过短。");
+        for (int index = 0; index < firstFrames.Count; index++)
+        {
+            Assert.Equal(firstFrames[index].Seq, secondFrames[index].Seq);
+            Assert.Equal(firstFrames[index].Tick, secondFrames[index].Tick);
+            Assert.Equal(firstFrames[index].Kind, secondFrames[index].Kind);
+            Assert.Equal(firstFrames[index].Payload.ToArray(), secondFrames[index].Payload.ToArray());
+        }
+
+        // C6：录制轨迹同样可复现（帧数与 Complete 哈希），Body 的 GameEnded 为 37B。
+        Assert.Equal(firstRecorder.Frames.Count, secondRecorder.Frames.Count);
+        Assert.Equal(firstRecorder.CompletedHash, secondRecorder.CompletedHash);
+        Assert.Matches("^[0-9a-f]{64}$", secondRecorder.CompletedHash);
+        SessionEvent ended = Assert.Single(
+            secondRun.Events,
+            sessionEvent => sessionEvent.Kind == SessionEventKind.GameEnded);
+        Assert.Equal(37, ended.Payload.Length);
+        Assert.Equal(replayId, SessionEventPayloadReader.ReadGameEnded(ended).ReplayId);
     }
 
     /// <summary>翻马序列文本：<c>tick:payload-hex</c>；用于逐项比对，不使用「都相等」的空断言。</summary>

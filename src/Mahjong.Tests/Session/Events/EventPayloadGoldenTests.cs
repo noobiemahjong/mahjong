@@ -332,6 +332,38 @@ public sealed class EventPayloadGoldenTests
             Assert.Single(seatView.Drain(2)).Payload.ToArray());
     }
 
+    [Fact]
+    public void GameEnded_SixteenHexReplayId_IsThirtySevenBytes_WithLengthByteAtTwenty()
+    {
+        var buffer = new SessionEventBuffer();
+        buffer.EmitGameEnded(
+            tick: 101,
+            totalScores: new short[] { 100, -20, -30, -50 },
+            ranking: new byte[] { 0, 1, 2, 3 },
+            replayId: "0123456789abcdef");
+
+        SessionEvent sessionEvent = Assert.Single(buffer.Drain(255));
+        byte[] payload = sessionEvent.Payload.ToArray();
+
+        // 4×i32(16) + ranking u8[4] + len(0x10) + 16 ASCII = 37B；前缀 0x10 是唯一判据。
+        Assert.Equal(37, payload.Length);
+        Assert.Equal(
+            new byte[]
+            {
+                0x64, 0x00, 0x00, 0x00,
+                0xEC, 0xFF, 0xFF, 0xFF,
+                0xE2, 0xFF, 0xFF, 0xFF,
+                0xCE, 0xFF, 0xFF, 0xFF,
+                0x00, 0x01, 0x02, 0x03,
+                0x10,
+                0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37,
+                0x38, 0x39, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66,
+            },
+            payload);
+        Assert.Equal((byte)0x10, payload[20]);
+        Assert.Equal("0123456789abcdef", SessionEventPayloadReader.ReadGameEnded(sessionEvent).ReplayId);
+    }
+
     private static Tile[] Tiles(params int[] physicalIds) =>
         physicalIds.Select(RulesTestData.FromId).ToArray();
 }

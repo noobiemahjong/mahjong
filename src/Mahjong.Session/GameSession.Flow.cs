@@ -179,7 +179,9 @@ public sealed partial class GameSession
             _scheduler.Tick,
             totals,
             RoundRanking.Rank(totals),
-            string.Empty);
+            _replayId);
+        string finalStateHash = StateHash.Compute(_state);
+        CompleteRecording(finalStateHash);
         _gameOver = true;
         yield return ActionState.Complete();
     }

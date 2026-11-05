@@ -1,14 +1,15 @@
 using Mahjong.Core.Flow;
 using Mahjong.Core.Rules;
 using Mahjong.Session;
+using Mahjong.Session.Stream;
 using Mahjong.Tests.Rules;
 using Xunit;
 
 namespace Mahjong.Tests.Session.Events;
 
 /// <summary>
-/// 事件缓冲生命周期：seq 在 Emit 时从 1 单调分配、Tick 保留、Drain 破坏性且不重复、
-/// viewer 校验、已取出的 payload 不被后续写入改变、Emit 参数校验。
+/// 事件缓冲生命周期：seq 在 Emit 时从 1 单调分配、Tick 保留、Drain 只推进被读 viewer 的游标且不重复、
+/// viewer 校验、已取出的 payload 不被后续写入改变、历史读取无破坏性、Emit 参数校验。
 /// </summary>
 public sealed class EventBufferLifecycleTests
 {
@@ -35,9 +36,32 @@ public sealed class EventBufferLifecycleTests
         var buffer = new SessionEventBuffer();
         buffer.EmitSeatStateChanged(tick: 1, seat: 0, state: 2);
 
+        // 每个 viewer 一个游标：同一 viewer 第二次为空，另一个 viewer 仍读到整场。
         Assert.Single(buffer.Drain(255));
         Assert.Empty(buffer.Drain(255));
+        Assert.Single(buffer.Drain(0));
         Assert.Empty(buffer.Drain(0));
+    }
+
+    [Fact]
+    public void GetFramesFrom_IsNotDestructive_AndCoversWholeHistory()
+    {
+        var buffer = new SessionEventBuffer();
+        buffer.EmitSeatStateChanged(tick: 1, seat: 0, state: 2);
+        buffer.EmitSeatStateChanged(tick: 2, seat: 1, state: 2);
+
+        IReadOnlyList<StreamFrame> history = buffer.Streams.ForPanorama().GetFramesFrom(1);
+
+        Assert.Equal(2, history.Count);
+        Assert.Equal(new long[] { 1, 2 }, history.Select(frame => frame.Seq));
+
+        // 历史读取无破坏性：重复读结果一致，且不改变任何 viewer 的 Drain 起点。
+        Assert.Equal(
+            history.Select(frame => frame.Seq),
+            buffer.Streams.ForPanorama().GetFramesFrom(1).Select(frame => frame.Seq));
+        Assert.Equal(2, buffer.Drain(255).Count);
+        Assert.Empty(buffer.Drain(255));
+        Assert.Equal(2, buffer.Drain(0).Count);
     }
 
     [Fact]

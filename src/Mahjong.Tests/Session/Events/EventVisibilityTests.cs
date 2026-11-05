@@ -1,6 +1,7 @@
 using Mahjong.Core.Flow;
 using Mahjong.Core.Rules;
 using Mahjong.Session;
+using Mahjong.Session.Stream;
 using Mahjong.Tests.Rules;
 using Xunit;
 
@@ -9,6 +10,7 @@ namespace Mahjong.Tests.Session.Events;
 /// <summary>
 /// 可见性只在 Deal/HandSync/Drew 编码时生效：viewer 为该事件座位或 255 才给牌 id；
 /// 其他座位只得到真实 count / tileId=-1。其余事件对任何 viewer 都全量编码。
+/// 同一事件在座位流、观战流与全景流上取同一 seq，载荷按各自策略不同。
 /// </summary>
 public sealed class EventVisibilityTests
 {
@@ -91,6 +93,51 @@ public sealed class EventVisibilityTests
         byte[] asFullView = DrainOtherEvents(255);
 
         Assert.Equal(asFullView, asSeatZero);
+    }
+
+    [Fact]
+    public void SeatSpectatorAndPanoramaStreams_ShareSeqButDifferOnHandPayloads()
+    {
+        var buffer = new SessionEventBuffer();
+        buffer.EmitDeal(tick: 0, seat: 2, tiles: Tiles(1, 2, 3));
+        buffer.EmitDrew(tick: 1, seat: 2, tileId: 21, wallCount: 83);
+        buffer.EmitDiscarded(tick: 2, seat: 2, slot: 4, tileId: 21);
+
+        IReadOnlyList<StreamFrame> owner = buffer.Streams.ForSeat(2).GetFramesFrom(1);
+        IReadOnlyList<StreamFrame> other = buffer.Streams.ForSeat(0).GetFramesFrom(1);
+        IReadOnlyList<StreamFrame> spectator = buffer.Streams.ForSpectator().GetFramesFrom(1);
+        IReadOnlyList<StreamFrame> panorama = buffer.Streams.ForPanorama().GetFramesFrom(1);
+
+        // 三流并行同序同 seq：同一事件 Seq 相同而 Payload 可不同。
+        Assert.Equal(3, owner.Count);
+        Assert.Equal(3, other.Count);
+        Assert.Equal(3, spectator.Count);
+        Assert.Equal(3, panorama.Count);
+        Assert.Equal(new long[] { 1, 2, 3 }, owner.Select(frame => frame.Seq));
+        Assert.Equal(owner.Select(frame => frame.Seq), other.Select(frame => frame.Seq));
+        Assert.Equal(owner.Select(frame => frame.Seq), spectator.Select(frame => frame.Seq));
+        Assert.Equal(owner.Select(frame => frame.Seq), panorama.Select(frame => frame.Seq));
+
+        // Deal：本座与全景 8B 真值；他座与观战 2B 计数。
+        Assert.Equal(
+            new byte[] { 0x02, 0x03, 0x01, 0x00, 0x02, 0x00, 0x03, 0x00 },
+            owner[0].Payload.ToArray());
+        Assert.Equal(owner[0].Payload.ToArray(), panorama[0].Payload.ToArray());
+        Assert.Equal(new byte[] { 0x02, 0x03 }, other[0].Payload.ToArray());
+        Assert.Equal(new byte[] { 0x02, 0x03 }, spectator[0].Payload.ToArray());
+
+        // Drew：本座与全景 21；他座与观战 -1，长度不变。
+        Assert.Equal(
+            new byte[] { 0x02, 0x15, 0x00, 0x00, 0x00, 0x53, 0x00 },
+            owner[1].Payload.ToArray());
+        Assert.Equal(owner[1].Payload.ToArray(), panorama[1].Payload.ToArray());
+        Assert.Equal(new byte[] { 0x02, 0xFF, 0xFF, 0xFF, 0xFF, 0x53, 0x00 }, other[1].Payload.ToArray());
+        Assert.Equal(other[1].Payload.ToArray(), spectator[1].Payload.ToArray());
+
+        // 非手牌类事件四流逐字节相同。
+        Assert.Equal(owner[2].Payload.ToArray(), panorama[2].Payload.ToArray());
+        Assert.Equal(owner[2].Payload.ToArray(), other[2].Payload.ToArray());
+        Assert.Equal(owner[2].Payload.ToArray(), spectator[2].Payload.ToArray());
     }
 
     private static byte[] DrainOtherEvents(byte viewer)

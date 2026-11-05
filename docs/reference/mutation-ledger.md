@@ -176,3 +176,8 @@
 | ML-157 | `src/Mahjong.Session/GameSession.cs`（`SubmitCore.ValidateAnswer`） | 抢杠分支落到 `SkillId.SelfDrawn` | K-01/K-02 金额与 `RobbingTheKong` 位（应答被判非法） | [M0.3 T-3](../milestones/M0.3/T-3-抢杠与承包.md) | 未跑 |
 | ML-158 | `src/Mahjong.Core/Rules/KongSkill.cs`（`TryCreateSupplementPlan`） | 只认 `drawnTile`、不做手牌升序回退（D-22 宽口径） | `RobbingKong_FromHandHeldFourthTile_StillOpensTheWindow` | [M0.3 T-3](../milestones/M0.3/T-3-抢杠与承包.md) | 未跑 |
 | ML-159 | `src/Mahjong.Session/GameSession.Flow.cs`（承包 payer 推得） | 改为「座位最小的非赢家」 | K-11/K-13 的 payer 座位与 `TwelveCardsConceded` 位 | [M0.3 T-3](../milestones/M0.3/T-3-抢杠与承包.md) | 未跑 |
+| ML-160 | `src/Mahjong.Session/SessionEventBuffer.cs`（`Add`） | seq 从 0 起（1→0） | `StreamSeqTests` 从 1 连续；`DeterminismTests` 逐事件 `Seq` | [T-1 规格](../milestones/M1/T-1-SessionStream正式化.md) | 未跑 |
+| ML-161 | `src/Mahjong.Session/Stream/VisibilityPolicy.cs`（`CanSeeTileOf`） | 同座判据取反 | `StreamVisibilityMatrixTests` 13×4；`EventVisibilityTests` | [T-1 规格](../milestones/M1/T-1-SessionStream正式化.md) | 未跑 |
+| ML-162 | `src/Mahjong.Session/SessionEventBuffer.cs`（`EncodeHand`） | 降级多写 1B | `Deal_HiddenEncoding_IsTwoBytes_AndKeepsRealCount` | [T-1 规格](../milestones/M1/T-1-SessionStream正式化.md) | 未跑 |
+| ML-163 | `src/Mahjong.Session/Stream/BatchFramer.cs`（聚批） | `frameCount` 少 1 | `BatchFramingTests`；`ReplayBatchTests` | [T-1 规格](../milestones/M1/T-1-SessionStream正式化.md) | 未跑 |
+| ML-164 | `src/Mahjong.Session/SessionEventBuffer.cs`（每 viewer 游标） | 改回单一全局游标 | `EventBufferLifecycleTests`（`Drain(255)` 后 `Drain(0)` 为 Single）；`EventConsumptionTests`（整场帧数） | [T-1 规格](../milestones/M1/T-1-SessionStream正式化.md) | 未跑 |

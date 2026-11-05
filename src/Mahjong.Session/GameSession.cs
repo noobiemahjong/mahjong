@@ -2,6 +2,7 @@ using Mahjong.Core.Bot;
 using Mahjong.Core.Content;
 using Mahjong.Core.Flow;
 using Mahjong.Core.Rules;
+using Mahjong.Session.Stream;
 
 namespace Mahjong.Session;
 
@@ -12,7 +13,7 @@ namespace Mahjong.Session;
 /// <remarks>
 /// 生命周期：构造后未开始；<see cref="Start"/> 只能调用一次并创建根动作；
 /// <see cref="Step"/> 必须严格递增 tick；<see cref="Submit"/> 只记录应答，不推进局面；
-/// <see cref="DrainEvents"/> 是破坏性单消费者读取。
+/// <see cref="DrainEvents"/> 按 viewer 推进各自流的游标；<see cref="AttachRecorder"/> 只能在 <see cref="Start"/> 前装配一次。
 /// </remarks>
 public sealed partial class GameSession : IRequestRegistry, ISessionRequestSink
 {
@@ -61,6 +62,10 @@ public sealed partial class GameSession : IRequestRegistry, ISessionRequestSink
     private readonly ActionScheduler _scheduler;
     private readonly List<BotSubmission> _botQueue = [];
     private readonly HashSet<long> _answeredRequestIds = [];
+    private string _replayId = string.Empty;
+    private ISessionRecorder? _recorder;
+    private bool _recorderAttached;
+    private bool _pendingFlush;
 
     private long _tick;
     private bool _started;
@@ -134,6 +139,12 @@ public sealed partial class GameSession : IRequestRegistry, ISessionRequestSink
     /// <summary>当前未结算请求，requestId 升序；无请求时为空只读列表。</summary>
     public IReadOnlyList<PendingRequest> ActiveRequests => _requests.OpenRequests;
 
+    /// <summary>本会话的六条事件流：四条座位流、一条观战流与一条全景流；构造后即非 null。</summary>
+    public ISessionStreamFactory Streams => _events.Streams;
+
+    /// <summary>回放 id：未装配录制器时为空串；装配后恒为装配时传入的值。</summary>
+    public string ReplayId => _replayId;
+
     /// <summary>
     /// 启动会话：按座位 0–3 产出 SeatStateChanged（真人 Online、其余 Bot），创建单根动作协程并交给调度器。
     /// 只推进流程到「等待第一次 Step」，不发牌、不产其它事件；重复调用抛异常。
@@ -155,6 +166,34 @@ public sealed partial class GameSession : IRequestRegistry, ISessionRequestSink
 
         GameAction loop = _scheduler.CreateAction("GameLoop", RunGameLoop(), priority: 10, interruptible: false);
         _scheduler.Start(loop);
+    }
+
+    /// <summary>
+    /// 装配回放录制器：只允许在 <see cref="Start"/> 之前调用一次；录制只接全景流，未装配时录制为空实现。
+    /// </summary>
+    /// <param name="recorder">录制器；由回放文件任务实现，会话只按全景流新帧调用其四方法。</param>
+    /// <param name="replayId">回放 id；空串表示未录制，合法性由回放文件任务校验。</param>
+    /// <exception cref="ArgumentNullException">任一参数为 null。</param>
+    /// <exception cref="InvalidOperationException">已经 <see cref="Start"/> 或已装配过录制器。</exception>
+    public void AttachRecorder(ISessionRecorder recorder, string replayId)
+    {
+        ArgumentNullException.ThrowIfNull(recorder);
+        ArgumentNullException.ThrowIfNull(replayId);
+
+        if (_started)
+        {
+            throw new InvalidOperationException("录制器必须在 Start 之前装配。");
+        }
+
+        if (_recorderAttached)
+        {
+            throw new InvalidOperationException("录制器已经装配。");
+        }
+
+        _recorderAttached = true;
+        _recorder = recorder;
+        _replayId = replayId;
+        _events.FrameSink = RecordFrame;
     }
 
     /// <summary>
@@ -188,6 +227,7 @@ public sealed partial class GameSession : IRequestRegistry, ISessionRequestSink
         ProcessBotQueue(tick);
         _scheduler.Step(tick);
         _tick = tick;
+        FlushRecording();
     }
 
     /// <summary>
@@ -201,12 +241,12 @@ public sealed partial class GameSession : IRequestRegistry, ISessionRequestSink
     public SubmitResult Submit(GameCommand command) => SubmitCore(command);
 
     /// <summary>
-    /// 破坏性读取事件：按 viewer 编码 payload 后清空缓冲；同一事件不会重复返回。
-    /// 未启动或已排空时返回空列表，不返回 null。
+    /// 增量读取事件：返回 viewer 对应流中自该 viewer 上次读取以来新增的事件；只推进该 viewer 的游标。
+    /// 同一 viewer 第二次读取为空，不同 viewer 各自完整；未启动时返回空列表，不返回 null。
     /// </summary>
     /// <param name="viewerSeat">观察座位 0–3；255 表示全景。</param>
     /// <returns>按产出顺序排列的事件快照。</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="viewerSeat"/> 不在 0–3 且不等于 255。</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="viewerSeat"/> 不在 0–3 且不等于 255；该判断先于未启动判断。</exception>
     public IReadOnlyList<SessionEvent> DrainEvents(byte viewerSeat)
     {
         if (viewerSeat != FullViewSeat && viewerSeat >= GameState.PlayerCount)
@@ -220,6 +260,97 @@ public sealed partial class GameSession : IRequestRegistry, ISessionRequestSink
         }
 
         return _events.Drain(viewerSeat);
+    }
+
+    /// <summary>接收全景流新帧：写入异常只停录并调一次 Fail，不抛出，不影响对局推进。</summary>
+    private void RecordFrame(StreamFrame frame)
+    {
+        if (_recorder is not ISessionRecorder recorder)
+        {
+            return;
+        }
+
+        try
+        {
+            recorder.Write(frame);
+            _pendingFlush = true;
+        }
+        catch (Exception)
+        {
+            StopRecording("写入录制帧失败。");
+        }
+    }
+
+    /// <summary>本 Step 有新录制帧时刷新一次；刷新异常只停录并调一次 Fail，不抛出。</summary>
+    private void FlushRecording()
+    {
+        if (!_pendingFlush)
+        {
+            return;
+        }
+
+        _pendingFlush = false;
+        if (_recorder is not ISessionRecorder recorder)
+        {
+            return;
+        }
+
+        try
+        {
+            recorder.Flush();
+        }
+        catch (Exception)
+        {
+            StopRecording("刷新录制失败。");
+        }
+    }
+
+    /// <summary>正常收尾：暂停接帧、调一次 Complete；异常转一次 Fail，不抛出、不改对局结果。</summary>
+    private void CompleteRecording(string finalStateHash)
+    {
+        if (_recorder is not ISessionRecorder recorder)
+        {
+            return;
+        }
+
+        _recorder = null;
+        _events.FrameSink = null;
+        _pendingFlush = false;
+        try
+        {
+            recorder.Complete(finalStateHash);
+        }
+        catch (Exception)
+        {
+            FailRecording(recorder, "录制收尾失败。");
+        }
+    }
+
+    /// <summary>停录：清空接帧口与刷新标记，并对当前录制器调一次 Fail；之后写与收尾均为空操作。</summary>
+    private void StopRecording(string reason)
+    {
+        if (_recorder is not ISessionRecorder recorder)
+        {
+            return;
+        }
+
+        _recorder = null;
+        _events.FrameSink = null;
+        _pendingFlush = false;
+        FailRecording(recorder, reason);
+    }
+
+    /// <summary>调用 Fail；Fail 自身抛异常时吞掉，保持对局推进不受录制影响。</summary>
+    private static void FailRecording(ISessionRecorder recorder, string reason)
+    {
+        try
+        {
+            recorder.Fail(reason);
+        }
+        catch (Exception)
+        {
+            // 录制失败隔离：Fail 再抛也只视为一次失败收尾，不改变 Step/Submit 结果。
+        }
     }
 
     /// <summary>调度器每 tick 的请求结算入口：转发给请求登记表（超时/取消/响应窗口关闭在此产出）。</summary>

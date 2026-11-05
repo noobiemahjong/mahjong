@@ -79,4 +79,39 @@ public sealed class InterleavedSessionTests
         Assert.Equal(standaloneA.MirrorScores, IntegrationSupport.MirrorScores(sessionA));
         Assert.Equal(standaloneB.MirrorScores, IntegrationSupport.MirrorScores(sessionB));
     }
+
+    [Fact]
+    public void TwoSessions_DoNotShareStreamInstancesOrCursors()
+    {
+        GameSession sessionA = SessionTestSupport.CreateFourBots(_fixture.Catalog, 101);
+        GameSession sessionB = SessionTestSupport.CreateFourBots(_fixture.Catalog, 202);
+
+        // C9：流工厂与六个实例随会话装配，不跨会话共享。
+        Assert.NotSame(sessionA.Streams, sessionB.Streams);
+        for (byte seat = 0; seat < 4; seat++)
+        {
+            Assert.NotSame(sessionA.Streams.ForSeat(seat), sessionB.Streams.ForSeat(seat));
+        }
+
+        Assert.NotSame(sessionA.Streams.ForSpectator(), sessionB.Streams.ForSpectator());
+        Assert.NotSame(sessionA.Streams.ForPanorama(), sessionB.Streams.ForPanorama());
+
+        sessionA.Start();
+        sessionB.Start();
+        sessionA.Step(sessionA.Tick + 1);
+        sessionA.Step(sessionA.Tick + 1);
+
+        long seqA = sessionA.Streams.ForPanorama().LastSeq;
+        Assert.True(seqA > 4, "A 推进两 tick 后仍只有启动事件。");
+
+        // C9：B 未推进时 seq 停在启动事件数；A 的推进不改变 B 的缓存。
+        Assert.Equal(4L, sessionB.Streams.ForPanorama().LastSeq);
+        sessionB.Step(sessionB.Tick + 1);
+        Assert.Equal(seqA, sessionA.Streams.ForPanorama().LastSeq);
+        Assert.True(sessionB.Streams.ForPanorama().LastSeq > 4, "B 推进后应有新帧。");
+
+        // 两会话各自从 seq 1 起，互不续号。
+        Assert.Equal(1L, sessionA.Streams.ForPanorama().GetFramesFrom(1)[0].Seq);
+        Assert.Equal(1L, sessionB.Streams.ForPanorama().GetFramesFrom(1)[0].Seq);
+    }
 }

@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <None Update="fixtures\tables.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="fixtures\replay\**\*.mjr" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

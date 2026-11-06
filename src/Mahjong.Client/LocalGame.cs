@@ -8,12 +8,14 @@ using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Flow;
 using Mahjong.Core.Rules;
 using Mahjong.Session;
+using Mahjong.Session.Replay;
 
 namespace Mahjong.Client;
 
 /// <summary>
 /// 单机对局宿主：加载内容与查表、创建本地会话、按 10Hz 累加器推进 tick、消费事件并投影渲染。
-/// 所有会话调用只发生在 _Ready/_Process/_UnhandledInput；不跨线程、不加锁、不写盘。
+/// 所有会话调用只发生在 _Ready/_Process/_UnhandledInput；不跨线程、不加锁。
+/// 带 <c>--record</c> 启动时每局装配一个回放录制器，录制失败只停录，不改变推进入口。
 /// </summary>
 public partial class LocalGame : Control
 {
@@ -32,6 +34,9 @@ public partial class LocalGame : Control
     /// <summary>M0.2 单机真人座位固定 0；视图仍按 RelativeSeat 公式计算。</summary>
     private const byte HumanSeat = 0;
 
+    /// <summary>单机会话配置：0 号真人、三名 Bot、10Hz；回放 Header 与会话装配共用同一份配置。</summary>
+    private static readonly SessionConfig SinglePlayerConfig = new(HumanSeat, 3, SessionTickRate);
+
     private readonly MousePointerSource _mouse = new();
     private readonly TouchPointerSource _touch = new();
     private readonly ClickRouter _clickRouter = new();
@@ -39,6 +44,7 @@ public partial class LocalGame : Control
     private ContentCatalog? _content;
     private TableCatalog? _tables;
     private GameSession? _session;
+    private ReplayRecorder? _recorder;
     private InputRouter? _inputRouter;
     private ICardAndSkillVerifier? _verifier;
     private ushort _lastDiscardedCardId;
@@ -293,7 +299,25 @@ public partial class LocalGame : Control
         StartSession();
     }
 
-    private void OnBackPressed() => GetTree().Quit();
+    /// <summary>返回上级入口：先按失败收尾并释放录制器，再退出进程。</summary>
+    private void OnBackPressed()
+    {
+        ReleaseRecorder();
+        GetTree().Quit();
+    }
+
+    /// <summary>场景退出时释放录制器；未收尾的录制按失败收尾（flags 0），不遗留文件句柄。</summary>
+    public override void _ExitTree()
+    {
+        ReleaseRecorder();
+    }
+
+    /// <summary>收尾并释放当前录制器；未开启录制或已释放时是无效操作。</summary>
+    private void ReleaseRecorder()
+    {
+        _recorder?.Dispose();
+        _recorder = null;
+    }
 
     private void StartSession()
     {
@@ -302,11 +326,19 @@ public partial class LocalGame : Control
             return;
         }
 
+        // 重开替换会话前先结束旧录制：旧文件补写失败 Trailer，新录制器不继承旧文件句柄。
+        ReleaseRecorder();
+
+        ulong seed = BaseSeed + (ulong)_restartCount;
+        ReplayRecorder? recorder = Startup.CreateRecorder(_content, SinglePlayerConfig, seed, out string replayId);
+        _recorder = recorder;
         _session = LocalSessionFactory.CreateSinglePlayer(
             _content,
             _tables,
-            BaseSeed + (ulong)_restartCount,
-            SessionTickRate);
+            seed,
+            SessionTickRate,
+            recorder,
+            replayId);
         _inputRouter = new InputRouter(_session, HumanSeat);
         _session.Start();
 

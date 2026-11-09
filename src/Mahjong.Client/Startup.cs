@@ -14,6 +14,7 @@ namespace Mahjong.Client;
 /// 带 <c>--smoke</c> 时加载内容目录与查表、打印 contentHash 与表条目数，固定帧数后以 0 退出。
 /// 带 <c>--autoplay</c> 时跳过 UI，用四 Bot 会话同步跑完 8 局，打印终局标记后按结果退出。
 /// 带 <c>--record</c> 时按同一套会话事件写回放文件，可与 <c>--autoplay</c> 组合，不能与 <c>--smoke</c> 或 <c>--replay</c> 同给。
+/// 带 <c>--replay &lt;path&gt;</c> 时切到只读回放播放器场景，不建会话、不写盘，也不能与 <c>--record</c>/<c>--smoke</c>/<c>--autoplay</c> 同给。
 /// 内容或查表加载失败时打印原因并以非 0 退出，供 AOT 冒烟脚本判定导出产物可用。
 /// </summary>
 public partial class Startup : Node
@@ -27,7 +28,7 @@ public partial class Startup : Node
     /// <summary>开启回放录制的命令行参数；紧随其后的 token 是回放目录。</summary>
     private const string RecordArgument = "--record";
 
-    /// <summary>回放播放参数；本层只做与录制的互斥检测，播放器归回放任务。</summary>
+    /// <summary>回放播放参数；紧随其后的 token 是 .mjr 文件路径。</summary>
     private const string ReplayArgument = "--replay";
 
     /// <summary>没有显式目录时的回放目录，按 user:// 解析后交给回放路径解析。</summary>
@@ -38,6 +39,9 @@ public partial class Startup : Node
 
     /// <summary>普通启动进入的本地对局场景。</summary>
     private const string LocalGameScenePath = "res://LocalGame.tscn";
+
+    /// <summary>回放播放场景；由 <c>--replay</c> 分支在 <c>_Ready</c> 结束后延迟切入。</summary>
+    internal const string ReplayScenePath = "res://ReplayPlayer.tscn";
 
     /// <summary>自动对局的固定种子；同 seed 同输入序列得到同一场对局。</summary>
     private const ulong AutoplaySeed = 20261031UL;
@@ -56,6 +60,7 @@ public partial class Startup : Node
 
     private bool _smokeMode;
     private bool _autoplayMode;
+    private bool _replayMode;
     private bool _failed;
     private int _elapsedFrames;
 
@@ -64,6 +69,9 @@ public partial class Startup : Node
 
     /// <summary>命令行给出的回放目录原值；为空时用默认目录。</summary>
     internal static string ReplayDirectory { get; private set; } = string.Empty;
+
+    /// <summary>命令行给出的回放文件路径；由 <c>--replay</c> 决定，播放器场景只读该值。</summary>
+    internal static string ReplayFilePath { get; private set; } = string.Empty;
 
     public override void _Ready()
     {
@@ -84,7 +92,18 @@ public partial class Startup : Node
             recordOption = ParseOptionValue(userArguments, RecordArgument);
         }
 
+        OptionValue replayOption = ParseOptionValue(arguments, ReplayArgument);
+        if (!replayOption.Present)
+        {
+            replayOption = ParseOptionValue(userArguments, ReplayArgument);
+        }
+
         if (!TryApplyRecord(recordOption, arguments, userArguments))
+        {
+            return;
+        }
+
+        if (!TryApplyReplay(replayOption))
         {
             return;
         }
@@ -96,31 +115,38 @@ public partial class Startup : Node
             return;
         }
 
-        if (!_smokeMode)
+        if (_smokeMode)
         {
-            // 延迟到本帧 _Ready 之后切场景：同步 ChangeSceneToFile 会切断当前场景的初始化。
-            Callable.From(OpenLocalGame).CallDeferred();
+            try
+            {
+                string contentDirectory = ContentPaths.Resolve();
+                ContentCatalog content = ContentCatalog.Load(contentDirectory);
+
+                // 内容目录在查表之前打印：启动耗时以这一行为终点，查表耗时单独看 TABLES OK。
+                GD.Print($"CONTENT OK {content.ContentHashHex}");
+
+                TableCatalog tables = TableCatalog.Load(Path.Combine(contentDirectory, "tables"));
+                PrintTableCounts(tables);
+                GD.Print("M0.1 SMOKE OK");
+            }
+            catch (Exception exception)
+            {
+                GD.PrintErr($"M0.1 SMOKE FAILED: {exception.GetType().Name}: {exception.Message}");
+                _failed = true;
+                GetTree().Quit(1);
+            }
+
             return;
         }
 
-        try
+        // 延迟到本帧 _Ready 之后切场景：同步 ChangeSceneToFile 会切断当前场景的初始化。
+        if (_replayMode)
         {
-            string contentDirectory = ContentPaths.Resolve();
-            ContentCatalog content = ContentCatalog.Load(contentDirectory);
-
-            // 内容目录在查表之前打印：启动耗时以这一行为终点，查表耗时单独看 TABLES OK。
-            GD.Print($"CONTENT OK {content.ContentHashHex}");
-
-            TableCatalog tables = TableCatalog.Load(Path.Combine(contentDirectory, "tables"));
-            PrintTableCounts(tables);
-            GD.Print("M0.1 SMOKE OK");
+            Callable.From(OpenReplay).CallDeferred();
+            return;
         }
-        catch (Exception exception)
-        {
-            GD.PrintErr($"M0.1 SMOKE FAILED: {exception.GetType().Name}: {exception.Message}");
-            _failed = true;
-            GetTree().Quit(1);
-        }
+
+        Callable.From(OpenLocalGame).CallDeferred();
     }
 
     public override void _Process(double delta)
@@ -348,6 +374,52 @@ public partial class Startup : Node
         return true;
     }
 
+    /// <summary>
+    /// 校验并落地 <c>--replay</c>：缺失取值、与 <c>--record</c>/<c>--smoke</c>/<c>--autoplay</c> 同给时打印原因并以 1 退出；
+    /// 通过后记下文件路径，播放器场景在 <c>_Ready</c> 结束后延迟切入。
+    /// </summary>
+    /// <param name="replayOption">解析出的 <c>--replay</c> 结果。</param>
+    /// <returns>可以继续启动时为 true；已打印失败并请求退出时为 false。</returns>
+    private bool TryApplyReplay(OptionValue replayOption)
+    {
+        if (!replayOption.Present)
+        {
+            return true;
+        }
+
+        if (replayOption.MissingValue)
+        {
+            GD.PrintErr($"{ReplayArgument} 需要一个回放文件参数。");
+            GetTree().Quit(1);
+            return false;
+        }
+
+        if (RecordEnabled)
+        {
+            GD.PrintErr($"{ReplayArgument} 不能与 {RecordArgument} 同时使用。");
+            GetTree().Quit(1);
+            return false;
+        }
+
+        if (_smokeMode)
+        {
+            GD.PrintErr($"{ReplayArgument} 不能与 {SmokeArgument} 同时使用。");
+            GetTree().Quit(1);
+            return false;
+        }
+
+        if (_autoplayMode)
+        {
+            GD.PrintErr($"{ReplayArgument} 不能与 {AutoplayArgument} 同时使用。");
+            GetTree().Quit(1);
+            return false;
+        }
+
+        _replayMode = true;
+        ReplayFilePath = replayOption.Value;
+        return true;
+    }
+
     /// <summary>在一条参数通道里解析选项：命中选项名后取紧随其后的非 <c>--</c> 开头 token 为取值。</summary>
     /// <param name="arguments">参数通道，通常是普通参数或用户参数。</param>
     /// <param name="name">选项名，含前导的两个连字符。</param>
@@ -449,6 +521,9 @@ public partial class Startup : Node
 
     /// <summary>普通启动：切换到本地对局场景。</summary>
     private void OpenLocalGame() => GetTree().ChangeSceneToFile(LocalGameScenePath);
+
+    /// <summary>回放启动：切换到只读回放播放器场景。</summary>
+    private void OpenReplay() => GetTree().ChangeSceneToFile(ReplayScenePath);
 
     private static bool HasArgument(string[] arguments, string expected)
     {

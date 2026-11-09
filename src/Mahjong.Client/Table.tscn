@@ -363,3 +363,34 @@ mouse_filter = 2
 theme_override_font_sizes/font_size = 16
 disabled = true
 text = "过"
+
+[node name="PanoramaHands" type="VBoxContainer" parent="."]
+visible = false
+layout_mode = 0
+offset_left = 340.0
+offset_top = 196.0
+offset_right = 940.0
+offset_bottom = 300.0
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Seat1" type="Label" parent="PanoramaHands"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+text = ""
+
+[node name="Seat2" type="Label" parent="PanoramaHands"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+text = ""
+
+[node name="Seat3" type="Label" parent="PanoramaHands"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+text = ""

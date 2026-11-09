@@ -70,7 +70,7 @@ public partial class LocalGame : Control
     /// <summary>取节点、加载内容与查表并启动第一局；内容失败打印原因并以 1 退出。</summary>
     public override void _Ready()
     {
-        ApplyUiFont();
+        UiFont.Apply(this);
         _table = GetNode<Table>("Table");
         _overlay = GetNode<Control>("ResultOverlay");
         _title = GetNode<Label>("ResultOverlay/Title");
@@ -96,20 +96,6 @@ public partial class LocalGame : Control
         }
 
         StartSession();
-    }
-
-    /// <summary>
-    /// 中文 UI 的 CJK 字体回退：运行时创建 SystemFont（不新增 .ttf/.tres 资源），
-    /// 挂到根 Control 的 Theme 上向全部子控件级联；AOT 安全（无反射/动态类型）。
-    /// </summary>
-    private void ApplyUiFont()
-    {
-        var font = new SystemFont
-        {
-            FontNames = new[] { "Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Noto Sans CJK SC" },
-            AllowSystemFallback = true,
-        };
-        Theme = new Theme { DefaultFont = font, DefaultFontSize = 16 };
     }
 
     /// <summary>把鼠标/触摸事件喂给两条指针源；由 _Process 每帧排空。</summary>

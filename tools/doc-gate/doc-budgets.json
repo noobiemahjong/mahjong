@@ -86,6 +86,10 @@
       "limitBytes": 8192
     },
     {
+      "path": ".agents/notes/implemented/architecture/2026-11-09-replay-player.md",
+      "limitBytes": 8192
+    },
+    {
       "path": ".agents/notes/implemented/feature/2026-10-29-client-smoke-arg.md",
       "limitBytes": 8192
     },
@@ -227,6 +231,14 @@
     },
     {
       "path": ".agents/notes/implemented/process/2026-11-06-m1t2-task-page-budget-raise.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": ".agents/notes/implemented/process/2026-11-09-m1t3-task-page-budget-raise.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": ".agents/notes/implemented/process/2026-11-09-nu1903-ilcompiler-pin.md",
       "limitBytes": 8192
     },
     {
@@ -427,7 +439,7 @@
     },
     {
       "path": "docs/milestones/M1/T-3-回放播放器.md",
-      "limitBytes": 17408
+      "limitBytes": 22528
     },
     {
       "path": "docs/milestones/M1/T-4-金标与收口.md",

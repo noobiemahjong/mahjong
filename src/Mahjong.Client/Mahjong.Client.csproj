@@ -10,6 +10,13 @@
     <WarningsNotAsErrors>IL2104;IL3053</WarningsNotAsErrors>
   </PropertyGroup>
 
+  <!-- PublishAot 由 SDK 隐式注入 Microsoft.DotNet.ILCompiler；SDK 10.0.401 默认 10.0.12 受
+       CVE-2026-111497（Brotli 越界写，high）影响，NuGet 审计判 NU1903 并因 TreatWarningsAsErrors 变 error。
+       固定到厂商给出的修复版 10.0.14；AOT 产物复验归 M1 T-4。理由见 Note 2026-11-09-nu1903-ilcompiler-pin.md。 -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.DotNet.ILCompiler" Version="10.0.14" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="../Mahjong.Core/Mahjong.Core.csproj" />
     <ProjectReference Include="../Mahjong.Session/Mahjong.Session.csproj" />

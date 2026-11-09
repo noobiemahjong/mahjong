@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using Mahjong.Session;
 using Mahjong.Tests.Support;
 using Xunit;
@@ -34,8 +35,7 @@ public sealed class SessionAssemblyDependencyTests
         "Thread.Sleep",
         "Task.Delay",
         "Task.Run",
-        "lock (",
-        "lock(",
+        "lock",
         "DateTime.Now",
         "DateTime.UtcNow",
         "DateTimeOffset",
@@ -182,9 +182,17 @@ public sealed class SessionAssemblyDependencyTests
     {
         string code = StripComments(source);
         return ForbiddenSourceTokens
-            .Where(token => code.Contains(token, StringComparison.Ordinal))
+            .Where(token => string.Equals(token, LockToken, StringComparison.Ordinal)
+                ? LockStatementPattern.IsMatch(code)
+                : code.Contains(token, StringComparison.Ordinal))
             .ToArray();
     }
+
+    /// <summary>锁关键字 token：按关键字边界匹配，避免把以 <c>...Lock(</c> 结尾的标识符误判成锁语句。</summary>
+    private const string LockToken = "lock";
+
+    /// <summary>匹配锁语句（<c>lock (</c> 或 <c>lock(</c>），前一个字符不能是标识符字符。</summary>
+    private static readonly Regex LockStatementPattern = new(@"\block\s*\(", RegexOptions.Compiled);
 
     /// <summary>去掉行注释、块注释（含 XML doc）与字符串/字符转义干扰，保留代码行分隔。</summary>
     internal static string StripComments(string source)

@@ -91,7 +91,8 @@ internal static class TableViewProjection
 
     /// <summary>
     /// 投影一帧：四家固定 4 项按下标=相对座位；自己手牌展示序经 HandOrdering，
-    /// 他人手牌只有 HandCount；按钮启用由调用方从开放请求 Allowed 映射后传入。
+    /// 他人手牌只有 HandCount（<see cref="PlayerView.HandTiles"/> 恒空，真牌面只由回放视图填）；
+    /// 按钮启用由调用方从开放请求 Allowed 映射后传入。
     /// </summary>
     public static TableViewState Project(
         GameSession session,
@@ -116,7 +117,8 @@ internal static class TableViewProjection
                 state.CurrentSeat == player.Seat,
                 player.Hand.Count,
                 ProjectMelds(player, content),
-                ProjectDiscards(player, content));
+                ProjectDiscards(player, content),
+                Array.Empty<TileView>());
         }
 
         return new TableViewState(

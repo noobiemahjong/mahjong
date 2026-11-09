@@ -29,6 +29,8 @@ public partial class Table : Control
 
     private Label _info = null!;
     private HBoxContainer _hand = null!;
+    private VBoxContainer _panoramaHands = null!;
+    private readonly Label[] _panoramaSeats = new Label[3];
     private TableViewState? _lastState;
 
     /// <summary>单座位的固定子控件；路径在场景里固定，只在 _Ready 解析一次。</summary>
@@ -66,6 +68,12 @@ public partial class Table : Control
         }
 
         _hand = GetNode<HBoxContainer>("Hand");
+        _panoramaHands = GetNode<VBoxContainer>("PanoramaHands");
+        for (int index = 0; index < _panoramaSeats.Length; index++)
+        {
+            _panoramaSeats[index] = GetNode<Label>($"PanoramaHands/Seat{index + 1}");
+        }
+
         _actionButtons[CommandVerb.Discard] = GetNode<Button>("Actions/Discard");
         _actionButtons[CommandVerb.Pong] = GetNode<Button>("Actions/Pong");
         _actionButtons[CommandVerb.Kong] = GetNode<Button>("Actions/Kong");
@@ -119,7 +127,7 @@ public partial class Table : Control
     private void Apply(TableViewState state)
     {
         PlayerView self = state.Players[0];
-        _info.Text = $"第 {state.RoundNo}/8 局  余牌 {state.WallCount}  你 {self.Score}\n{state.StatusLine}";
+        _info.Text = $"第 {state.RoundNo}/8 局  余牌 {state.WallCount}  {self.Name} {self.Score}\n{state.StatusLine}";
 
         for (int relativeSeat = 0; relativeSeat < 4; relativeSeat++)
         {
@@ -133,7 +141,31 @@ public partial class Table : Control
         }
 
         ApplyHand(state);
+        ApplyPanorama(state);
         ApplyActions(state.EnabledActions, state.SelectedTileId is not null);
+    }
+
+    /// <summary>
+    /// 全景手牌：座位 1–3 的真牌面落到 PanoramaHands 三行，空即隐藏。
+    /// 本地投影的 HandTiles 恒空，整块保持隐藏。
+    /// </summary>
+    /// <param name="state">本帧投影快照。</param>
+    private void ApplyPanorama(TableViewState state)
+    {
+        bool visible = state.Players.Count > 1 && state.Players[1].HandTiles.Count > 0;
+        _panoramaHands.Visible = visible;
+        for (int index = 0; index < _panoramaSeats.Length; index++)
+        {
+            Label label = _panoramaSeats[index];
+            label.Visible = visible;
+            if (!visible)
+            {
+                continue;
+            }
+
+            PlayerView player = state.Players[index + 1];
+            label.Text = $"{player.Name} 手牌：{JoinLabels(player.HandTiles)}";
+        }
     }
 
     private void ApplyHand(TableViewState state)
@@ -295,7 +327,8 @@ public partial class Table : Control
         && current.IsCurrent == next.IsCurrent
         && current.HandCount == next.HandCount
         && SameTiles(current.Melds, next.Melds)
-        && SameTiles(current.Discards, next.Discards);
+        && SameTiles(current.Discards, next.Discards)
+        && SameTiles(current.HandTiles, next.HandTiles);
 
     private static bool SameTiles(IReadOnlyList<TileView> current, IReadOnlyList<TileView> next)
     {

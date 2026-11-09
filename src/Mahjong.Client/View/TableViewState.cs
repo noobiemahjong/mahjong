@@ -7,7 +7,7 @@ public readonly record struct TileView(ushort Id, string Label, bool IsJoker);
 
 /// <summary>
 /// 一个座位的展示快照。相对座位 0 是自己、1 下家、2 对家、3 上家；
-/// 他人手牌只暴露张数，不携带牌 id 或牌种。
+/// 他人手牌默认只暴露张数；回放全景把真牌面放 <see cref="HandTiles"/>，本地对局恒为空集合。
 /// </summary>
 public sealed record PlayerView(
     byte Seat,
@@ -18,7 +18,8 @@ public sealed record PlayerView(
     bool IsCurrent,
     int HandCount,
     IReadOnlyList<TileView> Melds,
-    IReadOnlyList<TileView> Discards);
+    IReadOnlyList<TileView> Discards,
+    IReadOnlyList<TileView> HandTiles);
 
 /// <summary>自己手牌的展示项：展示序号与手牌域真实槽位分离，提交命令必须用 <see cref="HandSlot"/>。</summary>
 public readonly record struct HandTileView(ushort Id, string Label, bool IsJoker, int HandSlot);

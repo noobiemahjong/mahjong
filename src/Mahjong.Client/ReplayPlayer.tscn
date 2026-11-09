@@ -1,0 +1,187 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://ReplayPlayer.cs" id="1_player"]
+[ext_resource type="PackedScene" path="res://Table.tscn" id="2_table"]
+
+[node name="ReplayPlayer" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_player")
+
+[node name="Table" parent="." instance=ExtResource("2_table")]
+
+[node name="RoundList" type="GridContainer" parent="."]
+layout_mode = 0
+offset_left = 950.0
+offset_top = 58.0
+offset_right = 1272.0
+offset_bottom = 196.0
+mouse_filter = 2
+columns = 2
+
+[node name="Round0" type="Button" parent="RoundList"]
+custom_minimum_size = Vector2(150, 32)
+layout_mode = 2
+toggle_mode = true
+theme_override_font_sizes/font_size = 13
+disabled = true
+text = ""
+
+[node name="Round1" type="Button" parent="RoundList"]
+custom_minimum_size = Vector2(150, 32)
+layout_mode = 2
+toggle_mode = true
+theme_override_font_sizes/font_size = 13
+disabled = true
+text = ""
+
+[node name="Round2" type="Button" parent="RoundList"]
+custom_minimum_size = Vector2(150, 32)
+layout_mode = 2
+toggle_mode = true
+theme_override_font_sizes/font_size = 13
+disabled = true
+text = ""
+
+[node name="Round3" type="Button" parent="RoundList"]
+custom_minimum_size = Vector2(150, 32)
+layout_mode = 2
+toggle_mode = true
+theme_override_font_sizes/font_size = 13
+disabled = true
+text = ""
+
+[node name="Round4" type="Button" parent="RoundList"]
+custom_minimum_size = Vector2(150, 32)
+layout_mode = 2
+toggle_mode = true
+theme_override_font_sizes/font_size = 13
+disabled = true
+text = ""
+
+[node name="Round5" type="Button" parent="RoundList"]
+custom_minimum_size = Vector2(150, 32)
+layout_mode = 2
+toggle_mode = true
+theme_override_font_sizes/font_size = 13
+disabled = true
+text = ""
+
+[node name="Round6" type="Button" parent="RoundList"]
+custom_minimum_size = Vector2(150, 32)
+layout_mode = 2
+toggle_mode = true
+theme_override_font_sizes/font_size = 13
+disabled = true
+text = ""
+
+[node name="Round7" type="Button" parent="RoundList"]
+custom_minimum_size = Vector2(150, 32)
+layout_mode = 2
+toggle_mode = true
+theme_override_font_sizes/font_size = 13
+disabled = true
+text = ""
+
+[node name="PanoramaBadge" type="Label" parent="."]
+layout_mode = 0
+offset_left = 12.0
+offset_top = 60.0
+offset_right = 330.0
+offset_bottom = 92.0
+mouse_filter = 2
+theme_override_font_sizes/font_size = 16
+text = "全景回放（含所有手牌）"
+
+[node name="StatusLine" type="Label" parent="."]
+layout_mode = 0
+offset_left = 950.0
+offset_top = 500.0
+offset_right = 1272.0
+offset_bottom = 630.0
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 2
+text = ""
+
+[node name="Warning" type="Label" parent="."]
+visible = false
+layout_mode = 0
+offset_left = 340.0
+offset_top = 300.0
+offset_right = 940.0
+offset_bottom = 400.0
+mouse_filter = 2
+theme_override_font_sizes/font_size = 18
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="Controls" type="HBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 634.0
+offset_right = 1240.0
+offset_bottom = 690.0
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="PlayPause" type="Button" parent="Controls"]
+custom_minimum_size = Vector2(104, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "暂停"
+
+[node name="Speed" type="OptionButton" parent="Controls"]
+custom_minimum_size = Vector2(88, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "1x"
+
+[node name="Back5" type="Button" parent="Controls"]
+custom_minimum_size = Vector2(88, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "-5秒"
+
+[node name="Forward5" type="Button" parent="Controls"]
+custom_minimum_size = Vector2(88, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "+5秒"
+
+[node name="PrevRound" type="Button" parent="Controls"]
+custom_minimum_size = Vector2(88, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "上一局"
+
+[node name="NextRound" type="Button" parent="Controls"]
+custom_minimum_size = Vector2(88, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "下一局"
+
+[node name="Exit" type="Button" parent="Controls"]
+custom_minimum_size = Vector2(88, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "退出"
+
+[node name="Progress" type="HSlider" parent="."]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 692.0
+offset_right = 1240.0
+offset_bottom = 716.0
+min_value = 0.0
+max_value = 0.0
+step = 1.0
+value = 0.0

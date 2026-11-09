@@ -101,17 +101,26 @@ public partial class ReplayPlayer : Control
         _clock.SetSpeed(1.0);
         _lastPlayable = _source.LastPlayableFrame;
 
-        BuildRoundButtons();
-        SilentSeek(0);
+        try
+        {
+            BuildRoundButtons();
+            SilentSeek(0);
 
-        if (_lastPlayable < 0)
-        {
-            _statusLine.Text = "回放没有可播放的帧";
-            UpdateControls();
+            if (_lastPlayable < 0)
+            {
+                _statusLine.Text = "回放没有可播放的帧";
+                UpdateControls();
+            }
+            else if (!_source.IsCompleted)
+            {
+                ShowIncompleteWarning();
+            }
         }
-        else if (!_source.IsCompleted)
+        catch (Exception exception) when (IsCorruptPayload(exception))
         {
-            ShowIncompleteWarning();
+            // 局列表/首帧重建期间的载荷损坏：按损坏处理置灰提示，不把异常抛给引擎（T-3 §6）。
+            ShowRejection(ReplayRejectionKind.Format, "回放文件损坏或格式不支持：" + exception.Message);
+            return;
         }
 
         GD.Print($"REPLAY READY frames={_source.FrameCount}");
@@ -129,34 +138,62 @@ public partial class ReplayPlayer : Control
             return;
         }
 
-        int steps = _clock.Advance(delta);
+        try
+        {
+            AdvanceAndRender(delta);
+        }
+        catch (Exception exception) when (IsCorruptPayload(exception))
+        {
+            ShowRejection(ReplayRejectionKind.Format, "回放文件损坏或格式不支持：" + exception.Message);
+        }
+    }
+
+    /// <summary>按 delta 推进时钟并把新帧累积进视图，随后重建一次牌桌；到可播放末帧转暂停。</summary>
+    /// <param name="delta">上一帧真实耗时（秒）。</param>
+    private void AdvanceAndRender(double delta)
+    {
+        ReplaySource? source = _source;
+        ReplayView? view = _view;
+        ReplayClock? clock = _clock;
+        if (source is null || view is null || clock is null)
+        {
+            return;
+        }
+
+        int steps = clock.Advance(delta);
         if (steps <= 0)
         {
             return;
         }
 
-        int target = _clock.FrameIndex;
+        int target = clock.FrameIndex;
         if (target > _lastPlayable)
         {
             target = _lastPlayable;
-            _clock.MoveTo(target);
+            clock.MoveTo(target);
         }
 
         for (int frame = _appliedFrame + 1; frame <= target; frame++)
         {
-            _view.ApplyRange(_source.GetFramesAt(frame));
+            view.ApplyRange(source.GetFramesAt(frame));
         }
 
         _appliedFrame = target;
-        if (_clock.FrameIndex >= _lastPlayable)
+        if (clock.FrameIndex >= _lastPlayable)
         {
-            _clock.Pause();
+            clock.Pause();
         }
 
         UpdateControls();
         _router.BeginFrame();
-        _table.Render(_view.Build(), _router, OnTableTileClicked, OnTableActionClicked);
+        _table.Render(view.Build(), _router, OnTableTileClicked, OnTableActionClicked);
     }
+
+    /// <summary>载荷/语义非法导致的损坏类异常：宿主据此按损坏处理，不把异常抛给引擎。</summary>
+    /// <param name="exception">待分类异常。</param>
+    /// <returns>属于损坏类返回 true。</returns>
+    private static bool IsCorruptPayload(Exception exception) =>
+        exception is InvalidDataException or ArgumentException or IndexOutOfRangeException or OverflowException;
 
     /// <summary>释放回放文件句柄；帧数据仍在内存中，场景销毁后不再使用。</summary>
     public override void _ExitTree()
@@ -275,7 +312,14 @@ public partial class ReplayPlayer : Control
                 frame.FrameIndex,
                 SessionEventKind.RoundStarted,
                 frame.Payload);
-            return SessionEventPayloadReader.ReadRoundStarted(sessionEvent).BankerSeat;
+            try
+            {
+                return SessionEventPayloadReader.ReadRoundStarted(sessionEvent).BankerSeat;
+            }
+            catch (Exception exception) when (IsCorruptPayload(exception))
+            {
+                return 0;
+            }
         }
 
         return 0;
@@ -297,20 +341,32 @@ public partial class ReplayPlayer : Control
         int target = ClampFrame(frameIndex);
         Stopwatch stopwatch = Stopwatch.StartNew();
 
-        _view.Reset();
-        _view.ApplyRange(_source.SeekToFrame(target));
-        _clock.MoveTo(target);
-        _appliedFrame = target;
-        UpdateControls();
+        try
+        {
+            _view.Reset();
+            _view.ApplyRange(_source.SeekToFrame(target));
+            _clock.MoveTo(target);
+            _appliedFrame = target;
+            UpdateControls();
 
-        _router.BeginFrame();
-        _table.Render(_view.Build(), _router, OnTableTileClicked, OnTableActionClicked);
+            _router.BeginFrame();
+            _table.Render(_view.Build(), _router, OnTableTileClicked, OnTableActionClicked);
+        }
+        catch (Exception exception) when (IsCorruptPayload(exception))
+        {
+            ShowRejection(ReplayRejectionKind.Format, "回放文件损坏或格式不支持：" + exception.Message);
+            return;
+        }
 
         stopwatch.Stop();
         GD.Print(
             "REPLAY SEEK MS from=" + from.ToString(CultureInfo.InvariantCulture)
             + " to=" + target.ToString(CultureInfo.InvariantCulture)
             + " value=" + stopwatch.Elapsed.TotalMilliseconds.ToString("F3", CultureInfo.InvariantCulture));
+        if (_view.SkippedFrameCount > 0)
+        {
+            GD.Print("REPLAY SKIPPED frames=" + _view.SkippedFrameCount.ToString(CultureInfo.InvariantCulture));
+        }
     }
 
     /// <summary>重算局高亮、进度条与按钮禁用；边界规则逐条取 T-3 §4（首末帧、首末局、行越界）。</summary>

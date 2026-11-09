@@ -34,4 +34,4 @@ Status: implemented — Mahjong.Client 显式引用 Microsoft.DotNet.ILCompiler 
 - 裸命令 `dotnet build Mahjong.sln -warnaserror` 恢复 exit 0 / 0 警告 / 0 错误；`dotnet test --filter "FullyQualifiedName~Session.Replay"` 117 通过 / 0 失败。
 - 依赖清单里出现显式 ILC 版本：后续升级 SDK 时需复核该 pin 是否仍必要（SDK 自带版本 ≥10.0.14 时删除该条并在此 Note 更新）。
 - **承接**：M1 T-4 的 AOT 导出与 `tools/aot-smoke` 必须在本 pin 生效后重跑并记录结果；失败则按回退路径处置。
-- 与 T-3 实现无关，独立提交（`fix(build)`），不混入 T-3 的功能提交。
+- 该 pin 作为 M1 T-3 提交的「少了它就过不了门禁」配套，与该批功能改动同一个提交；提交体与本文都写明它与 T-3 实现无关，AOT 复验归 T-4。

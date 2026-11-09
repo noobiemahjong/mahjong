@@ -68,9 +68,13 @@ public sealed class ReplayView
         }
     }
 
+    /// <summary>打开/重放期间被按损坏跳过的事件数；宿主可据此提示数据异常。</summary>
+    public int SkippedFrameCount { get; private set; }
+
     /// <summary>清空全部累积状态；静默重放从文件头开始前调用。</summary>
     public void Reset()
     {
+        SkippedFrameCount = 0;
         for (int seat = 0; seat < SeatCount; seat++)
         {
             _hands[seat].Clear();
@@ -198,6 +202,7 @@ public sealed class ReplayView
         catch (Exception exception) when (IsCorruptPayload(exception))
         {
             // 读取与校验都在状态变更之前，跳过即等于该事件从未发生：不部分应用、不改状态。
+            SkippedFrameCount++;
         }
     }
 

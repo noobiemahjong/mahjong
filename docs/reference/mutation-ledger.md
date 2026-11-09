@@ -197,3 +197,5 @@
 | ML-178 | `src/Mahjong.Client/View/ReplayView.cs`（`Build` 的 `HandTiles`） | 只填座位 0 | `probe-u2.ps1` 四家 `HandTiles` 断言；交互步 3 全景三行 | [T-3 规格](../milestones/M1/T-3-回放播放器.md) | 未跑 |
 | ML-179 | `src/Mahjong.Client/View/ReplayView.cs`（行动座位哨兵） | 无帧时 `_currentSeat` 回 0 | `probe-u2.ps1` 无帧 `Build()` 四家 `IsCurrent` 全 false | [T-3 规格](../milestones/M1/T-3-回放播放器.md) | 未跑 |
 | ML-180 | `src/Mahjong.Tests/Architecture/SessionAssemblyDependencyTests.cs`（`FindForbiddenSourceTokens`） | 锁 token 回到子串匹配 | `SourceScanner_DetectsForbiddenTokensAndIgnoresComments`；`SessionSources_ContainNoNetworkIoConcurrencyClockSleepOrDelay`（`ReplayClock(` 会被误报） | [T-3 规格](../milestones/M1/T-3-回放播放器.md) | 未跑 |
+| ML-181 | `src/Mahjong.Client/View/ReplayView.cs`（`ApplyFrame` 异常边界） | 去掉异常边界，让载荷读取异常直接抛给宿主 | `probe-u2.ps1` 的 `invalid.gameended-ranking4-skipped`/`invalid.round-short-payload-skipped`；交互步 8 篡改件不崩 | [T-3 规格](../milestones/M1/T-3-回放播放器.md) | 未跑 |
+| ML-182 | `src/Mahjong.Client/View/ReplayView.cs`（`ApplyMeld` 补杠找碰） | 补杠没有同牌种既有碰时仍追加一项 | `probe-u2.ps1` 的 `invalid.kongsupplement-no-pong-skipped`（melds 计数不变）；T-3 §3「不新增项」 | [T-3 规格](../milestones/M1/T-3-回放播放器.md) | 未跑 |

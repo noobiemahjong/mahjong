@@ -13,8 +13,8 @@ namespace Mahjong.Client.View;
 /// 只读事件载荷，不跑 Flow、不建 <see cref="GameState"/>、不持有 <see cref="GameSession"/>；
 /// 同一段帧序列重置后重放两次得到同一快照。四家手牌都累积真牌面，座位 0 之外只经 <see cref="PlayerView.HandTiles"/> 暴露。
 /// 马牌表与座位状态表只累积、不参与渲染（T-3 §3 行 12/13），快照不暴露这两项。
-/// 载荷按语义范围校验：座号必须 0–3、物理牌 id 必须 1–136；结构合法但语义非法的帧只跳过、不抛异常，
-/// 逐事件规则见 <see cref="ApplyRange"/> 的备注。
+/// 载荷按语义范围校验：座号必须 0–3、物理牌 id 必须 1–136；结构合法但语义非法的帧只跳过、不抛异常；
+/// 载荷读取失败（长度/UTF-8/名次等）按损坏处理：跳过该事件，不抛给宿主。逐事件规则见 <see cref="ApplyRange"/> 的备注。
 /// </summary>
 public sealed class ReplayView
 {
@@ -96,6 +96,10 @@ public sealed class ReplayView
     /// <c>Drew</c> 的牌 id 非法时不加牌，但仍更新余牌与状态行（与 <c>TileId = -1</c> 的既有降级一致）；
     /// <c>Discarded</c> 的牌 id 非法时整条跳过（不撤手牌、不落位、不改状态行，状态行需要合法牌面标签）；
     /// <c>Meld</c> 的座号或目标座越界、牌 id 含非法项或牌 id 为空时整条跳过，不做部分应用。
+    /// 载荷非法按损坏处理：每个事件的「读载荷 + 状态转移」在同一个异常边界内执行，
+    /// <c>InvalidDataException</c> / <c>ArgumentException</c>（含 <c>ArgumentOutOfRangeException</c>）/
+    /// <c>IndexOutOfRangeException</c> / <c>OverflowException</c> 只跳过该事件、不抛给宿主；
+    /// 读取与校验都发生在状态变更之前，跳过即等于该事件从未发生。其它异常照常上抛，不掩盖真 bug。
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="frames"/> 为 null。</exception>
     public void ApplyRange(IReadOnlyList<ReplayFrame> frames)
@@ -181,9 +185,25 @@ public sealed class ReplayView
             "回放帧种类必须是已定义的 StreamEventKind。"),
     };
 
-    /// <summary>按事件逐行转移累积状态；13 类事件对应 T-3 §3 转移表。</summary>
+    /// <summary>
+    /// 逐帧异常边界：读载荷与状态转移放在同一个边界内，载荷非法按损坏处理——跳过该事件，不抛给宿主。
+    /// </summary>
     /// <param name="frame">一帧回放事件。</param>
     private void ApplyFrame(ReplayFrame frame)
+    {
+        try
+        {
+            ApplyEvent(frame);
+        }
+        catch (Exception exception) when (IsCorruptPayload(exception))
+        {
+            // 读取与校验都在状态变更之前，跳过即等于该事件从未发生：不部分应用、不改状态。
+        }
+    }
+
+    /// <summary>按事件逐行转移累积状态；13 类事件对应 T-3 §3 转移表。</summary>
+    /// <param name="frame">一帧回放事件。</param>
+    private void ApplyEvent(ReplayFrame frame)
     {
         SessionEventKind kind = ToSessionKind(frame.Kind);
 
@@ -343,6 +363,7 @@ public sealed class ReplayView
     /// 副露转移：先移走手牌中本座持有的牌（补杠只有第 4 张在手里），
     /// 被鸣张从目标座弃牌区移除（其后下标左移即压缩）；补杠按牌种把既有碰原地升级，其余三种追加一项。
     /// 座号或目标座越界、牌 id 不在 1–136、牌 id 为空时整条跳过，先校验后变更，不做部分应用。
+    /// 补杠没有同牌种的既有碰时同样整条跳过：不追加伪副露（不新增项），手牌/弃牌/状态行也不动。
     /// </summary>
     /// <param name="payload">副露载荷。</param>
     private void ApplyMeld(MeldPayload payload)
@@ -362,6 +383,18 @@ public sealed class ReplayView
             return;
         }
 
+        // 补杠只升级该座既有的碰：先找目标再动牌，没有同牌种的碰就整条跳过——
+        // 既不追加一项（T-3 §3「不新增项」），也不会留下「牌被移走却没有副露」的半状态。
+        MeldView? supplementTarget = null;
+        if (payload.Kind == MeldKind.KongSupplement)
+        {
+            supplementTarget = FindPong(payload.Seat, tileIds[0]);
+            if (supplementTarget is null)
+            {
+                return;
+            }
+        }
+
         List<ushort> hand = _hands[payload.Seat];
         var takenFromHand = new List<ushort>(tileIds.Length);
         for (int index = 0; index < tileIds.Length; index++)
@@ -372,16 +405,17 @@ public sealed class ReplayView
             }
         }
 
-        if (payload.Kind == MeldKind.KongSupplement)
+        if (supplementTarget is not null)
         {
             ushort supplement = takenFromHand.Count > 0 ? takenFromHand[^1] : tileIds[^1];
-            if (UpgradePong(payload.Seat, tileIds[0], supplement))
-            {
-                _statusLine = TableViewProjection.MeldAbbreviation(payload.Kind);
-                return;
-            }
+            supplementTarget.TileIds.Add(supplement);
+            supplementTarget.Kind = MeldKind.KongSupplement;
+            supplementTarget.TargetSeat = Meld.NoTargetSeat;
+            _statusLine = TableViewProjection.MeldAbbreviation(payload.Kind);
+            return;
         }
-        else if (payload.TargetSeat != Meld.NoTargetSeat)
+
+        if (payload.TargetSeat != Meld.NoTargetSeat)
         {
             RemoveClaimedDiscard(payload.TargetSeat, tileIds);
         }
@@ -390,30 +424,24 @@ public sealed class ReplayView
         _statusLine = TableViewProjection.MeldAbbreviation(payload.Kind);
     }
 
-    /// <summary>按牌种把该座既有的碰原地升级为补杠：追加第 4 张、改种类、清被取牌座位，不新增项。</summary>
+    /// <summary>按牌种找该座既有的碰；补杠只升级这种项，不新增项。</summary>
     /// <param name="seat">副露座位。</param>
     /// <param name="sampleTileId">副露内任一牌 id，只用来取牌种。</param>
-    /// <param name="supplementTileId">补杠的第 4 张。</param>
-    /// <returns>找到并升级返回 true；没有同牌种的碰返回 false。</returns>
-    private bool UpgradePong(byte seat, ushort sampleTileId, ushort supplementTileId)
+    /// <returns>同牌种的碰；没有返回 null。</returns>
+    private MeldView? FindPong(byte seat, ushort sampleTileId)
     {
         ushort typeId = ToTypeId(sampleTileId);
         foreach (MeldView meld in _melds[seat])
         {
-            if (meld.Kind != MeldKind.Pong
-                || meld.TileIds.Count == 0
-                || ToTypeId(meld.TileIds[0]) != typeId)
+            if (meld.Kind == MeldKind.Pong
+                && meld.TileIds.Count > 0
+                && ToTypeId(meld.TileIds[0]) == typeId)
             {
-                continue;
+                return meld;
             }
-
-            meld.TileIds.Add(supplementTileId);
-            meld.Kind = MeldKind.KongSupplement;
-            meld.TargetSeat = Meld.NoTargetSeat;
-            return true;
         }
 
-        return false;
+        return null;
     }
 
     /// <summary>把被鸣的牌从目标座弃牌区移除；移除后其后元素下标左移即压缩，其余座位弃牌不动。</summary>
@@ -577,6 +605,18 @@ public sealed class ReplayView
     /// <param name="tileId">物理牌 id。</param>
     /// <returns>1–136 返回 true。</returns>
     private static bool IsValidTileId(int tileId) => tileId >= MinTileId && tileId <= MaxTileId;
+
+    /// <summary>
+    /// 异常是否属于「载荷损坏」这一类可跳过的情况；<see cref="ArgumentException"/> 覆盖
+    /// <see cref="ArgumentOutOfRangeException"/>。其余异常不在此列，照常上抛。
+    /// </summary>
+    /// <param name="exception">读取载荷或状态转移中抛出的异常。</param>
+    /// <returns>载荷损坏返回 true。</returns>
+    private static bool IsCorruptPayload(Exception exception) =>
+        exception is InvalidDataException
+            or ArgumentException
+            or IndexOutOfRangeException
+            or OverflowException;
 
     /// <summary>牌 id 序列是否全部在 1–136；空序列视为全部合法（空副露另按跳过处理）。</summary>
     /// <param name="tileIds">牌 id 序列。</param>

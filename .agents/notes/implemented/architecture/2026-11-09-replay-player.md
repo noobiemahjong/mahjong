@@ -13,7 +13,7 @@ Status: implemented — `ReplayPlayer.tscn`/`ReplayPlayer.cs` 以「静默重放
 ## Decision
 
 1. **静默重放是唯一状态源**：任何跳转 = `_view.Reset()` → `_view.ApplyRange(_source.SeekToFrame(target))` → `_clock.MoveTo(target)` → 单次 `Table.Render(_view.Build(), ...)`，不建 checkpoint、不做增量回退（T-3 §4）。
-2. **`ReplayView` 只按事件累积**：13 类事件逐行转移手牌/副露/弃牌/总分/局信息，不跑 Flow、不建 `GameState`、不持有 `GameSession`；`Build()` 输出纯视图快照 `TableViewState`（T-3 §3）。
+2. **`ReplayView` 只按事件累积**：13 类事件逐行转移手牌/副露/弃牌/总分/局信息，不跑 Flow、不建 `GameState`、不持有 `GameSession`；`Build()` 输出纯视图快照 `TableViewState`（T-3 §3）。载荷非法（长度/UTF-8/名次越界）与补杠缺碰都按损坏处理：逐事件异常边界内跳过、不抛宿主、不追加伪副露（§3/§6）。
 3. **全景靠视图扩字段而不是别开渲染路径**：`PlayerView` 末位加 `HandTiles`，本地投影恒空、回放投影填真牌面；`Table` 在 `HandTiles` 非空时渲染 `PanoramaHands` 三行并存亮 `全景回放（含所有手牌）`（T-3 §1/§5）。
 4. **时钟不认识帧总数**：`ReplayClock` 只管「帧率 = TickRate × Speed、单次至多 5 帧、暂停不累计」；「末帧按播放先回第 0 帧」由宿主判断后静默重放（CR-M1SPEC-8）。这样 `ReplayClock` 可脱离帧数据单测（T-3 §8）。
 5. **状态行单一来源**：拖动预览调 `ReplayView.SetStatusLine`，不拼 `TableViewState`；宿主只在无帧/拒播时写场景 `StatusLine` Label（T-3 §4/§6）。

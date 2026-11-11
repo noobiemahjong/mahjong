@@ -29,7 +29,7 @@
 ## 2. 握手/加入
 
 - C→S `Hello`：`protocolVersion u16, rulesVersion u16, contentHash 32B, playerToken 32B（首次为全 0）, role u8（0 玩家/1 观战）, roomCodeLen u8 + roomCode UTF8（单房间 LAN 可为 0）, passwordLen u8 + password UTF8, nameLen u16 + name UTF8, avatarId u16`。
-- S→C `Welcome`：`selfSeat u8（观战=255）, playerToken 32B（首次加入由服务端生成；Resume 时回显）, roomCodeLen u8 + roomCode, tickRate u8, settingsCount u16 + (keyLen u16+UTF8 key + valLen u16+UTF8 val)[]`。
+- S→C `Welcome`：`selfSeat u8（观战=255）, playerToken 32B（首次加入由服务端生成；Welcome 回显服务端保存的原文，`Resume` 不产生第二次 `Welcome`）, roomCodeLen u8 + roomCode, tickRate u8, settingsCount u16 + (keyLen u16+UTF8 key + valLen u16+UTF8 val)[]`。
 - settings 键（v1）：`rules`、`turnTimeoutTicks`、`responseTimeoutTicks`、`spectatorLimit`、`omniscientSpectator`（0/1）、`roomCode`。
 - S→C `Reject`：`reason u8`：0 protocol、1 rules、2 content、3 room full、4 password、5 token invalid、6 room not found、7 spectator full。
 - 握手阶段 5s 超时；失败断开。`roomCode/password` 由 HTTP 建房/加入流程获得（M3）；LAN 房主可固定房间码。
@@ -40,16 +40,26 @@
   - verb：1 Discard、2 Pong、3 Kong、4 Win、5 Pass、6 Start（房主）、7 Ready。
   - 服务端按 `(seat, requestId)` 幂等；重复返回上次结果。
 - S→C `Batch`：`tick i64, seqBase i64, count u16, (eventType u8, payload)[]`；`seqBase` 为本批第一帧 seq，客户端可算后续 seq。
-- `eventType` 与 [T-1 §2 两域映射表](../milestones/M1/T-1-SessionStream正式化.md#2-事件模型与两域映射) 的 `eventType` 列、[§1 `StreamEventKind`](../milestones/M1/T-1-SessionStream正式化.md#1-类型与接口) 数值一致：0x10 RoundStarted、0x11 TurnStarted、0x12 Drew、0x13 Discarded、0x14 Meld、0x15 RequestOpened、0x16 RequestClosed、0x17 RoundEnded、0x18 GameEnded、0x19 SeatStateChanged、0x1A HorseRevealed。payload 字段以 [M0.2 T-5](../milestones/M0.2/T-5-本地会话.md) 与 [M0.3 T-1 §4](../milestones/M0.3/T-1-规则表与数值定稿.md#4-事件协议回放字段总表) 为权威。
+- `eventType` 与 [T-1 §2 两域映射表](../milestones/M1/T-1-SessionStream正式化.md#2-事件模型与两域映射) 的 `eventType` 列、[§1 `StreamEventKind`](../milestones/M1/T-1-SessionStream正式化.md#1-类型与接口) 数值一致：0x10 RoundStarted、0x11 TurnStarted、0x12 Drew、0x13 Discarded、0x14 Meld、0x15 RequestOpened、0x16 RequestClosed、0x17 RoundEnded、0x18 GameEnded、0x19 SeatStateChanged、0x1A HorseRevealed、0x1B Reveal、0x1C HandCount。payload 字段以 [M0.2 T-5](../milestones/M0.2/T-5-本地会话.md) 与 [M0.3 T-1 §4](../milestones/M0.3/T-1-规则表与数值定稿.md#4-事件协议回放字段总表) 为权威。
 - `0x1A` 对应本地 `SessionEventKind.HorseRevealed = 13`，payload 为 `horseSeat u8, tileId u16`（3B），公开事件、四座与观战者同载荷；本地 `Deal=3`/`HandSync=4` 没有对应 eventType。两域映射的唯一家是 [M0.3 T-1 §4](../milestones/M0.3/T-1-规则表与数值定稿.md#4-事件协议回放字段总表)。
-- S→C `Sync`：`kind u8, payload`；kind 0 庄家、1 鬼牌、2 座位在线状态、3 tick 校准。
+- `0x1B` 对应本地 `SessionEventKind.Reveal = 14`，payload 为 `seat u8, count u8, (tileId u16)[]`（`count` 与本座手牌序列一致）；结算点逐座 emit（胡牌按赢家、流局四家全发），四座与两档观战同载荷。`0x1C` 对应 `SessionEventKind.HandCount = 15`，payload 为 `seat u8, count u8`（2B），是远端手牌张数的唯一来源，四座与两档观战同载荷；两者都进 `Batch` 子帧，本地专有的 `Deal`/`HandSync` 不占 eventType。
+- S→C `Sync`：`kind u8` + payload，五种 kind（字段小端定宽）：
+
+| kind | 名称 | payload |
+|---|---|---|
+| 0 | 庄家 | `seat u8` |
+| 1 | 鬼牌 | `tileId u16` |
+| 2 | 座位状态 | `seat u8, state u8`（0 在线/1 宽限/2 托管/3 离线） |
+| 3 | tick 校准 | `serverTick i64` |
+| 4 | 大厅态 | `state u8, players u8, maxPlayers u8, readyMask u8, hostSeat u8`（`state` 0 Waiting/1 Playing/2 Closed，`GameEnded` 后转 2；`readyMask` bit0-3） |
 - C→S `Ack`：`lastAppliedSeq i64`；每 32 帧或 200ms 一次。
 - 心跳：C→S `Ping` 每 5s；S→C `Pong`；任一侧 15s 无有效帧 → 断开。tick 换算：10Hz → 1 tick=100ms。
 
 ## 4. 重连
 
 - C→S `Resume`：`playerToken 32B, lastAckSeq i64`。
-- S→C：`Welcome`（回显 token、seat），随后从 **seq=1** 全量重放该座位流（v1 无 checkpoint），末尾补 `RequestOpened`（若有）。
+- S→C：不发第二次 `Welcome`；从 **seq=1** 全量重放该座位流（v1 无 checkpoint），末尾补 `RequestOpened`（若有）。
+- 时序：`Hello` → `Welcome` →（token≠0）`Resume`；`Welcome` 只在 `Hello` 后发一次，`Resume` 不产生 `Welcome`。
 - 座位保留 30s（300 tick）；到期 Bot 接管；玩家回来立即交还，deadline 重置为完整时长。
 
 ## 5. 错误

@@ -254,6 +254,14 @@
       "limitBytes": 8192
     },
     {
+      "path": ".agents/notes/implemented/process/2026-11-11-m2-spec-split.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": ".agents/notes/implemented/process/2026-11-11-m2-task-page-budget-raise.md",
+      "limitBytes": 8192
+    },
+    {
       "path": ".agents/notes/implemented/testing/2026-10-29-perf-baseline-method.md",
       "limitBytes": 8192
     },
@@ -462,12 +470,28 @@
       "limitBytes": 30720
     },
     {
-      "path": "docs/milestones/M2-实施规格.md",
+      "path": "docs/milestones/M2-局域网.md",
+      "limitBytes": 12288
+    },
+    {
+      "path": "docs/milestones/M2/T-1-发现.md",
       "limitBytes": 16384
     },
     {
-      "path": "docs/milestones/M2-局域网.md",
-      "limitBytes": 12288
+      "path": "docs/milestones/M2/T-2-传输与会话宿主.md",
+      "limitBytes": 22528
+    },
+    {
+      "path": "docs/milestones/M2/T-3-重连与托管.md",
+      "limitBytes": 18432
+    },
+    {
+      "path": "docs/milestones/M2/T-4-观战.md",
+      "limitBytes": 18432
+    },
+    {
+      "path": "docs/milestones/M2/T-5-收口.md",
+      "limitBytes": 18432
     },
     {
       "path": "docs/milestones/M3-公网服务器.md",

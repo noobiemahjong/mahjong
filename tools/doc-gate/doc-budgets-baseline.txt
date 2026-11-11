@@ -61,6 +61,8 @@
 .agents/notes/implemented/process/2026-11-09-nu1903-ilcompiler-pin.md	8192
 .agents/notes/implemented/process/2026-11-11-aot-runtime-pack-fallback.md	8192
 .agents/notes/implemented/process/2026-11-11-m1t4-closeout-budget-raise.md	8192
+.agents/notes/implemented/process/2026-11-11-m2-spec-split.md	8192
+.agents/notes/implemented/process/2026-11-11-m2-task-page-budget-raise.md	8192
 .agents/notes/implemented/testing/2026-10-29-perf-baseline-method.md	8192
 .agents/notes/rejected/process/2026-10-28-rejected-v1-design-space.md	8192
 AGENTS.md	6144
@@ -113,8 +115,12 @@ docs/milestones/M1/T-1-SessionStream正式化.md	20480
 docs/milestones/M1/T-2-回放文件.md	22528
 docs/milestones/M1/T-3-回放播放器.md	22528
 docs/milestones/M1/T-4-金标与收口.md	30720
-docs/milestones/M2-实施规格.md	16384
 docs/milestones/M2-局域网.md	12288
+docs/milestones/M2/T-1-发现.md	16384
+docs/milestones/M2/T-2-传输与会话宿主.md	22528
+docs/milestones/M2/T-3-重连与托管.md	18432
+docs/milestones/M2/T-4-观战.md	18432
+docs/milestones/M2/T-5-收口.md	18432
 docs/milestones/M3-公网服务器.md	12288
 docs/milestones/M3-实施规格.md	16384
 docs/milestones/M4-实施规格.md	16384

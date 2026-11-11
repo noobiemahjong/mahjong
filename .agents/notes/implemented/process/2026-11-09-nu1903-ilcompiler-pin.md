@@ -31,6 +31,7 @@ Status: implemented — Mahjong.Client 显式引用 Microsoft.DotNet.ILCompiler 
 
 ## Consequences
 
+- **本决策已回退**（2026-11-11）：10.0.14 与 SDK 10.0.401 的 NativeAOT runtime pack 不匹配导致 AOT 发布失败，pin 已撤销、改用 `NuGetAuditSuppress` 精确抑制 GHSA-p3jp-9v83-76w9，见 [2026-11-11-aot-runtime-pack-fallback](2026-11-11-aot-runtime-pack-fallback.md)。
 - 裸命令 `dotnet build Mahjong.sln -warnaserror` 恢复 exit 0 / 0 警告 / 0 错误；`dotnet test --filter "FullyQualifiedName~Session.Replay"` 117 通过 / 0 失败。
 - 依赖清单里出现显式 ILC 版本：后续升级 SDK 时需复核该 pin 是否仍必要（SDK 自带版本 ≥10.0.14 时删除该条并在此 Note 更新）。
 - **承接**：M1 T-4 的 AOT 导出与 `tools/aot-smoke` 必须在本 pin 生效后重跑并记录结果；失败则按回退路径处置。

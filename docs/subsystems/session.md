@@ -26,7 +26,7 @@
 
 ## 3. 事件流
 
-- `SessionEventBuffer`（internal）在 `Emit` 时分配全局 `Seq` 并保留源事件（含 tileIds），6 条流（4 座 + 观战 + 全景）首次 `Drain`/`GetFramesFrom` 时按 `VisibilityPolicy` 编码并逐流缓存整场；每 viewer 一个 `lastDrainedSeq` 游标，公共面见 [T-1 §1](../milestones/M1/T-1-SessionStream正式化.md#1-类型与接口) 与 [§4](../milestones/M1/T-1-SessionStream正式化.md#4-seq批与历史)。
+- `SessionEventBuffer`（internal）在 `Emit` 时分配全局 `Seq` 并保留源事件（含 tileIds），6 条流（4 座 + 观战 + 全景）首次 `Drain`/`GetFramesFrom` 时按 `VisibilityPolicy` 编码并逐流缓存整场；装配录制器时全景流在 `Emit` 侧即时编码并交给录制器，未装配时首次消费才编码；每 viewer 一个 `lastDrainedSeq` 游标，公共面见 [T-1 §1](../milestones/M1/T-1-SessionStream正式化.md#1-类型与接口) 与 [§4](../milestones/M1/T-1-SessionStream正式化.md#4-seq批与历史)。
 - 可见性只作用于 `Deal`/`HandSync`/`Drew`：`VisibilityPolicy.CanSeeTileOf` 为真时给出真实牌 id，否则只得到 `count`（Deal/HandSync）或 `tileId = -1`（Drew）；其余事件全量可见，暗杠不隐藏。
 - `Discarded.Slot` 是**弃牌区槽位**（出牌追加完成后的下标），不是手牌槽位；`TileId` 是物理牌 id。
 - `HandSync` 的枚举与读写保留，M0.2 流程不产出该事件。
@@ -50,7 +50,7 @@
 - 弃牌响应：只处理碰/明杠；有候选就开窗等待，胜者 Commit 后产 `Meld`；碰后强制出牌（allowed = Discard、不产 `TurnStarted`），明杠记杠分并补牌。
 - 无人响应：下家摸牌开始新回合；摸牌前牌墙为空即流局，不产下家的 `TurnStarted`。
 - 结算：自摸先取样 delta 与 actionType，`Release` 后写回 `PlayerState.Score` 镜像，再用公开 `RoundResult` 构造器产 `RoundEnded`；流局 `RollbackRound` + `Release`（净 0）、产 `RoundEnded(-1, 全 0, None)`。赢家坐庄、流局庄家不变。
-- 8 局后产 `GameEnded`（总分、`RoundRanking.Rank` 名次、空 replayId），`IsGameOver` 置真；之后 Step 只更新 tick。
+- 8 局后产 `GameEnded`（总分、`RoundRanking.Rank` 名次、装配的 `ReplayId`；未录制为空串），`IsGameOver` 置真；之后 Step 只更新 tick。
 - 回合之间无 Ready 门：`RoundEnded` 后同一 tick 立即开下一局；整场结束即流程终止。
 - 超时托管：Discard/Win 请求到 deadline 未应答时，Discard 自动打「手牌槽位升序第一张通过校验器的牌」，Win 按 Pass；响应窗口到 deadline 时未应答者 TimedOut，已提交者按仲裁键结算。
 - Bot：非真人座位在请求打开后 `max(1, ceil(TickRate × 300 / 1000))` 个 tick 提交（10Hz = 3 tick），走与人类相同的 `Submit` 路径，决策被拒视为 bug 抛 `InvalidOperationException`；多个到期请求按请求 id 升序处理。

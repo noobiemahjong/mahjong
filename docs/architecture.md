@@ -38,8 +38,8 @@ Bot 决策也在调度器之外：`SimpleBotPolicy.Decide` 只读 `BotContext`�
 
 ## Seam
 
-- **SessionStream**：`SessionEventBuffer`（internal）按产出顺序缓存源事件、`Add` 时分配全局 `Seq`；会话装配 6 个 `SessionStream` 实例（4 座 + 观战 + 全景；工厂由 `SessionEventBuffer` 持有、`GameSession.Streams` 委托），各流首次 `Drain`/`GetFramesFrom` 时按 `VisibilityPolicy` 编码并保留整场帧，`DrainEvents` 按 viewer 各持游标；`StreamEventKind`/`StreamFrame`/`ISessionRecorder` 是公开流面，录制经 `AttachRecorder` 只接全景流，payload 布局见 [T-5 §1.1](milestones/M0.2/T-5-本地会话.md)。
-- **Replay**：`Startup` 的 `--record` 装配 `ReplayRecorder`（`LocalSessionFactory` 尾参经 `AttachRecorder` 挂到全景流），录制按 tick 聚批落 `ReplayWriter`：Header → Body → Index → Trailer；`ReplayReader.Open` 一次读全并做结构校验（版本/magic/长度/尾哈希/帧结构/Index），contentHash 由调用方与 `ContentCatalog` 32B 比对；格式契约见 [replay-format](specs/replay-format.md)。
+- **SessionStream**：`SessionEventBuffer`（internal）按产出顺序缓存源事件、`Add` 时分配全局 `Seq`；会话装配 6 个 `SessionStream` 实例（4 座 + 观战 + 全景；工厂由 `SessionEventBuffer` 持有、`GameSession.Streams` 委托），各流首次 `Drain`/`GetFramesFrom` 时按 `VisibilityPolicy` 编码并保留整场帧，`DrainEvents` 按 viewer 各持游标；`ISessionStream`/`ISessionStreamFactory`/`StreamEventKind`/`StreamFrame`/`ISessionRecorder` 是公开流面，录制经 `AttachRecorder` 只接全景流，payload 布局见 [T-5 §1.1](milestones/M0.2/T-5-本地会话.md)。
+- **Replay**：`Startup` 的 `--record` 装配 `ReplayRecorder`（`LocalSessionFactory` 尾参经 `AttachRecorder` 挂到全景流），录制按 tick 聚批落 `ReplayWriter`：Header → Body → Index → Trailer；`ReplayReader.Open` 一次读全并做结构校验（版本/magic/长度/尾哈希/帧结构/Index），contentHash 由调用方与 `ContentCatalog` 32B 比对；播放侧 `ReplaySource.Open` 复用同一套校验并按 `ReplayClock` 逐顶层帧推进。格式契约见 [replay-format](specs/replay-format.md)。
 - **Command**：上行命令模型在 `Flow/Commands.cs`；`GameSession.Submit` 复核座位、开放请求、动词位与动作合法性（`Rules/CardAndSkillVerifier`），只记应答，结算在下一 tick 的 `BeginTick`。
 - **ResponseWindow**：`ResponseWindow` 管弃牌响应的开窗、`TrySubmit`/`TryPass`、`Close` 与仲裁，产出 `ResponseResult` 与逐座 `RequestOutcome`；挂接、超时与座位过滤由 `GameSession`/`SessionRequestRegistry` 适配。
 - **Flow/Action**：`Flow/` 下的状态类型、`GameAction`、`ActionScheduler`、`IRequestRegistry`、`RequestGroup` 组成纯 C# 编排层，不引用引擎类型，不读墙钟。
@@ -64,6 +64,7 @@ Bot 决策也在调度器之外：`SimpleBotPolicy.Decide` 只读 `BotContext`�
 - [scoring.md](subsystems/scoring.md)：计分账本与番种/杠位、轮次驱动、单局结果与排名。
 - [bot.md](subsystems/bot.md)：Bot 决策类型、决策顺序、异常边界、确定性与 T-5 接缝。
 - [session.md](subsystems/session.md)：会话类型、生命周期、事件流、请求登记、流程与接缝。
+- [replay.md](subsystems/replay.md)：回放文件类型、错误分类、写入与读取、播放数据源与时钟、路径与命名。
 - [rules.md](subsystems/rules.md)：胡牌判定（查表遍历、七对、鬼牌补齐、胡牌张）。
 - [client.md](subsystems/client.md)：启动与场景、10Hz tick 与暂停、视图投影、输入与命令映射、结算层。
 

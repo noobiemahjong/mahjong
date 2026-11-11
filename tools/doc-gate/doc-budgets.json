@@ -62,11 +62,11 @@
       "limitBytes": 8192
     },
     {
-      "path": ".agents/notes/implemented/architecture/2026-10-30-skill-and-response-window.md",
+      "path": ".agents/notes/implemented/architecture/2026-10-30-single-wall-no-reserved-tail.md",
       "limitBytes": 8192
     },
     {
-      "path": ".agents/notes/implemented/architecture/2026-10-30-single-wall-no-reserved-tail.md",
+      "path": ".agents/notes/implemented/architecture/2026-10-30-skill-and-response-window.md",
       "limitBytes": 8192
     },
     {
@@ -87,6 +87,10 @@
     },
     {
       "path": ".agents/notes/implemented/architecture/2026-11-09-replay-player.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": ".agents/notes/implemented/architecture/2026-11-11-replay-golden-fixture-and-smoke.md",
       "limitBytes": 8192
     },
     {
@@ -242,6 +246,14 @@
       "limitBytes": 8192
     },
     {
+      "path": ".agents/notes/implemented/process/2026-11-11-aot-runtime-pack-fallback.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": ".agents/notes/implemented/process/2026-11-11-m1t4-closeout-budget-raise.md",
+      "limitBytes": 8192
+    },
+    {
       "path": ".agents/notes/implemented/testing/2026-10-29-perf-baseline-method.md",
       "limitBytes": 8192
     },
@@ -287,6 +299,10 @@
     },
     {
       "path": "docs/cookbook/play.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": "docs/cookbook/replay.md",
       "limitBytes": 8192
     },
     {
@@ -443,7 +459,7 @@
     },
     {
       "path": "docs/milestones/M1/T-4-金标与收口.md",
-      "limitBytes": 18432
+      "limitBytes": 30720
     },
     {
       "path": "docs/milestones/M2-实施规格.md",
@@ -527,7 +543,7 @@
     },
     {
       "path": "docs/subsystems/client.md",
-      "limitBytes": 10240
+      "limitBytes": 11264
     },
     {
       "path": "docs/subsystems/core.md",
@@ -535,6 +551,10 @@
     },
     {
       "path": "docs/subsystems/flow.md",
+      "limitBytes": 10240
+    },
+    {
+      "path": "docs/subsystems/replay.md",
       "limitBytes": 10240
     },
     {
@@ -559,7 +579,7 @@
     },
     {
       "path": "tools/aot-smoke/README.md",
-      "limitBytes": 4096
+      "limitBytes": 6144
     },
     {
       "path": "tools/doc-gate/README.md",

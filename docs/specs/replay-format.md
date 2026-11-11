@@ -76,6 +76,10 @@ Index 位于 Body 之后、Trailer 之前：
 - 全景：播放器强制所有手牌可见，UI 标注“全景回放”。
 - 回放只读；不产生输入。
 - 未完成回放：`flags bit0=0`；播放器提示“未完成”，只播到最后一个完整局。
+- 帧驱动口径：Body 不写 tick 与 seq，顶层帧序号即虚拟 tick；`Index.startTick` 记顶层帧号，`firstFrameOffset` 定位顶层帧帧头，子帧不单独定位（`CR-M1SPEC-3`）。
+- `Deal`（`0x03`）只作 Batch 子帧出现在全景录制中，顶层帧不写 `0x03`；`0x04 HandSync` 不入文件（`CR-M1SPEC-5`）。
+- `firstFrameOffset` 相对 Body 起点，指该局首帧 `u32 length` 字段的首字节。
+- settings 的 `turnTimeoutTicks` 与 `responseTimeoutTicks` 写十进制串，`rules` 写规则版本的十进制串。
 
 ## 6. 兼容
 

@@ -89,11 +89,18 @@ internal static class TableViewProjection
         return verbs;
     }
 
+    /// <summary>全景/观战视角座位：不索引 <see cref="GameState.Players"/>、不做相对座换算（D-M2-20）。</summary>
+    public const byte PanoramaSeat = byte.MaxValue;
+
     /// <summary>
-    /// 投影一帧：四家固定 4 项按下标=相对座位；自己手牌展示序经 HandOrdering，
+    /// 投影一帧：<paramref name="viewerSeat"/> 取 0–3 或 255。
+    /// 0–3 时四家固定 4 项按下标=相对座位，自己手牌展示序经 HandOrdering；
+    /// 255（全景/观战）时下标=绝对座位、姓名不相对化、自己手牌为空，且不索引 <c>Players[255]</c>。
     /// 他人手牌只有 HandCount（<see cref="PlayerView.HandTiles"/> 恒空，真牌面只由回放视图填）；
+    /// <see cref="PlayerView.RevealedTiles"/> 由会话侧无来源，投影恒空（消费方填）；
     /// 按钮启用由调用方从开放请求 Allowed 映射后传入。
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="viewerSeat"/> 不在 0–3 且不是 255。</exception>
     public static TableViewState Project(
         GameSession session,
         ContentCatalog content,
@@ -102,23 +109,41 @@ internal static class TableViewProjection
         string statusLine,
         IReadOnlyList<CommandVerb> enabledActions)
     {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(content);
+
+        bool panorama = viewerSeat == PanoramaSeat;
+        if (!panorama && viewerSeat >= GameState.PlayerCount)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(viewerSeat),
+                viewerSeat,
+                "视角座位必须是 0–3 或 255。");
+        }
+
         GameState state = session.State;
         var players = new PlayerView[GameState.PlayerCount];
         for (byte seat = 0; seat < GameState.PlayerCount; seat++)
         {
             PlayerState player = state.Players[seat];
-            int relativeSeat = (seat - viewerSeat + GameState.PlayerCount) % GameState.PlayerCount;
-            players[relativeSeat] = new PlayerView(
+            int viewIndex = panorama
+                ? seat
+                : (seat - viewerSeat + GameState.PlayerCount) % GameState.PlayerCount;
+            SeatState seatState = session.GetSeatState(seat);
+            players[viewIndex] = new PlayerView(
                 player.Seat,
-                (byte)relativeSeat,
-                RelativeName(relativeSeat),
+                (byte)viewIndex,
+                panorama ? SeatName(seat) : RelativeName(viewIndex),
                 player.Score,
                 player.IsBanker,
                 state.CurrentSeat == player.Seat,
                 player.Hand.Count,
                 ProjectMelds(player, content),
                 ProjectDiscards(player, content),
-                Array.Empty<TileView>());
+                Array.Empty<TileView>(),
+                Array.Empty<TileView>(),
+                seatState,
+                seatState == SeatState.Online);
         }
 
         return new TableViewState(
@@ -126,11 +151,14 @@ internal static class TableViewProjection
             viewerSeat,
             (ushort)state.Wall.Count,
             players,
-            ProjectHand(state.Players[viewerSeat], content),
+            panorama ? Array.Empty<HandTileView>() : ProjectHand(state.Players[viewerSeat], content),
             selectedTileId,
             enabledActions,
             statusLine);
     }
+
+    /// <summary>全景/观战视角的座位名：按绝对座位编号，不用「你/下家/对家/上家」。</summary>
+    private static string SeatName(int seat) => $"{seat + 1}号位";
 
     private static IReadOnlyList<HandTileView> ProjectHand(PlayerState player, ContentCatalog content)
     {

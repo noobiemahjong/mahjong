@@ -40,21 +40,21 @@ public sealed class StreamSurfaceTests
     }
 
     [Fact]
-    public void StreamEventKind_HasThirteenEventsPlusBatch()
+    public void StreamEventKind_HasFifteenEventsPlusBatch()
     {
         StreamEventKind[] values = Enum.GetValues<StreamEventKind>();
 
-        // C1：14 成员 = Batch + 13 事件；数值逐项比对。
-        Assert.Equal(14, values.Length);
+        // C1：16 成员 = Batch + 15 事件；数值逐项比对。
+        Assert.Equal(16, values.Length);
         Assert.Equal(
             new byte[]
             {
                 0x01,
                 0x03, 0x04,
-                0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A,
+                0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C,
             },
             values.Select(value => (byte)value).ToArray());
-        Assert.Equal(13, values.Count(value => value != StreamEventKind.Batch));
+        Assert.Equal(15, values.Count(value => value != StreamEventKind.Batch));
 
         // C1：本地专有恰 2 个，占 0x01–0x0F 区（Batch 除外）。
         StreamEventKind[] localOnly = [.. values.Where(value => (byte)value <= 0x0F && value != StreamEventKind.Batch)];
@@ -63,6 +63,8 @@ public sealed class StreamSurfaceTests
         Assert.Equal((byte)0x03, (byte)StreamEventKind.Deal);
         Assert.Equal((byte)0x04, (byte)StreamEventKind.HandSync);
         Assert.Equal((byte)0x1A, (byte)StreamEventKind.HorseRevealed);
+        Assert.Equal((byte)0x1B, (byte)StreamEventKind.Reveal);
+        Assert.Equal((byte)0x1C, (byte)StreamEventKind.HandCount);
     }
 
     [Fact]
@@ -96,11 +98,11 @@ public sealed class StreamSurfaceTests
     }
 
     [Fact]
-    public void KindMap_MapsThirteenEventsOneToOneAndRejectsBatch()
+    public void KindMap_MapsFifteenEventsOneToOneAndRejectsBatch()
     {
         int mapped = 0;
 
-        // C1/C4：13 个事件两域同名对应、数值不同（本地 1..13，流层 0x03/0x04/0x03/0x04/0x10..0x1A）；Batch 与未定义值都拒绝。
+        // C1/C4：15 个事件两域同名对应、数值不同（本地 1..15，流层 0x03/0x04/0x10..0x1C）；Batch 与未定义值都拒绝。
         foreach (StreamEventKind kind in Enum.GetValues<StreamEventKind>())
         {
             if (kind == StreamEventKind.Batch)
@@ -109,14 +111,14 @@ public sealed class StreamSurfaceTests
                 continue;
             }
 
-            // 两域同名不同值（本地 1..13，流层 0x03/0x04/0x10..0x1A），映射只能经 StreamKindMap 双向核对。
+            // 两域同名不同值（本地 1..15，流层 0x03/0x04/0x10..0x1C），映射只能经 StreamKindMap 双向核对。
             SessionEventKind sessionKind = StreamKindMap.ToSession(kind);
             Assert.Equal(kind.ToString(), sessionKind.ToString());
             Assert.Equal(kind, StreamKindMap.ToStream(sessionKind));
             mapped++;
         }
 
-        Assert.Equal(13, mapped);
+        Assert.Equal(15, mapped);
         Assert.Throws<ArgumentOutOfRangeException>(() => StreamKindMap.ToSession((StreamEventKind)0x02));
         Assert.Throws<ArgumentOutOfRangeException>(() => StreamKindMap.ToSession((StreamEventKind)0xFF));
         Assert.Throws<ArgumentOutOfRangeException>(() => StreamKindMap.ToStream((SessionEventKind)0));

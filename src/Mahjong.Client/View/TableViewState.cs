@@ -1,4 +1,5 @@
 using Mahjong.Core.Flow;
+using Mahjong.Session;
 
 namespace Mahjong.Client.View;
 
@@ -8,6 +9,8 @@ public readonly record struct TileView(ushort Id, string Label, bool IsJoker);
 /// <summary>
 /// 一个座位的展示快照。相对座位 0 是自己、1 下家、2 对家、3 上家；
 /// 他人手牌默认只暴露张数；回放全景把真牌面放 <see cref="HandTiles"/>，本地对局恒为空集合。
+/// <see cref="RevealedTiles"/> 是该座已公开揭示的手牌，会话投影恒空，由消费 `0x1B Reveal` 的下游填充（T-4/T-5）；
+/// <see cref="SeatState"/>/<see cref="IsOnline"/> 取会话的座位状态视图。
 /// </summary>
 public sealed record PlayerView(
     byte Seat,
@@ -19,7 +22,10 @@ public sealed record PlayerView(
     int HandCount,
     IReadOnlyList<TileView> Melds,
     IReadOnlyList<TileView> Discards,
-    IReadOnlyList<TileView> HandTiles);
+    IReadOnlyList<TileView> HandTiles,
+    IReadOnlyList<TileView> RevealedTiles,
+    SeatState SeatState,
+    bool IsOnline);
 
 /// <summary>自己手牌的展示项：展示序号与手牌域真实槽位分离，提交命令必须用 <see cref="HandSlot"/>。</summary>
 public readonly record struct HandTileView(ushort Id, string Label, bool IsJoker, int HandSlot);

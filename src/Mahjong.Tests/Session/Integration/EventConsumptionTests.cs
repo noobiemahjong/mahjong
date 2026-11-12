@@ -11,8 +11,8 @@ namespace Mahjong.Tests.Session.Integration;
 
 /// <summary>
 /// 事件消费与可见性：seq 跨 Drain 连续递增且不重复、排空后不再返回；viewer=本人时他人 Deal 无 tileIds、
-/// Drew.TileId=-1，viewer=255 全量且本人 tileIds 与全量视图逐元素相等；viewer 只影响本次编码，
-/// 不改变事件顺序与其它事件 payload。
+/// Drew.TileId=-1，viewer=255 全量且本人 tileIds 与全量视图逐元素相等；请求打开帧只投目标座与全景，
+/// 故座位流的事件是全景的子序列（seq 不改号、其余事件 payload 不变）。
 /// </summary>
 /// <remarks>
 /// 固定 seed 的来源：seq 用例用四 Bot 扫描选定的赢家 seed（7），事件种类覆盖赢家局；
@@ -45,15 +45,22 @@ public sealed class EventConsumptionTests
         // C8：各流独立消费；同 viewer 二次 Drain 为空。座位 0 流有自己的游标，全景排空不影响它。
         Assert.Empty(session.DrainEvents(IntegrationSupport.FullViewSeat));
         IReadOnlyList<SessionEvent> seatZero = session.DrainEvents(0);
-        Assert.Equal(collected.Count, seatZero.Count);
         Assert.Empty(session.DrainEvents(0));
         Assert.True(collected.Count > 100, "整场事件过少，序号连续性断言可能空转。");
         Assert.Equal(collected.Count, expectedSeq - 1);
 
+        // C11：座位 0 流对齐全景，唯一缺失是发给其他座位的请求打开帧。
+        SessionEvent[] expectedSeatZero = [.. collected.Where(sessionEvent => IsVisibleTo(sessionEvent, 0))];
+        Assert.Equal(expectedSeatZero.Length, seatZero.Count);
+        Assert.True(expectedSeatZero.Length < collected.Count, "整场没有他人的请求帧，过滤断言可能空转。");
+        Assert.All(
+            seatZero.Where(sessionEvent => sessionEvent.Kind == SessionEventKind.RequestOpened),
+            sessionEvent => Assert.Equal((byte)0, SessionEventPayloadReader.ReadRequestOpened(sessionEvent).Seat));
+
         // C8：座位流与全景流同 seq / 同 tick / 同种类；手牌类按座位 0 策略编码，其余事件逐字节相同。
-        for (int index = 0; index < collected.Count; index++)
+        for (int index = 0; index < expectedSeatZero.Length; index++)
         {
-            SessionEvent full = collected[index];
+            SessionEvent full = expectedSeatZero[index];
             SessionEvent seatEvent = seatZero[index];
             Assert.Equal(full.Seq, seatEvent.Seq);
             Assert.Equal(full.Tick, seatEvent.Tick);
@@ -111,7 +118,7 @@ public sealed class EventConsumptionTests
     }
 
     [Fact]
-    public void ViewerSeatFiltersOnlyOwnDealAndDrewWhileFullViewIsComplete()
+    public void ViewerSeatFiltersOthersRequestsAndOwnHandPayloadsWhileFullViewIsComplete()
     {
         // seed 8：0 号真人、8 局；只要求本人/他人 Deal、Drew 均出现，不依赖起庄与胜负。
         const ulong seed = 8;
@@ -123,17 +130,24 @@ public sealed class EventConsumptionTests
 
         Assert.True(ownView.GameOver);
         Assert.True(fullView.GameOver);
-        Assert.Equal(fullView.Events.Count, ownView.Events.Count);
+
+        // C11：座位 0 只缺发给其他座位的请求打开帧，其余事件一条不少。
+        SessionEvent[] expectedOwn = [.. fullView.Events.Where(sessionEvent => IsVisibleTo(sessionEvent, 0))];
+        Assert.Equal(expectedOwn.Length, ownView.Events.Count);
+        Assert.True(expectedOwn.Length < fullView.Events.Count, "整场没有他人的请求帧，过滤断言可能空转。");
+        Assert.All(
+            fullView.Events.Where(sessionEvent => !IsVisibleTo(sessionEvent, 0)),
+            sessionEvent => Assert.Equal(SessionEventKind.RequestOpened, sessionEvent.Kind));
 
         int ownDeals = 0;
         int otherDeals = 0;
         int ownDraws = 0;
         int otherDraws = 0;
 
-        for (int index = 0; index < fullView.Events.Count; index++)
+        for (int index = 0; index < expectedOwn.Length; index++)
         {
             SessionEvent own = ownView.Events[index];
-            SessionEvent full = fullView.Events[index];
+            SessionEvent full = expectedOwn[index];
             Assert.Equal(full.Seq, own.Seq);
             Assert.Equal(full.Tick, own.Tick);
             Assert.Equal(full.Kind, own.Kind);
@@ -231,9 +245,15 @@ public sealed class EventConsumptionTests
             IReadOnlyList<SessionEvent> drained = session.DrainEvents(viewer);
             IReadOnlyList<StreamFrame> frames = seatStream.GetFramesFrom(1);
 
-            Assert.Equal(panorama.Count, drained.Count);
+            // C11：座位流只少了他人的请求打开帧；LastSeq 仍是整场源序列的上界。
+            SessionEvent[] expected = [.. panorama.Where(sessionEvent => IsVisibleTo(sessionEvent, viewer))];
+            Assert.Equal(expected.Length, drained.Count);
             Assert.Equal(frames.Count, drained.Count);
-            Assert.Equal((long)drained.Count, seatStream.LastSeq);
+            Assert.Equal(panorama[panorama.Count - 1].Seq, seatStream.LastSeq);
+            Assert.True(expected.Length < panorama.Count, $"viewer {viewer} 没有过滤任何他人的请求帧。");
+            Assert.All(
+                drained.Where(sessionEvent => sessionEvent.Kind == SessionEventKind.RequestOpened),
+                sessionEvent => Assert.Equal(viewer, SessionEventPayloadReader.ReadRequestOpened(sessionEvent).Seat));
 
             int ownDeals = 0;
             int otherDeals = 0;
@@ -243,10 +263,9 @@ public sealed class EventConsumptionTests
             for (int index = 0; index < drained.Count; index++)
             {
                 SessionEvent viewerEvent = drained[index];
-                SessionEvent full = panorama[index];
+                SessionEvent full = expected[index];
                 StreamFrame frame = frames[index];
 
-                Assert.Equal((long)index + 1, viewerEvent.Seq);
                 Assert.Equal(full.Seq, viewerEvent.Seq);
                 Assert.Equal(frame.Seq, viewerEvent.Seq);
                 Assert.Equal(frame.Tick, viewerEvent.Tick);
@@ -318,4 +337,9 @@ public sealed class EventConsumptionTests
             Assert.Empty(session.DrainEvents(viewer));
         }
     }
+
+    /// <summary>C11：请求打开帧只投目标座与全景；其余事件对每个视角都投递。</summary>
+    private static bool IsVisibleTo(SessionEvent sessionEvent, byte seat) =>
+        sessionEvent.Kind != SessionEventKind.RequestOpened
+        || SessionEventPayloadReader.ReadRequestOpened(sessionEvent).Seat == seat;
 }

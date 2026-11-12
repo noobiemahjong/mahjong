@@ -9,7 +9,8 @@ namespace Mahjong.Session;
 /// 会话事件缓冲：按产出顺序保存整场未编码源事件，向六条流提供只读源序列；
 /// Drain 按 viewer 映射到对应的流，并只推进该 viewer 自己的游标。
 /// seq 在 Emit 时从 1 单调分配、不重复；Tick 保留产出时的逻辑 tick。
-/// 可见性只由流层按各自策略编码：Deal/HandSync/Drew 只对本座与全景给出牌 id，其他视角只给数量或 -1。
+/// 可见性只由流层按各自策略决定：Deal/HandSync/Drew 只对本座与全景给出牌 id，其他视角只给数量或 -1；
+/// RequestOpened 只投目标座与全景（不可见时整帧不产）；Reveal 与 HandCount 是公开事件，六条流编码出相同字节。
 /// 实例非线程安全；无静态可变状态。
 /// </summary>
 internal sealed class SessionEventBuffer : IStreamEventSource
@@ -247,6 +248,34 @@ internal sealed class SessionEventBuffer : IStreamEventSource
             Tick = tick,
             Seat = seat,
             State = state,
+        });
+
+    /// <summary>记录摊牌事件；公开事件，六条流同载荷，不做可见性降级。</summary>
+    /// <param name="tick">产出 tick。</param>
+    /// <param name="seat">摊牌座位 0–3。</param>
+    /// <param name="tiles">该座位的当前手牌。</param>
+    /// <exception cref="ArgumentNullException"><paramref name="tiles"/> 为 null。</exception>
+    /// <exception cref="ArgumentException">张数超过 255。</exception>
+    public void EmitReveal(long tick, byte seat, IReadOnlyList<Tile> tiles) =>
+        Add(new StreamSourceEvent
+        {
+            Kind = SessionEventKind.Reveal,
+            Tick = tick,
+            Seat = seat,
+            TileIds = CopyTileIds(tiles),
+        });
+
+    /// <summary>记录手牌张数事件；公开事件，六条流同载荷（2 字节）。</summary>
+    /// <param name="tick">产出 tick。</param>
+    /// <param name="seat">座位 0–3。</param>
+    /// <param name="count">该座位当前手牌张数。</param>
+    public void EmitHandCount(long tick, byte seat, byte count) =>
+        Add(new StreamSourceEvent
+        {
+            Kind = SessionEventKind.HandCount,
+            Tick = tick,
+            Seat = seat,
+            HandCount = count,
         });
 
     /// <summary>记录翻马事件；公开事件，编码不按 viewer 过滤。</summary>

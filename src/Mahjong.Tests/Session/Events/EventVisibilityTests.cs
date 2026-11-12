@@ -8,8 +8,9 @@ using Xunit;
 namespace Mahjong.Tests.Session.Events;
 
 /// <summary>
-/// 可见性只在 Deal/HandSync/Drew 编码时生效：viewer 为该事件座位或 255 才给牌 id；
-/// 其他座位只得到真实 count / tileId=-1。其余事件对任何 viewer 都全量编码。
+/// 手牌可见性只在 Deal/HandSync/Drew 编码时降级：viewer 为该事件座位或 255 才给牌 id；
+/// 其他座位只得到真实 count / tileId=-1。请求打开是帧级可见性：只有目标座与全景收到该帧，
+/// 观战与其他座位整帧缺失（不产空帧）；其余事件对任何 viewer 都全量编码。
 /// 同一事件在座位流、观战流与全景流上取同一 seq，载荷按各自策略不同。
 /// </summary>
 public sealed class EventVisibilityTests
@@ -87,12 +88,23 @@ public sealed class EventVisibilityTests
     }
 
     [Fact]
-    public void OtherEventKinds_AreNotFilteredByViewer()
+    public void OtherEventKinds_AreNotDegraded_AndRequestOpenedOnlyReachesItsTargetSeat()
     {
-        byte[] asSeatZero = DrainOtherEvents(0);
+        byte[] asTargetSeat = DrainOtherEvents(1);
         byte[] asFullView = DrainOtherEvents(255);
 
-        Assert.Equal(asFullView, asSeatZero);
+        // C11：非手牌类不因 viewer 降级；1 号座位是请求目标座，载荷与全景逐字节相同。
+        Assert.Equal(asFullView, asTargetSeat);
+
+        // C11：0 号座位看不到 1 号座位的请求帧（整帧缺失），其余三类事件仍在且载荷不变。
+        IReadOnlyList<SessionEvent> otherSeat = DrainOtherEventList(0);
+        Assert.DoesNotContain(otherSeat, sessionEvent => sessionEvent.Kind == SessionEventKind.RequestOpened);
+        Assert.Equal(
+            DrainOtherEventList(1)
+                .Where(sessionEvent => sessionEvent.Kind != SessionEventKind.RequestOpened)
+                .SelectMany(sessionEvent => sessionEvent.Payload.ToArray())
+                .ToArray(),
+            otherSeat.SelectMany(sessionEvent => sessionEvent.Payload.ToArray()).ToArray());
     }
 
     [Fact]
@@ -140,7 +152,10 @@ public sealed class EventVisibilityTests
         Assert.Equal(owner[2].Payload.ToArray(), spectator[2].Payload.ToArray());
     }
 
-    private static byte[] DrainOtherEvents(byte viewer)
+    private static byte[] DrainOtherEvents(byte viewer) =>
+        DrainOtherEventList(viewer).SelectMany(sessionEvent => sessionEvent.Payload.ToArray()).ToArray();
+
+    private static IReadOnlyList<SessionEvent> DrainOtherEventList(byte viewer)
     {
         var buffer = new SessionEventBuffer();
         buffer.EmitDiscarded(tick: 1, seat: 1, slot: 0, tileId: 21);
@@ -148,8 +163,7 @@ public sealed class EventVisibilityTests
         buffer.EmitRequestOpened(tick: 3, new PendingRequest(1, 1, RequestKind.Pong, AllowedVerbs.Pong | AllowedVerbs.Pass, 10));
         buffer.EmitSeatStateChanged(tick: 4, seat: 1, state: 2);
 
-        IReadOnlyList<SessionEvent> events = buffer.Drain(viewer);
-        return events.SelectMany(sessionEvent => sessionEvent.Payload.ToArray()).ToArray();
+        return buffer.Drain(viewer);
     }
 
     private static DealPayload ReadDeal(byte seat, byte viewer)

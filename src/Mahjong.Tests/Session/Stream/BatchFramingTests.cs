@@ -78,15 +78,15 @@ public sealed class BatchFramingTests
         StreamTestData.AppendAllKinds(source);
         ISessionStreamFactory factory = new SessionStreamFactory(source);
 
-        // C5：Batch 只作封包标记（0x01），六条流的 13 × 6 帧无一是 Batch。
+        // C5/C11：Batch 只作封包标记（0x01），六条流无一是 Batch；请求帧只投目标座 2 与全景，故其余流少一帧。
         Assert.Equal(0x01, (byte)StreamEventKind.Batch);
         for (byte seat = 0; seat < 4; seat++)
         {
-            AssertNoBatchFrames(factory.ForSeat(seat));
+            AssertNoBatchFrames(factory.ForSeat(seat), seat == StreamTestData.DefaultSeat ? 13 : 12);
         }
 
-        AssertNoBatchFrames(factory.ForSpectator());
-        AssertNoBatchFrames(factory.ForPanorama());
+        AssertNoBatchFrames(factory.ForSpectator(), 12);
+        AssertNoBatchFrames(factory.ForPanorama(), 13);
     }
 
     [Fact]
@@ -158,10 +158,10 @@ public sealed class BatchFramingTests
         source.Append(sourceEvent);
     }
 
-    private static void AssertNoBatchFrames(ISessionStream stream)
+    private static void AssertNoBatchFrames(ISessionStream stream, int expectedCount)
     {
         IReadOnlyList<StreamFrame> frames = stream.GetFramesFrom(1);
-        Assert.Equal(13, frames.Count);
+        Assert.Equal(expectedCount, frames.Count);
         Assert.All(frames, frame => Assert.NotEqual(StreamEventKind.Batch, frame.Kind));
     }
 }

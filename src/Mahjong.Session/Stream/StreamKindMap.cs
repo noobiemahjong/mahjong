@@ -1,7 +1,7 @@
 namespace Mahjong.Session.Stream;
 
 /// <summary>
-/// 会话事件种类与流层事件种类的双向映射：13 个事件一一对应，<see cref="StreamEventKind.Batch"/> 没有映射。
+/// 会话事件种类与流层事件种类的双向映射：15 个事件一一对应，<see cref="StreamEventKind.Batch"/> 没有映射。
 /// </summary>
 internal static class StreamKindMap
 {
@@ -24,6 +24,8 @@ internal static class StreamKindMap
         SessionEventKind.GameEnded => StreamEventKind.GameEnded,
         SessionEventKind.SeatStateChanged => StreamEventKind.SeatStateChanged,
         SessionEventKind.HorseRevealed => StreamEventKind.HorseRevealed,
+        SessionEventKind.Reveal => StreamEventKind.Reveal,
+        SessionEventKind.HandCount => StreamEventKind.HandCount,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "未定义的会话事件种类。"),
     };
 
@@ -48,6 +50,8 @@ internal static class StreamKindMap
         StreamEventKind.GameEnded => SessionEventKind.GameEnded,
         StreamEventKind.SeatStateChanged => SessionEventKind.SeatStateChanged,
         StreamEventKind.HorseRevealed => SessionEventKind.HorseRevealed,
+        StreamEventKind.Reveal => SessionEventKind.Reveal,
+        StreamEventKind.HandCount => SessionEventKind.HandCount,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "封包标记或未定义种类没有会话事件对应。"),
     };
 }

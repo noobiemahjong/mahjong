@@ -22,6 +22,7 @@
 .agents/notes/implemented/architecture/2026-11-09-replay-player.md	8192
 .agents/notes/implemented/architecture/2026-11-11-replay-golden-fixture-and-smoke.md	8192
 .agents/notes/implemented/architecture/2026-11-12-session-network-guard-split.md	8192
+.agents/notes/implemented/architecture/2026-11-12-session-network-host.md	8192
 .agents/notes/implemented/feature/2026-10-29-client-smoke-arg.md	8192
 .agents/notes/implemented/feature/2026-10-30-scoring-and-round-controller.md	8192
 .agents/notes/implemented/feature/2026-10-31-autoplay-and-perf-baseline.md	8192
@@ -68,6 +69,7 @@
 .agents/notes/implemented/process/2026-11-11-m2-task-page-budget-raise.md	8192
 .agents/notes/implemented/process/2026-11-12-m2t1-budget-raise.md	8192
 .agents/notes/implemented/process/2026-11-12-m2t1b-budget-raise.md	8192
+.agents/notes/implemented/process/2026-11-12-m2t2-budget-raise.md	8192
 .agents/notes/implemented/testing/2026-10-29-perf-baseline-method.md	8192
 .agents/notes/rejected/process/2026-10-28-rejected-v1-design-space.md	8192
 AGENTS.md	6144
@@ -76,7 +78,7 @@ README.md	4096
 docs/AGENTS.md	6144
 docs/DESIGN.md	65536
 docs/TABLES.md	16384
-docs/architecture.md	10240
+docs/architecture.md	12288
 docs/cookbook/aot-export.md	10240
 docs/cookbook/build.md	8192
 docs/cookbook/play.md	8192
@@ -123,7 +125,7 @@ docs/milestones/M1/T-4-金标与收口.md	30720
 docs/milestones/M2-局域网.md	12288
 docs/milestones/M2/T-1-发现.md	24576
 docs/milestones/M2/T-1b-房间身份与端点聚合.md	16384
-docs/milestones/M2/T-2-传输与会话宿主.md	22528
+docs/milestones/M2/T-2-传输与会话宿主.md	32768
 docs/milestones/M2/T-3-重连与托管.md	18432
 docs/milestones/M2/T-4-观战.md	18432
 docs/milestones/M2/T-5-收口.md	18432
@@ -140,7 +142,7 @@ docs/postmortem/README.md	4096
 docs/reference/README.md	4096
 docs/reference/game-event-engine.md	8192
 docs/reference/godot-aot.md	8192
-docs/reference/mutation-ledger.md	69632
+docs/reference/mutation-ledger.md	77824
 docs/specs/discovery.md	10240
 docs/specs/protocol.md	10240
 docs/specs/replay-format.md	10240
@@ -151,7 +153,7 @@ docs/subsystems/flow.md	10240
 docs/subsystems/replay.md	10240
 docs/subsystems/rules.md	10240
 docs/subsystems/scoring.md	10240
-docs/subsystems/session.md	10240
+docs/subsystems/session.md	12288
 src/AGENTS.md	4096
 tools/AGENTS.md	4096
 tools/aot-smoke/README.md	6144

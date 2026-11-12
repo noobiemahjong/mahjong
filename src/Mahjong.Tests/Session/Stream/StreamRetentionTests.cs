@@ -1,4 +1,5 @@
 using Mahjong.Core.Content.Tables;
+using Mahjong.Core.Rules;
 using Mahjong.Session;
 using Mahjong.Session.Stream;
 using Mahjong.Tests.Content.Tables;
@@ -42,31 +43,50 @@ public sealed class StreamRetentionTests
         long total = panorama.LastSeq;
         Assert.True(total > 100, $"整场帧数 {total} 过少，保留断言可能空转。");
 
-        // C9：六条流都保留了整场帧，seq 从 1 连续到 LastSeq。
-        ISessionStream[] streams = SixStreams(factory);
-        Assert.Equal(6, streams.Length);
-        for (int streamIndex = 0; streamIndex < streams.Length; streamIndex++)
-        {
-            ISessionStream stream = streams[streamIndex];
-            Assert.Equal(total, stream.LastSeq);
-            IReadOnlyList<StreamFrame> frames = stream.GetFramesFrom(1);
-            Assert.Equal(total, frames.Count);
-            for (int index = 0; index < frames.Count; index++)
-            {
-                Assert.Equal(index + 1L, frames[index].Seq);
-            }
-        }
-
         // C9：整场覆盖 8 局 —— 8 条 RoundStarted、8 条 RoundEnded、1 条 GameEnded。
         IReadOnlyList<StreamFrame> all = panorama.GetFramesFrom(1);
         Assert.Equal(8, all.Count(frame => frame.Kind == StreamEventKind.RoundStarted));
         Assert.Equal(8, all.Count(frame => frame.Kind == StreamEventKind.RoundEnded));
         Assert.Single(all, frame => frame.Kind == StreamEventKind.GameEnded);
 
-        // C4/C9：座位流与观战流逐帧同 seq，载荷只在三条手牌类上按策略不同。
-        Assert.Equal(all.Select(frame => frame.Seq), factory.ForSeat(0).GetFramesFrom(1).Select(frame => frame.Seq));
-        Assert.Equal(all.Select(frame => frame.Seq), factory.ForSeat(3).GetFramesFrom(1).Select(frame => frame.Seq));
-        Assert.Equal(all.Select(frame => frame.Seq), factory.ForSpectator().GetFramesFrom(1).Select(frame => frame.Seq));
+        // C9/C11：六条流都保留了整场帧；请求帧只投目标座与全景，故其余流的帧是全景的子序列
+        // （seq 不改号、不复用，唯一缺失是发给他人的请求打开帧）。
+        ISessionStream[] streams = SixStreams(factory);
+        Assert.Equal(6, streams.Length);
+        for (int streamIndex = 0; streamIndex < streams.Length; streamIndex++)
+        {
+            ISessionStream stream = streams[streamIndex];
+            Assert.Equal(total, stream.LastSeq);
+            StreamFrame[] expected =
+            [
+                .. all.Where(frame => frame.Kind != StreamEventKind.RequestOpened
+                    || stream.Visibility.CanSeeRequestOpened(RequestSeatOf(frame))),
+            ];
+            IReadOnlyList<StreamFrame> frames = stream.GetFramesFrom(1);
+            Assert.Equal(expected.Select(frame => frame.Seq), frames.Select(frame => frame.Seq));
+            Assert.Equal(expected.Select(frame => frame.Kind), frames.Select(frame => frame.Kind));
+            for (int index = 0; index < frames.Count; index++)
+            {
+                Assert.Equal(expected[index].Tick, frames[index].Tick);
+            }
+        }
+
+        // C4/C11：身份盲观战零请求帧；座位流只有自己座位的请求帧；全景持有全部请求帧。
+        int requestTotal = all.Count(frame => frame.Kind == StreamEventKind.RequestOpened);
+        Assert.True(requestTotal > 0, "整场没有请求帧，C11 断言可能空转。");
+        Assert.DoesNotContain(
+            factory.ForSpectator().GetFramesFrom(1),
+            frame => frame.Kind == StreamEventKind.RequestOpened);
+        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            StreamFrame[] requests =
+            [
+                .. factory.ForSeat(seat).GetFramesFrom(1)
+                    .Where(frame => frame.Kind == StreamEventKind.RequestOpened),
+            ];
+            Assert.NotEmpty(requests);
+            Assert.All(requests, frame => Assert.Equal(seat, RequestSeatOf(frame)));
+        }
 
         // C9：整场重放两次结果一致（只读快照、不破坏缓存）。
         Assert.Equal(total, factory.ForPanorama().GetFramesFrom(1).Count);
@@ -147,6 +167,9 @@ public sealed class StreamRetentionTests
         // C9：流层整场保留在内存，没有磁盘 spool 入口。
         Assert.Empty(offenders);
     }
+
+    /// <summary>请求打开帧的 payload 第 9 字节是请求座位（布局：requestId 8B + seat u8 + …）。</summary>
+    private static byte RequestSeatOf(StreamFrame frame) => frame.Payload.Span[8];
 
     private static ISessionStream[] SixStreams(ISessionStreamFactory factory) =>
     [

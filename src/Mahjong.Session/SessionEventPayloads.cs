@@ -99,3 +99,17 @@ public readonly record struct SeatStateChangedPayload(byte Seat, byte State);
 /// <param name="HorseSeat">马牌座位 0–3，口径为 <c>tile.Id % 4</c>。</param>
 /// <param name="TileId">马牌的物理牌 id 1–136。</param>
 public readonly record struct HorseRevealedPayload(byte HorseSeat, ushort TileId);
+
+/// <summary>
+/// 摊牌的 payload：座位与该座手牌的物理牌 id 序列。公开事件，四座与观战者同一载荷，
+/// 不像发牌那样按 viewer 降级成只有张数。
+/// </summary>
+/// <param name="Seat">摊牌座位 0–3。</param>
+/// <param name="Count">手牌张数。</param>
+/// <param name="TileIds">手牌物理牌 id，长度恒等于 <paramref name="Count"/>。</param>
+public readonly record struct RevealPayload(byte Seat, byte Count, ushort[] TileIds);
+
+/// <summary>手牌张数的 payload：座位与当前手牌张数（2 字节）。</summary>
+/// <param name="Seat">座位 0–3。</param>
+/// <param name="Count">该座位当前手牌张数。</param>
+public readonly record struct HandCountPayload(byte Seat, byte Count);

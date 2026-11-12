@@ -6,6 +6,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Mahjong.Tests" />
+    <!-- 客户端复用 HeartbeatMonitor 的 5s Ping/15s 判死计时（U6-r2 M3），不新造第二套计时语义。 -->
+    <InternalsVisibleTo Include="Mahjong.Client" />
   </ItemGroup>
 
 </Project>

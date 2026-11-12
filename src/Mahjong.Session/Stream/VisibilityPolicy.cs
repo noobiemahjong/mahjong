@@ -1,8 +1,10 @@
 namespace Mahjong.Session.Stream;
 
 /// <summary>
-/// 可见性策略：一条流的视角与座位。它是 <see cref="StreamEventKind.Deal"/>、<see cref="StreamEventKind.HandSync"/>、
-/// <see cref="StreamEventKind.Drew"/> 三条编码分支的唯一判据，编码侧不自行比较座位值。
+/// 可见性策略：一条流的视角与座位。它是可见性的唯一判据，分两层作用：
+/// 手牌类 <see cref="StreamEventKind.Deal"/>、<see cref="StreamEventKind.HandSync"/>、<see cref="StreamEventKind.Drew"/>
+/// 由编码侧按 <see cref="CanSeeTileOf"/> 降级 payload；<see cref="StreamEventKind.RequestOpened"/> 由流层按
+/// <see cref="CanSeeRequestOpened"/> 决定是否产帧。编码侧与流层都不自行比较座位值。
 /// 实例由 <see cref="SessionStreamFactory"/> 创建，不可变。
 /// </summary>
 public sealed class VisibilityPolicy
@@ -56,6 +58,16 @@ public sealed class VisibilityPolicy
     public bool CanSeeTileOf(byte ownerSeat) => Kind switch
     {
         StreamVisibility.Seat => Seat == ownerSeat,
+        StreamVisibility.Panorama => true,
+        _ => false,
+    };
+
+    /// <summary>本流能否收到 <paramref name="targetSeat"/> 打开的请求帧（<see cref="StreamEventKind.RequestOpened"/>）。</summary>
+    /// <param name="targetSeat">请求的目标座位 0–3，取源事件里请求快照的座位。</param>
+    /// <returns>座位视角只在同一座位为 <c>true</c>；观战恒为 <c>false</c>；全景恒为 <c>true</c>。</returns>
+    internal bool CanSeeRequestOpened(byte targetSeat) => Kind switch
+    {
+        StreamVisibility.Seat => Seat == targetSeat,
         StreamVisibility.Panorama => true,
         _ => false,
     };

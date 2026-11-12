@@ -562,7 +562,7 @@ public sealed partial class GameSession
 
     /// <summary>
     /// 自摸与抢杠共用的结算尾段（T-2 §4 第 2–5 步）：②跟庄 → ③连庄奖励 → ④中马 →
-    /// ⑤取样 delta/actionType → Release → 写回镜像 → 产 RoundEnded；返回下一局庄家（= 赢家）。
+    /// ⑤取样 delta/actionType → Release → 写回镜像 → 赢家摊牌(0x1B) → 产 RoundEnded；返回下一局庄家（= 赢家）。
     /// 中马步：墙头取一张进 <see cref="GameState.Revealed"/>，同 tick 产 <see cref="SessionEventKind.HorseRevealed"/>；
     /// 墙空或无变体时整步跳过；事件恒在 RoundEnded 之前、同 tick。
     /// </summary>
@@ -602,6 +602,9 @@ public sealed partial class GameSession
         _scores.Release();
         WriteBackScores();
         RoundResult result = new(roundNo, bankerSeat, winnerSeat, actionType, delta, CopyScores(_scores.TotalScores));
+
+        // ⑤前：摊牌（0x1B）——同 tick、RoundEnded 之前，按赢家座位逐座给出手牌；公开事件，六条流同载荷。
+        _events.EmitReveal(_scheduler.Tick, winnerSeat, _state.Players[winnerSeat].Hand.Items);
         _events.EmitRoundEnded(_scheduler.Tick, (sbyte)result.WinnerSeat, result.ScoreDelta, result.ActionType);
         return result.WinnerSeat;
     }
@@ -688,7 +691,10 @@ public sealed partial class GameSession
         return index < 0 ? 0 : _dealerStreakBonus[index];
     }
 
-    /// <summary>流局结算：回滚本局暂存再 Release（净 0），写回镜像，产 RoundEnded(-1, 全 0, None)。庄家与连庄次数都不变。</summary>
+    /// <summary>
+    /// 流局结算：回滚本局暂存再 Release（净 0），写回镜像，四家摊牌(0x1B)，产 RoundEnded(-1, 全 0, None)。
+    /// 庄家与连庄次数都不变。
+    /// </summary>
     private void CompleteDrawRound(byte roundNo, byte bankerSeat)
     {
         _scores.RollbackRound();
@@ -702,6 +708,13 @@ public sealed partial class GameSession
             new short[GameState.PlayerCount],
             CopyScores(_scores.TotalScores));
         sbyte emittedWinner = result.IsDraw ? (sbyte)-1 : (sbyte)result.WinnerSeat;
+
+        // 流局摊牌（0x1B）：四家全 emit，座位升序，同 tick、RoundEnded 之前；公开事件，六条流同载荷。
+        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            _events.EmitReveal(_scheduler.Tick, seat, _state.Players[seat].Hand.Items);
+        }
+
         _events.EmitRoundEnded(_scheduler.Tick, emittedWinner, result.ScoreDelta, result.ActionType);
     }
 

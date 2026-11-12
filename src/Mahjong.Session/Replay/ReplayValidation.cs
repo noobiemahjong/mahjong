@@ -93,8 +93,8 @@ internal static class ReplayValidation
     /// <summary>事件类型的下界（RoundStarted）。</summary>
     private const byte FirstEventType = (byte)StreamEventKind.RoundStarted;
 
-    /// <summary>事件类型的上界（HorseRevealed）。</summary>
-    private const byte LastEventType = (byte)StreamEventKind.HorseRevealed;
+    /// <summary>事件类型的上界（HandCount）。</summary>
+    private const byte LastEventType = (byte)StreamEventKind.HandCount;
 
     /// <summary>检查一整个回放文件的字节段。</summary>
     /// <param name="data">文件全部字节。</param>
@@ -274,7 +274,7 @@ internal static class ReplayValidation
                 throw ReplayFormatException.At(
                     ReplayErrorKind.FrameType,
                     typeOffset,
-                    expected: "顶层 0x01 或 0x10–0x1A",
+                    expected: "顶层 0x01 或 0x10–0x1C",
                     actual: "0x" + type.ToString("X2", CultureInfo.InvariantCulture));
             }
 
@@ -333,7 +333,7 @@ internal static class ReplayValidation
                 throw ReplayFormatException.At(
                     ReplayErrorKind.FrameType,
                     typeOffset,
-                    expected: "子帧 0x03 或 0x10–0x1A",
+                    expected: "子帧 0x03 或 0x10–0x1C",
                     actual: "0x" + type.ToString("X2", CultureInfo.InvariantCulture));
             }
 
@@ -359,7 +359,7 @@ internal static class ReplayValidation
         }
     }
 
-    /// <summary>判断子帧类型是否可入回放：Deal 与 0x10–0x1A；HandSync 与未知类型拒读。</summary>
+    /// <summary>判断子帧类型是否可入回放：Deal 与 0x10–0x1C；HandSync 与未知类型拒读。</summary>
     /// <param name="type">子帧类型字节。</param>
     /// <returns>可展开为真。</returns>
     private static bool IsSubFrameType(byte type) =>
@@ -430,11 +430,18 @@ internal static class ReplayValidation
             case (byte)StreamEventKind.HorseRevealed:
                 length = 3;
                 break;
+            case (byte)StreamEventKind.Reveal:
+                RequireSubFrameBytes(available, 2, typeOffset, "Reveal 头");
+                length = 2 + (data[start + 1] * 2);
+                break;
+            case (byte)StreamEventKind.HandCount:
+                length = 2;
+                break;
             default:
                 throw ReplayFormatException.At(
                     ReplayErrorKind.FrameType,
                     typeOffset,
-                    expected: "子帧 0x03 或 0x10–0x1A",
+                    expected: "子帧 0x03 或 0x10–0x1C",
                     actual: "0x" + type.ToString("X2", CultureInfo.InvariantCulture));
         }
 

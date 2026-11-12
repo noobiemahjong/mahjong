@@ -48,4 +48,10 @@ public enum StreamEventKind : byte
 
     /// <summary>翻马：马牌座位与物理牌 id；四座与观战者同一载荷。</summary>
     HorseRevealed = 0x1A,
+
+    /// <summary>摊牌：座位与手牌物理牌 id 序列；四座与观战者同一载荷，不做可见性降级。</summary>
+    Reveal = 0x1B,
+
+    /// <summary>手牌张数：座位与张数，2 字节；广播四流同载荷。</summary>
+    HandCount = 0x1C,
 }

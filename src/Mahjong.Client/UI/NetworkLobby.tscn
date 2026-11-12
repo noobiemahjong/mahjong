@@ -1,0 +1,65 @@
+[gd_scene format=3 uid="uid://jmkk8r8lqcmo"]
+
+[ext_resource type="Script" path="res://UI/NetworkLobby.cs" id="1_buv6d"]
+
+[node name="NetworkLobby" type="Control" unique_id=40029026]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_buv6d")
+
+[node name="Title" type="Label" parent="." unique_id=859389293]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 24.0
+offset_right = 640.0
+offset_bottom = 64.0
+theme_override_font_sizes/font_size = 28
+text = "局域网大厅"
+
+[node name="StatusLine" type="Label" parent="." unique_id=233466837]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 80.0
+offset_right = 1240.0
+offset_bottom = 116.0
+theme_override_font_sizes/font_size = 16
+
+[node name="SeatLine" type="Label" parent="." unique_id=782652608]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 130.0
+offset_right = 1240.0
+offset_bottom = 166.0
+theme_override_font_sizes/font_size = 16
+text = "座位：—"
+
+[node name="LobbyLine" type="Label" parent="." unique_id=1080985244]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 175.0
+offset_right = 1240.0
+offset_bottom = 211.0
+theme_override_font_sizes/font_size = 16
+text = "大厅：—"
+
+[node name="ReadyButton" type="Button" parent="." unique_id=1074174228]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 240.0
+offset_right = 200.0
+offset_bottom = 290.0
+theme_override_font_sizes/font_size = 16
+text = "准备"
+
+[node name="StartButton" type="Button" parent="." unique_id=628518010]
+layout_mode = 0
+offset_left = 220.0
+offset_top = 240.0
+offset_right = 420.0
+offset_bottom = 290.0
+theme_override_font_sizes/font_size = 16
+text = "开始对局"

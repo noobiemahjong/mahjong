@@ -6,6 +6,7 @@ namespace Mahjong.Tests.Session.Stream;
 
 /// <summary>
 /// seq 与增量读取契约：13 个事件各占一个 seq、从 1 起连续；六条流对同一事件取同一 seq；
+/// 请求打开帧只投目标座与全景，其余流整帧缺失且不复用该 seq；
 /// Drain(n) 只返回 Seq &gt; n 的帧且不移动流内游标；GetFramesFrom(n) 含 seq == n。
 /// 期望值全部手写自 T-1 §4，不调用被测实现生成。
 /// </summary>
@@ -18,28 +19,43 @@ public sealed class StreamSeqTests
         StreamTestData.AppendAllKinds(source);
         var factory = new SessionStreamFactory(source);
 
-        // C4：六条流（4 座 + 观战 + 全景）对同一事件取同一 seq；每条流都完整持有 13 帧。
-        long[] expectedSeq = [.. Enumerable.Range(1, 13).Select(value => (long)value)];
+        // C4：六条流（4 座 + 观战 + 全景）对同一事件取同一 seq；C11：请求帧（第 8 条）只投目标座 2 与全景。
+        long[] allSeq = [.. Enumerable.Range(1, 13).Select(value => (long)value)];
+        long[] withoutRequest = [.. allSeq.Where(seq => seq != 8)];
         ISessionStream[] streams = SixStreams(factory);
         Assert.Equal(6, streams.Length);
         for (int streamIndex = 0; streamIndex < streams.Length; streamIndex++)
         {
-            IReadOnlyList<StreamFrame> frames = streams[streamIndex].GetFramesFrom(1);
-            Assert.Equal(13, frames.Count);
+            ISessionStream stream = streams[streamIndex];
+            long[] expectedSeq = stream.Visibility.CanSeeRequestOpened(StreamTestData.DefaultSeat)
+                ? allSeq
+                : withoutRequest;
+            IReadOnlyList<StreamFrame> frames = stream.GetFramesFrom(1);
+            Assert.Equal(expectedSeq.Length, frames.Count);
             Assert.Equal(expectedSeq, frames.Select(frame => frame.Seq).ToArray());
             Assert.Equal(expectedSeq, frames.Select(frame => frame.Tick).ToArray());
-            Assert.Equal(13L, streams[streamIndex].LastSeq);
+            Assert.Equal(13L, stream.LastSeq);
         }
 
-        // C4：同一事件的 Seq 跨流相同，Payload 只允许在 Deal/HandSync/Drew 三条降级分支上不同。
-        for (int eventIndex = 0; eventIndex < 13; eventIndex++)
+        // C4/C11：同一事件 Seq/Tick/种类跨流相同；不可见的请求帧在对应流上整帧缺失，不存在 0B 帧或 seq 改号。
+        IReadOnlyList<StreamFrame> panoramaFrames = streams[5].GetFramesFrom(1);
+        Assert.Equal(13, panoramaFrames.Count);
+        foreach (StreamFrame reference in panoramaFrames)
         {
-            StreamEventKind kind = streams[5].GetFramesFrom(1)[eventIndex].Kind;
-            long seq = streams[5].GetFramesFrom(1)[eventIndex].Seq;
-            for (int streamIndex = 0; streamIndex < streams.Length; streamIndex++)
+            foreach (ISessionStream stream in streams)
             {
-                Assert.Equal(seq, streams[streamIndex].GetFramesFrom(1)[eventIndex].Seq);
-                Assert.Equal(kind, streams[streamIndex].GetFramesFrom(1)[eventIndex].Kind);
+                StreamFrame[] matches =
+                [
+                    .. stream.GetFramesFrom(1).Where(frame => frame.Seq == reference.Seq),
+                ];
+                bool visible = reference.Kind != StreamEventKind.RequestOpened
+                    || stream.Visibility.CanSeeRequestOpened(StreamTestData.DefaultSeat);
+                Assert.Equal(visible, matches.Length == 1);
+                if (matches.Length == 1)
+                {
+                    Assert.Equal(reference.Kind, matches[0].Kind);
+                    Assert.Equal(reference.Tick, matches[0].Tick);
+                }
             }
         }
     }

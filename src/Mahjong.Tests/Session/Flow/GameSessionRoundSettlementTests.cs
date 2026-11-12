@@ -748,11 +748,14 @@ public sealed class GameSessionRoundSettlementTests
                 revealedRounds++;
                 HorseRevealedPayload horse = SessionEventPayloadReader.ReadHorseRevealed(driver.Events[index]);
 
-                // 顺序：HorseRevealed 紧邻 RoundEnded 之前、同 tick（RequestClosed < HorseRevealed < RoundEnded）。
-                Assert.True(index + 1 < driver.Events.Count);
-                SessionEvent next = driver.Events[index + 1];
+                // 顺序：HorseRevealed → Reveal(0x1B) → RoundEnded，同一 tick（RequestClosed < HorseRevealed < Reveal < RoundEnded）。
+                Assert.True(index + 2 < driver.Events.Count);
+                SessionEvent reveal = driver.Events[index + 1];
+                SessionEvent next = driver.Events[index + 2];
+                Assert.Equal(SessionEventKind.Reveal, reveal.Kind);
                 Assert.Equal(SessionEventKind.RoundEnded, next.Kind);
                 Assert.Equal(driver.Events[index].Tick, next.Tick);
+                Assert.Equal(driver.Events[index].Tick, reveal.Tick);
 
                 // 载荷：物理牌 1–136，马座位 = 物理 id % 4；位与命中一致（一位规则，未命中不置位）。
                 Assert.InRange(horse.TileId, (ushort)1, (ushort)136);

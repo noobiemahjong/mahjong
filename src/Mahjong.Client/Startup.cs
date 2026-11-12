@@ -1,5 +1,8 @@
 using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using Godot;
+using Mahjong.Client.Network;
 using Mahjong.Core.Content;
 using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Protocol;
@@ -13,8 +16,12 @@ namespace Mahjong.Client;
 /// 客户端入口场景的根节点。普通启动打印就绪标记后延迟切到本地对局场景。
 /// 带 <c>--smoke</c> 时加载内容目录与查表、打印 contentHash 与表条目数，固定帧数后以 0 退出。
 /// 带 <c>--autoplay</c> 时跳过 UI，用四 Bot 会话同步跑完 8 局，打印终局标记后按结果退出。
-/// 带 <c>--record</c> 时按同一套会话事件写回放文件，可与 <c>--autoplay</c> 组合，不能与 <c>--smoke</c> 或 <c>--replay</c> 同给。
-/// 带 <c>--replay &lt;path&gt;</c> 时切到只读回放播放器场景，不建会话、不写盘，也不能与 <c>--record</c>/<c>--smoke</c>/<c>--autoplay</c> 同给。
+/// 带 <c>--record</c> 时按同一套会话事件写回放文件，与 <c>--autoplay</c> 或普通启动组合。
+/// 带 <c>--replay &lt;path&gt;</c> 时切到只读回放播放器场景，不建会话、不写盘。
+/// 带 <c>--host</c>/(<c>--join</c>|<c>--spectate</c>) 时进入局域网房主/加入模式，切到对应占位场景（T-2 §7）。
+/// 启动模式按 D-M2-54 的优先级只取首个命中：<c>--autoplay</c>→<c>--smoke</c>→<c>--replay</c>→<c>--host</c>→
+/// <c>--join</c>→<c>--spectate</c>→普通；其余命中项打一行 stderr 后忽略。
+/// 三种网络模式同给、<c>--replay</c> 与 <c>--record</c> 同给、端口缺值/越界均以 1 退出。
 /// 内容或查表加载失败时打印原因并以非 0 退出，供 AOT 冒烟脚本判定导出产物可用。
 /// </summary>
 public partial class Startup : Node
@@ -22,7 +29,7 @@ public partial class Startup : Node
     /// <summary>触发冒烟模式的命令行参数。</summary>
     private const string SmokeArgument = "--smoke";
 
-    /// <summary>触发无 UI 自动对局模式的命令行参数；与 <c>--smoke</c> 同时给出时优先。</summary>
+    /// <summary>触发无 UI 自动对局模式的命令行参数；优先级最高。</summary>
     private const string AutoplayArgument = "--autoplay";
 
     /// <summary>开启回放录制的命令行参数；紧随其后的 token 是回放目录。</summary>
@@ -30,6 +37,24 @@ public partial class Startup : Node
 
     /// <summary>回放播放参数；紧随其后的 token 是 .mjr 文件路径。</summary>
     private const string ReplayArgument = "--replay";
+
+    /// <summary>房主模式参数；房间码与发现端口由 <c>--room</c>/<c>--discovery-port</c> 给出。</summary>
+    internal const string HostArgument = "--host";
+
+    /// <summary>加入模式参数；紧随其后的 token 是房主 IPv4 地址。</summary>
+    internal const string JoinArgument = "--join";
+
+    /// <summary>观战模式参数；紧随其后的 token 是房主 IPv4 地址。</summary>
+    internal const string SpectateArgument = "--spectate";
+
+    /// <summary>房主模式的房间码参数；空串或 6 个可见 ASCII 字符。</summary>
+    internal const string RoomArgument = "--room";
+
+    /// <summary>房主模式的 UDP 发现端口参数；缺省 47777。</summary>
+    internal const string DiscoveryPortArgument = "--discovery-port";
+
+    /// <summary>三个网络模式共用的 TCP 游戏端口参数；必填。</summary>
+    internal const string GamePortArgument = "--game-port";
 
     /// <summary>没有显式目录时的回放目录，按 user:// 解析后交给回放路径解析。</summary>
     private const string DefaultReplayDirectory = "user://replays";
@@ -42,6 +67,12 @@ public partial class Startup : Node
 
     /// <summary>回放播放场景；由 <c>--replay</c> 分支在 <c>_Ready</c> 结束后延迟切入。</summary>
     internal const string ReplayScenePath = "res://ReplayPlayer.tscn";
+
+    /// <summary>房主占位场景（T-2 §7）。</summary>
+    internal const string LanHostScenePath = "res://UI/LanHost.tscn";
+
+    /// <summary>加入/观战占位场景（T-2 §7）。</summary>
+    internal const string NetworkLobbyScenePath = "res://UI/NetworkLobby.tscn";
 
     /// <summary>自动对局的固定种子；同 seed 同输入序列得到同一场对局。</summary>
     private const ulong AutoplaySeed = 20261031UL;
@@ -56,11 +87,9 @@ public partial class Startup : Node
     private const int AutoplayRoundCount = 8;
 
     /// <summary>全景观察座位：事件编码不做可见性过滤。</summary>
-    private const byte FullViewSeat = 255;
+    private const byte FullViewSeat = byte.MaxValue;
 
     private bool _smokeMode;
-    private bool _autoplayMode;
-    private bool _replayMode;
     private bool _failed;
     private int _elapsedFrames;
 
@@ -73,6 +102,15 @@ public partial class Startup : Node
     /// <summary>命令行给出的回放文件路径；由 <c>--replay</c> 决定，播放器场景只读该值。</summary>
     internal static string ReplayFilePath { get; private set; } = string.Empty;
 
+    /// <summary>房主模式的启动参数；只由 <c>--host</c> 分支写入，房主场景只读。</summary>
+    internal static LanHostOptions? HostOptions { get; private set; }
+
+    /// <summary>已启动的房主模式句柄；只由 <c>--host</c> 分支写入，房主场景只读。</summary>
+    internal static LanHostMode? HostMode { get; private set; }
+
+    /// <summary>加入/观战的目标与角色；只由 <c>--join</c>/<c>--spectate</c> 分支写入。</summary>
+    internal static LanJoinOptions? JoinOptions { get; private set; }
+
     public override void _Ready()
     {
         GD.Print("M0.1 START");
@@ -80,73 +118,81 @@ public partial class Startup : Node
         // 引擎把 -- 之后的自定义参数拆进用户参数，导出版直接传参时则落在普通参数里，两处都要认。
         string[] arguments = OS.GetCmdlineArgs();
         string[] userArguments = OS.GetCmdlineUserArgs();
-        _smokeMode = HasArgument(arguments, SmokeArgument)
-            || HasArgument(userArguments, SmokeArgument);
-        _autoplayMode = HasArgument(arguments, AutoplayArgument)
-            || HasArgument(userArguments, AutoplayArgument);
+        ParsedArguments parsed = ParseArguments(arguments, userArguments);
 
-        // 选项解析也走双通道，普通参数（-- 之前）优先于用户参数。
-        OptionValue recordOption = ParseOptionValue(arguments, RecordArgument);
-        if (!recordOption.Present)
+        // 三种网络模式互斥：同给时没有「更高优先级」，一律退出 1（D-M2-54）。
+        int networkModes = (parsed.Host ? 1 : 0) + (parsed.Join.Present ? 1 : 0) + (parsed.Spectate.Present ? 1 : 0);
+        if (networkModes > 1)
         {
-            recordOption = ParseOptionValue(userArguments, RecordArgument);
-        }
-
-        OptionValue replayOption = ParseOptionValue(arguments, ReplayArgument);
-        if (!replayOption.Present)
-        {
-            replayOption = ParseOptionValue(userArguments, ReplayArgument);
-        }
-
-        if (!TryApplyRecord(recordOption, arguments, userArguments))
-        {
+            GD.PrintErr($"{HostArgument}/{JoinArgument}/{SpectateArgument} 不能同时使用。");
+            GetTree().Quit(1);
             return;
         }
 
-        if (!TryApplyReplay(replayOption))
+        // 回放与录制互斥：同时给出时退出 1（D-M2-54）。
+        if (parsed.Replay.Present && parsed.Record.Present)
         {
+            GD.PrintErr($"{ReplayArgument} 不能与 {RecordArgument} 同时使用。");
+            GetTree().Quit(1);
             return;
         }
 
-        if (_autoplayMode)
+        StartupMode mode = ResolveMode(parsed);
+        WarnUnusedOptions(parsed, mode);
+
+        switch (mode)
         {
-            // --autoplay 优先于 --smoke：两者同时给出时不切 UI，也不跑冒烟模式。
-            RunAutoplay();
-            return;
+            case StartupMode.Autoplay:
+                if (!TryApplyRecord(parsed.Record))
+                {
+                    return;
+                }
+
+                RunAutoplay();
+                return;
+
+            case StartupMode.Smoke:
+                _smokeMode = true;
+                RunSmoke();
+                return;
+
+            case StartupMode.Replay:
+                if (!TryApplyReplay(parsed.Replay))
+                {
+                    return;
+                }
+
+                Callable.From(OpenReplay).CallDeferred();
+                return;
+
+            case StartupMode.Host:
+                if (!TryStartHost(parsed.Room, parsed.DiscoveryPort, parsed.GamePort))
+                {
+                    return;
+                }
+
+                Callable.From(OpenLanHost).CallDeferred();
+                return;
+
+            case StartupMode.Join:
+            case StartupMode.Spectate:
+                if (!TryStartJoin(mode, parsed.Join, parsed.Spectate, parsed.GamePort))
+                {
+                    return;
+                }
+
+                Callable.From(OpenNetworkLobby).CallDeferred();
+                return;
+
+            default:
+                if (!TryApplyRecord(parsed.Record))
+                {
+                    return;
+                }
+
+                Callable.From(OpenLocalGame).CallDeferred();
+                return;
         }
-
-        if (_smokeMode)
-        {
-            try
-            {
-                string contentDirectory = ContentPaths.Resolve();
-                ContentCatalog content = ContentCatalog.Load(contentDirectory);
-
-                // 内容目录在查表之前打印：启动耗时以这一行为终点，查表耗时单独看 TABLES OK。
-                GD.Print($"CONTENT OK {content.ContentHashHex}");
-
-                TableCatalog tables = TableCatalog.Load(Path.Combine(contentDirectory, "tables"));
-                PrintTableCounts(tables);
-                GD.Print("M0.1 SMOKE OK");
-            }
-            catch (Exception exception)
-            {
-                GD.PrintErr($"M0.1 SMOKE FAILED: {exception.GetType().Name}: {exception.Message}");
-                _failed = true;
-                GetTree().Quit(1);
-            }
-
-            return;
-        }
-
-        // 延迟到本帧 _Ready 之后切场景：同步 ChangeSceneToFile 会切断当前场景的初始化。
-        if (_replayMode)
-        {
-            Callable.From(OpenReplay).CallDeferred();
-            return;
-        }
-
-        Callable.From(OpenLocalGame).CallDeferred();
     }
 
     public override void _Process(double delta)
@@ -161,6 +207,32 @@ public partial class Startup : Node
         {
             // 默认退出码 0；冒烟成功路径的 stderr 只有 Godot 引擎的证书存储错误，由 tools/aot-smoke 的白名单整段匹配。
             GetTree().Quit();
+        }
+    }
+
+    /// <summary>
+    /// 冒烟模式：加载内容目录与查表，打印 <c>CONTENT OK</c>/<c>TABLES OK</c>/<c>M0.1 SMOKE OK</c>；
+    /// 失败打印原因、置失败标记并以 1 退出（退出前的帧计数停止）。
+    /// </summary>
+    private void RunSmoke()
+    {
+        try
+        {
+            string contentDirectory = ContentPaths.Resolve();
+            ContentCatalog content = ContentCatalog.Load(contentDirectory);
+
+            // 内容目录在查表之前打印：启动耗时以这一行为终点，查表耗时单独看 TABLES OK。
+            GD.Print($"CONTENT OK {content.ContentHashHex}");
+
+            TableCatalog tables = TableCatalog.Load(Path.Combine(contentDirectory, "tables"));
+            PrintTableCounts(tables);
+            GD.Print("M0.1 SMOKE OK");
+        }
+        catch (Exception exception)
+        {
+            GD.PrintErr($"M0.1 SMOKE FAILED: {exception.GetType().Name}: {exception.Message}");
+            _failed = true;
+            GetTree().Quit(1);
         }
     }
 
@@ -333,14 +405,12 @@ public partial class Startup : Node
     }
 
     /// <summary>
-    /// 校验并落地 <c>--record</c>：缺失取值、与 <c>--replay</c> 或 <c>--smoke</c> 同给时打印原因并以 1 退出；
-    /// 通过后记下目录原值，录制装配留给自动对局与本地对局场景。
+    /// 校验并落地 <c>--record</c>：缺失取值时打印原因并以 1 退出；通过后记下目录原值，
+    /// 录制装配留给自动对局与本地对局场景。与 <c>--replay</c> 的互斥在 <see cref="_Ready"/> 统一判定。
     /// </summary>
     /// <param name="recordOption">解析出的 <c>--record</c> 结果。</param>
-    /// <param name="arguments">普通参数通道。</param>
-    /// <param name="userArguments">用户参数通道。</param>
     /// <returns>可以继续启动时为 true；已打印失败并请求退出时为 false。</returns>
-    private bool TryApplyRecord(OptionValue recordOption, string[] arguments, string[] userArguments)
+    private bool TryApplyRecord(OptionValue recordOption)
     {
         if (!recordOption.Present)
         {
@@ -354,20 +424,6 @@ public partial class Startup : Node
             return false;
         }
 
-        if (HasArgument(arguments, ReplayArgument) || HasArgument(userArguments, ReplayArgument))
-        {
-            GD.PrintErr($"{RecordArgument} 不能与 {ReplayArgument} 同时使用。");
-            GetTree().Quit(1);
-            return false;
-        }
-
-        if (_smokeMode)
-        {
-            GD.PrintErr($"{RecordArgument} 不能与 {SmokeArgument} 同时使用。");
-            GetTree().Quit(1);
-            return false;
-        }
-
         RecordEnabled = true;
         ReplayDirectory = recordOption.Value;
         GD.Print($"RECORD ON {recordOption.Value}");
@@ -375,18 +431,13 @@ public partial class Startup : Node
     }
 
     /// <summary>
-    /// 校验并落地 <c>--replay</c>：缺失取值、与 <c>--record</c>/<c>--smoke</c>/<c>--autoplay</c> 同给时打印原因并以 1 退出；
-    /// 通过后记下文件路径，播放器场景在 <c>_Ready</c> 结束后延迟切入。
+    /// 校验并落地 <c>--replay</c>：缺失取值时打印原因并以 1 退出；通过后记下文件路径，
+    /// 播放器场景在 <c>_Ready</c> 结束后延迟切入。
     /// </summary>
     /// <param name="replayOption">解析出的 <c>--replay</c> 结果。</param>
     /// <returns>可以继续启动时为 true；已打印失败并请求退出时为 false。</returns>
     private bool TryApplyReplay(OptionValue replayOption)
     {
-        if (!replayOption.Present)
-        {
-            return true;
-        }
-
         if (replayOption.MissingValue)
         {
             GD.PrintErr($"{ReplayArgument} 需要一个回放文件参数。");
@@ -394,37 +445,271 @@ public partial class Startup : Node
             return false;
         }
 
-        if (RecordEnabled)
-        {
-            GD.PrintErr($"{ReplayArgument} 不能与 {RecordArgument} 同时使用。");
-            GetTree().Quit(1);
-            return false;
-        }
-
-        if (_smokeMode)
-        {
-            GD.PrintErr($"{ReplayArgument} 不能与 {SmokeArgument} 同时使用。");
-            GetTree().Quit(1);
-            return false;
-        }
-
-        if (_autoplayMode)
-        {
-            GD.PrintErr($"{ReplayArgument} 不能与 {AutoplayArgument} 同时使用。");
-            GetTree().Quit(1);
-            return false;
-        }
-
-        _replayMode = true;
         ReplayFilePath = replayOption.Value;
         return true;
     }
+
+    /// <summary>
+    /// 校验并启动房主模式：<c>--game-port</c> 必填（缺值/越界退 1）、<c>--discovery-port</c> 缺省 47777、
+    /// <c>--room</c> 空串或 6 个可见 ASCII（非法抛 <see cref="ArgumentOutOfRangeException"/>，按 D-M2-49 不上抛为退出码）。
+    /// 宿主/发现端口启动失败打印原因并以 1 退出（T-5 §1）。
+    /// </summary>
+    /// <param name="roomOption">解析出的 <c>--room</c> 结果。</param>
+    /// <param name="discoveryOption">解析出的 <c>--discovery-port</c> 结果。</param>
+    /// <param name="gamePortOption">解析出的 <c>--game-port</c> 结果。</param>
+    /// <returns>房主已启动返回 true；已打印失败并请求退出时为 false。</returns>
+    private bool TryStartHost(OptionValue roomOption, OptionValue discoveryOption, OptionValue gamePortOption)
+    {
+        if (!TryReadRequiredPort(gamePortOption, GamePortArgument, out int gamePort))
+        {
+            return false;
+        }
+
+        int discoveryPort = LanHostOptions.DefaultDiscoveryPort;
+        if (discoveryOption.Present && !TryReadPort(discoveryOption, DiscoveryPortArgument, out discoveryPort))
+        {
+            return false;
+        }
+
+        string roomCode = ResolveRoomCode(roomOption);
+        try
+        {
+            var options = new LanHostOptions(roomCode, discoveryPort, gamePort);
+            HostMode = LanHostMode.Start(options);
+            HostOptions = options;
+            return true;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            // 非法房间码按 D-M2-49 原样上抛，不折算成退出码。
+            throw;
+        }
+        catch (Exception exception)
+        {
+            GD.PrintErr($"LAN HOST FAILED: {exception.GetType().Name}: {exception.Message}");
+            GetTree().Quit(1);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 校验并落地 <c>--join</c>/<c>--spectate</c>：<c>--game-port</c> 必填（缺值/越界退 1）、
+    /// 地址缺值或不是 IPv4 同样退 1；通过后把目标与角色交给加入场景。
+    /// </summary>
+    /// <param name="mode">当前模式：<c>Join</c> 或 <c>Spectate</c>。</param>
+    /// <param name="joinOption">解析出的 <c>--join</c> 结果。</param>
+    /// <param name="spectateOption">解析出的 <c>--spectate</c> 结果。</param>
+    /// <param name="gamePortOption">解析出的 <c>--game-port</c> 结果。</param>
+    /// <returns>参数合法返回 true；已打印失败并请求退出时为 false。</returns>
+    private bool TryStartJoin(
+        StartupMode mode,
+        OptionValue joinOption,
+        OptionValue spectateOption,
+        OptionValue gamePortOption)
+    {
+        bool spectator = mode == StartupMode.Spectate;
+        string addressArgument = spectator ? SpectateArgument : JoinArgument;
+        OptionValue addressOption = spectator ? spectateOption : joinOption;
+
+        if (!TryReadRequiredPort(gamePortOption, GamePortArgument, out int gamePort))
+        {
+            return false;
+        }
+
+        if (!TryReadAddress(addressOption, addressArgument, out IPAddress address))
+        {
+            return false;
+        }
+
+        JoinOptions = new LanJoinOptions(
+            address,
+            gamePort,
+            spectator ? HandshakeRoles.Spectator : HandshakeRoles.Player);
+        return true;
+    }
+
+    /// <summary>解析一条必填端口选项：缺选项、缺值或越界都打印原因并以 1 退出。</summary>
+    /// <param name="option">解析出的选项结果。</param>
+    /// <param name="name">选项名，用于错误文案。</param>
+    /// <param name="port">成功时的端口值。</param>
+    /// <returns>可继续时 true。</returns>
+    private bool TryReadRequiredPort(OptionValue option, string name, out int port)
+    {
+        port = 0;
+        if (!option.Present)
+        {
+            GD.PrintErr($"{name} 是必需的。");
+            GetTree().Quit(1);
+            return false;
+        }
+
+        return TryReadPort(option, name, out port);
+    }
+
+    /// <summary>解析端口取值：缺值或不在 1–65535 都打印原因并以 1 退出。</summary>
+    /// <param name="option">解析出的选项结果。</param>
+    /// <param name="name">选项名，用于错误文案。</param>
+    /// <param name="port">成功时的端口值。</param>
+    /// <returns>可继续时 true。</returns>
+    private bool TryReadPort(OptionValue option, string name, out int port)
+    {
+        port = 0;
+        if (option.MissingValue)
+        {
+            GD.PrintErr($"{name} 需要一个端口参数。");
+            GetTree().Quit(1);
+            return false;
+        }
+
+        if (!int.TryParse(option.Value, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed)
+            || parsed is < 1 or > 65535)
+        {
+            GD.PrintErr($"{name} 的端口必须是 1-65535：{option.Value}");
+            GetTree().Quit(1);
+            return false;
+        }
+
+        port = parsed;
+        return true;
+    }
+
+    /// <summary>解析加入地址：缺值或不是 IPv4 都打印原因并以 1 退出。</summary>
+    /// <param name="option">解析出的选项结果。</param>
+    /// <param name="name">选项名，用于错误文案。</param>
+    /// <param name="address">成功时的目标地址。</param>
+    /// <returns>可继续时 true。</returns>
+    private bool TryReadAddress(OptionValue option, string name, out IPAddress address)
+    {
+        address = IPAddress.None;
+        if (option.MissingValue)
+        {
+            GD.PrintErr($"{name} 需要一个 IPv4 地址参数。");
+            GetTree().Quit(1);
+            return false;
+        }
+
+        if (!IPAddress.TryParse(option.Value, out IPAddress? parsed)
+            || parsed.AddressFamily != AddressFamily.InterNetwork)
+        {
+            GD.PrintErr($"{name} 需要一个 IPv4 地址：{option.Value}");
+            GetTree().Quit(1);
+            return false;
+        }
+
+        address = parsed;
+        return true;
+    }
+
+    /// <summary>房间码取值：选项缺失或空串表示单房；非空时按 D-M2-49 校验（非法抛 <see cref="ArgumentOutOfRangeException"/>）。</summary>
+    /// <param name="roomOption">解析出的 <c>--room</c> 结果。</param>
+    /// <returns>房间码原值；单房为空串。</returns>
+    private static string ResolveRoomCode(OptionValue roomOption)
+    {
+        if (!roomOption.Present || roomOption.MissingValue)
+        {
+            return LanHostOptions.SingleRoomCode;
+        }
+
+        LanHostOptions.ValidateRoomCode(roomOption.Value);
+        return roomOption.Value;
+    }
+
+    /// <summary>按 D-M2-54 的优先级取首个命中的启动模式。互斥冲突已在调用前判定。</summary>
+    /// <param name="parsed">两条参数通道合并后的结果。</param>
+    /// <returns>本次启动的唯一模式。</returns>
+    private static StartupMode ResolveMode(in ParsedArguments parsed)
+    {
+        if (parsed.Autoplay)
+        {
+            return StartupMode.Autoplay;
+        }
+
+        if (parsed.Smoke)
+        {
+            return StartupMode.Smoke;
+        }
+
+        if (parsed.Replay.Present)
+        {
+            return StartupMode.Replay;
+        }
+
+        if (parsed.Host)
+        {
+            return StartupMode.Host;
+        }
+
+        if (parsed.Join.Present)
+        {
+            return StartupMode.Join;
+        }
+
+        return parsed.Spectate.Present ? StartupMode.Spectate : StartupMode.Normal;
+    }
+
+    /// <summary>对未被选中的模式与无效选项各打一行 stderr 警告，不退出（D-M2-54）。</summary>
+    /// <param name="parsed">两条参数通道合并后的结果。</param>
+    /// <param name="mode">本次启动选中的模式。</param>
+    private static void WarnUnusedOptions(in ParsedArguments parsed, StartupMode mode)
+    {
+        WarnIfUnused(parsed.Autoplay, AutoplayArgument, mode == StartupMode.Autoplay);
+        WarnIfUnused(parsed.Smoke, SmokeArgument, mode == StartupMode.Smoke);
+        WarnIfUnused(parsed.Replay.Present, ReplayArgument, mode == StartupMode.Replay);
+        WarnIfUnused(parsed.Host, HostArgument, mode == StartupMode.Host);
+        WarnIfUnused(parsed.Join.Present, JoinArgument, mode == StartupMode.Join);
+        WarnIfUnused(parsed.Spectate.Present, SpectateArgument, mode == StartupMode.Spectate);
+        WarnIfUnused(
+            parsed.Room.Present,
+            RoomArgument,
+            mode == StartupMode.Host);
+        WarnIfUnused(
+            parsed.DiscoveryPort.Present,
+            DiscoveryPortArgument,
+            mode == StartupMode.Host);
+
+        // --game-port 只服务三个网络模式；其它模式给出时按「无效选项」忽略。
+        bool networkMode = mode is StartupMode.Host or StartupMode.Join or StartupMode.Spectate;
+        WarnIfUnused(parsed.GamePort.Present, GamePortArgument, networkMode);
+
+        // --record 只服务自动对局与普通本地对局（冒烟/回放/网络模式不建可录制的会话）。
+        bool recordable = mode is StartupMode.Autoplay or StartupMode.Normal;
+        WarnIfUnused(parsed.Record.Present, RecordArgument, recordable);
+    }
+
+    /// <summary>选项存在但未被采用时打一行 stderr。</summary>
+    /// <param name="present">该选项是否出现。</param>
+    /// <param name="name">选项名。</param>
+    /// <param name="used">本次启动是否采用它。</param>
+    private static void WarnIfUnused(bool present, string name, bool used)
+    {
+        if (present && !used)
+        {
+            GD.PrintErr($"忽略 {name}：当前启动模式不使用它。");
+        }
+    }
+
+    /// <summary>在两条参数通道上解析全部选项：普通参数（-- 之前）优先于用户参数。</summary>
+    /// <param name="arguments">普通参数通道。</param>
+    /// <param name="userArguments">用户参数通道。</param>
+    /// <returns>合并后的解析结果。</returns>
+    private static ParsedArguments ParseArguments(string[] arguments, string[] userArguments) =>
+        new(
+            HasAnyArgument(arguments, userArguments, AutoplayArgument),
+            HasAnyArgument(arguments, userArguments, SmokeArgument),
+            FirstOption(arguments, userArguments, ReplayArgument),
+            HasAnyArgument(arguments, userArguments, HostArgument),
+            FirstOption(arguments, userArguments, JoinArgument),
+            FirstOption(arguments, userArguments, SpectateArgument),
+            FirstOption(arguments, userArguments, RecordArgument),
+            FirstOption(arguments, userArguments, RoomArgument),
+            FirstOption(arguments, userArguments, DiscoveryPortArgument),
+            FirstOption(arguments, userArguments, GamePortArgument));
 
     /// <summary>在一条参数通道里解析选项：命中选项名后取紧随其后的非 <c>--</c> 开头 token 为取值。</summary>
     /// <param name="arguments">参数通道，通常是普通参数或用户参数。</param>
     /// <param name="name">选项名，含前导的两个连字符。</param>
     /// <returns>解析结果；选项未出现时 Present 为 false。</returns>
-    private static OptionValue ParseOptionValue(string[] arguments, string name)
+    internal static OptionValue ParseOptionValue(string[] arguments, string name)
     {
         for (int index = 0; index < arguments.Length; index++)
         {
@@ -444,6 +729,25 @@ public partial class Startup : Node
 
         return new OptionValue(false, string.Empty);
     }
+
+    /// <summary>先查普通参数通道，再查用户参数通道；两处都出现时取普通参数。</summary>
+    /// <param name="arguments">普通参数通道。</param>
+    /// <param name="userArguments">用户参数通道。</param>
+    /// <param name="name">选项名。</param>
+    /// <returns>首个命中的解析结果。</returns>
+    private static OptionValue FirstOption(string[] arguments, string[] userArguments, string name)
+    {
+        OptionValue value = ParseOptionValue(arguments, name);
+        return value.Present ? value : ParseOptionValue(userArguments, name);
+    }
+
+    /// <summary>两条通道任一含该开关即为给出。</summary>
+    /// <param name="arguments">普通参数通道。</param>
+    /// <param name="userArguments">用户参数通道。</param>
+    /// <param name="expected">开关名。</param>
+    /// <returns>任一通道命中返回 true。</returns>
+    private static bool HasAnyArgument(string[] arguments, string[] userArguments, string expected) =>
+        HasArgument(arguments, expected) || HasArgument(userArguments, expected);
 
     /// <summary>
     /// 自动对局的结束校验：8 局开始/结束事件齐全、收到 GameEnded、四家总分和为 0、名次是 0..3 的排列。
@@ -525,7 +829,13 @@ public partial class Startup : Node
     /// <summary>回放启动：切换到只读回放播放器场景。</summary>
     private void OpenReplay() => GetTree().ChangeSceneToFile(ReplayScenePath);
 
-    private static bool HasArgument(string[] arguments, string expected)
+    /// <summary>房主启动：切换到房主占位场景（宿主已在 <c>_Ready</c> 内启动）。</summary>
+    private void OpenLanHost() => GetTree().ChangeSceneToFile(LanHostScenePath);
+
+    /// <summary>加入/观战启动：切换到大厅占位场景（连按在该场景内发起）。</summary>
+    private void OpenNetworkLobby() => GetTree().ChangeSceneToFile(NetworkLobbyScenePath);
+
+    internal static bool HasArgument(string[] arguments, string expected)
     {
         foreach (string argument in arguments)
         {
@@ -538,10 +848,58 @@ public partial class Startup : Node
         return false;
     }
 
+    /// <summary>启动模式，按 D-M2-54 的优先级从高到低取值；一次启动只取首个命中。</summary>
+    private enum StartupMode
+    {
+        /// <summary>无网络模式：普通本地对局（可带 <c>--record</c>）。</summary>
+        Normal = 0,
+
+        /// <summary>观战直连。</summary>
+        Spectate = 1,
+
+        /// <summary>玩家直连。</summary>
+        Join = 2,
+
+        /// <summary>房主。</summary>
+        Host = 3,
+
+        /// <summary>回放播放。</summary>
+        Replay = 4,
+
+        /// <summary>冒烟。</summary>
+        Smoke = 5,
+
+        /// <summary>无 UI 自动对局。</summary>
+        Autoplay = 6,
+    }
+
+    /// <summary>两条参数通道合并后的解析结果；选项出现即 Present，取值缺失时 MissingValue。</summary>
+    /// <param name="Autoplay">是否给出 <c>--autoplay</c>。</param>
+    /// <param name="Smoke">是否给出 <c>--smoke</c>。</param>
+    /// <param name="Replay">回放选项。</param>
+    /// <param name="Host">是否给出 <c>--host</c>。</param>
+    /// <param name="Join">加入选项。</param>
+    /// <param name="Spectate">观战选项。</param>
+    /// <param name="Record">录制选项。</param>
+    /// <param name="Room">房间码选项。</param>
+    /// <param name="DiscoveryPort">发现端口选项。</param>
+    /// <param name="GamePort">游戏端口选项。</param>
+    private readonly record struct ParsedArguments(
+        bool Autoplay,
+        bool Smoke,
+        OptionValue Replay,
+        bool Host,
+        OptionValue Join,
+        OptionValue Spectate,
+        OptionValue Record,
+        OptionValue Room,
+        OptionValue DiscoveryPort,
+        OptionValue GamePort);
+
     /// <summary>命令行选项的解析结果：是否出现，以及紧随其后的取值。</summary>
     /// <param name="Present">选项名是否出现在该参数通道里。</param>
     /// <param name="Value">取值；没有可用的后续 token 时为空串。</param>
-    private readonly record struct OptionValue(bool Present, string Value)
+    internal readonly record struct OptionValue(bool Present, string Value)
     {
         /// <summary>选项出现但没有非 <c>--</c> 开头的取值。</summary>
         public bool MissingValue => Present && Value.Length == 0;

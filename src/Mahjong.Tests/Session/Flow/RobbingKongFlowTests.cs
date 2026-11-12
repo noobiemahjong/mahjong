@@ -640,10 +640,14 @@ public sealed class RobbingKongFlowTests
         int closedIndex = IndexOfRobbingClosed(harness);
         Assert.True(closedIndex >= 0 && closedIndex < endedIndex, "抢杠窗口必须先关闭再结算。");
 
-        // 中马事件：紧邻 RoundEnded 之前、与 RoundEnded 同 tick；马座位 = 赢家（物理 id % 4）。
+        // 中马事件：RoundEnded 之前、与 RoundEnded 同 tick；D-M2-51 的 0x1B 摊牌紧随其后、再是 RoundEnded。
         int horseIndex = harness.Events.FindLastIndex(sessionEvent => sessionEvent.Kind == SessionEventKind.HorseRevealed);
         Assert.True(horseIndex >= 0, "中马局必须产 HorseRevealed。");
-        Assert.Equal(endedIndex - 1, horseIndex);
+        Assert.Equal(SessionEventKind.Reveal, harness.Events[endedIndex - 1].Kind);
+        Assert.Equal(endedIndex - 2, horseIndex);
+        Assert.Equal(
+            winner,
+            SessionEventPayloadReader.ReadReveal(harness.Events[endedIndex - 1]).Seat);
         HorseRevealedPayload horse = SessionEventPayloadReader.ReadHorseRevealed(harness.Events[horseIndex]);
         Assert.Equal(winner, horse.HorseSeat);
         Assert.Equal(winner, horse.TileId % GameState.PlayerCount);

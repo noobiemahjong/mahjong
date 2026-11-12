@@ -38,11 +38,15 @@ public sealed class ReplayRecorder : ISessionRecorder, IDisposable
     /// <summary>是否已进入失败收尾；为 true 后四方法都不再触碰文件。</summary>
     public bool IsFailed => _failed;
 
-    /// <summary>追加一帧；Batch 封包与 HandSync 不入回放，直接跳过。</summary>
+    /// <summary>追加一帧；Batch 封包、HandSync 与网络专有的 Reveal/HandCount 都不入回放 Body，直接跳过。</summary>
     /// <param name="frame">全景流的新帧。</param>
     public void Write(StreamFrame frame)
     {
-        if (frame.Kind == StreamEventKind.Batch || frame.Kind == StreamEventKind.HandSync)
+        // 0x1B/0x1C 是网络专有事件（回放 type = —）：录制面按种类剔除，回放 Body 保持 13 个事件类型。
+        if (frame.Kind == StreamEventKind.Batch
+            || frame.Kind == StreamEventKind.HandSync
+            || frame.Kind == StreamEventKind.Reveal
+            || frame.Kind == StreamEventKind.HandCount)
         {
             return;
         }

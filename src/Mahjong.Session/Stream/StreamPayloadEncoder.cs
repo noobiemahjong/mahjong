@@ -39,6 +39,8 @@ internal static class StreamPayloadEncoder
             SessionEventKind.GameEnded => EncodeGameEnded(sourceEvent),
             SessionEventKind.SeatStateChanged => EncodeSeatStateChanged(sourceEvent),
             SessionEventKind.HorseRevealed => EncodeHorseRevealed(sourceEvent),
+            SessionEventKind.Reveal => EncodeReveal(sourceEvent),
+            SessionEventKind.HandCount => EncodeHandCount(sourceEvent),
             _ => throw new InvalidOperationException($"未定义的事件种类 {sourceEvent.Kind}。"),
         };
     }
@@ -64,13 +66,34 @@ internal static class StreamPayloadEncoder
     private static byte[] EncodeHand(StreamSourceEvent sourceEvent, VisibilityPolicy policy)
     {
         ushort[] tileIds = sourceEvent.TileIds ?? [];
-        if (!policy.CanSeeTileOf(sourceEvent.Seat))
-        {
-            return [sourceEvent.Seat, (byte)tileIds.Length];
-        }
+        return policy.CanSeeTileOf(sourceEvent.Seat)
+            ? EncodeHandTiles(sourceEvent.Seat, tileIds)
+            : EncodeHandCountOnly(sourceEvent.Seat, (byte)tileIds.Length);
+    }
 
+    /// <summary>摊牌编码：公开事件，六条流同字节，不读可见性。</summary>
+    /// <param name="sourceEvent">种类为 <see cref="SessionEventKind.Reveal"/> 的源事件。</param>
+    /// <returns><c>seat u8, count u8, (tileId u16)[]</c>。</returns>
+    internal static byte[] EncodeReveal(StreamSourceEvent sourceEvent)
+    {
+        ArgumentNullException.ThrowIfNull(sourceEvent);
+        return EncodeHandTiles(sourceEvent.Seat, sourceEvent.TileIds ?? []);
+    }
+
+    /// <summary>手牌张数编码：2 字节 <c>seat u8, count u8</c>，与发牌类事件的降级形态同布局。</summary>
+    /// <param name="sourceEvent">种类为 <see cref="SessionEventKind.HandCount"/> 的源事件。</param>
+    /// <returns><c>seat u8, count u8</c>。</returns>
+    internal static byte[] EncodeHandCount(StreamSourceEvent sourceEvent)
+    {
+        ArgumentNullException.ThrowIfNull(sourceEvent);
+        return EncodeHandCountOnly(sourceEvent.Seat, sourceEvent.HandCount);
+    }
+
+    /// <summary>手牌全量形态：<c>seat u8, count u8, (tileId u16)[]</c>；发牌、手牌同步与摊牌共用。</summary>
+    private static byte[] EncodeHandTiles(byte seat, ushort[] tileIds)
+    {
         byte[] payload = new byte[2 + (tileIds.Length * 2)];
-        payload[0] = sourceEvent.Seat;
+        payload[0] = seat;
         payload[1] = (byte)tileIds.Length;
         for (int index = 0; index < tileIds.Length; index++)
         {
@@ -79,6 +102,9 @@ internal static class StreamPayloadEncoder
 
         return payload;
     }
+
+    /// <summary>手牌降级形态：<c>seat u8, count u8</c>；发牌类事件的不可见编码与手牌张数事件共用。</summary>
+    private static byte[] EncodeHandCountOnly(byte seat, byte count) => [seat, count];
 
     private static byte[] EncodeDrew(StreamSourceEvent sourceEvent, VisibilityPolicy policy)
     {

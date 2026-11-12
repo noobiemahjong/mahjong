@@ -6,8 +6,8 @@
 
 | 工程 | 内容 | 依赖 |
 |---|---|---|
-| `Mahjong.Core` | `Rules`（牌/区域/局面/随机/技能与校验器/计分与轮次）、`Flow`（动作树/调度/命令/请求/响应窗口/哈希）、`Content`（内容加载/查表）、`Bot`、`CoreAssembly` 身份锚点 | 无工程与包引用；`IsAotCompatible`，不引用 Godot/网络/时钟 |
-| `Mahjong.Session` | `GameSession`（8 局流程/事件流/请求登记/Bot 驱动）、`LocalSessionFactory`、事件 payload 与读取器、`Stream`（流层：事件种类/可见性/录制接口）、`Replay`（回放文件：Writer/Reader/Recorder/Paths）、`Network`（发现层 `Discovery`：请求/应答、房间名录与版本门控） | Core |
+| `Mahjong.Core` | `Rules`（牌/区域/局面/随机/技能与校验器/计分与轮次）、`Flow`（动作树/调度/命令/请求/响应窗口/哈希）、`Content`（内容加载/查表）、`Bot`、`Protocol`（帧/握手/批/同步编解码）、`CoreAssembly` 身份锚点 | 无工程与包引用；`IsAotCompatible`，不引用 Godot/网络/时钟 |
+| `Mahjong.Session` | `GameSession`（8 局流程/事件流/请求登记/Bot 驱动）、`LocalSessionFactory`、事件 payload 与读取器、`Stream`（流层：事件种类/可见性/录制接口）、`Replay`（回放文件：Writer/Reader/Recorder/Paths）、`Network`（`Discovery` 发现：请求/应答、房间名录与版本门控；传输与宿主：`TcpSessionHost`/`TcpTransport`、握手与大厅、座位与观战目录、加入客户端） | Core |
 | `Mahjong.Client` | Godot 4.7.2 宿主：`LocalGame`（控制器：内容加载/10Hz tick/事件消费/投影/结算层/重开）、`Table`（复用视图，`Render` 只接收 `TableViewState`）、`Input`（鼠标与触摸指针源、`ClickRouter`、唯一命令出口 `InputRouter`）、`View`（投影类型与投影）；`Startup` 承载 `--smoke` 与 `--autoplay`（无 UI 四 Bot 8 局）、`Network`（`RoomList`/`RoomRow` 房间列表占位场景） | Core、Session；`PublishAot`，root 为 Client/Session/Core/GodotSharp |
 | `Mahjong.Server` | 控制台入口 `Program.Main`：打印 `M0.1 SERVER OK` 后返回 0 | Core、Session |
 | `Mahjong.Tests` | xUnit 六组：`Architecture`、`Content`、`Flow`、`Rules`、`Bot`、`Session` | Core、Session；不引用 Godot 与 Client |
@@ -36,6 +36,8 @@ Bot 决策也在调度器之外：`SimpleBotPolicy.Decide` 只读 `BotContext`�
 
 客户端：`LocalSessionFactory` 是装配根（内容与查表 → `WinChecker`/`Pcg32`）；`LocalGame` 每帧投影 `TableViewState` 并 `Table.Render`，按 10Hz 累加器调 `GameSession.Step`、每步后 `DrainEvents(0)`；`RoundEnded` 暂停 tick，`GameEnded` 停步，`RESTART` 新建会话、`BACK` 退出。`Startup` 的 `--smoke` 加载内容与查表、30 帧后退出；`--autoplay` 不切 UI，装配四 Bot 会话跑满 8 局后打印 `GAME OK rounds=8` 退出。`LocalGame` 首帧完整渲染后打印一次 `LOCAL READY`，作为 AOT 启动口径终点。
 
+房主内嵌会话由宿主线程驱动：`TcpSessionHost.Pump` 每拍五段 —— ① 排空 `AcceptRequest`/`CloseRequest` 与逐连接入站帧（未握手走握手、已握手走命令入站）→ ② `Step(session.Tick + 1)` → ③ 逐连接按绑定座位选流、`Drain(lastSentSeq)` 组 `Batch` → ④ 心跳与 15s 判死 → ⑤ 大厅设置应用、目录对账与 `GameEnded` 关房；`GameSession` 只在该线程内推进。
+
 ## Seam
 
 - **SessionStream**：`SessionEventBuffer`（internal）按产出顺序缓存源事件、`Add` 时分配全局 `Seq`；会话装配 6 个 `SessionStream` 实例（4 座 + 观战 + 全景；工厂由 `SessionEventBuffer` 持有、`GameSession.Streams` 委托），各流首次 `Drain`/`GetFramesFrom` 时按 `VisibilityPolicy` 编码并保留整场帧，`DrainEvents` 按 viewer 各持游标；`ISessionStream`/`ISessionStreamFactory`/`StreamEventKind`/`StreamFrame`/`ISessionRecorder` 是公开流面，录制经 `AttachRecorder` 只接全景流，payload 布局见 [T-5 §1.1](milestones/M0.2/T-5-本地会话.md)。
@@ -45,6 +47,8 @@ Bot 决策也在调度器之外：`SimpleBotPolicy.Decide` 只读 `BotContext`�
 - **Flow/Action**：`Flow/` 下的状态类型、`GameAction`、`ActionScheduler`、`IRequestRegistry`、`RequestGroup` 组成纯 C# 编排层，不引用引擎类型，不读墙钟。
 - **Content**：`ContentCatalog` 校验 4 个 JSON 与 manifest 哈希，`TableCatalog` 读 6 个 `.bytes`，`ContentPaths` 解析内容根；内容目录由调用方显式传入。
 - **Client 投影/输入**：`TableViewState` 由 `TableViewProjection` 只读 `GameSession.State` 生成，按钮启用由 `LocalGame` 按 `ActiveRequests` 计算后传入；`InputRouter.SubmitVerb` 是唯一 `Submit` 调用点，`Table.Render` 不引用 Session 类型。
+- **流私有化**：`RequestOpened` 在流层按 `VisibilityPolicy.CanSeeRequestOpened` 整帧取舍（目标座位与全景各一条，身份盲观战与其他座位无帧），`RequestClosed` 与其余事件仍公开；`GameSession.GetStream` 取 0–3 或 255，观战走 `Streams.ForSpectator()`。
+- **网络专有事件**：`0x1B Reveal` 与 `0x1C HandCount` 走 `StreamEventKind`/`StreamKindMap` 与六流广播，`ReplayRecorder` 在录制面跳过两类型（回放 type = —），`ReplayValidation` 仍识别（旧 `.mjr` 可读）。
 - **协议/回放**：格式契约在 [specs/protocol.md](specs/protocol.md)、[specs/replay-format.md](specs/replay-format.md) 与 [specs/discovery.md](specs/discovery.md)；Core 里的协议常量是 `CommandVerb`、`AllowedVerbs`、`RequestKind`、`RequestOutcomeKind`、`ProtocolVersion`、`RulesVersion`。
 
 ## 扩展点

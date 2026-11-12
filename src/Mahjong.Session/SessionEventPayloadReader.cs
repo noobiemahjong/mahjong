@@ -277,6 +277,35 @@ public static class SessionEventPayloadReader
             BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(1, 2)));
     }
 
+    /// <summary>读取 <see cref="SessionEventKind.Reveal"/> 的 payload。</summary>
+    /// <param name="sessionEvent">种类必须是 Reveal 的事件。</param>
+    /// <returns>解析后的 payload；<see cref="RevealPayload.TileIds"/> 长度恒等于 <see cref="RevealPayload.Count"/>。</returns>
+    /// <exception cref="ArgumentException">事件种类不是 Reveal。</exception>
+    /// <exception cref="InvalidDataException">payload 长度非法，或 count 与牌 id 字节数矛盾。</exception>
+    public static RevealPayload ReadReveal(SessionEvent sessionEvent)
+    {
+        ReadOnlySpan<byte> payload = GetPayload(sessionEvent, SessionEventKind.Reveal);
+        DealPayload decoded = ReadHandLike(payload, SessionEventKind.Reveal);
+        if (decoded.TileIds.Length != decoded.Count)
+        {
+            throw new InvalidDataException("Reveal payload 必须携带 count 张牌 id。");
+        }
+
+        return new RevealPayload(decoded.Seat, decoded.Count, decoded.TileIds);
+    }
+
+    /// <summary>读取 <see cref="SessionEventKind.HandCount"/> 的 payload。</summary>
+    /// <param name="sessionEvent">种类必须是 HandCount 的事件。</param>
+    /// <returns>解析后的 payload。</returns>
+    /// <exception cref="ArgumentException">事件种类不是 HandCount。</exception>
+    /// <exception cref="InvalidDataException">payload 长度不是 2 字节。</exception>
+    public static HandCountPayload ReadHandCount(SessionEvent sessionEvent)
+    {
+        ReadOnlySpan<byte> payload = GetPayload(sessionEvent, SessionEventKind.HandCount);
+        RequireLength(payload, 2, SessionEventKind.HandCount);
+        return new HandCountPayload(payload[0], payload[1]);
+    }
+
     private static ReadOnlySpan<byte> GetPayload(SessionEvent sessionEvent, SessionEventKind expected)
     {
         if (sessionEvent.Kind != expected)

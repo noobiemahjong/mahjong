@@ -7,6 +7,7 @@ namespace Mahjong.Tests.Session.Stream;
 /// <summary>
 /// 可见性矩阵逐格：13 个事件 × 4 个视角（本座 / 他座 / 观战 / 全景），每格断言完整 payload 字节与长度。
 /// 「可见」定义为与全景流逐字节相同；手牌类降级为 2B 计数或 tileId = -1（长度不变）。
+/// <see cref="StreamEventKind.RequestOpened"/> 是帧级可见性：不可见时整帧不产（无 0B 帧、不改 seq 语义）。
 /// 事件主座位固定为 <see cref="StreamTestData.DefaultSeat"/>（2），故本座 = 2 号流、他座 = 0 号流。
 /// 期望字节逐字节手写，不调用被测实现生成。
 /// </summary>
@@ -110,7 +111,7 @@ public sealed class StreamVisibilityMatrixTests
     }
 
     [Fact]
-    public void RequestOpened_IsBroadcastToAllFourViews()
+    public void RequestOpened_OnlyTargetSeatAndPanoramaReceiveAFrame()
     {
         byte[] full =
         [
@@ -121,11 +122,16 @@ public sealed class StreamVisibilityMatrixTests
             0x67, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         ];
 
-        // C2：请求类载荷无私密字段，四列均「可见」。
-        AssertCell(StreamEventKind.RequestOpened, OwnerPolicy, full);
-        AssertCell(StreamEventKind.RequestOpened, OtherPolicy, full);
-        AssertCell(StreamEventKind.RequestOpened, SpectatorPolicy, full);
-        AssertCell(StreamEventKind.RequestOpened, PanoramaPolicy, full);
+        // C11：本座 = true、他座 = false、观战 = false、全景 = true；投递时的载荷与全景逐字节相同。
+        AssertDeliveredCell(StreamEventKind.RequestOpened, OwnerPolicy, full);
+        AssertNoFrame(StreamEventKind.RequestOpened, OtherPolicy);
+        AssertNoFrame(StreamEventKind.RequestOpened, SpectatorPolicy);
+        AssertDeliveredCell(StreamEventKind.RequestOpened, PanoramaPolicy, full);
+
+        Assert.True(OwnerPolicy.CanSeeRequestOpened(StreamTestData.DefaultSeat));
+        Assert.False(OtherPolicy.CanSeeRequestOpened(StreamTestData.DefaultSeat));
+        Assert.False(SpectatorPolicy.CanSeeRequestOpened(StreamTestData.DefaultSeat));
+        Assert.True(PanoramaPolicy.CanSeeRequestOpened(StreamTestData.DefaultSeat));
     }
 
     [Fact]
@@ -213,12 +219,19 @@ public sealed class StreamVisibilityMatrixTests
         Assert.Equal(13, StreamTestData.Kinds.Length);
 
         // C2：13 行 × 4 个座位流 —— 手牌类「是否与全景相同」必须逐格等于 CanSeeTileOf；
-        // 其余 10 行不看可见性，任何座位都与全景逐字节相同。
+        // 其余行不看手牌可见性，任何座位都与全景逐字节相同。
         for (byte seat = 0; seat < 4; seat++)
         {
             VisibilityPolicy policy = VisibilityPolicy.ForSeat(seat);
             foreach (StreamEventKind kind in StreamTestData.Kinds)
             {
+                if (kind == StreamEventKind.RequestOpened)
+                {
+                    // C11：请求帧按事件级可见性整帧取舍，判据是 CanSeeRequestOpened 而非载荷降级。
+                    Assert.Equal(policy.CanSeeRequestOpened(StreamTestData.DefaultSeat), HasFrame(kind, policy));
+                    continue;
+                }
+
                 bool identical = Encode(kind, policy).AsSpan().SequenceEqual(Encode(kind, PanoramaPolicy));
                 if (gated.Contains(kind))
                 {
@@ -231,9 +244,16 @@ public sealed class StreamVisibilityMatrixTests
             }
         }
 
-        // C2：观战列 —— 三条手牌类恒降级，其余 10 行恒可见。
+        // C2/C11：观战列 —— 三条手牌类恒降级、请求帧恒不产，其余行恒可见。
         foreach (StreamEventKind kind in StreamTestData.Kinds)
         {
+            if (kind == StreamEventKind.RequestOpened)
+            {
+                Assert.False(SpectatorPolicy.CanSeeRequestOpened(StreamTestData.DefaultSeat));
+                Assert.False(HasFrame(kind, SpectatorPolicy));
+                continue;
+            }
+
             bool identical = Encode(kind, SpectatorPolicy).AsSpan().SequenceEqual(Encode(kind, PanoramaPolicy));
             Assert.Equal(!gated.Contains(kind), identical);
         }
@@ -271,6 +291,32 @@ public sealed class StreamVisibilityMatrixTests
         Assert.Equal(expected, actual);
         Assert.Equal(expected.Length, actual.Length);
     }
+
+    /// <summary>按 <paramref name="policy"/> 把一条 <see cref="StreamTestData"/> 源事件走真实流路径，返回产出的帧。</summary>
+    private static IReadOnlyList<StreamFrame> FramesOf(StreamEventKind kind, VisibilityPolicy policy)
+    {
+        var source = new FakeStreamSource();
+        StreamSourceEvent sourceEvent = StreamTestData.Create(kind);
+        sourceEvent.Tick = 1;
+        source.Append(sourceEvent);
+        return new SessionStream(source, policy).Drain(0);
+    }
+
+    /// <summary>该视角是否收到这一事件的帧（帧级可见性）。</summary>
+    private static bool HasFrame(StreamEventKind kind, VisibilityPolicy policy) => FramesOf(kind, policy).Count == 1;
+
+    /// <summary>可投递的帧：恰一帧且 payload 逐字节等于期望。</summary>
+    private static void AssertDeliveredCell(StreamEventKind kind, VisibilityPolicy policy, byte[] expected)
+    {
+        StreamFrame frame = Assert.Single(FramesOf(kind, policy));
+        Assert.Equal(kind, frame.Kind);
+        Assert.Equal(expected, frame.Payload.ToArray());
+        Assert.Equal(expected.Length, frame.Payload.Length);
+    }
+
+    /// <summary>帧级不可见：整帧不产（不是 0 字节帧）。</summary>
+    private static void AssertNoFrame(StreamEventKind kind, VisibilityPolicy policy) =>
+        Assert.Empty(FramesOf(kind, policy));
 
     /// <summary>三条手牌类行：每个视角「与全景相同」都必须等于该视角的 <c>CanSeeTileOf</c>。</summary>
     private static void AssertGatedRowConsistency(StreamEventKind kind)

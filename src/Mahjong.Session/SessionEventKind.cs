@@ -41,4 +41,10 @@ public enum SessionEventKind : byte
 
     /// <summary>翻马：马牌所在座位与物理牌 id；公开事件，四座与观战者同一载荷。</summary>
     HorseRevealed = 13,
+
+    /// <summary>摊牌：某座位的手牌物理牌 id 序列；公开事件，四座与观战者同一载荷。</summary>
+    Reveal = 14,
+
+    /// <summary>手牌张数：某座位当前手牌数；公开事件，2 字节广播。</summary>
+    HandCount = 15,
 }

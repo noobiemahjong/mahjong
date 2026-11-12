@@ -12,7 +12,7 @@ namespace Mahjong.Client.View;
 /// 回放视图：按回放帧中的会话事件累积显示状态，再投影成 <see cref="TableViewState"/>。
 /// 只读事件载荷，不跑 Flow、不建 <see cref="GameState"/>、不持有 <see cref="GameSession"/>；
 /// 同一段帧序列重置后重放两次得到同一快照。四家手牌都累积真牌面，座位 0 之外只经 <see cref="PlayerView.HandTiles"/> 暴露。
-/// 马牌表与座位状态表只累积、不参与渲染（T-3 §3 行 12/13），快照不暴露这两项。
+/// 马牌表只累积、不参与渲染（T-3 §3 行 13），快照不暴露；座位状态表经 <see cref="PlayerView.SeatState"/> 暴露。
 /// 载荷按语义范围校验：座号必须 0–3、物理牌 id 必须 1–136；结构合法但语义非法的帧只跳过、不抛异常；
 /// 载荷读取失败（长度/UTF-8/名次等）按损坏处理：跳过该事件，不抛给宿主。逐事件规则见 <see cref="ApplyRange"/> 的备注。
 /// </summary>
@@ -40,7 +40,7 @@ public sealed class ReplayView
 
     private readonly int[] _scores = new int[SeatCount];
 
-    /// <summary>座位状态表：只累积、不参与渲染（T-3 §3 行 12）；快照层没有对应字段，不扩公开面。</summary>
+    /// <summary>座位状态表：按 `0x19 SeatStateChanged` 累积，只经 <see cref="PlayerView.SeatState"/>/<see cref="PlayerView.IsOnline"/> 暴露。</summary>
     private readonly byte[] _seatStates = new byte[SeatCount];
 
     private byte _roundNo;
@@ -140,6 +140,7 @@ public sealed class ReplayView
         for (byte seat = 0; seat < SeatCount; seat++)
         {
             // 观察者固定座位 0，相对座位与座位号同值。
+            byte seatState = _seatStates[seat];
             players[seat] = new PlayerView(
                 seat,
                 seat,
@@ -150,7 +151,10 @@ public sealed class ReplayView
                 _hands[seat].Count,
                 ProjectMelds(seat),
                 ProjectDiscards(seat),
-                ProjectHandTiles(seat));
+                ProjectHandTiles(seat),
+                Array.Empty<TileView>(),
+                (SeatState)seatState,
+                seatState == (byte)SeatState.Online);
         }
 
         return new TableViewState(

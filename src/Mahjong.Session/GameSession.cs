@@ -20,12 +20,6 @@ public sealed partial class GameSession : IRequestRegistry, ISessionRequestSink
     /// <summary>全景观察座位：事件编码不过滤可见性。</summary>
     private const byte FullViewSeat = 255;
 
-    /// <summary>座位状态编码：真人在线。</summary>
-    private const byte SeatStateOnline = 0;
-
-    /// <summary>座位状态编码：Bot 托管。</summary>
-    private const byte SeatStateBot = 2;
-
     private readonly SessionConfig _config;
     private readonly IWinChecker _wins;
     private readonly IRandomSource _rng;
@@ -49,7 +43,6 @@ public sealed partial class GameSession : IRequestRegistry, ISessionRequestSink
 
     /// <summary>12 张落地承包变体开关；关闭时 4 明副露自摸按常规自摸结算。</summary>
     private readonly bool _twelveCardsContract;
-    private readonly byte? _humanSeat;
     private readonly int _botDelayTicks;
     private readonly GameState _state = new();
     private readonly ScoreManager _scores = new();
@@ -88,7 +81,7 @@ public sealed partial class GameSession : IRequestRegistry, ISessionRequestSink
     /// <param name="wins">胡牌判定器；判定期只读。</param>
     /// <param name="rng">随机源；只用于首局起庄与每局洗牌，Bot 不消费。</param>
     /// <exception cref="ArgumentNullException">任一参数为 null。</exception>
-    /// <exception cref="ArgumentException">真人座位/Bot 数组合非法。</exception>
+    /// <exception cref="ArgumentException">真人座位集合与 Bot 数组合非法（含 <see cref="SessionConfig.HumanSeats"/> 与 <see cref="SessionConfig.HumanSeat"/> 冲突）。</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// 真人座位不在 0–3，或 TickRate/TurnTimeoutTicks/ResponseTimeoutTicks 小于 1；<c>ParamName</c> 为 <c>config</c>。
     /// </exception>
@@ -99,10 +92,12 @@ public sealed partial class GameSession : IRequestRegistry, ISessionRequestSink
         ArgumentNullException.ThrowIfNull(wins);
         ArgumentNullException.ThrowIfNull(rng);
 
-        ValidateConfig(config);
+        bool[] humanSeats = ValidateConfig(config);
 
         _config = config;
-        _humanSeat = config.HumanSeat;
+        _humanSeats = humanSeats;
+        Seats = Array.AsReadOnly(_seatStates);
+        InitializeSeats();
         _wins = wins;
         _rng = rng;
         _joker = content.Joker.Mode == JokerMode.FixedType && content.Joker.Type.HasValue
@@ -160,8 +155,7 @@ public sealed partial class GameSession : IRequestRegistry, ISessionRequestSink
         _started = true;
         for (byte seat = 0; seat < GameState.PlayerCount; seat++)
         {
-            byte state = _humanSeat == seat ? SeatStateOnline : SeatStateBot;
-            _events.EmitSeatStateChanged(_tick, seat, state);
+            _events.EmitSeatStateChanged(_tick, seat, (byte)_seatStates[seat].State);
         }
 
         GameAction loop = _scheduler.CreateAction("GameLoop", RunGameLoop(), priority: 10, interruptible: false);
@@ -671,18 +665,30 @@ public sealed partial class GameSession : IRequestRegistry, ISessionRequestSink
         return new GameCommand(0, 0, seat, CommandVerb.Pass, 0, 0, requestId);
     }
 
-    /// <summary>该座位是否由真人操作；<see cref="SessionConfig.HumanSeat"/> 为 null 时四座都算 Bot。</summary>
-    private bool IsHumanSeat(byte seat) => _humanSeat == seat;
+    /// <summary>该座位是否由真人操作；构造时解析的真人集合之外都算 Bot。</summary>
+    private bool IsHumanSeat(byte seat) => _humanSeats[seat];
 
-    /// <summary>配置校验：真人座位/Bot 数组合与 tick/超时下界；ParamName 统一为 <c>config</c>。</summary>
-    private static void ValidateConfig(SessionConfig config)
+    /// <summary>
+    /// 配置校验：解析真人座位集合并与 Bot 数配对，再校验 tick/超时下界；ParamName 统一为 <c>config</c>。
+    /// </summary>
+    /// <param name="config">会话配置。</param>
+    /// <returns>解析后的逐座真人标记，供构造初始化座位状态。</returns>
+    /// <exception cref="ArgumentOutOfRangeException">真人座位不在 0–3，或 tick/超时小于 1。</exception>
+    /// <exception cref="ArgumentException">真人座位集合与 <see cref="SessionConfig.HumanSeat"/> 冲突，或 Bot 数不等于 4 减真人数。</exception>
+    private static bool[] ValidateConfig(SessionConfig config)
     {
-        if (config.HumanSeat is byte humanSeat && humanSeat >= GameState.PlayerCount)
+        bool[] humanSeats = ResolveHumanSeats(config);
+
+        int humanCount = 0;
+        foreach (bool human in humanSeats)
         {
-            throw new ArgumentOutOfRangeException("config", humanSeat, "真人座位必须在 0–3。");
+            if (human)
+            {
+                humanCount++;
+            }
         }
 
-        int expectedBotCount = config.HumanSeat is null ? GameState.PlayerCount : GameState.PlayerCount - 1;
+        int expectedBotCount = GameState.PlayerCount - humanCount;
         if (config.BotCount != expectedBotCount)
         {
             throw new ArgumentException($"Bot 数必须为 {expectedBotCount}。", "config");
@@ -701,6 +707,54 @@ public sealed partial class GameSession : IRequestRegistry, ISessionRequestSink
         if (config.ResponseTimeoutTicks < 1)
         {
             throw new ArgumentOutOfRangeException("config", config.ResponseTimeoutTicks, "ResponseTimeoutTicks 至少为 1。");
+        }
+
+        return humanSeats;
+    }
+
+    /// <summary>
+    /// 解析真人座位集合：<see cref="SessionConfig.HumanSeats"/> 为 null 时由 <see cref="SessionConfig.HumanSeat"/> 推导
+    /// （<c>null</c> 视为没有真人）；两者都给出时集合必须恰为 <c>{HumanSeat}</c>。
+    /// </summary>
+    /// <param name="config">会话配置。</param>
+    /// <returns>逐座真人标记，下标即座位号。</returns>
+    /// <exception cref="ArgumentOutOfRangeException">集合内座位或 <see cref="SessionConfig.HumanSeat"/> 不在 0–3。</exception>
+    /// <exception cref="ArgumentException">集合与 <see cref="SessionConfig.HumanSeat"/> 冲突。</exception>
+    private static bool[] ResolveHumanSeats(SessionConfig config)
+    {
+        bool[] humanSeats = new bool[GameState.PlayerCount];
+        if (config.HumanSeats is null)
+        {
+            if (config.HumanSeat is byte single)
+            {
+                RequireSeatInRange(single);
+                humanSeats[single] = true;
+            }
+
+            return humanSeats;
+        }
+
+        foreach (byte seat in config.HumanSeats)
+        {
+            RequireSeatInRange(seat);
+            humanSeats[seat] = true;
+        }
+
+        if (config.HumanSeat is byte declared
+            && (config.HumanSeats.Count != 1 || !config.HumanSeats.Contains(declared)))
+        {
+            throw new ArgumentException("HumanSeats 必须恰为 { HumanSeat }，或把 HumanSeat 置空。", "config");
+        }
+
+        return humanSeats;
+    }
+
+    /// <summary>真人座位越界断言；ParamName 固定为 <c>config</c>，与会话配置的其他校验一致。</summary>
+    private static void RequireSeatInRange(byte seat)
+    {
+        if (seat >= GameState.PlayerCount)
+        {
+            throw new ArgumentOutOfRangeException("config", seat, "真人座位必须在 0–3。");
         }
     }
 

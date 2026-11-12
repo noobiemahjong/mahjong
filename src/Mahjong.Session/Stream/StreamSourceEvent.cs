@@ -69,6 +69,9 @@ internal sealed class StreamSourceEvent
     /// <summary>座位状态编码：0 Online、1 Grace、2 Bot、3 Offline。</summary>
     public byte State { get; set; }
 
+    /// <summary>手牌张数；手牌计数事件（<see cref="SessionEventKind.HandCount"/>）使用。</summary>
+    public byte HandCount { get; set; }
+
     /// <summary>手牌物理牌 id 序列；发牌与手牌同步使用。</summary>
     public ushort[]? TileIds { get; set; }
 

@@ -8,7 +8,8 @@ namespace Mahjong.Tests.Session.Replay;
 
 /// <summary>
 /// 写→读往返：帧序、帧种类与 payload 逐字节一致；Batch 子帧按写入顺序展开并共享顶层帧序号。
-/// 覆盖全部可入回放的事件种类（Deal 只作子帧，HandSync 不入回放），同时压到读侧按事件布局切分子帧的每一支。
+/// 覆盖全部可入回放的事件种类（Deal 只作子帧，HandSync 不入回放，网络专有的 Reveal/HandCount 由录制器跳过），
+/// 同时压到读侧按事件布局切分子帧的每一支。
 /// </summary>
 public sealed class ReplayRoundTripTests
 {
@@ -62,6 +63,54 @@ public sealed class ReplayRoundTripTests
         Assert.Equal(rounds[0].ScoreDelta, round.ScoreDelta);
         Assert.True(reader.IsCompleted);
         Assert.Equal(Convert.FromHexString(ReplayTestData.FinalStateHash), reader.FinalStateHash.ToArray());
+
+        // 录制面：同一全景流再补 0x1B/0x1C 两条网络专有事件（tick 3，与 RoundEnded 同批），
+        // 经 ReplayRecorder 后 Body 顶层帧与展开帧都不含这两种类型。
+        string recordedPath = temp.PathOf("recorded.mjr");
+        StreamFrame[] panorama =
+        [
+            .. frames.Where(frame => frame.Tick < 3),
+            ReplayTestData.Frame(13, 3, StreamEventKind.Reveal, [0x02, 0x01, 0x15, 0x00]),
+            ReplayTestData.Frame(14, 3, StreamEventKind.HandCount, [0x02, 0x01]),
+            .. frames.Where(frame => frame.Tick >= 3),
+        ];
+        using (ReplayRecorder recorder = new(ReplayWriter.Create(recordedPath, header)))
+        {
+            foreach (StreamFrame frame in panorama)
+            {
+                recorder.Write(frame);
+            }
+
+            recorder.Complete(ReplayTestData.FinalStateHash);
+        }
+
+        byte[] recordedFile = File.ReadAllBytes(recordedPath);
+        ReplayHeader.Decode(recordedFile, out int recordedHeaderLength);
+        (long recordedIndexOffset, _, int recordedFrameCount, _) = ReplayTestData.ReadTrailer(recordedFile);
+        long[] recordedOffsets = ReplayTestData.BodyFrameOffsets(recordedFile, recordedHeaderLength, (int)recordedIndexOffset);
+
+        Assert.Equal(4, recordedFrameCount);
+        Assert.Equal(4, recordedOffsets.Length);
+        Assert.All(
+            recordedOffsets,
+            offset =>
+            {
+                byte type = recordedFile[recordedHeaderLength + (int)offset + 4];
+                Assert.NotEqual((byte)StreamEventKind.Reveal, type);
+                Assert.NotEqual((byte)StreamEventKind.HandCount, type);
+            });
+
+        using ReplayReader recorded = ReplayReader.Open(recordedPath);
+        IReadOnlyList<ReplayFrame> recordedFrames = recorded.ReadAll();
+
+        // 跳过发生在上游：两条事件既不产顶层帧，也不进 Batch 子帧，展开后的种类与 payload 与 12 条 M1 事件逐一相同。
+        Assert.Equal(frames.Length, recordedFrames.Count);
+        Assert.DoesNotContain(recordedFrames, frame => frame.Kind is StreamEventKind.Reveal or StreamEventKind.HandCount);
+        for (int index = 0; index < frames.Length; index++)
+        {
+            Assert.Equal(frames[index].Kind, recordedFrames[index].Kind);
+            Assert.Equal(frames[index].Payload.ToArray(), recordedFrames[index].Payload.ToArray());
+        }
     }
 
     [Fact]

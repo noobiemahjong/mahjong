@@ -1,0 +1,74 @@
+[gd_scene format=3 uid="uid://d3oe4k1pqc034"]
+
+[ext_resource type="Script" path="res://UI/LanHost.cs" id="1_qi0je"]
+
+[node name="LanHost" type="Control" unique_id=801037012]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_qi0je")
+
+[node name="Title" type="Label" parent="." unique_id=102361638]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 24.0
+offset_right = 640.0
+offset_bottom = 64.0
+theme_override_font_sizes/font_size = 28
+text = "局域网房主"
+
+[node name="RoomLine" type="Label" parent="." unique_id=227798593]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 80.0
+offset_right = 1240.0
+offset_bottom = 116.0
+theme_override_font_sizes/font_size = 16
+text = "房间码：—"
+
+[node name="StatusLine" type="Label" parent="." unique_id=1602858748]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 130.0
+offset_right = 1240.0
+offset_bottom = 166.0
+theme_override_font_sizes/font_size = 16
+
+[node name="HintLine" type="Label" parent="." unique_id=188920865]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 175.0
+offset_right = 1240.0
+offset_bottom = 211.0
+theme_override_font_sizes/font_size = 16
+
+[node name="StartButton" type="Button" parent="." unique_id=1250674961]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 240.0
+offset_right = 240.0
+offset_bottom = 290.0
+theme_override_font_sizes/font_size = 16
+text = "开始对局"
+
+[node name="OmniscientToggle" type="Button" parent="." unique_id=11504686]
+layout_mode = 0
+offset_left = 260.0
+offset_top = 240.0
+offset_right = 460.0
+offset_bottom = 290.0
+theme_override_font_sizes/font_size = 16
+toggle_mode = true
+text = "全知观战"
+
+[node name="QuitButton" type="Button" parent="." unique_id=819863084]
+layout_mode = 0
+offset_left = 480.0
+offset_top = 240.0
+offset_right = 640.0
+offset_bottom = 290.0
+theme_override_font_sizes/font_size = 16
+text = "退出"

@@ -11,8 +11,8 @@ namespace Mahjong.Session.Network.Discovery;
 /// </summary>
 internal static class DiscoveryMessage
 {
-    /// <summary>发现报文自身的版本，固定 1，与 <c>ProtocolVersion.Value</c> 无关。</summary>
-    internal const byte Version = 1;
+    /// <summary>发现报文自身的版本，固定 2，与 <c>ProtocolVersion.Value</c> 无关；版本字节不符（含 v1）的请求与应答整帧丢弃。</summary>
+    internal const byte Version = 2;
 
     /// <summary>请求的固定长度：魔数 4 + 版本 1 + nonce 4。</summary>
     internal const int RequestLength = 9;
@@ -20,14 +20,17 @@ internal static class DiscoveryMessage
     /// <summary>内容哈希长度（字节）。</summary>
     internal const int ContentHashLength = 32;
 
+    /// <summary>roomId 的固定长度（字节）：房间身份原文，不透明，按字节透传。</summary>
+    internal const int RoomIdLength = 16;
+
     /// <summary>roomCode 的固定长度（字节）。</summary>
     internal const int RoomCodeLength = 6;
 
     /// <summary>房间名与房主名的 UTF-8 字节上界。</summary>
     internal const int NameByteLimit = 255;
 
-    /// <summary>应答尾部固定段：roomCode 6 + players 1 + maxPlayers 1 + gamePort 2 + 两个版本 4 + contentHash 32 + tickRate 1 + flags 1。</summary>
-    private const int ResponseTailLength = 48;
+    /// <summary>应答尾部固定段：roomCode 6 + players 1 + maxPlayers 1 + gamePort 2 + 两个版本 4 + contentHash 32 + roomId 16 + tickRate 1 + flags 1。</summary>
+    private const int ResponseTailLength = 64;
 
     /// <summary>最短应答：两个名字都为空。</summary>
     private const int MinimalResponseLength = RequestLength + 2 + ResponseTailLength;
@@ -72,12 +75,12 @@ internal static class DiscoveryMessage
         return true;
     }
 
-    /// <summary>编码一帧发现应答：14 个字段按报文表顺序，名字带 u8 长度前缀。</summary>
+    /// <summary>编码一帧发现应答：15 个字段按报文表顺序，名字带 u8 长度前缀。</summary>
     /// <param name="nonce">请求里回显的 nonce，原值写入。</param>
     /// <param name="advertisement">房间公布面；一次应答内会读取多次，实现须返回同帧稳定快照。</param>
     /// <returns>应答字节，最长 <see cref="DiscoveryLimits.MaxResponseBytes"/>。</returns>
     /// <exception cref="ArgumentNullException"><paramref name="advertisement"/> 为 null。</exception>
-    /// <exception cref="ArgumentException">名字的 UTF-8 超过 255 字节、<c>players</c> 大于 <c>maxPlayers</c>，或内容哈希不是 32 字节。</exception>
+    /// <exception cref="ArgumentException">名字的 UTF-8 超过 255 字节、<c>players</c> 大于 <c>maxPlayers</c>，或内容哈希不是 32 字节、roomId 不是 16 字节。</exception>
     /// <exception cref="ArgumentOutOfRangeException"><c>tickRate</c> 为 0，或房间码既不是空串也不是 6 个 0x20-0x7E 的可见 ASCII 字符。</exception>
     internal static byte[] EncodeResponse(uint nonce, IRoomAdvertisement advertisement)
     {
@@ -112,6 +115,8 @@ internal static class DiscoveryMessage
         offset += 2;
         advertisement.ContentHash.Span.CopyTo(buffer.AsSpan(offset));
         offset += ContentHashLength;
+        advertisement.RoomId.Span.CopyTo(buffer.AsSpan(offset));
+        offset += RoomIdLength;
         buffer[offset++] = advertisement.TickRate;
 
         byte flags = 0;
@@ -130,14 +135,14 @@ internal static class DiscoveryMessage
     }
 
     /// <summary>
-    /// 解析一帧发现应答并直接构造候选：长度必须等于按字段推算值，魔数、版本、名字长度、UTF-8、房间码字符集与 flags 高位逐一校验。
+    /// 解析一帧发现应答并直接构造候选：长度必须等于按字段推算值，魔数、版本、名字长度、UTF-8、房间码字符集与 flags 高位逐一校验；roomId 按 16 字节原样透传。
     /// 版本门控在解析时完成，<paramref name="expectedContentHash"/> 是本地内容哈希。
     /// </summary>
     /// <param name="payload">收到的数据报字节。</param>
     /// <param name="from">发送方端点，写入候选。</param>
     /// <param name="lastSeenTimestamp">调用方 <c>TimeProvider.GetTimestamp()</c> 的读数，写入候选。</param>
     /// <param name="expectedContentHash">本地内容哈希，用于内容门控；不等长按不兼容处理。</param>
-    /// <param name="nonce">成功时是回显的 nonce，供 (From, nonce) 去重；失败时为 0。</param>
+    /// <param name="nonce">成功时是回显的 nonce，供调用方按来源端点去重；失败时为 0。</param>
     /// <param name="candidate">成功时是与应答字段一致的候选；失败时为 null。</param>
     /// <returns>通过全部校验返回 true；任一字段不合规返回 false，调用方整帧丢弃。</returns>
     /// <exception cref="ArgumentNullException"><paramref name="from"/> 为 null。</exception>
@@ -211,6 +216,8 @@ internal static class DiscoveryMessage
         offset += 2;
         byte[] contentHash = payload.Slice(offset, ContentHashLength).ToArray();
         offset += ContentHashLength;
+        byte[] roomId = payload.Slice(offset, RoomIdLength).ToArray();
+        offset += RoomIdLength;
         byte tickRate = payload[offset++];
         byte flags = payload[offset];
 
@@ -236,7 +243,11 @@ internal static class DiscoveryMessage
             (flags & PlayingFlag) != 0,
             reasonKey.Length == 0,
             reasonKey,
-            lastSeenTimestamp);
+            lastSeenTimestamp)
+        {
+            RoomId = roomId,
+            EndPoints = new[] { from },
+        };
         return true;
     }
 
@@ -245,12 +256,12 @@ internal static class DiscoveryMessage
         payload.Length >= Magic.Length && payload.Slice(0, Magic.Length).SequenceEqual(Magic);
 
     /// <summary>
-    /// 校验一份房间公布面是否可以写进应答：名字可编码且不超过 255 字节、房间码合法、players 不超过 maxPlayers、tickRate 非 0、内容哈希 32 字节。
+    /// 校验一份房间公布面是否可以写进应答：名字可编码且不超过 255 字节、房间码合法、players 不超过 maxPlayers、tickRate 非 0、内容哈希 32 字节、roomId 16 字节。
     /// 供启动入口在监听前一次性校验，避免与编码路径各写一套规则。
     /// </summary>
     /// <param name="advertisement">待校验的房间公布面。</param>
     /// <exception cref="ArgumentNullException"><paramref name="advertisement"/> 为 null。</exception>
-    /// <exception cref="ArgumentException">名字为 null 或 UTF-8 超过 255 字节、players 大于 maxPlayers，或内容哈希不是 32 字节。</exception>
+    /// <exception cref="ArgumentException">名字为 null 或 UTF-8 超过 255 字节、players 大于 maxPlayers，或内容哈希不是 32 字节、roomId 不是 16 字节。</exception>
     /// <exception cref="ArgumentOutOfRangeException">tickRate 为 0，或房间码既不是空串也不是 6 个 0x20-0x7E 的可见 ASCII 字符。</exception>
     internal static void ValidateAdvertisement(IRoomAdvertisement advertisement)
     {
@@ -269,6 +280,11 @@ internal static class DiscoveryMessage
         if (advertisement.ContentHash.Length != ContentHashLength)
         {
             throw new ArgumentException($"contentHash 必须是 {ContentHashLength} 字节。", nameof(advertisement));
+        }
+
+        if (advertisement.RoomId.Length != RoomIdLength)
+        {
+            throw new ArgumentException($"roomId 必须是 {RoomIdLength} 字节。", nameof(advertisement));
         }
 
         ValidateName(advertisement.RoomName, nameof(advertisement));

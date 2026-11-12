@@ -130,6 +130,10 @@
       "limitBytes": 8192
     },
     {
+      "path": ".agents/notes/implemented/feature/2026-11-12-room-identity-endpoint-aggregation.md",
+      "limitBytes": 8192
+    },
+    {
       "path": ".agents/notes/implemented/process/2026-10-28-design-baseline-and-change-procedure.md",
       "limitBytes": 8192
     },
@@ -271,6 +275,10 @@
     },
     {
       "path": ".agents/notes/implemented/process/2026-11-12-m2t1-budget-raise.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": ".agents/notes/implemented/process/2026-11-12-m2t1b-budget-raise.md",
       "limitBytes": 8192
     },
     {
@@ -487,7 +495,11 @@
     },
     {
       "path": "docs/milestones/M2/T-1-发现.md",
-      "limitBytes": 20480
+      "limitBytes": 24576
+    },
+    {
+      "path": "docs/milestones/M2/T-1b-房间身份与端点聚合.md",
+      "limitBytes": 16384
     },
     {
       "path": "docs/milestones/M2/T-2-传输与会话宿主.md",
@@ -559,7 +571,7 @@
     },
     {
       "path": "docs/reference/mutation-ledger.md",
-      "limitBytes": 65536
+      "limitBytes": 69632
     },
     {
       "path": "docs/specs/discovery.md",

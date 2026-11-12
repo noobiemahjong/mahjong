@@ -30,6 +30,7 @@
 .agents/notes/implemented/feature/2026-10-31-local-game-session.md	8192
 .agents/notes/implemented/feature/2026-10-31-simple-bot-policy.md	8192
 .agents/notes/implemented/feature/2026-11-12-lan-discovery.md	8192
+.agents/notes/implemented/feature/2026-11-12-room-identity-endpoint-aggregation.md	8192
 .agents/notes/implemented/process/2026-10-28-design-baseline-and-change-procedure.md	8192
 .agents/notes/implemented/process/2026-10-28-governance-and-doc-tiers.md	8192
 .agents/notes/implemented/process/2026-10-29-aot-smoke-tool.md	8192
@@ -66,6 +67,7 @@
 .agents/notes/implemented/process/2026-11-11-m2-spec-split.md	8192
 .agents/notes/implemented/process/2026-11-11-m2-task-page-budget-raise.md	8192
 .agents/notes/implemented/process/2026-11-12-m2t1-budget-raise.md	8192
+.agents/notes/implemented/process/2026-11-12-m2t1b-budget-raise.md	8192
 .agents/notes/implemented/testing/2026-10-29-perf-baseline-method.md	8192
 .agents/notes/rejected/process/2026-10-28-rejected-v1-design-space.md	8192
 AGENTS.md	6144
@@ -119,7 +121,8 @@ docs/milestones/M1/T-2-回放文件.md	22528
 docs/milestones/M1/T-3-回放播放器.md	22528
 docs/milestones/M1/T-4-金标与收口.md	30720
 docs/milestones/M2-局域网.md	12288
-docs/milestones/M2/T-1-发现.md	20480
+docs/milestones/M2/T-1-发现.md	24576
+docs/milestones/M2/T-1b-房间身份与端点聚合.md	16384
 docs/milestones/M2/T-2-传输与会话宿主.md	22528
 docs/milestones/M2/T-3-重连与托管.md	18432
 docs/milestones/M2/T-4-观战.md	18432
@@ -137,7 +140,7 @@ docs/postmortem/README.md	4096
 docs/reference/README.md	4096
 docs/reference/game-event-engine.md	8192
 docs/reference/godot-aot.md	8192
-docs/reference/mutation-ledger.md	65536
+docs/reference/mutation-ledger.md	69632
 docs/specs/discovery.md	10240
 docs/specs/protocol.md	10240
 docs/specs/replay-format.md	10240

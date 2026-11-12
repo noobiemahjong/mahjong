@@ -25,6 +25,8 @@ public sealed class DiscoveryRateLimitTests
 
         IReadOnlyList<RoomCandidate> first = await client.RefreshAsync(cts.Token);
         Assert.Equal("Round One", Assert.Single(first).RoomName);
+        Assert.Single(first[0].EndPoints);
+        Assert.Equal(first[0].EndPoints[0], first[0].EndPoint);
         int sendsAfterFirstRound = transport.SendCount;
         Assert.True(sendsAfterFirstRound >= 1);
 

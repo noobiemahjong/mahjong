@@ -7,7 +7,7 @@ namespace Mahjong.Tests.Session.Network.Discovery;
 
 /// <summary>
 /// 广播目标推导与同机回环命中：/24、/16、/20 掩码推导、回环网卡跳过、
-/// <c>ProbeLoopback</c> 时并入 127.0.0.1，以及真实 UDP 回环能收到应答。
+/// <c>ProbeLoopback</c> 时并入 127.0.0.1，以及真实 UDP 回环能收到应答并按 roomId 聚合成 1 个候选。
 /// </summary>
 [Collection("discovery-network")]
 public sealed class DiscoveryBroadcastTests
@@ -55,11 +55,13 @@ public sealed class DiscoveryBroadcastTests
     [Fact]
     public async Task ProbeLoopbackFindsResponderOnSameMachine()
     {
+        byte[] roomId = TestAdvertisement.CreateRoomId(0xD1);
         TestAdvertisement advertisement = new()
         {
             RoomName = "Loopback Room",
             HostName = "Loopback Host",
             GamePort = 47810,
+            RoomId = roomId,
         };
         (LanDiscoveryResponder responder, int port) = DiscoveryTestPorts.StartResponder(advertisement);
 
@@ -70,12 +72,17 @@ public sealed class DiscoveryBroadcastTests
 
             IReadOnlyList<RoomCandidate> snapshot = await client.RefreshAsync(cts.Token).WaitAsync(TimeSpan.FromSeconds(5));
 
-            Assert.NotEmpty(snapshot);
-            Assert.All(snapshot, candidate => Assert.Equal("Loopback Room", candidate.RoomName));
-            Assert.All(snapshot, candidate => Assert.Equal("Loopback Host", candidate.HostName));
-            Assert.All(snapshot, candidate => Assert.Equal((ushort)47810, candidate.GamePort));
-            Assert.All(snapshot, candidate => Assert.True(candidate.Compatible));
-            Assert.All(snapshot, candidate => Assert.Equal(port, candidate.EndPoint.Port));
+            // 回环与各网卡源地址的回帧都带同一 roomId：聚合后只剩 1 个候选，端点数随环境（不假设网卡数）。
+            RoomCandidate candidate = Assert.Single(snapshot);
+            Assert.Equal("Loopback Room", candidate.RoomName);
+            Assert.Equal("Loopback Host", candidate.HostName);
+            Assert.Equal((ushort)47810, candidate.GamePort);
+            Assert.True(candidate.Compatible);
+            Assert.Equal(roomId, candidate.RoomId.ToArray());
+            Assert.Equal(port, candidate.EndPoint.Port);
+            Assert.True(candidate.EndPoints.Count >= 1, "至少要有回环这一条来源端点。");
+            Assert.Equal(candidate.EndPoints[0], candidate.EndPoint);
+            Assert.All(candidate.EndPoints, endPoint => Assert.Equal(port, endPoint.Port));
         }
     }
 }

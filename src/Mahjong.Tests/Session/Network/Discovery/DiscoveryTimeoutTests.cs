@@ -52,7 +52,10 @@ public sealed class DiscoveryTimeoutTests
         for (int index = 0; index < endpoints.Length; index++)
         {
             endpoints[index] = new IPEndPoint(new IPAddress(new byte[] { 10, 0, 0, (byte)(index + 1) }), 41000);
-            transport.EnqueueResponse(new TestAdvertisement { RoomName = $"Room-{index:D2}" }, endpoints[index]);
+            // 65 个不同 roomId 才能得到 65 个房间：同 roomId 会聚合成 1 个候选，测不出 64 帧上限。
+            transport.EnqueueResponse(
+                new TestAdvertisement { RoomName = $"Room-{index:D2}", RoomId = TestAdvertisement.CreateRoomId((byte)(index + 1)) },
+                endpoints[index]);
         }
 
         using LanDiscoveryClient client = DiscoveryTestFixtures.CreateClient(transport, new ManualTimeProvider());
@@ -63,6 +66,7 @@ public sealed class DiscoveryTimeoutTests
         // 第 65 帧被 64 帧上限截断：多收一帧的实现会返回 65 行。
         Assert.Equal(64, snapshot.Count);
         Assert.Equal(endpoints[..64], snapshot.Select(candidate => candidate.EndPoint).ToArray());
+        Assert.All(snapshot, candidate => Assert.Single(candidate.EndPoints));
         Assert.Equal("Room-00", snapshot[0].RoomName);
         Assert.Equal("Room-63", snapshot[63].RoomName);
         Assert.DoesNotContain("Room-64", snapshot.Select(candidate => candidate.RoomName));

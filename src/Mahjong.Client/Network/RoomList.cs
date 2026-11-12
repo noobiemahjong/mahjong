@@ -1,5 +1,7 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Net;
+using RandomNumberGenerator = System.Security.Cryptography.RandomNumberGenerator;
 using Godot;
 using Mahjong.Client.View;
 using Mahjong.Session.Network.Discovery;
@@ -7,7 +9,7 @@ using Mahjong.Session.Network.Discovery;
 namespace Mahjong.Client.Network;
 
 /// <summary>
-/// 局域网房间列表占位界面：自动与手动触发发现，按端点合并行并在 10 秒后移除过期行，
+/// 局域网房间列表占位界面：自动与手动触发发现，按房间身份（无 16 字节 roomId 时回退主端点）合并行并在 10 秒后移除过期行，
 /// 手动 IPv4 输入合成 <see cref="RoomCandidate"/>，连接意图经 <see cref="JoinRequested"/> 交给 T-2 的大厅层。
 /// 刷新在工作线程上等待发现结果，节点更新一律经主线程的延迟调用回写。
 /// </summary>
@@ -20,7 +22,7 @@ public partial class RoomList : Control
     private const int RecentLimit = 8;
     private static readonly TimeSpan RowLifetime = TimeSpan.FromSeconds(10);
 
-    private readonly Dictionary<IPEndPoint, RowEntry> _rows = [];
+    private readonly Dictionary<RoomRowKey, RowEntry> _rows = [];
     private readonly List<RecentRoom> _recent = [];
     // 生产默认只探网卡广播；同机联调由宿主显式开启回环探测。
     private readonly LanDiscoveryClient _client = new(new DiscoveryOptions { ProbeLoopback = false });
@@ -233,19 +235,20 @@ public partial class RoomList : Control
         _refreshButton.Disabled = false;
     }
 
-    /// <summary>按端点合并本轮候选：已有行更新，新端点建行，最近一轮未出现且超 10 秒的行移除。</summary>
+    /// <summary>按行键合并本轮候选：已有行更新，新房间建行，最近一轮未出现且超 10 秒的行移除。</summary>
     private void MergeRows(IReadOnlyList<RoomCandidate> candidates)
     {
-        HashSet<IPEndPoint> seen = [];
+        HashSet<RoomRowKey> seen = [];
         foreach (RoomCandidate candidate in candidates)
         {
-            if (!seen.Add(candidate.EndPoint))
+            RoomRowKey key = RoomRowKey.From(candidate);
+            if (!seen.Add(key))
             {
                 continue;
             }
 
             RoomRowModel model = RoomRowModel.FromCandidate(candidate);
-            if (_rows.TryGetValue(candidate.EndPoint, out RowEntry? existing))
+            if (_rows.TryGetValue(key, out RowEntry? existing))
             {
                 existing.Candidate = candidate;
                 existing.Row.Assign(model);
@@ -262,27 +265,27 @@ public partial class RoomList : Control
             RoomRow row = scene.Instantiate<RoomRow>();
             _rowsContainer.AddChild(row);
             row.Assign(model);
-            _rows[candidate.EndPoint] = new RowEntry(row, candidate);
+            _rows[key] = new RowEntry(row, candidate);
         }
 
-        List<IPEndPoint> stale = [];
-        foreach ((IPEndPoint endPoint, RowEntry entry) in _rows)
+        List<RoomRowKey> stale = [];
+        foreach ((RoomRowKey key, RowEntry entry) in _rows)
         {
-            if (seen.Contains(endPoint))
+            if (seen.Contains(key))
             {
                 continue;
             }
 
             if (TimeProvider.System.GetElapsedTime(entry.Candidate.LastSeenTimestamp) > RowLifetime)
             {
-                stale.Add(endPoint);
+                stale.Add(key);
             }
         }
 
-        foreach (IPEndPoint endPoint in stale)
+        foreach (RoomRowKey key in stale)
         {
-            _rows[endPoint].Row.QueueFree();
-            _rows.Remove(endPoint);
+            _rows[key].Row.QueueFree();
+            _rows.Remove(key);
         }
 
         _emptyHint.Visible = _rows.Count == 0;
@@ -308,11 +311,15 @@ public partial class RoomList : Control
         JoinRequested?.Invoke(candidate, password);
     }
 
-    /// <summary>把手动输入合成为手动候选：端点取输入，版本门控按兼容处理，房间码留空。</summary>
+    /// <summary>
+    /// 把手动输入合成为手动候选：端点取输入、房间身份用本机随机 16 字节，版本门控按兼容处理，房间码留空。
+    /// 手动候选只有一个端点，与发现侧聚合后的一行/房形状一致；roomId 不展示、不进 Join 报文。
+    /// </summary>
     private static RoomCandidate CreateManualCandidate(IPAddress address, int port, bool hasPassword)
     {
+        IPEndPoint endPoint = new(address, port);
         return new RoomCandidate(
-            new IPEndPoint(address, port),
+            endPoint,
             string.Empty,
             "手动连接",
             string.Empty,
@@ -327,7 +334,11 @@ public partial class RoomList : Control
             false,
             true,
             string.Empty,
-            TimeProvider.System.GetTimestamp());
+            TimeProvider.System.GetTimestamp())
+        {
+            RoomId = RandomNumberGenerator.GetBytes(16),
+            EndPoints = new[] { endPoint },
+        };
     }
 
     private static bool TryParseIPv4(string text, out IPAddress address)
@@ -460,6 +471,59 @@ public partial class RoomList : Control
         catch (ObjectDisposedException)
         {
         }
+    }
+
+    /// <summary>
+    /// 行身份键：房间 roomId 的 16 字节内容（两个小端 64 位半），不是端点。
+    /// 主端点跨轮在网卡间变化时仍命中同一行，无需等 10 秒过期；没有 16 字节 roomId（手动或旧构造）时回退主端点端口与地址字节。
+    /// </summary>
+    private readonly struct RoomRowKey : IEquatable<RoomRowKey>
+    {
+        private const int RoomIdByteLength = 16;
+        private const ulong FnvOffsetBasis = 14695981039346656037UL;
+        private const ulong FnvPrime = 1099511628211UL;
+
+        private readonly ulong _low;
+        private readonly ulong _high;
+
+        private RoomRowKey(ulong low, ulong high)
+        {
+            _low = low;
+            _high = high;
+        }
+
+        internal static RoomRowKey From(RoomCandidate candidate)
+        {
+            ReadOnlySpan<byte> roomId = candidate.RoomId.Span;
+            if (roomId.Length == RoomIdByteLength)
+            {
+                return new RoomRowKey(
+                    BinaryPrimitives.ReadUInt64LittleEndian(roomId),
+                    BinaryPrimitives.ReadUInt64LittleEndian(roomId[sizeof(ulong)..]));
+            }
+
+            return FromEndPoint(candidate.EndPoint);
+        }
+
+        private static RoomRowKey FromEndPoint(IPEndPoint endPoint)
+        {
+            Span<byte> address = stackalloc byte[16];
+            int written = endPoint.Address.TryWriteBytes(address, out int count) ? count : 0;
+            ulong high = FnvOffsetBasis;
+            for (int index = 0; index < written; index++)
+            {
+                high ^= address[index];
+                high *= FnvPrime;
+            }
+
+            return new RoomRowKey((ulong)endPoint.Port, high);
+        }
+
+        public bool Equals(RoomRowKey other) => _low == other._low && _high == other._high;
+
+        public override bool Equals(object? obj) => obj is RoomRowKey other && Equals(other);
+
+        public override int GetHashCode() => HashCode.Combine(_low, _high);
     }
 
     private sealed class RowEntry

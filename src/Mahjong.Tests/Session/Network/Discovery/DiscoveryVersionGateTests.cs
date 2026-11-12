@@ -129,6 +129,10 @@ public sealed class DiscoveryVersionGateTests
             "合法应答必须能解析。");
         Assert.Equal(0x5A5A5A5Au, nonce);
         Assert.NotNull(candidate);
-        return candidate!;
+
+        // v2 应答里的 roomId 逐字节透传，且解析路径给出非空端点集合。
+        Assert.Equal(advertisement.RoomId.ToArray(), candidate!.RoomId.ToArray());
+        Assert.Equal(new[] { Source }, candidate.EndPoints);
+        return candidate;
     }
 }

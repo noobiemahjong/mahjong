@@ -6,7 +6,7 @@ namespace Mahjong.Session.Network.Discovery;
 /// 一轮发现收到的一个房间：应答全字段 + 来源端点 + 版本门控结果，构造后不可变。
 /// 下游用 <paramref name="EndPoint"/> 连接、<paramref name="RoomCode"/> 回填握手，不重新解析报文。
 /// </summary>
-/// <param name="EndPoint">应答来源端点（IP 与端口），用于去重、排序与单播复探。</param>
+/// <param name="EndPoint">主端点（IP 与端口）：等于 <c>EndPoints[0]</c>，用于排序与单播复探。</param>
 /// <param name="RoomCode">房间码；单房为空串。</param>
 /// <param name="RoomName">房间名，由应答的 UTF-8 字节解码。</param>
 /// <param name="HostName">房主名，由应答的 UTF-8 字节解码。</param>
@@ -38,4 +38,17 @@ public sealed record RoomCandidate(
     bool IsPlaying,
     bool Compatible,
     string IncompatibleReasonKey,
-    long LastSeenTimestamp);
+    long LastSeenTimestamp)
+{
+    /// <summary>
+    /// 房间身份的 16 字节原始值，与应答里的 roomId 逐字节一致。
+    /// 解析路径必须设置；同一房间的多个来源端点共享同一值，聚合以它为键；不透明、不展示。
+    /// </summary>
+    public ReadOnlyMemory<byte> RoomId { get; init; }
+
+    /// <summary>
+    /// 本轮收到的该房间全部来源端点，去重后按地址字节与端口升序排列；解析路径必须设置且非空，<see cref="EndPoint"/> 是排序首个。
+    /// 下游按此顺序依次尝试连接，首个成功即定；手动输入的候选由客户端以单个端点与本机生成的 16 字节 roomId 构造。
+    /// </summary>
+    public IReadOnlyList<IPEndPoint> EndPoints { get; init; } = Array.Empty<IPEndPoint>();
+}

@@ -51,6 +51,9 @@ internal sealed class TestAdvertisement : IRoomAdvertisement
     /// <summary>本地内容哈希的固定值（32 字节），供需要「本地哈希」的用例复用。</summary>
     internal static readonly byte[] LocalHash = CreateHash(0x11);
 
+    /// <summary>房间身份的 16 字节原始值；默认全 0x5A，需要区分房间时用 <see cref="CreateRoomId"/>。</summary>
+    public ReadOnlyMemory<byte> RoomId { get; set; } = CreateRoomId(0x5A);
+
     /// <summary>房间码；默认空串表示单房。</summary>
     public string RoomCode { get; set; } = "";
 
@@ -99,6 +102,16 @@ internal sealed class TestAdvertisement : IRoomAdvertisement
         }
 
         return hash;
+    }
+
+    /// <summary>生成 16 字节房间身份：每个字节都等于 <paramref name="seed"/>，不同种子的值互不相等。</summary>
+    /// <param name="seed">填充字节。</param>
+    /// <returns>16 字节 roomId 数组。</returns>
+    internal static byte[] CreateRoomId(byte seed)
+    {
+        byte[] roomId = new byte[DiscoveryMessage.RoomIdLength];
+        Array.Fill(roomId, seed);
+        return roomId;
     }
 }
 

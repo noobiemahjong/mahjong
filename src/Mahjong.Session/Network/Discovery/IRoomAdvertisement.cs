@@ -6,6 +6,12 @@ namespace Mahjong.Session.Network.Discovery;
 /// </summary>
 public interface IRoomAdvertisement
 {
+    /// <summary>
+    /// 房间身份的 16 字节原始值：房间实例创建时由随机数生成器产生，整个房间生命周期内不变；不透明、不展示，不要求非全 0。
+    /// 写入应答要求恰好 16 字节，长度不符时抛 <see cref="ArgumentException"/>。
+    /// </summary>
+    ReadOnlyMemory<byte> RoomId { get; }
+
     /// <summary>房间码：空串表示单房（应答写 6 个 0）；非空时是 6 个 0x20-0x7E 的可见 ASCII 字符。</summary>
     string RoomCode { get; }
 

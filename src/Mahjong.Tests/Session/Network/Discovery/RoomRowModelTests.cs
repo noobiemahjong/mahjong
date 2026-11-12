@@ -136,5 +136,9 @@ public sealed class RoomRowModelTests
             isPlaying,
             compatible,
             reasonKey,
-            0L);
+            0L)
+        {
+            RoomId = TestAdvertisement.CreateRoomId(0x5A),
+            EndPoints = new[] { Source },
+        };
 }

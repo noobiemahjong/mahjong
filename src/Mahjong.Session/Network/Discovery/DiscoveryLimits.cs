@@ -10,7 +10,7 @@ public static class DiscoveryLimits
     public const int MaxDatagramBytes = 1024;
 
     /// <summary>
-    /// 应答的最长字节数：固定段 9（MJDP 4 + 版本 1 + nonce 4）+ 房间名 1+255 + 房主名 1+255 + roomCode 6 + players 1 + maxPlayers 1 + gamePort 2 + protocolVersion 2 + rulesVersion 2 + contentHash 32 + tickRate 1 + flags 1 = 569。
+    /// 应答的最长字节数：固定段 9（MJDP 4 + 版本 1 + nonce 4）+ 房间名 1+255 + 房主名 1+255 + roomCode 6 + players 1 + maxPlayers 1 + gamePort 2 + protocolVersion 2 + rulesVersion 2 + contentHash 32 + roomId 16 + tickRate 1 + flags 1 = 585。
     /// </summary>
-    public const int MaxResponseBytes = 569;
+    public const int MaxResponseBytes = 585;
 }

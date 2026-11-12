@@ -58,6 +58,7 @@ public interface ISessionRecorder
 - seq 归属：`SessionEventBuffer.Add` 一次性分配，流只读；编码后 payload 由流缓存持有、调用方不得写入；工厂与三类流的 6 个实例（4 座 + 观战 + 全景）随会话创建/丢弃，`ForSeat` 不新建流。
 - `CanSeeTileOf` 只回答「该流能否看到该座位手牌的物理牌 id」，是 `Deal`/`HandSync`/`Drew` 三条编码分支的唯一判据。
 - `GameSession` 增补：`Streams`（构造时装配、非 null）、`ReplayId`（空串 = 未录制）、`AttachRecorder(ISessionRecorder, string)`（仅 `Start` 前一次）；未装配即空实现。
+- 协议事件 `0x1B Reveal`/`0x1C HandCount` 见 [protocol §3](../../specs/protocol.md#3-命令事件)，规格落 [M2 T-2 §6](../M2/T-2-传输与会话宿主.md#6-命令与事件下发) 与 [M2 T-4 §3](../M2/T-4-观战.md#3-可见性与流选择)；本篇 `StreamEventKind` 枚举含 §2 的 13 个事件与 `Batch`，`Reveal`/`HandCount` 不进回放 Body。
 
 ## 2 事件模型与两域映射
 
@@ -78,6 +79,10 @@ public interface ISessionRecorder
 | `GameEnded` | 11 | 0x18 | 0x18 | 0x18 | 否 |
 | `SeatStateChanged` | 12 | 0x19 | 0x19 | 0x19 | 否 |
 | `HorseRevealed` | 13 | 0x1A | 0x1A | 0x1A | 否 |
+| `Reveal`（M2） | — | 0x1B | 0x1B | — | 否（M2） |
+| `HandCount`（M2） | — | 0x1C | 0x1C | — | 否（M2） |
+
+表末两行为 M2 增量（`0x1B Reveal` 载荷 `seat u8, count u8, (tileId u16)[]`、`0x1C HandCount` 载荷 `seat u8, count u8`，见 protocol §3）；不进回放 type，回放 Body 仍为 13 个 M1 事件类型。
 
 - 本地专有：`Deal`/`HandSync` 占 `0x01`–`0x0F` 区，本机流保留（座位流首帧要起手牌，`HandSync` 保留编解码），协议与回放顶层帧不写；全景回放需 `Deal` 重建起手牌，按 D-M1-16 只写在全景录制的 Batch 子帧（仅全景、仅 Batch 内、不写顶层 `0x03`），不改 `replay-format` 表，差异记 `CR-M1SPEC-5`（T-4 收口注记）。
 - Batch 只封包、不占 seq：`frameCount u16 + (type u8 + payload)[]`，`frameCount` 为同 tick 子帧数；`StreamFrame.Kind` 永不等于 `Batch`。
@@ -86,7 +91,7 @@ public interface ISessionRecorder
 
 ## 3 可见性
 
-矩阵按事件 × 视角逐格定义；「可见」= 与全景流逐字节相同，「降级」= 只给数量或 -1。依据：D-M1-03、[DESIGN §6.4](../../DESIGN.md#64-可见性过滤规则)、`EventVisibilityTests`。
+矩阵按事件 × 视角逐格定义；「可见」= 与全景流逐字节相同，「降级」= 只给数量或 -1。依据：D-M1-03、[DESIGN §6.4](../../DESIGN.md#64-可见性过滤规则)、`EventVisibilityTests`。末两行为 M2 增量，四流同载荷。
 
 | 事件 | 本座流 | 他座流 | 观战流 | 全景流 |
 |---|---|---|---|---|
@@ -103,6 +108,8 @@ public interface ISessionRecorder
 | `GameEnded` | 可见 | 可见 | 可见 | 可见 |
 | `SeatStateChanged` | 可见 | 可见 | 可见 | 可见 |
 | `HorseRevealed` | 同载荷 | 同载荷 | 同载荷 | 同载荷 |
+| `Reveal`（M2） | 同载荷 | 同载荷 | 同载荷 | 同载荷 |
+| `HandCount`（M2） | 同载荷 2B | 同载荷 2B | 同载荷 2B | 同载荷 2B |
 
 - 降级：`Deal`/`HandSync` 非可见 = `seat u8, count u8` 2B（`count` 为真实张数）；`Drew` 非可见 = `seat u8, tileId i32 = -1, wallCount u16` 7B，长度不变。
 - 亮手/揭示（D-M1-18）：M1 不新增亮手事件；全景全可见，座位/观战无亮手，按规则揭示归 M2（`CR-M1SPEC-7`）；`HandSync` 对非本座恒 2B，不承担揭示。
@@ -171,8 +178,8 @@ public static class RulesVersion    { public const ushort Value = 2; }   // 规�
 
 | 编号 | 判据（可脚本核） |
 |---|---|
-| C1 | §2 表 13 行；`StreamEventKind` 13 个事件成员 + `Batch`；本地专有恰 2 行（`Deal=0x03`、`HandSync=0x04`） |
-| C2 | §3 矩阵 13 行 × 4 视角零空格；`Deal`/`HandSync`/`Drew` 与 §1 `CanSeeTileOf` 一致 |
+| C1 | §2 表 15 行（13 个 M1 事件 + 2 个 M2 增量行）；`StreamEventKind` 13 个事件成员 + `Batch`；本地专有恰 2 行（`Deal=0x03`、`HandSync=0x04`）；M2 增量行回放 type 为 `—` |
+| C2 | §3 矩阵 15 行 × 4 视角零空格（含 2 个 M2 增量行，四列同载荷）；`Deal`/`HandSync`/`Drew` 与 §1 `CanSeeTileOf` 一致 |
 | C3 | `Mahjong.Session.Stream` 下 7 个公开类型；`namespace Mahjong.Core.Stream` 零命中 |
 | C4 | 每事件一个 seq、三流同 seq；`Drain(n)` 全为 `Seq > n`、`GetFramesFrom(n)` 含 `Seq == n` |
 | C5 | Batch = `frameCount u16 + (type u8 + payload)[]`；`frameCount` == 子帧数；`Batch` 不进 `Kind` |

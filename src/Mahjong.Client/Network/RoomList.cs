@@ -1,0 +1,479 @@
+using System.Globalization;
+using System.Net;
+using Godot;
+using Mahjong.Client.View;
+using Mahjong.Session.Network.Discovery;
+
+namespace Mahjong.Client.Network;
+
+/// <summary>
+/// 局域网房间列表占位界面：自动与手动触发发现，按端点合并行并在 10 秒后移除过期行，
+/// 手动 IPv4 输入合成 <see cref="RoomCandidate"/>，连接意图经 <see cref="JoinRequested"/> 交给 T-2 的大厅层。
+/// 刷新在工作线程上等待发现结果，节点更新一律经主线程的延迟调用回写。
+/// </summary>
+public partial class RoomList : Control
+{
+    private const string RecentPath = "user://lan-recent.txt";
+    private const string RowScenePath = "res://Network/RoomRow.tscn";
+    private const string EmptyHintText = "未发现房间，可手动输入 IP";
+    private const string ConnectingText = "连接中…";
+    private const int RecentLimit = 8;
+    private static readonly TimeSpan RowLifetime = TimeSpan.FromSeconds(10);
+
+    private readonly Dictionary<IPEndPoint, RowEntry> _rows = [];
+    private readonly List<RecentRoom> _recent = [];
+    // 生产默认只探网卡广播；同机联调由宿主显式开启回环探测。
+    private readonly LanDiscoveryClient _client = new(new DiscoveryOptions { ProbeLoopback = false });
+
+    private Label _title = null!;
+    private Button _refreshButton = null!;
+    private VBoxContainer _rowsContainer = null!;
+    private Label _emptyHint = null!;
+    private LineEdit _manualIp = null!;
+    private LineEdit _manualPort = null!;
+    private LineEdit _password = null!;
+    private Button _connectButton = null!;
+    private Label _errorLine = null!;
+
+    private CancellationTokenSource? _refreshSource;
+    private IReadOnlyList<RoomCandidate>? _pendingSnapshot;
+    private string? _pendingError;
+    private PackedScene? _rowScene;
+    private bool _refreshing;
+    private bool _connecting;
+    private bool _disposed;
+
+    /// <summary>
+    /// 用户确认连接时触发：第一参为发现或手动合成的候选，第二参为密码输入框内容（未填为空串）。
+    /// 订阅方负责真正的 TCP 握手；T-1 只到「连接中…」状态。
+    /// </summary>
+    public event Action<RoomCandidate, string>? JoinRequested;
+
+    /// <summary>装配节点、接原生信号、读取最近连接并自动刷新一次。</summary>
+    public override void _Ready()
+    {
+        UiFont.Apply(this);
+        _title = GetNode<Label>("Title");
+        _refreshButton = GetNode<Button>("RefreshButton");
+        _rowsContainer = GetNode<VBoxContainer>("Rows");
+        _emptyHint = GetNode<Label>("EmptyHint");
+        _manualIp = GetNode<LineEdit>("ManualIp");
+        _manualPort = GetNode<LineEdit>("ManualPort");
+        _password = GetNode<LineEdit>("Password");
+        _connectButton = GetNode<Button>("ConnectButton");
+        _errorLine = GetNode<Label>("ErrorLine");
+
+        _title.Text = "局域网房间";
+        _emptyHint.Text = EmptyHintText;
+        _emptyHint.Visible = true;
+        _errorLine.Text = string.Empty;
+        _connectButton.Disabled = false;
+
+        _refreshButton.Pressed += OnRefreshPressed;
+        _connectButton.Pressed += OnConnectPressed;
+
+        LoadRecent();
+        _ = RefreshAsync();
+    }
+
+    /// <summary>取消进行中的刷新并释放发现客户端；场景销毁后不再更新节点。</summary>
+    public override void _ExitTree()
+    {
+        _disposed = true;
+        CancellationTokenSource? source = _refreshSource;
+        _refreshSource = null;
+        if (source is not null)
+        {
+            source.Cancel();
+            source.Dispose();
+        }
+
+        _client.Dispose();
+    }
+
+    /// <summary>
+    /// 连接结果回写（T-2 大厅层调用）：恢复「连接」按钮，Welcome 显示已加入，Reject 写原因。
+    /// </summary>
+    /// <param name="welcome">是否收到 Welcome。</param>
+    /// <param name="reason">拒绝原因；为空时用通用文案。</param>
+    public void OnConnectResult(bool welcome, string? reason)
+    {
+        _connecting = false;
+        if (!_disposed && GodotObject.IsInstanceValid(_connectButton))
+        {
+            _connectButton.Disabled = false;
+        }
+
+        if (_disposed || !GodotObject.IsInstanceValid(_errorLine))
+        {
+            return;
+        }
+
+        if (welcome)
+        {
+            _errorLine.Text = "已加入房间";
+            return;
+        }
+
+        _errorLine.Text = string.IsNullOrWhiteSpace(reason) ? "连接被拒绝" : reason;
+    }
+
+    private void OnRefreshPressed() => _ = RefreshAsync();
+
+    /// <summary>点「连接」：校验手动 IPv4 与端口，合法才合成候选并进入连接中状态。</summary>
+    private void OnConnectPressed()
+    {
+        if (_connecting)
+        {
+            return;
+        }
+
+        string ipText = _manualIp.Text.Trim();
+        string portText = _manualPort.Text.Trim();
+
+        if (!TryParseIPv4(ipText, out IPAddress address))
+        {
+            _errorLine.Text = "IP 地址无效：请输入四段 IPv4";
+            return;
+        }
+
+        if (!TryParsePort(portText, out int port))
+        {
+            _errorLine.Text = "端口无效：请输入 1-65535";
+            return;
+        }
+
+        RoomCandidate candidate = CreateManualCandidate(address, port, _password.Text.Length > 0);
+        BeginConnect(candidate, _password.Text);
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_refreshing || _disposed)
+        {
+            return;
+        }
+
+        _refreshing = true;
+        _refreshButton.Disabled = true;
+
+        CancellationTokenSource source = new();
+        _refreshSource = source;
+
+        try
+        {
+            IReadOnlyList<RoomCandidate> candidates =
+                await _client.RefreshAsync(source.Token).ConfigureAwait(true);
+            _pendingSnapshot = candidates;
+            PostToMainThread(ApplyPendingSnapshot);
+        }
+        catch (OperationCanceledException) when (source.IsCancellationRequested)
+        {
+            // 场景退出或新刷新替换旧轮次：静默结束，不清旧行。
+        }
+        catch (Exception exception)
+        {
+            _pendingError = "发现失败：" + exception.Message;
+            PostToMainThread(ApplyPendingError);
+        }
+        finally
+        {
+            _refreshing = false;
+            source.Dispose();
+            if (ReferenceEquals(_refreshSource, source))
+            {
+                _refreshSource = null;
+            }
+
+            PostToMainThread(FinishRefresh);
+        }
+    }
+
+    private void ApplyPendingSnapshot()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        IReadOnlyList<RoomCandidate>? snapshot = _pendingSnapshot;
+        _pendingSnapshot = null;
+        if (snapshot is null)
+        {
+            return;
+        }
+
+        MergeRows(snapshot);
+    }
+
+    private void ApplyPendingError()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        string? message = _pendingError;
+        _pendingError = null;
+        if (message is null)
+        {
+            return;
+        }
+
+        _errorLine.Text = message;
+    }
+
+    private void FinishRefresh()
+    {
+        if (_disposed || !GodotObject.IsInstanceValid(_refreshButton))
+        {
+            return;
+        }
+
+        _refreshButton.Disabled = false;
+    }
+
+    /// <summary>按端点合并本轮候选：已有行更新，新端点建行，最近一轮未出现且超 10 秒的行移除。</summary>
+    private void MergeRows(IReadOnlyList<RoomCandidate> candidates)
+    {
+        HashSet<IPEndPoint> seen = [];
+        foreach (RoomCandidate candidate in candidates)
+        {
+            if (!seen.Add(candidate.EndPoint))
+            {
+                continue;
+            }
+
+            RoomRowModel model = RoomRowModel.FromCandidate(candidate);
+            if (_rows.TryGetValue(candidate.EndPoint, out RowEntry? existing))
+            {
+                existing.Candidate = candidate;
+                existing.Row.Assign(model);
+                continue;
+            }
+
+            PackedScene? scene = ResolveRowScene();
+            if (scene is null)
+            {
+                _errorLine.Text = "房间行场景缺失";
+                return;
+            }
+
+            RoomRow row = scene.Instantiate<RoomRow>();
+            _rowsContainer.AddChild(row);
+            row.Assign(model);
+            _rows[candidate.EndPoint] = new RowEntry(row, candidate);
+        }
+
+        List<IPEndPoint> stale = [];
+        foreach ((IPEndPoint endPoint, RowEntry entry) in _rows)
+        {
+            if (seen.Contains(endPoint))
+            {
+                continue;
+            }
+
+            if (TimeProvider.System.GetElapsedTime(entry.Candidate.LastSeenTimestamp) > RowLifetime)
+            {
+                stale.Add(endPoint);
+            }
+        }
+
+        foreach (IPEndPoint endPoint in stale)
+        {
+            _rows[endPoint].Row.QueueFree();
+            _rows.Remove(endPoint);
+        }
+
+        _emptyHint.Visible = _rows.Count == 0;
+    }
+
+    private PackedScene? ResolveRowScene()
+    {
+        _rowScene ??= GD.Load<PackedScene>(RowScenePath);
+        return _rowScene;
+    }
+
+    private void BeginConnect(RoomCandidate candidate, string password)
+    {
+        if (_connecting)
+        {
+            return;
+        }
+
+        _connecting = true;
+        _connectButton.Disabled = true;
+        _errorLine.Text = ConnectingText;
+        RecordRecent(candidate);
+        JoinRequested?.Invoke(candidate, password);
+    }
+
+    /// <summary>把手动输入合成为手动候选：端点取输入，版本门控按兼容处理，房间码留空。</summary>
+    private static RoomCandidate CreateManualCandidate(IPAddress address, int port, bool hasPassword)
+    {
+        return new RoomCandidate(
+            new IPEndPoint(address, port),
+            string.Empty,
+            "手动连接",
+            string.Empty,
+            0,
+            0,
+            (ushort)port,
+            Mahjong.Core.Protocol.ProtocolVersion.Value,
+            Mahjong.Core.Protocol.RulesVersion.Value,
+            ReadOnlyMemory<byte>.Empty,
+            0,
+            hasPassword,
+            false,
+            true,
+            string.Empty,
+            TimeProvider.System.GetTimestamp());
+    }
+
+    private static bool TryParseIPv4(string text, out IPAddress address)
+    {
+        address = IPAddress.None;
+        string[] parts = text.Split('.');
+        if (parts.Length != 4)
+        {
+            return false;
+        }
+
+        byte[] bytes = new byte[4];
+        for (int index = 0; index < parts.Length; index++)
+        {
+            if (!byte.TryParse(parts[index], NumberStyles.None, CultureInfo.InvariantCulture, out bytes[index]))
+            {
+                return false;
+            }
+        }
+
+        address = new IPAddress(bytes);
+        return true;
+    }
+
+    private static bool TryParsePort(string text, out int port)
+    {
+        port = 0;
+        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out port)
+            && port is >= 1 and <= 65535;
+    }
+
+    private void LoadRecent()
+    {
+        _recent.Clear();
+        try
+        {
+            if (!Godot.FileAccess.FileExists(RecentPath))
+            {
+                return;
+            }
+
+            using Godot.FileAccess? file = Godot.FileAccess.Open(RecentPath, Godot.FileAccess.ModeFlags.Read);
+            if (file is null)
+            {
+                return;
+            }
+
+            string content = file.GetAsText();
+            foreach (string rawLine in content.Split('\n'))
+            {
+                string line = rawLine.TrimEnd('\r');
+                if (line.Length == 0)
+                {
+                    continue;
+                }
+
+                string[] columns = line.Split('\t');
+                if (columns.Length != 3)
+                {
+                    continue;
+                }
+
+                if (!long.TryParse(columns[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out long usedAt))
+                {
+                    continue;
+                }
+
+                AddRecent(new RecentRoom(columns[0], columns[1], usedAt));
+            }
+        }
+        catch (Exception)
+        {
+            // 最近连接读写失败静默；不阻断列表与连接。
+            _recent.Clear();
+        }
+    }
+
+    private void RecordRecent(RoomCandidate candidate)
+    {
+        AddRecent(new RecentRoom(
+            FormatEndPoint(candidate.EndPoint),
+            candidate.RoomName,
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        SaveRecent();
+    }
+
+    private void AddRecent(RecentRoom entry)
+    {
+        _recent.RemoveAll(item => string.Equals(item.EndPoint, entry.EndPoint, StringComparison.Ordinal));
+        _recent.Add(entry);
+        _recent.Sort(static (left, right) => right.UsedAtUnixMs.CompareTo(left.UsedAtUnixMs));
+        while (_recent.Count > RecentLimit)
+        {
+            _recent.RemoveAt(_recent.Count - 1);
+        }
+    }
+
+    private void SaveRecent()
+    {
+        try
+        {
+            using Godot.FileAccess? file = Godot.FileAccess.Open(RecentPath, Godot.FileAccess.ModeFlags.Write);
+            if (file is null)
+            {
+                return;
+            }
+
+            foreach (RecentRoom room in _recent)
+            {
+                file.StoreString(room.EndPoint + "\t" + room.RoomName + "\t"
+                    + room.UsedAtUnixMs.ToString(CultureInfo.InvariantCulture) + "\n");
+            }
+        }
+        catch (Exception)
+        {
+            // 写失败静默：最近连接只是便利功能。
+        }
+    }
+
+    private static string FormatEndPoint(IPEndPoint endPoint) =>
+        endPoint.Address.ToString() + ":" + endPoint.Port.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>把动作排到主线程；对象已释放时什么也不做。</summary>
+    private void PostToMainThread(Action action)
+    {
+        try
+        {
+            Callable.From(action).CallDeferred();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private sealed class RowEntry
+    {
+        internal RowEntry(RoomRow row, RoomCandidate candidate)
+        {
+            Row = row;
+            Candidate = candidate;
+        }
+
+        internal RoomRow Row { get; }
+
+        internal RoomCandidate Candidate { get; set; }
+    }
+
+    private readonly record struct RecentRoom(string EndPoint, string RoomName, long UsedAtUnixMs);
+}

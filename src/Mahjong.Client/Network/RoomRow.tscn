@@ -1,0 +1,82 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Network/RoomRow.cs" id="1_room_row"]
+
+[node name="RoomRow" type="Control"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_room_row")
+
+[node name="RoomName" type="Label" parent="."]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 0.0
+offset_right = 300.0
+offset_bottom = 40.0
+theme_override_font_sizes/font_size = 16
+vertical_alignment = 1
+text = ""
+
+[node name="HostName" type="Label" parent="."]
+layout_mode = 0
+offset_left = 304.0
+offset_top = 0.0
+offset_right = 470.0
+offset_bottom = 40.0
+theme_override_font_sizes/font_size = 16
+vertical_alignment = 1
+text = ""
+
+[node name="Players" type="Label" parent="."]
+layout_mode = 0
+offset_left = 474.0
+offset_top = 0.0
+offset_right = 560.0
+offset_bottom = 40.0
+theme_override_font_sizes/font_size = 16
+vertical_alignment = 1
+text = ""
+
+[node name="Version" type="Label" parent="."]
+layout_mode = 0
+offset_left = 564.0
+offset_top = 0.0
+offset_right = 700.0
+offset_bottom = 40.0
+theme_override_font_sizes/font_size = 16
+vertical_alignment = 1
+text = ""
+
+[node name="State" type="Label" parent="."]
+layout_mode = 0
+offset_left = 704.0
+offset_top = 0.0
+offset_right = 980.0
+offset_bottom = 40.0
+theme_override_font_sizes/font_size = 16
+vertical_alignment = 1
+text = ""
+
+[node name="Lock" type="Label" parent="."]
+layout_mode = 0
+offset_left = 984.0
+offset_top = 0.0
+offset_right = 1030.0
+offset_bottom = 40.0
+theme_override_font_sizes/font_size = 16
+vertical_alignment = 1
+text = ""
+
+[node name="Join" type="Button" parent="."]
+layout_mode = 0
+offset_left = 1040.0
+offset_top = 2.0
+offset_right = 1130.0
+offset_bottom = 38.0
+theme_override_font_sizes/font_size = 16
+text = "加入"

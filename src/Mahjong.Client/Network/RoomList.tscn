@@ -1,0 +1,91 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Network/RoomList.cs" id="1_room_list"]
+
+[node name="RoomList" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_room_list")
+
+[node name="Title" type="Label" parent="."]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 24.0
+offset_right = 640.0
+offset_bottom = 64.0
+theme_override_font_sizes/font_size = 28
+text = "局域网房间"
+
+[node name="RefreshButton" type="Button" parent="."]
+layout_mode = 0
+offset_left = 1040.0
+offset_top = 24.0
+offset_right = 1240.0
+offset_bottom = 64.0
+theme_override_font_sizes/font_size = 16
+text = "刷新"
+
+[node name="Rows" type="VBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 88.0
+offset_right = 1240.0
+offset_bottom = 436.0
+theme_override_constants/separation = 4
+
+[node name="EmptyHint" type="Label" parent="."]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 100.0
+offset_right = 700.0
+offset_bottom = 136.0
+theme_override_font_sizes/font_size = 16
+text = "未发现房间，可手动输入 IP"
+
+[node name="ManualIp" type="LineEdit" parent="."]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 456.0
+offset_right = 300.0
+offset_bottom = 500.0
+placeholder_text = "手动 IP（IPv4）"
+
+[node name="ManualPort" type="LineEdit" parent="."]
+layout_mode = 0
+offset_left = 310.0
+offset_top = 456.0
+offset_right = 410.0
+offset_bottom = 500.0
+placeholder_text = "端口"
+
+[node name="Password" type="LineEdit" parent="."]
+layout_mode = 0
+offset_left = 420.0
+offset_top = 456.0
+offset_right = 620.0
+offset_bottom = 500.0
+placeholder_text = "密码（可选）"
+secret = true
+
+[node name="ConnectButton" type="Button" parent="."]
+layout_mode = 0
+offset_left = 630.0
+offset_top = 456.0
+offset_right = 750.0
+offset_bottom = 500.0
+theme_override_font_sizes/font_size = 16
+text = "连接"
+
+[node name="ErrorLine" type="Label" parent="."]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 512.0
+offset_right = 1240.0
+offset_bottom = 572.0
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 2
+text = ""

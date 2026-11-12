@@ -7,8 +7,8 @@
 | 工程 | 内容 | 依赖 |
 |---|---|---|
 | `Mahjong.Core` | `Rules`（牌/区域/局面/随机/技能与校验器/计分与轮次）、`Flow`（动作树/调度/命令/请求/响应窗口/哈希）、`Content`（内容加载/查表）、`Bot`、`CoreAssembly` 身份锚点 | 无工程与包引用；`IsAotCompatible`，不引用 Godot/网络/时钟 |
-| `Mahjong.Session` | `GameSession`（8 局流程/事件流/请求登记/Bot 驱动）、`LocalSessionFactory`、事件 payload 与读取器、`Stream`（流层：事件种类/可见性/录制接口）、`Replay`（回放文件：Writer/Reader/Recorder/Paths） | Core |
-| `Mahjong.Client` | Godot 4.7.2 宿主：`LocalGame`（控制器：内容加载/10Hz tick/事件消费/投影/结算层/重开）、`Table`（复用视图，`Render` 只接收 `TableViewState`）、`Input`（鼠标与触摸指针源、`ClickRouter`、唯一命令出口 `InputRouter`）、`View`（投影类型与投影）；`Startup` 承载 `--smoke` 与 `--autoplay`（无 UI 四 Bot 8 局） | Core、Session；`PublishAot`，root 为 Client/Session/Core/GodotSharp |
+| `Mahjong.Session` | `GameSession`（8 局流程/事件流/请求登记/Bot 驱动）、`LocalSessionFactory`、事件 payload 与读取器、`Stream`（流层：事件种类/可见性/录制接口）、`Replay`（回放文件：Writer/Reader/Recorder/Paths）、`Network`（发现层 `Discovery`：请求/应答、房间名录与版本门控） | Core |
+| `Mahjong.Client` | Godot 4.7.2 宿主：`LocalGame`（控制器：内容加载/10Hz tick/事件消费/投影/结算层/重开）、`Table`（复用视图，`Render` 只接收 `TableViewState`）、`Input`（鼠标与触摸指针源、`ClickRouter`、唯一命令出口 `InputRouter`）、`View`（投影类型与投影）；`Startup` 承载 `--smoke` 与 `--autoplay`（无 UI 四 Bot 8 局）、`Network`（`RoomList`/`RoomRow` 房间列表占位场景） | Core、Session；`PublishAot`，root 为 Client/Session/Core/GodotSharp |
 | `Mahjong.Server` | 控制台入口 `Program.Main`：打印 `M0.1 SERVER OK` 后返回 0 | Core、Session |
 | `Mahjong.Tests` | xUnit 六组：`Architecture`、`Content`、`Flow`、`Rules`、`Bot`、`Session` | Core、Session；不引用 Godot 与 Client |
 

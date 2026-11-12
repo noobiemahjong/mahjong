@@ -8,9 +8,10 @@ using Xunit;
 namespace Mahjong.Tests.Architecture;
 
 /// <summary>
-/// Mahjong.Session 的无宿主/无网络/无墙钟守卫：反射断言引用集不含 System.Net*、Godot* 与 Mahjong.Client/Server；
+/// Mahjong.Session 的宿主导入守卫：反射断言引用集不含 Godot*、Mahjong.Client/Server 与发现层之外的 System.Net*；
 /// 递归扫描会话工程源码（排除 bin/obj，等价于 csproj 默认 Compile 项），去注释后禁止网络、IO、并发/锁、
-/// 墙钟、睡眠与随机静态源等 token。两条守卫都做「有牙」自检，避免空集断言恒真。
+/// 墙钟、睡眠与随机静态源等 token。Network/ 子树只豁免发现所需的 token，Thread.Sleep 与 Random.Shared 全目录禁。
+/// 两条守卫都做「有牙」自检，避免空集断言恒真。
 /// </summary>
 public sealed class SessionAssemblyDependencyTests
 {
@@ -19,6 +20,17 @@ public sealed class SessionAssemblyDependencyTests
     private static readonly string[] EngineAssemblyPrefixes = ["Godot"];
 
     private static readonly string[] ForbiddenHostAssemblies = ["Mahjong.Client", "Mahjong.Server"];
+
+    /// <summary>
+    /// 发现层放行的引用程序集：网络套接字、IP 端点与网卡枚举。三个名字按精确匹配放行；
+    /// 其余 System.Net.*（含 System.Net.Http）仍属违规。
+    /// </summary>
+    private static readonly string[] AllowedNetworkReferenceAssemblies =
+    [
+        "System.Net.Primitives",
+        "System.Net.Sockets",
+        "System.Net.NetworkInformation",
+    ];
 
     /// <summary>
     /// 会话源码禁止出现的 token：网络/HTTP、IO、线程与锁、睡眠/延迟、真实时钟与静态随机源。
@@ -44,6 +56,30 @@ public sealed class SessionAssemblyDependencyTests
         "Random.Shared",
     ];
 
+    /// <summary>Network/ 源码可使用的 token：发现层需要套接字、异步延迟、锁与时间源类型。</summary>
+    private static readonly string[] NetworkExemptSourceTokens =
+    [
+        "System.Net",
+        "Socket",
+        "System.IO",
+        "Thread",
+        "Task.Delay",
+        "Task.Run",
+        "lock",
+        "DateTime.Now",
+        "DateTime.UtcNow",
+        "DateTimeOffset",
+        "Stopwatch",
+        "Environment.TickCount",
+    ];
+
+    /// <summary>全目录禁用的 token：先于 Network/ 豁免判定，逻辑文件与网络文件都不放行。</summary>
+    private static readonly string[] GloballyForbiddenSourceTokens =
+    [
+        "Thread.Sleep",
+        "Random.Shared",
+    ];
+
     [Fact]
     public void ReferenceSetIsReadableAndPointsAtTheSessionAssembly()
     {
@@ -59,9 +95,13 @@ public sealed class SessionAssemblyDependencyTests
     {
         // 有牙自检：谓词必须命中合成违规名、放行合法名，否则下面的 Empty 断言可能是恒真。
         Assert.True(IsForbiddenReferenceName("System.Net.Http"));
-        Assert.True(IsForbiddenReferenceName("System.Net.Primitives"));
+        Assert.True(IsForbiddenReferenceName("System.Net.NameResolution"));
+        Assert.True(IsForbiddenReferenceName("System.Net.Security"));
         Assert.True(IsForbiddenReferenceName("GodotSharp"));
         Assert.True(IsForbiddenReferenceName("mahjong.client"));
+        Assert.False(IsForbiddenReferenceName("System.Net.Sockets"));
+        Assert.False(IsForbiddenReferenceName("System.Net.Primitives"));
+        Assert.False(IsForbiddenReferenceName("System.Net.NetworkInformation"));
         Assert.False(IsForbiddenReferenceName("Mahjong.Core"));
         Assert.False(IsForbiddenReferenceName("System.Runtime"));
 
@@ -77,13 +117,15 @@ public sealed class SessionAssemblyDependencyTests
         Assert.Contains(files, path => Path.GetFileName(path) == "GameSession.cs");
         Assert.Contains(files, path => Path.GetFileName(path) == "SessionEventBuffer.cs");
         Assert.Contains(files, path => Path.GetFileName(path) == "SessionRequestRegistry.cs");
+        Assert.Contains(files, IsNetworkSourcePath);
+        Assert.Contains(files, path => !IsNetworkSourcePath(path));
 
         List<string> offenders = [];
         foreach (string path in files)
         {
             string source = File.ReadAllText(path);
             Assert.False(string.IsNullOrWhiteSpace(source), $"{Path.GetFileName(path)} 内容为空。");
-            foreach (string token in FindForbiddenSourceTokens(source))
+            foreach (string token in FindForbiddenSourceTokens(source, IsNetworkSourcePath(path)))
             {
                 offenders.Add($"{path}: {token}");
             }
@@ -144,6 +186,64 @@ public sealed class SessionAssemblyDependencyTests
             """;
 
         Assert.Empty(FindForbiddenSourceTokens(clean));
+
+        // Network/ 豁免：发现层需要的网络、延迟、锁与时间源 token 全部放行。
+        const string networkClean = """
+            using System.IO;
+            using System.Net;
+            using System.Net.Sockets;
+            using System.Threading;
+
+            internal sealed class NetworkClean
+            {
+                private readonly object _gate = new();
+
+                internal async Task UsesDiscoveryApis()
+                {
+                    using Socket socket = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                    _ = Task.Delay(1);
+                    _ = Task.Run(() => 1);
+                    _ = DateTime.Now;
+                    _ = DateTime.UtcNow;
+                    _ = DateTimeOffset.UtcNow;
+                    Stopwatch stopwatch = new();
+                    _ = Environment.TickCount;
+                    ThreadPool.QueueUserWorkItem(_ => { });
+                    lock (_gate)
+                    {
+                        _ = socket;
+                        _ = stopwatch;
+                    }
+
+                    await Task.CompletedTask;
+                }
+            }
+            """;
+
+        Assert.Empty(FindForbiddenSourceTokens(networkClean, isNetworkSource: true));
+
+        // 逻辑文件零豁免：同一份样本按默认（非 Network/）扫描仍然命中。
+        Assert.Contains("System.Net", FindForbiddenSourceTokens(networkClean));
+        Assert.Contains("Socket", FindForbiddenSourceTokens(networkClean));
+
+        // 全局禁用先于豁免：Network/ 里的 Thread.Sleep 与 Random.Shared 仍然命中，HttpClient 也不在豁免表内。
+        const string networkBanned = """
+            using System.Net.Http;
+
+            internal sealed class NetworkBanned
+            {
+                internal void Run()
+                {
+                    HttpClient client = new();
+                    Thread.Sleep(1);
+                    _ = Random.Shared;
+                    _ = client;
+                }
+            }
+            """;
+
+        string[] expectedNetworkBanned = ["HttpClient", "Thread.Sleep", "Random.Shared"];
+        Assert.Equal(expectedNetworkBanned, FindForbiddenSourceTokens(networkBanned, isNetworkSource: true));
     }
 
     private static Assembly SessionAssembly => typeof(GameSession).Assembly;
@@ -153,10 +253,28 @@ public sealed class SessionAssemblyDependencyTests
             .Select(reference => reference.Name ?? string.Empty)
             .ToArray();
 
-    private static bool IsForbiddenReferenceName(string name) =>
-        EngineAssemblyPrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-        || ForbiddenHostAssemblies.Contains(name, StringComparer.OrdinalIgnoreCase)
-        || name.StartsWith("System.Net", StringComparison.OrdinalIgnoreCase);
+    private static bool IsForbiddenReferenceName(string name)
+    {
+        if (EngineAssemblyPrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        if (ForbiddenHostAssemblies.Contains(name, StringComparer.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return name.StartsWith("System.Net", StringComparison.OrdinalIgnoreCase)
+            && !AllowedNetworkReferenceAssemblies.Contains(name, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>路径是否位于 <c>Network/</c> 子树；同时接受正斜杠与反斜杠。</summary>
+    internal static bool IsNetworkSourcePath(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        return path.Replace('\\', '/').Contains("/Network/", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// 递归枚举会话工程源码，排除编译输出目录：与 csproj 默认 Compile 项（<c>**/*.cs</c>，隐式排除 bin/obj）
@@ -177,16 +295,34 @@ public sealed class SessionAssemblyDependencyTests
             .ToArray();
     }
 
-    /// <summary>去掉 C# 注释后按 token 表顺序返回命中项；字符串/字符字面量保留（其中出现的 token 同样判违规）。</summary>
-    internal static string[] FindForbiddenSourceTokens(string source)
+    /// <summary>按逻辑文件（非 Network/）的规则返回命中项；字符串/字符字面量保留。</summary>
+    internal static string[] FindForbiddenSourceTokens(string source) =>
+        FindForbiddenSourceTokens(source, isNetworkSource: false);
+
+    /// <summary>
+    /// 去掉 C# 注释后按 token 表顺序返回命中项；字符串/字符字面量保留（其中出现的 token 同样判违规）。
+    /// <paramref name="isNetworkSource"/> 为 true 时跳过 Network/ 豁免表，但 Thread.Sleep 与 Random.Shared
+    /// 先于豁免判定，逻辑文件与网络文件一律命中。
+    /// </summary>
+    internal static string[] FindForbiddenSourceTokens(string source, bool isNetworkSource)
     {
         string code = StripComments(source);
         return ForbiddenSourceTokens
-            .Where(token => string.Equals(token, LockToken, StringComparison.Ordinal)
-                ? LockStatementPattern.IsMatch(code)
-                : code.Contains(token, StringComparison.Ordinal))
+            .Where(token => ContainsToken(code, token))
+            .Where(token => !isNetworkSource || IsGloballyForbiddenToken(token) || !IsNetworkExemptToken(token))
             .ToArray();
     }
+
+    private static bool ContainsToken(string code, string token) =>
+        string.Equals(token, LockToken, StringComparison.Ordinal)
+            ? LockStatementPattern.IsMatch(code)
+            : code.Contains(token, StringComparison.Ordinal);
+
+    private static bool IsGloballyForbiddenToken(string token) =>
+        GloballyForbiddenSourceTokens.Contains(token, StringComparer.Ordinal);
+
+    private static bool IsNetworkExemptToken(string token) =>
+        NetworkExemptSourceTokens.Contains(token, StringComparer.Ordinal);
 
     /// <summary>锁关键字 token：按关键字边界匹配，避免把以 <c>...Lock(</c> 结尾的标识符误判成锁语句。</summary>
     private const string LockToken = "lock";

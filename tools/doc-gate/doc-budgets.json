@@ -94,6 +94,10 @@
       "limitBytes": 8192
     },
     {
+      "path": ".agents/notes/implemented/architecture/2026-11-12-session-network-guard-split.md",
+      "limitBytes": 8192
+    },
+    {
       "path": ".agents/notes/implemented/feature/2026-10-29-client-smoke-arg.md",
       "limitBytes": 8192
     },
@@ -119,6 +123,10 @@
     },
     {
       "path": ".agents/notes/implemented/feature/2026-10-31-simple-bot-policy.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": ".agents/notes/implemented/feature/2026-11-12-lan-discovery.md",
       "limitBytes": 8192
     },
     {
@@ -259,6 +267,10 @@
     },
     {
       "path": ".agents/notes/implemented/process/2026-11-11-m2-task-page-budget-raise.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": ".agents/notes/implemented/process/2026-11-12-m2t1-budget-raise.md",
       "limitBytes": 8192
     },
     {
@@ -475,7 +487,7 @@
     },
     {
       "path": "docs/milestones/M2/T-1-发现.md",
-      "limitBytes": 16384
+      "limitBytes": 20480
     },
     {
       "path": "docs/milestones/M2/T-2-传输与会话宿主.md",

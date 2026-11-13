@@ -290,6 +290,10 @@
       "limitBytes": 8192
     },
     {
+      "path": ".agents/notes/implemented/process/2026-11-13-m2t2c-client-mirror-plan.md",
+      "limitBytes": 8192
+    },
+    {
       "path": ".agents/notes/implemented/testing/2026-10-29-perf-baseline-method.md",
       "limitBytes": 8192
     },
@@ -512,6 +516,10 @@
     {
       "path": "docs/milestones/M2/T-2-传输与会话宿主.md",
       "limitBytes": 32768
+    },
+    {
+      "path": "docs/milestones/M2/T-2c-客户端镜像与输入接线.md",
+      "limitBytes": 16384
     },
     {
       "path": "docs/milestones/M2/T-3-重连与托管.md",

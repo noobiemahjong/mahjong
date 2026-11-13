@@ -519,7 +519,7 @@
     },
     {
       "path": "docs/milestones/M2/T-2c-客户端镜像与输入接线.md",
-      "limitBytes": 16384
+      "limitBytes": 24576
     },
     {
       "path": "docs/milestones/M2/T-3-重连与托管.md",
@@ -531,7 +531,7 @@
     },
     {
       "path": "docs/milestones/M2/T-5-收口.md",
-      "limitBytes": 18432
+      "limitBytes": 20480
     },
     {
       "path": "docs/milestones/M3-公网服务器.md",

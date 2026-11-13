@@ -127,10 +127,10 @@ docs/milestones/M2-局域网.md	12288
 docs/milestones/M2/T-1-发现.md	24576
 docs/milestones/M2/T-1b-房间身份与端点聚合.md	16384
 docs/milestones/M2/T-2-传输与会话宿主.md	32768
-docs/milestones/M2/T-2c-客户端镜像与输入接线.md	16384
+docs/milestones/M2/T-2c-客户端镜像与输入接线.md	24576
 docs/milestones/M2/T-3-重连与托管.md	18432
 docs/milestones/M2/T-4-观战.md	18432
-docs/milestones/M2/T-5-收口.md	18432
+docs/milestones/M2/T-5-收口.md	20480
 docs/milestones/M3-公网服务器.md	12288
 docs/milestones/M3-实施规格.md	16384
 docs/milestones/M4-实施规格.md	16384

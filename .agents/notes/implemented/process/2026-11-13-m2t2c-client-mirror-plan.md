@@ -26,10 +26,10 @@ T-2 §7 只交付占位大厅（`LanHost`/`NetworkLobby`），没有把 `Batch`/
 
 ## Consequences
 
-代码：`Mahjong.Session/Stream` 新增两个公共读取器、`Session/Requests` 收窄 emit、`RoomCandidate.CreateLocal`；`Mahjong.Client` 新增 `LanConnection`/`LanMatch`/`EventViewCore`/`LiveView`/`LanGame`，改 `NetworkLobby`（Detach/内容哈希）、`UI/NetworkLobby`、`UI/LanHost`、`Startup`（菜单/Content/模式）、`Table`（三节点与刷新比较）。
+代码：`Mahjong.Session/Stream` 新增两个公共读取器、`GameSession.cs:358` 的 emit 收窄、`RoomCandidate.CreateLocal`；`Mahjong.Client` 新增 `LanConnection`/`LanMatch`/`EventViewCore`/`LiveView`/`LanGame`，改 `NetworkLobby`（Detach/内容哈希）、`UI/NetworkLobby`、`UI/LanHost`、`Startup`（菜单/Content/模式）、`Table`（三节点与刷新比较）。
 
 文档：master、T-5、本页、`architecture`/`client`、`cookbook/run`/`play`（启动入口改菜单，CR-07）、`cookbook/lan`（T-5 建页并入手工链）、预算 json/baseline、台账续号（未跑）、CR-01…07；实现批修订 protocol §3 两处措辞与 `client.md` 的 `MeldKind` 扣减表。
 
-预算：T-2c 页 32768 B（实测 25.9 KB；施工级签面与判据无法再压，超 24 KB 上限）、T-5 页 20480 B（实测 19.0 KB，含自加入措辞）、本 Note 8192 B。
+预算：T-2c 页 32768 B（实测 29.4 KB；施工级签面与判据无法再压，超 24 KB 上限）、T-5 页 20480 B（实测 19.0 KB，含自加入措辞）、本 Note 8192 B。
 
 验收：T-5 九步链在 T-2c + T-3 + T-4 之后才可执行；T-2c 自身证据为两机/双进程 2 真人 + 2 Bot ≥1 局、全量单测 0 失败、doc-gate 0 errors。

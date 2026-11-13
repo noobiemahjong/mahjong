@@ -42,7 +42,7 @@ T-2 §7 只交付占位大厅，没有把 `Batch`/`Sync` 变成牌桌、也没�
 
 | 位置 | 改动 |
 |---|---|
-| `Session/Stream/StreamSubFrameReader.cs`（新，public） | `enum SubFrameProfile { Replay, Live }`、`enum SubFrameError { None, Unsupported, Truncated, BadAnswerLength }`；`IsSupported(byte type, SubFrameProfile profile)`；`TryRead(ReadOnlyMemory<byte> data, int offset, SubFrameProfile profile, out int consumed, out byte eventType, out ReadOnlyMemory<byte> payload, out SubFrameError error, out int requiredBytes)`（payload 为原内存切片，不复制；`requiredBytes` 仅供调用方拼错误文案）；长度表见 §4 D1；`Replay` 档拒收 `0x04`，`Live` 档接受 `0x03/0x04/0x10–0x1C` |
+| `Session/Stream/StreamSubFrameReader.cs`（新，public） | `enum SubFrameProfile { Replay, Live }`、`enum SubFrameError { None, Unsupported, Truncated, BadAnswerLength }`；`IsSupported(byte type, SubFrameProfile profile)`；`TryRead(ReadOnlyMemory<byte> data, int offset, int available, SubFrameProfile profile, out int consumed, out byte eventType, out ReadOnlyMemory<byte> payload, out SubFrameError error, out int requiredBytes)`（`available` 限定窗口；payload 为原内存切片，不复制；`requiredBytes` 仅供调用方拼错误文案）；长度表见 §4 D1；`Replay` 档拒收 `0x04`，`Live` 档接受 `0x03/0x04/0x10–0x1C` |
 | `Session/Stream/BatchFrameReader.cs`（新，public） | `TryDecode(ReadOnlyMemory<byte> payload, SubFrameProfile profile, out BatchFrame frame)`；`BatchFrame(long Tick, long SeqBase, IReadOnlyList<(byte EventType, ReadOnlyMemory<byte> Payload)> Frames)`；尾随字节/子帧数与 `count` 不符即 false |
 | `Session/Replay/ReplayValidation.cs` | 只把「类型过滤 + 长度计算 + `answerLength∈{0,5}` 校验」委托 `StreamSubFrameReader`（`Replay` 档）；**段名与错误文案/`expected`/`actual` 的构造留在本类**（`RequireSubFrameBytes` 用 `requiredBytes` 与既有段名，`ReplayCorruptionTests` 的 `Assert.Equal("expected=21 字节（GameEnded 头）")` 不变）；`Unsupported`→`FrameType`（文案含 `0x04`）、`Truncated`→`BatchMismatch`、`BadAnswerLength`→`BatchMismatch`（answerLength 文案）。 |
 | `GameSession.cs:358` 的 `EmitRequestOpened` 调用点（`SessionEventBuffer` 只做缓冲；`GameSession.Flow.cs:55-89` 是自摸/出牌，不是响应窗口） | **只改发出去的 payload 的 `Allowed`**：用 `SessionRequestRegistry.TryGetResponseTarget(requestId)`（:355-364）取目标弃牌，按 `CardAndSkillVerifier` 对该请求座收窄（唯一变化是响应窗口的 `Kong` 位）；`PendingRequest.Allowed` 与 `SubmitCore` 的拒绝判据不变（CR-04/CR-06） |
@@ -51,7 +51,7 @@ T-2 §7 只交付占位大厅，没有把 `Batch`/`Sync` 变成牌桌、也没�
 | `Client/Network/NetworkLobby.cs` | 公开 `SelfSeat`（来自 `Welcome`）；构造增可选 `ContentCatalog`/`contentHash`；握手成功后建 `LanConnection` 并由它读；`Detach() → LanConnection`（停本对象订阅与心跳，**不关连接**）；`DisposeAsync` 仅在未 Detach 时释放；`JoinCandidateAsync` 仍打印 `LAN JOINED seat=` |
 | `Client/Network/LanMatch.cs`（新） | `LanConnection + SelfSeat + TickRate + ContentCatalog + Welcome` 五字段；`static LanMatch? Current`；`Take(NetworkLobby)` 调 `Detach`；`Dispose` 单口 |
 | `Client/View/EventViewCore.cs`/`LiveView.cs`（新） | `EventViewCore`：事件应用内核（`ReplayView` 共用，`Build` 不共享）；`LiveView`：`ApplyBatch/ApplySync/ApplyHistory/Build(0–3)/NeedsResync/OpenRequest/LastBatchTick/SelfHand/RoundResult/GameResult`，`Build(255)` 抛 `ArgumentOutOfRangeException` |
-| `Client/Network/LanGame.cs` + `res://LanGame.tscn`（新） | `Control` 根 → `Table`（`Table.tscn` 实例，节点名恰为 `Table`）→ `ResultOverlay`（复用 `LocalGame.tscn` 的 `Title/Body/ContinueButton/RestartButton/BackButton` 节点名与层级）；`BackButton` 回 `res://UI/NetworkLobby.tscn` |
+| `Client/Network/LanGame.cs` + `res://LanGame.tscn`（新） | `Control` 根 → `Table`（`Table.tscn` 实例，节点名恰为 `Table`）→ `ResultOverlay`（复用 `LocalGame.tscn` 的 `Title/Body/ContinueButton/RestartButton/BackButton` 节点名与层级）；`BackButton` 回主菜单 `res://Startup.tscn` |
 | `Client/View/Table.tscn`/`Table.cs` | 每玩家块增 `HandCount`(Label)/`Revealed`(HBoxContainer)/`StateMark`(Label)；`Render` 写三处；`SamePlayer` 增 `SameTiles(RevealedTiles)` 与 `SeatState/IsOnline` 比较 |
 | `Client/Startup.tscn`/`Startup.cs` | 根 `Node`→`Control`；菜单 `Menu`(VBox) → `SingleButton`/`LanButton`/`QuitButton`；`static LanUiMode`（None/Browse/Host/Join/Spectate）；`static ContentCatalog Content`（懒加载单例）；`--host` 分支用 `Start(options, Startup.Content, deferAdvertising:true)` 后切 `UI/LanHost.tscn`（房主自加入只在 `LanHost` 一处，`UI/NetworkLobby` 不承担 Host） |
 | `Client/UI/NetworkLobby.tscn`/`.cs` | 场景加 `RoomList` 子实例（只经 `NetworkLobby.AttachRoomList` 订阅 `JoinRequested`，不再自订阅）；`.cs` 增 Browse/Join/Spectate 三态（**先判模式再判 `JoinOptions`**：Browse 无 `JoinOptions` 不得早退）；`LobbyChanged(Playing) && SelfSeat!=255` → `LanMatch.Take` + 切 `LanGame`；`_ExitTree` 未移交则 Dispose；Host 不在此场景 |
@@ -73,11 +73,12 @@ T-2 §7 只交付占位大厅，没有把 `Batch`/`Sync` 变成牌桌、也没�
 
 - 从 `NetworkLobby` 抽出：已握手连接的**唯一**读循环与写出；公开 `SelfSeat/TickRate/Closed/NextClientSeq()/SendCommandAsync(long requestId, long clientSeq, CommandVerb verb, ushort slot, ushort cardId, CancellationToken)/SendLobbyCommandAsync(byte verb, CancellationToken)/SendAck(long ackSeq)/SendPingAsync`。
 - **不持有 seq 状态**；`LastAppliedSeq` 只在 `LiveView`。Ack 由 `LiveView` 应用成功后经回调发出；缺口批不 Ack 并置 `NeedsResync`；待应用队列上限 8 批，溢出保留最后一批并置 `NeedsResync`。
+- 失步出口（本任务不依赖 T-3 也能收敛）：`NeedsResync` 置位或队列溢出后，关闭连接并让 `Closed` 带 `reason=desync`，UI 回大厅并提示「同步失败」；T-3 的重连追帧接入后才由 `ApplyHistory` 恢复。
 - 线程：读循环在后台 Task；事件只在该线程触发；订阅方只做 `Callable.From(action).CallDeferred()`，不在网络线程读 UI/视图。
 - 交接：`NetworkLobby.Detach()` 返回同一 `LanConnection`，此后大厅不再订阅/心跳/Ack；`NetworkLobby.DisposeAsync` 仅在未 Detach 时释放连接。
 - 线程与所有权：读循环把每批解码成**自有副本**（不复用读缓冲）放入线程安全队列；`LanGame._Process` 在主线程 `TryDequeue` 排空并应用（不用 `CallDeferred` 传帧）；`LobbyChanged/Closed` 才走 `Callable.From(...).CallDeferred()`。
-- 交接期不丢帧：`LanConnection` 持 16 批 ring（交接用）与 8 批实时队列（主线程消费）；溢出时合并为「最后一批 + 置 `NeedsResync`」；`LanGame._Ready` 先 drain 再订阅。
-- 坏帧：`Unsupported/Truncated/BadAnswerLength` 一律关闭连接并记 `protocol-error`（不静默丢帧）。
+- 交接期不丢帧：`LanConnection` 持 16 批 ring（交接用）与 8 批实时队列（主线程消费）；溢出时合并为「最后一批 + 置 `NeedsResync`」并走上面的失步出口；`LanGame._Ready` 先 drain 再订阅。
+- 坏帧：`Unsupported/Truncated/BadAnswerLength` 一律关闭连接，`Closed` 事件带 `reason=protocol-error`，由 UI 写状态行（不写 stderr，避免撞 T-5 §1 的 stderr 白名单）。
 - Ack：只在 `LiveView` 应用成功后发；`count=0` 的批不发 Ack；缺口批不 Ack 并置 `NeedsResync`。
 
 ### D3 `EventViewCore` + `LiveView`（`Client/View`）
@@ -89,7 +90,9 @@ T-2 §7 只交付占位大厅，没有把 `Batch`/`Sync` 变成牌桌、也没�
 
 ### D4 `LanGame`
 
-- 每帧顺序照 `LocalGame.cs:130-134`：`Build(SelfSeat)` 仅在有新批/新 Sync 时重建并缓存 → `_clickRouter.BeginFrame()` → `_table.Render(缓存 state, _clickRouter, OnTile, OnAction)` → `RegisterOverlayButtons()`（overlay 可见时登记 `Continue/Restart/Back`，与 `LocalGame.cs:206-219` 同款）→ `DrainPointers()`（`while (_pointerSource.TryRead(out e)) _clickRouter.Feed(e)`）→ 更新倒计时文本。`_UnhandledInput` 只做 `_pointerSource.Push(event)`（`IPointerSource` 只有 `Push`，没有 `Feed`）。`ResultOverlay` 三个按钮在 `LocalGame.tscn` 里 `mouse_filter=2`、只经 `ClickRouter.Register` 生效，不连 `Pressed`。\n- `RoundResult/GameResult` 填 `ResultOverlay`；`BackButton` 回主菜单 `res://Startup.tscn`（不设 Browse，避免房主加入自己的房）。
+- 每帧顺序照 `LocalGame.cs:130-134`：`Build(SelfSeat)` 仅在有新批/新 Sync 时重建并缓存 → `_clickRouter.BeginFrame()` → `_table.Render(缓存 state, _clickRouter, OnTile, OnAction)` → `RegisterOverlayButtons()`（overlay 可见时登记 `Continue/Restart/Back`，与 `LocalGame.cs:206-219` 同款）→ `DrainPointers()`（从 `MousePointerSource`/`TouchPointerSource` 两个源排空后 `_clickRouter.Feed`，与 `LocalGame.cs:193-204` 同款）→ 更新倒计时文本。`_UnhandledInput` 只做两个源的 `Push(event)`（与 `LocalGame.cs:103-111` 同款；`IPointerSource` 只有 `Push/TryRead`）。`ResultOverlay` 三个按钮在 `LocalGame.tscn` 里 `mouse_filter=2`、只经 `ClickRouter.Register` 生效，不连 `Pressed`。
+- 倒计时写入 `Build` 的 `StatusLine`，由 `Table` 的 `Info` 标签渲染（`Table.cs:130`），不新增节点。
+- `RoundResult/GameResult` 填 `ResultOverlay`；`BackButton` 回主菜单 `res://Startup.tscn`（不设 Browse，避免房主加入自己的房）。
 - 输入：`onAction(verb)` 先 `TableViewProjection.IsAllowed(OpenRequest.Allowed, verb)`，通过后 `SendCommandAsync(OpenRequest.RequestId, NextClientSeq(), verb, slot, cardId)`；`onTile` 只在 `Discard` 允许时发（`slot=HandSlot`、`cardId=Id`）；`Pong/Kong/Win/Pass` 的 `slot/cardId=0`；发出后同请求禁点至 `RequestClosed`；服务端拒绝时以 `RequestClosed` 到达为准复位，不锁死。
 - 仅 `SelfSeat 0–3` 进入本场景；255 只留大厅。
 
@@ -147,14 +150,14 @@ T-2 §7 只交付占位大厅，没有把 `Batch`/`Sync` 变成牌桌、也没�
 | C1 | `StreamSubFrameReader`（两档）/`BatchFrameReader` 单测全绿；长度表与 §4 D1 一致；`GameEnded` 变长按 `payload[20]`；上限 65517 |
 | C2 | 回放：`ReplayValidation` 委托后 M1 回放用例全绿（含 0x04 拒收）；实时：`LiveView` 由 §8 回放探针 + §9 双进程手工链取证（无 Client 单测） |
 | C3 | 本座手牌只由本座 0x03/0x04/0x12/0x13/0x14 重建；他家张数按 §4 D3 表；0x1B 只写揭示；`Table` 三节点存在、`SamePlayer` 覆盖三类变化，宽限/揭示帧后文本变化（探针） |
-| C4 | seq 连续应用、重复/回退丢弃、缺口置 `NeedsResync` 且不 Ack；`ApplyHistory` 补齐后清除并可继续 |
+| C4 | seq 连续应用、重复/回退丢弃、缺口置 `NeedsResync` 且不 Ack；失步时按 `desync` 关连接回大厅（不永久「同步中」）；`ApplyHistory` 补齐后清除并可继续 |
 | C5 | 命令 `requestId` 等于当前 `RequestOpened.RequestId`（抓包）；verb 仅 1–5；未 allowed 无帧；同请求只发一次；按钮 = 服务端收窄后的 `Allowed`（只能碰时杠不亮，探针） |
 | C6 | 每批 Ack = `seqBase+count−1`、仅应用成功后发；5s Ping；双进程挂机 >15s 不掉线；无 `ack-out-of-range` |
 | C7 | 无参菜单→列表→大厅→对局；`--join` 走同一场景（不经列表）；`--spectate` 只到大厅（Playing 不切 `LanGame`） |
 | C8 | 双进程/两机 2 真人 + 2 Bot 完成 ≥1 局（`RoundEnded`→第 2 局 `RoundStarted`），**双方**桌面与输入一致；房主与远端同路径 |
 | C9 | 单机玩法（`LocalGame` 场景与对局）不回归；`--smoke`/`--autoplay`/回放播放照常；启动入口改为菜单（`run.md`/`play.md`/`client.md:7` 同批更新，CR-07）；全量单测 0 失败 |
 | C10 | 不新增帧类型/verb；`0x03/0x04` 无顶层帧；无观战渲染、无重连追帧、无 AOT |
-| C11 | 房主：`LAN HOST READY` → 5s 内 `LAN JOINED seat=0`（唯一一次，由 `NetworkLobby` 打印）→ 大厅人数/准备位可见 → `Start` 可点；失败/座位非 0/广播失败 → 一行 stderr + 退出 1；结构判据：`UI/LanHost.cs`、`UI/NetworkLobby.cs`、`LanGame.cs` 三个文件 grep 不到 `GameSession`/`GameState`/`Project(`（排除 `LocalGame.cs`）；运行判据：同一批事件下房主与远端渲染一致；`ContentCatalog.Load` 入口临时日志计数 1（验收后移除） |
+| C11 | 房主：`LAN HOST READY` → 5s 内 `LAN JOINED seat=0`（唯一一次，由 `NetworkLobby` 打印）→ 大厅人数/准备位可见 → `Start` 可点；失败/座位非 0/广播失败 → 一行 stderr + 退出 1；结构判据：`UI/LanHost.cs`、`UI/NetworkLobby.cs`、`LanGame.cs` 与共享模块 `LanConnection`/`LiveView`/`EventViewCore` grep 不到 `GameSession`/`GameState`/`Project(`（排除 `LocalGame.cs`）；运行判据：同一批事件下房主与远端渲染一致；`ContentCatalog.Load` 入口临时日志计数 1（验收后移除） |
 | C12 | 本页、master、T-5 步 1–2、`architecture`/`client` 页、预算、台账续号、CR 表齐全（CR-01…07） |
 
 ## 8 测试与门禁

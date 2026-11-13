@@ -14,6 +14,7 @@ T-2 §7 只交付占位大厅，没有把 `Batch`/`Sync` 变成牌桌、也没�
 - `Deal`(0x03)/`HandSync`(0x04) 无顶层帧类型，但**作为 Batch 子帧出现在座位流**：本座真实牌序列、他家 2 字节 count（[T-4 §3](T-4-观战.md#3-可见性与流选择)）。客户端按子帧处理；回放侧继续拒收 `0x04`（既有契约），因此子帧读取器按**用途档**过滤（§4 D1）。
 - `Batch` 子帧**无长度前缀**：`[u8 type][payload]` 重复 `count` 次，长度由种类与自带计数字段决定（[protocol §3](../../specs/protocol.md#3-命令事件)）。长度表下沉为 Session 公共读取器（§3），客户端不自造。
 - protocol §3 的两句「`Deal/HandSync` 不占 eventType」「`0x1C` 是唯一来源」与实现不符：本任务实施批同批修订为「不占顶层帧类型、可作 Batch 子帧」「0x03/0x04 的 count 起算，0x1C 到则以它为准」（CR-02/CR-06）。
+- 入口以 **UI 为准**：主界面「局域网游玩」→ 房间列表（创建房间 / 加入 / 观战 / 手动 IP）→ 大厅 → 牌桌；`--host`/`--join`/`--spectate` 仅保留为开发与自动化快捷方式，**不参与 §9 验收**（验收全走 UI 点击）。
 
 ## 2 现有资产与复用锚点（开工前先读）
 
@@ -28,7 +29,7 @@ T-2 §7 只交付占位大厅，没有把 `Batch`/`Sync` 变成牌桌、也没�
 | 大厅 UI | `UI/NetworkLobby.cs`：`_Ready` 只按 `Startup.JoinOptions` 直连；`OnLobbyChanged` 写文本、观战禁按钮；`_ExitTree` 调 `DisposeAsync` | 增 Browse 模式（RoomList 子实例）、LanMatch 与 Playing 切场景、Detach 规则 |
 | 房主 UI | `UI/LanHost.cs`：现只有状态文本与占位 `OnStartPressed`；`UI/LanHost.tscn` 8 节点（Title/RoomLine/StatusLine/HintLine/StartButton/OmniscientToggle/QuitButton） | 改成房主真实入口：自加入、大厅信息、Start、Playing 切场景 |
 | 房主宿主 | `Client/Network/LanHostMode.cs`：`Start(LanHostOptions)` 内自 `ContentCatalog.Load`（:138-140）；`Host` 只暴露 `Port/NextConnectionId/Spectators`；`ReadyMarkerPrefix`、`TryUpdateLobbySettings` | 增 `Start(options, ContentCatalog, bool deferAdvertising = false)`、`BeginAdvertising()`、`Content` |
-| 列表 | `Client/Network/RoomList.cs`：`event JoinRequested(RoomCandidate, string)`、`OnConnectResult`；`_Ready` 自建发现客户端 | 由 `UI/NetworkLobby` 以子实例承载 |
+| 列表 | `Client/Network/RoomList.cs`：`event JoinRequested(RoomCandidate, string)`、`OnConnectResult`；`_Ready` 自建发现客户端；`RoomRow.tscn` 行内含 `Join` 按钮 | 由 `UI/NetworkLobby` 以子实例承载；增「创建房间」「观战」入口 |
 | 加入/自加入 | `Session/Network/RoomJoinClient.cs`：`JoinAsync(RoomCandidate, RoomJoinRequest, ct)`、`EndpointTimeout` 2s、`TotalTimeout` 5s、ctor 可传 `contentHash`；`RoomCandidate` 16 参数 record + `RoomId`/`EndPoints` | 客户端加入走它；自加入构造本地候选（`CreateLocal`，§3） |
 | 编解码 | `Core/Protocol/FrameCodec.cs`：`WriteCommand` payload **21B** = `requestId i64`+`clientSeq i64`+`verb u8`+`slot u16`+`cardId u16`（无 seat，`CommandIngress.cs:164-171` 由连接绑定座位）；`WriteAck/WritePing/TryParse*`、`MaxPayloadBytes`；`BatchEncoder` 18B 批头；`Core/Flow/Commands.cs:57-64` `GameCommand(Seq, ReceivedTick, Seat, Verb, Slot, CardId, RequestId)` 是内存结构 | 写命令/Ack/Ping；区分「线上 21B」与「内存 7 字段」 |
 | 事件载荷 | `SessionEventPayloadReader`/`SessionEventPayloads`：`RequestOpenedPayload(RequestId, Seat, Kind, Allowed, DeadlineTick)`、`DealPayload(Seat, Count, TileIds)`、`MeldPayload(Seat, Kind, TileIds, TargetSeat)`、`RevealPayload(Seat, Count, TileIds)`、`HandCountPayload(Seat, Count)`、`RoundEndedPayload`、`GameEndedPayload` | `EventViewCore` 只读 |
@@ -53,8 +54,9 @@ T-2 §7 只交付占位大厅，没有把 `Batch`/`Sync` 变成牌桌、也没�
 | `Client/View/EventViewCore.cs`/`LiveView.cs`（新） | `EventViewCore`：事件应用内核（`ReplayView` 共用，`Build` 不共享）；`LiveView`：`ApplyBatch/ApplySync/ApplyHistory/Build(0–3)/NeedsResync/OpenRequest/LastBatchTick/SelfHand/RoundResult/GameResult`，`Build(255)` 抛 `ArgumentOutOfRangeException` |
 | `Client/Network/LanGame.cs` + `res://LanGame.tscn`（新） | `Control` 根 → `Table`（`Table.tscn` 实例，节点名恰为 `Table`）→ `ResultOverlay`（复用 `LocalGame.tscn` 的 `Title/Body/ContinueButton/RestartButton/BackButton` 节点名与层级）；`BackButton` 回主菜单 `res://Startup.tscn` |
 | `Client/View/Table.tscn`/`Table.cs` | 每玩家块增 `HandCount`(Label)/`Revealed`(HBoxContainer)/`StateMark`(Label)；`Render` 写三处；`SamePlayer` 增 `SameTiles(RevealedTiles)` 与 `SeatState/IsOnline` 比较 |
-| `Client/Startup.tscn`/`Startup.cs` | 根 `Node`→`Control`；菜单 `Menu`(VBox) → `SingleButton`/`LanButton`/`QuitButton`；`static LanUiMode`（None/Browse/Host/Join/Spectate）；`static ContentCatalog Content`（懒加载单例）；`--host` 分支用 `Start(options, Startup.Content, deferAdvertising:true)` 后切 `UI/LanHost.tscn`（房主自加入只在 `LanHost` 一处，`UI/NetworkLobby` 不承担 Host） |
-| `Client/UI/NetworkLobby.tscn`/`.cs` | 场景加 `RoomList` 子实例（只经 `NetworkLobby.AttachRoomList` 订阅 `JoinRequested`，不再自订阅）；`.cs` 增 Browse/Join/Spectate 三态（**先判模式再判 `JoinOptions`**：Browse 无 `JoinOptions` 不得早退）；`LobbyChanged(Playing) && SelfSeat!=255` → `LanMatch.Take` + 切 `LanGame`；`_ExitTree` 未移交则 Dispose；Host 不在此场景 |
+| `Client/Startup.tscn`/`Startup.cs` | 根 `Node`→`Control`；主界面 `Menu`(VBox) → `SingleButton`/`LanButton`/`QuitButton`（单机游玩/局域网游玩/退出）；`static LanUiMode`（None/Browse/Join/Spectate）；`static ContentCatalog Content`（懒加载单例）；`--host/--join/--spectate` 只作为开发快捷方式（设模式后直接进对应场景），产品路径不从参数起步 |
+| `Client/UI/NetworkLobby.tscn`/`.cs` | 场景加 `RoomList` 子实例（只经 `NetworkLobby.AttachRoomList` 订阅 `JoinRequested`，不再自订阅）；`.cs` 增 Browse/Join/Spectate 三态（**先判模式再判 `JoinOptions`**：Browse 无 `JoinOptions` 不得早退）；Browse 显示「创建房间」按钮与创建面板；创建成功切 `UI/LanHost.tscn`；`LobbyChanged(Playing) && SelfSeat!=255` → `LanMatch.Take` + 切 `LanGame`；`_ExitTree` 未移交则 Dispose；Host 不在此场景 |
+| `Client/UI/RoomList` 承载（`UI/NetworkLobby` 的 Browse 面板） | `CreateRoomButton` + `CreatePanel`（`RoomName`/`RoomCode`/`GamePort`/`CreateButton`/`CancelButton`/`ErrorLine`）；`RoomList` 行加「观战」按钮并发 `JoinSpectateRequested`；创建房间把 `LanHostOptions` 交给 `UI/LanHost`（同进程起宿主，不重启、不带参数）；端口冲突在 `ErrorLine` 显示并留在列表（**不** `Quit(1)`） |
 | `Client/UI/LanHost.cs`/`.tscn` | 房主真实入口：`_Ready` 建 `NetworkLobby`（role 0）自加入、订阅 `Joined/LobbyChanged/Closed` 写 `StatusLine`（人数/准备位）；`StartButton`→`SendStart`；`OmniscientToggle` 不变；`Playing` → `LanMatch.Take` + 切 `LanGame`；自加入失败 `GD.PrintErr` + `Quit(1)` |
 | `Client/UI/LanLobby`? | 不建；列表由 `UI/NetworkLobby.tscn` 的 `RoomList` 子实例承载，避免第二套大厅 |
 
@@ -98,9 +100,10 @@ T-2 §7 只交付占位大厅，没有把 `Batch`/`Sync` 变成牌桌、也没�
 
 ### D5 入口、房主自加入与生命周期
 
-- 菜单：`Startup.tscn` `Control` 根 + `Menu`(VBox) → `SingleButton`/`LanButton`/`QuitButton`；无网络/自动参数时显示；`LanButton` → `LanUiMode.Browse` + `res://UI/NetworkLobby.tscn`；`SingleButton` → `res://LocalGame.tscn`；`QuitButton` → `Quit()`。
-- `--join`/`--spectate`：`LanUiMode.Join/Spectate` + 同一 `UI/NetworkLobby.tscn`；`_Ready` 按模式直连（不经 RoomList）。
-- Browse：`UI/NetworkLobby` 显示 `RoomList` 子实例；`JoinRequested` → `JoinCandidateAsync`；`Joined` 后隐藏列表、显示大厅面板（座位/人数/准备位/Ready/Start）。
+- 主界面：`Startup.tscn` `Control` 根 + `Menu`(VBox) → `SingleButton`/`LanButton`/`QuitButton`（单机游玩 / 局域网游玩 / 退出）；`SingleButton` → `res://LocalGame.tscn`；`LanButton` → `LanUiMode.Browse` + `res://UI/NetworkLobby.tscn`；`QuitButton` → `Quit()`。
+- 房间列表（Browse）：`UI/NetworkLobby` 内的 `RoomList` 子实例自动刷新（UDP 47777），每行「加入」「观战」；底部「创建房间」按钮打开创建面板；手动 IP/端口沿用 `RoomList` 既有输入。
+- 创建房间：面板字段 `RoomName`（默认「玩家 的房间」）、`RoomCode`（默认随机 6 位 0x20–0x7E，可改）、`GamePort`（默认 5001）、`DiscoveryPort`（默认 47777）；「创建」→ 同进程 `LanHostMode.Start(options, Startup.Content, deferAdvertising:true)`：成功则把选项交给 `UI/LanHost.tscn` 并切场景；端口占用/非法值在面板 `ErrorLine` 显示并留在列表（不退出进程）。宿主启动后由 `UI/LanHost` 自加入、`Joined` 后 `BeginAdvertising()`（`LAN HOST READY` 由宿主打印、`LAN JOINED seat=0` 由大厅打印）。
+- 加入/观战：行「加入」→ `JoinRequested` → `JoinCandidateAsync`；行「观战」→ `JoinSpectateRequested` → 同一加入路径 role=2（只到大厅，画面归 T-4）；`Joined` 后隐藏列表、显示大厅面板（座位/人数/准备位/Ready/Start）。
 - 房主：`Startup` 的 `--host` 分支 `LanHostMode.Start(options, Startup.Content, deferAdvertising:true)`（打印 `LAN HOST READY`）→ 切 `UI/LanHost.tscn`；`LanHost._Ready` 建 `NetworkLobby(role:0, content:Startup.Content)` 并用 `CreateLocal(127.0.0.1:GamePort, 房主 roomCode, ContentHash, …)` 自加入（`roomCode` 传房主码；`Welcome.playerToken` 保存供 T-3，不落盘）；`Joined` 后 `BeginAdvertising()` 并把人数/准备位写 `StatusLine`；`StartButton` 在 `Waiting && Players≥1` 时可用 → `SendStart()`；`Playing` → `LanMatch.Take` + 切 `LanGame`；5s 未 `Welcome`、`selfSeat≠0`、`Rejected/Failed` → 一行 stderr + `Quit(1)`（不重试、不降级）；`BeginAdvertising()` 失败（`DiscoveryStartError.PortInUse` 等）→ stderr `LAN HOST FAILED` + `Quit(1)`，保持 T-5 §1 的退出码契约。注意 `LAN HOST READY` 在 `Start` 后（监听成功）打印，发现端口冲突在 `BeginAdvertising` 才暴露，故可能 READY 后紧跟 FAILED 退 1；每进程 READY 恰一行的计数不变。
 - 大厅变化同步发现应答：`LobbyChanged` 里调 `LanHostMode.SetAdvertisement((byte)payload.Players, payload.State == Playing)`，否则发现列表的 `Players/State` 恒 0。
 - 生命周期：`LanMatch.Current` 由 `LanHost`/`UI/NetworkLobby` 设置，由 `LanGame` 或退出路径 Dispose；进程内 `Startup.Content` 只加载一次（宿主、握手哈希、渲染共用）；房主客户端与远端走完全相同的 `LanConnection→EventViewCore→LiveView→Build` 路径，禁止读 `GameSession/GameState`、禁止 `TableViewProjection.Project`。
@@ -153,11 +156,11 @@ T-2 §7 只交付占位大厅，没有把 `Batch`/`Sync` 变成牌桌、也没�
 | C4 | seq 连续应用、重复/回退丢弃、缺口置 `NeedsResync` 且不 Ack；失步时按 `desync` 关连接回大厅（不永久「同步中」）；`ApplyHistory` 补齐后清除并可继续 |
 | C5 | 命令 `requestId` 等于当前 `RequestOpened.RequestId`（抓包）；verb 仅 1–5；未 allowed 无帧；同请求只发一次；按钮 = 服务端收窄后的 `Allowed`（只能碰时杠不亮，探针） |
 | C6 | 每批 Ack = `seqBase+count−1`、仅应用成功后发；5s Ping；双进程挂机 >15s 不掉线；无 `ack-out-of-range` |
-| C7 | 无参菜单→列表→大厅→对局；`--join` 走同一场景（不经列表）；`--spectate` 只到大厅（Playing 不切 `LanGame`） |
+| C7 | 无参启动→主界面「局域网游玩」→列表（创建/加入/观战/手动 IP）→大厅→对局；单机按钮直接进 `LocalGame`；观战 Playing 后仍留大厅；`--join/--spectate` 仅开发快捷方式，与 UI 路径等价 |
 | C8 | 双进程/两机 2 真人 + 2 Bot 完成 ≥1 局（`RoundEnded`→第 2 局 `RoundStarted`），**双方**桌面与输入一致；房主与远端同路径 |
 | C9 | 单机玩法（`LocalGame` 场景与对局）不回归；`--smoke`/`--autoplay`/回放播放照常；启动入口改为菜单（`run.md`/`play.md`/`client.md:7` 同批更新，CR-07）；全量单测 0 失败 |
 | C10 | 不新增帧类型/verb；`0x03/0x04` 无顶层帧；无观战渲染、无重连追帧、无 AOT |
-| C11 | 房主：`LAN HOST READY` → 5s 内 `LAN JOINED seat=0`（唯一一次，由 `NetworkLobby` 打印）→ 大厅人数/准备位可见 → `Start` 可点；失败/座位非 0/广播失败 → 一行 stderr + 退出 1；结构判据：`UI/LanHost.cs`、`UI/NetworkLobby.cs`、`LanGame.cs` 与共享模块 `LanConnection`/`LiveView`/`EventViewCore` grep 不到 `GameSession`/`GameState`/`Project(`（排除 `LocalGame.cs`）；运行判据：同一批事件下房主与远端渲染一致；`ContentCatalog.Load` 入口临时日志计数 1（验收后移除） |
+| C11 | 房主（UI 创建）：主界面→局域网→创建房间→切房主窗口→`LAN HOST READY`→5s 内 `LAN JOINED seat=0`（唯一一次，由 `NetworkLobby` 打印）→ 大厅人数/准备位可见 → `Start` 可点；创建失败（端口占用/非法值）在创建面板显示且不退出；自加入失败/座位非 0/广播失败 → 一行 stderr + 退出 1；结构判据：`UI/LanHost.cs`、`UI/NetworkLobby.cs`、`LanGame.cs` 与共享模块 `LanConnection`/`LiveView`/`EventViewCore` grep 不到 `GameSession`/`GameState`/`Project(`（排除 `LocalGame.cs`）；运行判据：同一批事件下房主与远端渲染一致；`ContentCatalog.Load` 入口临时日志计数 1（验收后移除） |
 | C12 | 本页、master、T-5 步 1–2、`architecture`/`client` 页、预算、台账续号、CR 表齐全（CR-01…07） |
 
 ## 8 测试与门禁
@@ -179,8 +182,8 @@ T-2 §7 只交付占位大厅，没有把 `Batch`/`Sync` 变成牌桌、也没�
 
 | 步 | 操作 | 期望 |
 |---|---|---|
-| 1 | 机器 A `--host --room ABCDEF --discovery-port 47777 --game-port 5001` | 1 行 `LAN HOST READY port=5001` + 1 行 `LAN JOINED seat=0`；房主窗口大厅 1/4、Start 可点 |
-| 2 | 机器 B 普通启动 → 局域网 → 列表 `Join`（或 `--join <ip> --game-port 5001`） | B 打印 `LAN JOINED seat=1`；两侧大厅 2/4、房主 0 |
+| 1 | 机器 A 普通启动 → 主界面「局域网游玩」→ 列表点「创建房间」（默认房间码/端口） | 面板关闭、切房主窗口；`LAN HOST READY port=5001` + `LAN JOINED seat=0`；大厅 1/4、Start 可点 |
+| 2 | 机器 B 普通启动 → 主界面「局域网游玩」→ 列表见到 A 房 → 点「加入」 | B 打印 `LAN JOINED seat=1`；两侧大厅 2/4、房主 0 |
 | 3 | A 在房主窗口点「开始对局」 | 切牌桌（其余 2 座 Bot）；`Sync kind 4` 转对局中 |
 | 4 | 双方按提示出牌/响应 | 手牌、弃牌、副露、分数、张数、按钮一致 |
 | 5 | 打至 `RoundEnded` 并进第 2 局 | 结算显示、`RoundStarted` 后继续；无断线、无 ack 越界 |

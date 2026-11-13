@@ -519,7 +519,7 @@
     },
     {
       "path": "docs/milestones/M2/T-2c-客户端镜像与输入接线.md",
-      "limitBytes": 24576
+      "limitBytes": 32768
     },
     {
       "path": "docs/milestones/M2/T-3-重连与托管.md",

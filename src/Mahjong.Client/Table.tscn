@@ -48,15 +48,42 @@ text = "你"
 [node name="Score" type="Label" parent="Players/Player0"]
 layout_mode = 0
 offset_left = 210.0
-offset_right = 550.0
+offset_right = 400.0
 offset_bottom = 28.0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 18
 text = "+0"
 
+[node name="HandCount" type="Label" parent="Players/Player0"]
+layout_mode = 0
+offset_left = 404.0
+offset_right = 540.0
+offset_bottom = 28.0
+mouse_filter = 2
+theme_override_font_sizes/font_size = 16
+text = "手牌 0"
+
+[node name="StateMark" type="Label" parent="Players/Player0"]
+layout_mode = 0
+offset_left = 544.0
+offset_right = 592.0
+offset_bottom = 28.0
+mouse_filter = 2
+theme_override_font_sizes/font_size = 16
+text = ""
+
 [node name="Melds" type="HBoxContainer" parent="Players/Player0"]
 layout_mode = 0
 offset_left = 8.0
+offset_top = 30.0
+offset_right = 380.0
+offset_bottom = 64.0
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Revealed" type="HBoxContainer" parent="Players/Player0"]
+layout_mode = 0
+offset_left = 384.0
 offset_top = 30.0
 offset_right = 592.0
 offset_bottom = 64.0
@@ -108,7 +135,7 @@ mouse_filter = 2
 [node name="Name" type="Label" parent="Players/Player1"]
 layout_mode = 0
 offset_left = 8.0
-offset_right = 198.0
+offset_right = 190.0
 offset_bottom = 28.0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 18
@@ -118,15 +145,43 @@ text = "下家"
 layout_mode = 0
 offset_left = 8.0
 offset_top = 30.0
-offset_right = 198.0
+offset_right = 150.0
 offset_bottom = 58.0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 18
 text = "+0"
 
+[node name="HandCount" type="Label" parent="Players/Player1"]
+layout_mode = 0
+offset_left = 154.0
+offset_top = 30.0
+offset_right = 306.0
+offset_bottom = 58.0
+mouse_filter = 2
+theme_override_font_sizes/font_size = 16
+text = "手牌 0"
+
+[node name="StateMark" type="Label" parent="Players/Player1"]
+layout_mode = 0
+offset_left = 232.0
+offset_right = 306.0
+offset_bottom = 26.0
+mouse_filter = 2
+theme_override_font_sizes/font_size = 16
+text = ""
+
 [node name="Melds" type="HBoxContainer" parent="Players/Player1"]
 layout_mode = 0
 offset_left = 8.0
+offset_top = 60.0
+offset_right = 200.0
+offset_bottom = 94.0
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Revealed" type="HBoxContainer" parent="Players/Player1"]
+layout_mode = 0
+offset_left = 204.0
 offset_top = 60.0
 offset_right = 306.0
 offset_bottom = 94.0
@@ -186,15 +241,42 @@ text = "对家"
 [node name="Score" type="Label" parent="Players/Player2"]
 layout_mode = 0
 offset_left = 210.0
-offset_right = 550.0
+offset_right = 400.0
 offset_bottom = 28.0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 18
 text = "+0"
 
+[node name="HandCount" type="Label" parent="Players/Player2"]
+layout_mode = 0
+offset_left = 404.0
+offset_right = 540.0
+offset_bottom = 28.0
+mouse_filter = 2
+theme_override_font_sizes/font_size = 16
+text = "手牌 0"
+
+[node name="StateMark" type="Label" parent="Players/Player2"]
+layout_mode = 0
+offset_left = 544.0
+offset_right = 592.0
+offset_bottom = 28.0
+mouse_filter = 2
+theme_override_font_sizes/font_size = 16
+text = ""
+
 [node name="Melds" type="HBoxContainer" parent="Players/Player2"]
 layout_mode = 0
 offset_left = 8.0
+offset_top = 30.0
+offset_right = 380.0
+offset_bottom = 64.0
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Revealed" type="HBoxContainer" parent="Players/Player2"]
+layout_mode = 0
+offset_left = 384.0
 offset_top = 30.0
 offset_right = 592.0
 offset_bottom = 64.0
@@ -246,7 +328,7 @@ mouse_filter = 2
 [node name="Name" type="Label" parent="Players/Player3"]
 layout_mode = 0
 offset_left = 8.0
-offset_right = 198.0
+offset_right = 190.0
 offset_bottom = 28.0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 18
@@ -256,15 +338,43 @@ text = "上家"
 layout_mode = 0
 offset_left = 8.0
 offset_top = 30.0
-offset_right = 198.0
+offset_right = 150.0
 offset_bottom = 58.0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 18
 text = "+0"
 
+[node name="HandCount" type="Label" parent="Players/Player3"]
+layout_mode = 0
+offset_left = 154.0
+offset_top = 30.0
+offset_right = 306.0
+offset_bottom = 58.0
+mouse_filter = 2
+theme_override_font_sizes/font_size = 16
+text = "手牌 0"
+
+[node name="StateMark" type="Label" parent="Players/Player3"]
+layout_mode = 0
+offset_left = 232.0
+offset_right = 306.0
+offset_bottom = 26.0
+mouse_filter = 2
+theme_override_font_sizes/font_size = 16
+text = ""
+
 [node name="Melds" type="HBoxContainer" parent="Players/Player3"]
 layout_mode = 0
 offset_left = 8.0
+offset_top = 60.0
+offset_right = 200.0
+offset_bottom = 94.0
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Revealed" type="HBoxContainer" parent="Players/Player3"]
+layout_mode = 0
+offset_left = 204.0
 offset_top = 60.0
 offset_right = 306.0
 offset_bottom = 94.0

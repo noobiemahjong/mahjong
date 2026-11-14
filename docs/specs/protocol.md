@@ -41,8 +41,10 @@
   - 服务端按 `(seat, requestId)` 幂等；重复返回上次结果。
 - S→C `Batch`：`tick i64, seqBase i64, count u16, (eventType u8, payload)[]`；`seqBase` 为本批第一帧 seq，客户端可算后续 seq。
 - `eventType` 与 [T-1 §2 两域映射表](../milestones/M1/T-1-SessionStream正式化.md#2-事件模型与两域映射) 的 `eventType` 列、[§1 `StreamEventKind`](../milestones/M1/T-1-SessionStream正式化.md#1-类型与接口) 数值一致：0x10 RoundStarted、0x11 TurnStarted、0x12 Drew、0x13 Discarded、0x14 Meld、0x15 RequestOpened、0x16 RequestClosed、0x17 RoundEnded、0x18 GameEnded、0x19 SeatStateChanged、0x1A HorseRevealed、0x1B Reveal、0x1C HandCount。payload 字段以 [M0.2 T-5](../milestones/M0.2/T-5-本地会话.md) 与 [M0.3 T-1 §4](../milestones/M0.3/T-1-规则表与数值定稿.md#4-事件协议回放字段总表) 为权威。
-- `0x1A` 对应本地 `SessionEventKind.HorseRevealed = 13`，payload 为 `horseSeat u8, tileId u16`（3B），公开事件、四座与观战者同载荷；本地 `Deal=3`/`HandSync=4` 没有对应 eventType。两域映射的唯一家是 [M0.3 T-1 §4](../milestones/M0.3/T-1-规则表与数值定稿.md#4-事件协议回放字段总表)。
-- `0x1B` 对应本地 `SessionEventKind.Reveal = 14`，payload 为 `seat u8, count u8, (tileId u16)[]`（`count` 与本座手牌序列一致）；结算点逐座 emit（胡牌按赢家、流局四家全发），四座与两档观战同载荷。`0x1C` 对应 `SessionEventKind.HandCount = 15`，payload 为 `seat u8, count u8`（2B），是远端手牌张数的唯一来源，四座与两档观战同载荷；两者都进 `Batch` 子帧，本地专有的 `Deal`/`HandSync` 不占 eventType。
+- `0x1A` 对应本地 `SessionEventKind.HorseRevealed = 13`，payload 为 `horseSeat u8, tileId u16`（3B），公开事件、四座与观战者同载荷；本地 `Deal=3`/`HandSync=4` 不占顶层帧类型，只作 `Batch` 子帧 `0x03`/`0x04`（回放档只收 `0x03`，实时档两者都收）。两域映射的唯一家是 [M0.3 T-1 §4](../milestones/M0.3/T-1-规则表与数值定稿.md#4-事件协议回放字段总表)。
+- `0x1B` 对应本地 `SessionEventKind.Reveal = 14`，payload 为 `seat u8, count u8, (tileId u16)[]`（`count` 与本座手牌序列一致）；结算点逐座 emit（胡牌按赢家、流局四家全发），四座与两档观战同载荷。
+- `0x1C` 对应 `SessionEventKind.HandCount = 15`，payload 为 `seat u8, count u8`（2B），是远端张数的独立来源：玩家张数由子帧 `0x03`/`0x04` 的 `count` 起算，`0x1C` 到达则覆盖；四座与两档观战同载荷。
+- 手牌子帧 `0x03`/`0x04` 两种形态：`seat` 的牌面对本流可见时 `seat u8, count u8, (tileId u16)[]`（2 + 2×count），他座与两档观战只有 `seat u8, count u8`（2B，与 `0x1C` 同布局、`count` 不参与长度）；两者都是 `Batch` 子帧、不占顶层帧类型。子帧没有长度前缀，**帧长由接收方按该流可见性策略判定，线上字节不变**——发送端按同一判据选形态，不新增形态标记。
 - S→C `Sync`：`kind u8` + payload，五种 kind（字段小端定宽）：
 
 | kind | 名称 | payload |

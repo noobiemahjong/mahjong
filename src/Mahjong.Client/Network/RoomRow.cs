@@ -4,8 +4,8 @@ using Mahjong.Session.Network.Discovery;
 namespace Mahjong.Client.Network;
 
 /// <summary>
-/// 房间列表的一行：把 <see cref="RoomRowModel"/> 的展示字段写进标签，并按可加入性切换「加入」按钮与悬停提示。
-/// 行内不含发现与连接逻辑，也不装配字体。
+/// 房间列表的一行：把 <see cref="RoomRowModel"/> 的展示字段写进标签，并按可加入性切换「加入」「观战」按钮与悬停提示。
+/// 行内不含发现与连接逻辑，也不装配字体；点击只抛事件，候选由 <see cref="RoomList"/> 按行键取。
 /// </summary>
 public partial class RoomRow : Control
 {
@@ -16,6 +16,13 @@ public partial class RoomRow : Control
     private Label _state = null!;
     private Label _lock = null!;
     private Button _join = null!;
+    private Button _spectate = null!;
+
+    /// <summary>行内「加入」被点：订阅方按行取候选后发起玩家加入。</summary>
+    public event Action? JoinPressed;
+
+    /// <summary>行内「观战」被点：订阅方按行取候选后以 <c>HandshakeRoles.Spectator</c> 观战角色加入（只到大厅，画面归 T-4）。</summary>
+    public event Action? SpectatePressed;
 
     /// <summary>解析固定节点；节点路径与场景一一对应，缺失即场景损坏。</summary>
     public override void _Ready()
@@ -27,14 +34,22 @@ public partial class RoomRow : Control
         _state = GetNode<Label>("State");
         _lock = GetNode<Label>("Lock");
         _join = GetNode<Button>("Join");
+        _spectate = GetNode<Button>("Spectate");
+
+        _join.Text = "加入";
+        _spectate.Text = "观战";
+        _join.Pressed += () => JoinPressed?.Invoke();
+        _spectate.Pressed += () => SpectatePressed?.Invoke();
     }
 
     /// <summary>
     /// 用行模型刷新文本与按钮可用性；只做赋值与 <see cref="BaseButton.Disabled"/> 切换。
+    /// 观战不看满员/对局中，只要求版本兼容（<paramref name="canSpectate"/> 由调用方按候选给）。
     /// </summary>
     /// <param name="model">发现结果的展示模型；不得为 null。</param>
+    /// <param name="canSpectate">该房间是否允许观战（版本兼容即可）。</param>
     /// <exception cref="ArgumentNullException"><paramref name="model"/> 为 null。</exception>
-    public void Assign(RoomRowModel model)
+    public void Assign(RoomRowModel model, bool canSpectate)
     {
         ArgumentNullException.ThrowIfNull(model);
 
@@ -46,5 +61,12 @@ public partial class RoomRow : Control
         _lock.Text = model.HasPassword ? "锁" : string.Empty;
         _join.Disabled = !model.CanJoin;
         _join.TooltipText = model.StatusText;
+        _spectate.Disabled = !canSpectate;
+        _spectate.TooltipText = model.StatusText;
     }
+
+    /// <summary>兼容旧调用：观战可用性退化为「可加入或对局中」（调用方拿不到版本门控结果时）。</summary>
+    /// <param name="model">发现结果的展示模型。</param>
+    /// <exception cref="ArgumentNullException"><paramref name="model"/> 为 null。</exception>
+    public void Assign(RoomRowModel model) => Assign(model, model.CanJoin || model.IsPlaying);
 }

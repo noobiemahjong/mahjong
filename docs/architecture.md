@@ -36,6 +36,8 @@ Bot 决策也在调度器之外：`SimpleBotPolicy.Decide` 只读 `BotContext`�
 
 客户端：`LocalSessionFactory` 是装配根（内容与查表 → `WinChecker`/`Pcg32`）；`LocalGame` 每帧投影 `TableViewState` 并 `Table.Render`，按 10Hz 累加器调 `GameSession.Step`、每步后 `DrainEvents(0)`；`RoundEnded` 暂停 tick，`GameEnded` 停步，`RESTART` 新建会话、`BACK` 退出。`Startup` 的 `--smoke` 加载内容与查表、30 帧后退出；`--autoplay` 不切 UI，装配四 Bot 会话跑满 8 局后打印 `GAME OK rounds=8` 退出。`LocalGame` 首帧完整渲染后打印一次 `LOCAL READY`，作为 AOT 启动口径终点。
 
+客户端网络镜像：`LanConnection` 是已握手连接的唯一读循环（网络线程按本流可见性策略定长解 `Batch`，Ack 不在本层发）→ `EventViewCore` 逐事件累积 → `LiveView`（`seq` 权威、Ack 出口、张数模型、`ApplyHistory` 补齐）→ `LiveView.Build` 投影 → `Table.Render`；命令上行出口是 `TableViewProjection.IsAllowed` 门禁后的 `LanConnection.SendCommandAsync`。类型与线程模型见 [client.md §7](subsystems/client.md#7-局域网对局)/[§8](subsystems/client.md#8-命令上行)，批与子帧布局见 [protocol §3](specs/protocol.md#3-命令事件)。
+
 房主内嵌会话由宿主线程驱动：`TcpSessionHost.Pump` 每拍五段 —— ① 排空 `AcceptRequest`/`CloseRequest` 与逐连接入站帧（未握手走握手、已握手走命令入站）→ ② `Step(session.Tick + 1)` → ③ 逐连接按绑定座位选流、`Drain(lastSentSeq)` 组 `Batch` → ④ 心跳与 15s 判死 → ⑤ 大厅设置应用、目录对账与 `GameEnded` 关房；`GameSession` 只在该线程内推进。
 
 ## Seam
@@ -70,6 +72,6 @@ Bot 决策也在调度器之外：`SimpleBotPolicy.Decide` 只读 `BotContext`�
 - [session.md](subsystems/session.md)：会话类型、生命周期、事件流、请求登记、流程与接缝。
 - [replay.md](subsystems/replay.md)：回放文件类型、错误分类、写入与读取、播放数据源与时钟、路径与命名。
 - [rules.md](subsystems/rules.md)：胡牌判定（查表遍历、七对、鬼牌补齐、胡牌张）。
-- [client.md](subsystems/client.md)：启动与场景、10Hz tick 与暂停、视图投影、输入与命令映射、结算层。
+- [client.md](subsystems/client.md)：启动与菜单、10Hz tick 与暂停、视图投影、输入与命令映射、结算层、局域网对局与命令上行。
 
 确定性、并发、AOT 与序列化口径见 [src/AGENTS.md](../src/AGENTS.md)；文档 tier 与门禁见 [docs/AGENTS.md](AGENTS.md)。

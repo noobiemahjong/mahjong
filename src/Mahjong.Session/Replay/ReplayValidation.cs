@@ -87,9 +87,6 @@ internal static class ReplayValidation
     /// <summary>Batch 封包的顶层类型。</summary>
     private const byte BatchType = (byte)StreamEventKind.Batch;
 
-    /// <summary>Deal 只作 Batch 子帧。</summary>
-    private const byte DealType = (byte)StreamEventKind.Deal;
-
     /// <summary>事件类型的下界（RoundStarted）。</summary>
     private const byte FirstEventType = (byte)StreamEventKind.RoundStarted;
 
@@ -285,7 +282,10 @@ internal static class ReplayValidation
         return new ReplayBody(frames.ToArray(), frameOffsets.ToArray(), frameIndex);
     }
 
-    /// <summary>展开一个 Batch 封包：校验子帧类型与子帧数，并按事件 payload 布局切分。</summary>
+    /// <summary>
+    /// 展开一个 Batch 封包：校验子帧类型与子帧数，并按事件 payload 布局切分。
+    /// 回放录的是全景流，手牌类子帧按全量形态参与长度判定。
+    /// </summary>
     /// <param name="data">文件全部字节。</param>
     /// <param name="payloadStart">封包 payload 起点，指向 frameCount 首字节。</param>
     /// <param name="payloadLength">封包 payload 字节数。</param>
@@ -327,24 +327,26 @@ internal static class ReplayValidation
             }
 
             int typeOffset = payloadStart + cursor;
-            byte type = data[typeOffset];
-            if (!IsSubFrameType(type))
-            {
-                throw ReplayFormatException.At(
-                    ReplayErrorKind.FrameType,
+            int window = payloadLength - cursor;
+
+            // 类型过滤、长度计算与 answerLength 校验都在公共读取器；本类只管段名与错误文案。
+            if (!StreamSubFrameReader.TryRead(
+                    data,
                     typeOffset,
-                    expected: "子帧 0x03 或 0x10–0x1C",
-                    actual: "0x" + type.ToString("X2", CultureInfo.InvariantCulture));
+                    window,
+                    SubFrameProfile.Replay,
+                    VisibilityPolicy.ForPanorama(),
+                    out int consumed,
+                    out byte eventType,
+                    out ReadOnlyMemory<byte> subPayload,
+                    out SubFrameError error,
+                    out int requiredBytes))
+            {
+                throw SubFrameFailure(data, typeOffset, window, eventType, error, requiredBytes);
             }
 
-            int subPayloadStart = typeOffset + 1;
-            int available = payloadLength - cursor - 1;
-            int subPayloadLength = MeasureSubFramePayload(data, subPayloadStart, available, type, typeOffset);
-            frames.Add(new ReplayFrame(
-                frameIndex,
-                (StreamEventKind)type,
-                data.AsMemory(subPayloadStart, subPayloadLength)));
-            cursor += 1 + subPayloadLength;
+            frames.Add(new ReplayFrame(frameIndex, (StreamEventKind)eventType, subPayload));
+            cursor += consumed;
             parsed++;
         }
 
@@ -359,113 +361,66 @@ internal static class ReplayValidation
         }
     }
 
-    /// <summary>判断子帧类型是否可入回放：Deal 与 0x10–0x1C；HandSync 与未知类型拒读。</summary>
-    /// <param name="type">子帧类型字节。</param>
-    /// <returns>可展开为真。</returns>
-    private static bool IsSubFrameType(byte type) =>
-        type == DealType || (type >= FirstEventType && type <= LastEventType);
-
-    /// <summary>按事件 payload 布局测量一个子帧的 payload 字节数；长度由种类与自带计数字段决定。</summary>
+    /// <summary>把公共读取器的失败分类翻成回放异常：段名、错误文案与 expected/actual 都在本类构造。</summary>
     /// <param name="data">文件全部字节。</param>
-    /// <param name="start">payload 起点。</param>
-    /// <param name="available">封包内剩余字节数。</param>
-    /// <param name="type">子帧类型。</param>
-    /// <param name="typeOffset">类型字节位置，供错误定位。</param>
-    /// <returns>payload 字节数。</returns>
-    /// <exception cref="ReplayFormatException">分类为 BatchMismatch（payload 不足或计数非法）。</exception>
-    private static int MeasureSubFramePayload(byte[] data, int start, int available, byte type, int typeOffset)
+    /// <param name="typeOffset">子帧类型字节位置，错误定位用。</param>
+    /// <param name="window">该子帧的窗口字节数（含类型字节）。</param>
+    /// <param name="type">子帧类型字节。</param>
+    /// <param name="error">公共读取器给出的失败分类。</param>
+    /// <param name="requiredBytes">公共读取器给出的所需 payload 字节数。</param>
+    /// <returns>待抛出的异常。</returns>
+    private static ReplayFormatException SubFrameFailure(
+        byte[] data,
+        int typeOffset,
+        int window,
+        byte type,
+        SubFrameError error,
+        int requiredBytes)
     {
-        int length;
-        switch (type)
+        if (error == SubFrameError.Truncated)
         {
-            case (byte)StreamEventKind.Deal:
-                RequireSubFrameBytes(available, 2, typeOffset, "Deal 头");
-                length = 2 + (data[start + 1] * 2);
-                break;
-            case (byte)StreamEventKind.RoundStarted:
-                length = 5;
-                break;
-            case (byte)StreamEventKind.TurnStarted:
-                length = 9;
-                break;
-            case (byte)StreamEventKind.Drew:
-                length = 7;
-                break;
-            case (byte)StreamEventKind.Discarded:
-                length = 5;
-                break;
-            case (byte)StreamEventKind.Meld:
-                RequireSubFrameBytes(available, 3, typeOffset, "Meld 头");
-                length = 4 + (data[start + 2] * 2);
-                break;
-            case (byte)StreamEventKind.RequestOpened:
-                length = 20;
-                break;
-            case (byte)StreamEventKind.RequestClosed:
-            {
-                RequireSubFrameBytes(available, 11, typeOffset, "RequestClosed 头");
-                ushort answerLength = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(start + 9, 2));
-                if (answerLength != 0 && answerLength != 5)
-                {
-                    throw ReplayFormatException.At(
-                        ReplayErrorKind.BatchMismatch,
-                        start + 9,
-                        expected: "answerLength 0 或 5",
-                        actual: answerLength.ToString(CultureInfo.InvariantCulture));
-                }
-
-                length = 11 + answerLength;
-                break;
-            }
-            case (byte)StreamEventKind.RoundEnded:
-                length = 19;
-                break;
-            case (byte)StreamEventKind.GameEnded:
-                RequireSubFrameBytes(available, 21, typeOffset, "GameEnded 头");
-                length = 21 + data[start + 20];
-                break;
-            case (byte)StreamEventKind.SeatStateChanged:
-                length = 2;
-                break;
-            case (byte)StreamEventKind.HorseRevealed:
-                length = 3;
-                break;
-            case (byte)StreamEventKind.Reveal:
-                RequireSubFrameBytes(available, 2, typeOffset, "Reveal 头");
-                length = 2 + (data[start + 1] * 2);
-                break;
-            case (byte)StreamEventKind.HandCount:
-                length = 2;
-                break;
-            default:
-                throw ReplayFormatException.At(
-                    ReplayErrorKind.FrameType,
-                    typeOffset,
-                    expected: "子帧 0x03 或 0x10–0x1C",
-                    actual: "0x" + type.ToString("X2", CultureInfo.InvariantCulture));
-        }
-
-        RequireSubFrameBytes(available, length, typeOffset, "子帧 payload");
-        return length;
-    }
-
-    /// <summary>断言封包内剩余字节足够一个子帧段。</summary>
-    /// <param name="available">封包内剩余字节数。</param>
-    /// <param name="required">所需字节数。</param>
-    /// <param name="offset">定位位置。</param>
-    /// <param name="label">段名。</param>
-    /// <exception cref="ReplayFormatException">分类为 BatchMismatch。</exception>
-    private static void RequireSubFrameBytes(int available, int required, int offset, string label)
-    {
-        if (available < required)
-        {
-            throw ReplayFormatException.At(
+            return ReplayFormatException.At(
                 ReplayErrorKind.BatchMismatch,
-                offset,
-                expected: required.ToString(CultureInfo.InvariantCulture) + " 字节（" + label + "）",
-                actual: available.ToString(CultureInfo.InvariantCulture) + " 字节");
+                typeOffset,
+                expected: requiredBytes.ToString(CultureInfo.InvariantCulture)
+                    + " 字节（" + SubFrameSegmentLabel(type, requiredBytes) + "）",
+                actual: (window - 1).ToString(CultureInfo.InvariantCulture) + " 字节");
         }
+
+        if (error == SubFrameError.BadAnswerLength)
+        {
+            int answerLengthOffset = typeOffset + 1 + 9;
+            ushort answerLength = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(answerLengthOffset, 2));
+            return ReplayFormatException.At(
+                ReplayErrorKind.BatchMismatch,
+                answerLengthOffset,
+                expected: "answerLength 0 或 5",
+                actual: answerLength.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return ReplayFormatException.At(
+            ReplayErrorKind.FrameType,
+            typeOffset,
+            expected: "子帧 0x03 或 0x10–0x1C",
+            actual: "0x" + type.ToString("X2", CultureInfo.InvariantCulture));
     }
+
+    /// <summary>
+    /// 子帧段的回放文案名。requiredBytes 等于该种类的头部长度时说明失败在头部自身，
+    /// 否则失败在整段 payload；数值与公共读取器的长度表一一对应，只用于错误文案。
+    /// </summary>
+    /// <param name="type">子帧类型字节。</param>
+    /// <param name="requiredBytes">公共读取器给出的所需 payload 字节数。</param>
+    /// <returns>段名。</returns>
+    private static string SubFrameSegmentLabel(byte type, int requiredBytes) => type switch
+    {
+        (byte)StreamEventKind.Deal when requiredBytes == 2 => "Deal 头",
+        (byte)StreamEventKind.Meld when requiredBytes == 3 => "Meld 头",
+        (byte)StreamEventKind.RequestClosed when requiredBytes == 11 => "RequestClosed 头",
+        (byte)StreamEventKind.GameEnded when requiredBytes == 21 => "GameEnded 头",
+        (byte)StreamEventKind.Reveal when requiredBytes == 2 => "Reveal 头",
+        _ => "子帧 payload",
+    };
 
     /// <summary>重算 Body 段 SHA-256，与 Trailer 记录的 32 字节逐字节比较。</summary>
     /// <param name="data">文件全部字节。</param>

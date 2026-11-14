@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Godot;
 using Mahjong.Client.Input;
 using Mahjong.Core.Flow;
+using Mahjong.Session;
 
 namespace Mahjong.Client.View;
 
@@ -47,6 +48,12 @@ public partial class Table : Control
         public required Label BankerText { get; init; }
 
         public required Label Discards { get; init; }
+
+        public required Label HandCount { get; init; }
+
+        public required HBoxContainer Revealed { get; init; }
+
+        public required Label StateMark { get; init; }
     }
 
     public override void _Ready()
@@ -63,6 +70,9 @@ public partial class Table : Control
                 BankerMark = GetNode<Control>(path + "/BankerMark"),
                 BankerText = GetNode<Label>(path + "/BankerMark/Text"),
                 Discards = GetNode<Label>(path + "/Discards/List"),
+                HandCount = GetNode<Label>(path + "/HandCount"),
+                Revealed = GetNode<HBoxContainer>(path + "/Revealed"),
+                StateMark = GetNode<Label>(path + "/StateMark"),
             };
             _players[relativeSeat].BankerText.Text = "庄";
         }
@@ -136,7 +146,10 @@ public partial class Table : Control
             widgets.Name.Text = (player.IsCurrent ? "> " : "  ") + player.Name;
             widgets.Score.Text = FormatSigned(player.Score);
             widgets.BankerMark.Visible = player.IsBanker;
-            ApplyMelds(widgets.Melds, player.Melds);
+            widgets.HandCount.Text = "手牌 " + player.HandCount;
+            widgets.StateMark.Text = StateMarkOf(player);
+            ApplyTileLabels(widgets.Melds, player.Melds);
+            ApplyTileLabels(widgets.Revealed, player.RevealedTiles);
             widgets.Discards.Text = JoinLabels(player.Discards);
         }
 
@@ -227,7 +240,12 @@ public partial class Table : Control
         }
     }
 
-    private static void ApplyMelds(HBoxContainer container, IReadOnlyList<TileView> melds)
+    /// <summary>
+    /// 一排牌的展示：副露与已揭示手牌共用同一套标签节点，内容变化时整排重建。
+    /// </summary>
+    /// <param name="container">该座位的牌行容器。</param>
+    /// <param name="tiles">要展示的牌；空集合清空该行。</param>
+    private static void ApplyTileLabels(HBoxContainer container, IReadOnlyList<TileView> tiles)
     {
         foreach (Node child in container.GetChildren())
         {
@@ -235,11 +253,11 @@ public partial class Table : Control
             child.QueueFree();
         }
 
-        foreach (TileView meld in melds)
+        foreach (TileView tile in tiles)
         {
             var label = new Label
             {
-                Text = meld.Label,
+                Text = tile.Label,
                 MouseFilter = MouseFilterEnum.Ignore,
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -247,6 +265,20 @@ public partial class Table : Control
             container.AddChild(label);
         }
     }
+
+    /// <summary>
+    /// 座位状态标记：在线空串、宽限「宽」、托管「托」、离线「离」；
+    /// 状态位说是在线但连接标记为离线时按「离」显示，不让两处判据分叉。
+    /// </summary>
+    /// <param name="player">该座位的展示快照。</param>
+    /// <returns>状态标记文本。</returns>
+    private static string StateMarkOf(PlayerView player) => player.SeatState switch
+    {
+        SeatState.Online when player.IsOnline => string.Empty,
+        SeatState.Grace => "宽",
+        SeatState.Bot => "托",
+        _ => "离",
+    };
 
     private static string JoinLabels(IReadOnlyList<TileView> tiles)
     {
@@ -326,9 +358,12 @@ public partial class Table : Control
         && current.IsBanker == next.IsBanker
         && current.IsCurrent == next.IsCurrent
         && current.HandCount == next.HandCount
+        && current.SeatState == next.SeatState
+        && current.IsOnline == next.IsOnline
         && SameTiles(current.Melds, next.Melds)
         && SameTiles(current.Discards, next.Discards)
-        && SameTiles(current.HandTiles, next.HandTiles);
+        && SameTiles(current.HandTiles, next.HandTiles)
+        && SameTiles(current.RevealedTiles, next.RevealedTiles);
 
     private static bool SameTiles(IReadOnlyList<TileView> current, IReadOnlyList<TileView> next)
     {

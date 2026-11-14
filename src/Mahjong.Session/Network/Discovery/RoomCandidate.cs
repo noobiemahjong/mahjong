@@ -51,4 +51,63 @@ public sealed record RoomCandidate(
     /// 下游按此顺序依次尝试连接，首个成功即定；手动输入的候选由客户端以单个端点与本机生成的 16 字节 roomId 构造。
     /// </summary>
     public IReadOnlyList<IPEndPoint> EndPoints { get; init; } = Array.Empty<IPEndPoint>();
+
+    /// <summary>本地候选（房主自加入）的展示用房间名：没有发现应答，只用于列表文案。</summary>
+    private const string LocalRoomName = "本地房间";
+
+    /// <summary>本地候选（房主自加入）的展示用房主名。</summary>
+    private const string LocalHostName = "房主";
+
+    /// <summary>本地候选的座位数上限，与房主会话模板一致。</summary>
+    private const byte LocalMaxPlayers = 4;
+
+    /// <summary>本地候选的房间身份字节数；T-1 的应答字段与手动候选同为 16。</summary>
+    private const int RoomIdByteLength = 16;
+
+    /// <summary>
+    /// 房主自加入用的本地候选：伪造一条发现应答，让同一进程内的 <c>NetworkLobby</c> 走与远端完全相同的加入路径。
+    /// 端点只有一个，房间身份随机 16 字节且只在本进程生命周期内一致；版本三元组按本机常量填，
+    /// <see cref="Compatible"/> 恒 true（自加入不做版本门控）。
+    /// </summary>
+    /// <param name="endPoint">本机宿主监听端点。</param>
+    /// <param name="roomCode">房主码；回填 Hello 的 roomCode。</param>
+    /// <param name="contentHash">内容哈希 32 字节；握手用，不参与兼容判定。</param>
+    /// <param name="protocolVersion">本机协议版本。</param>
+    /// <param name="rulesVersion">本机规则版本。</param>
+    /// <param name="tickRate">房主逻辑 tick 率。</param>
+    /// <returns>可直接交给 <c>RoomJoinClient</c> 的本地候选。</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="endPoint"/> 或 <paramref name="roomCode"/> 为 null。</exception>
+    public static RoomCandidate CreateLocal(
+        IPEndPoint endPoint,
+        string roomCode,
+        ReadOnlyMemory<byte> contentHash,
+        ushort protocolVersion,
+        ushort rulesVersion,
+        byte tickRate)
+    {
+        ArgumentNullException.ThrowIfNull(endPoint);
+        ArgumentNullException.ThrowIfNull(roomCode);
+
+        return new RoomCandidate(
+            endPoint,
+            roomCode,
+            LocalRoomName,
+            LocalHostName,
+            0,
+            LocalMaxPlayers,
+            (ushort)endPoint.Port,
+            protocolVersion,
+            rulesVersion,
+            contentHash,
+            tickRate,
+            false,
+            false,
+            true,
+            string.Empty,
+            TimeProvider.System.GetTimestamp())
+        {
+            RoomId = System.Security.Cryptography.RandomNumberGenerator.GetBytes(RoomIdByteLength),
+            EndPoints = new[] { endPoint },
+        };
+    }
 }

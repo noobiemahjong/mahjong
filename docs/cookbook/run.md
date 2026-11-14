@@ -22,7 +22,7 @@ Godot 标准版（非 mono）跑不了 C# 工程；缺 .NET 版时先装，编�
 
 1. FileSystem 面板双击 `res://Startup.tscn`：工程主场景，`application/run/main_scene` 已指向它，根节点 `Startup` 挂 `Startup.cs`。
 2. 按 F5（Run Project）或点右上角 ▶。
-3. 期望 Output 打印 `M0.1 START`，随后自动切到 `res://LocalGame.tscn`：1280×720 中文牌桌与对局信息可见，操作方式见 [play](play.md) 第 3 节。
+3. 期望 Output 打印 `M0.1 START`，随后显示主界面菜单（`单机游玩`/`局域网游玩`/`退出`）；点 `单机游玩` 进 `res://LocalGame.tscn`：1280×720 中文牌桌与对局信息可见，操作方式见 [play](play.md) 第 3 节。
 4. 停止：F8 或工具栏停止按钮；对局中也可点 `返回` 退出进程。
 5. 中文由 `SystemFont` 运行时回退渲染，依赖操作系统 CJK 字体；随包终版字体归 M4。
 
@@ -30,7 +30,7 @@ Godot 标准版（非 mono）跑不了 C# 工程；缺 .NET 版时先装，编�
 
 | 模式 | 触发 | stdout | 退出 |
 |---|---|---|---|
-| 普通启动 | 编辑器直接运行 | `M0.1 START`，随后进 `LocalGame` 并加载内容/查表 | 常驻；停止按钮或 `返回` |
+| 普通启动 | 编辑器直接运行 | `M0.1 START`，随后显示主界面菜单；点 `单机游玩` 进 `LocalGame` 并加载内容/查表 | 常驻；停止按钮或 `返回` |
 | `--smoke` | 命令行参数带 `--smoke` | `M0.1 START`、`CONTENT OK <64 位 hex>`、`TABLES OK normalWin=<n> windWin=<n> dragonWin=<n> normalAi=<n> windAi=<n> dragonAi=<n>`、`M0.1 SMOKE OK` | 30 帧后自动退出 0 |
 
 `--smoke` 加载 `content/` 与 6 个查表并打印 contentHash 与各表 key 数；失败时 stderr 打印 `M0.1 SMOKE FAILED: <异常类型>: <消息>` 并退出 1。普通启动进对局后加载失败时 Output 红字 `local game content load failed: ...` 并退出 1。
@@ -42,6 +42,8 @@ Godot 标准版（非 mono）跑不了 C# 工程；缺 .NET 版时先装，编�
 ```
 
 编辑器内试冒烟可在 Project Settings → Editor → Run → Main Run Args 填 `--smoke`，用完清空，避免把本机调试参数写进 `project.godot`。
+
+`--host`/`--join`/`--spectate` 是开发与自动化快捷方式：绕过菜单直接进对应场景，`--join`/`--spectate` 需同时给 `--game-port`（缺值或越界退 1），三者与菜单点出来的是同一套场景与模式，见 [client §1](../subsystems/client.md#1-启动与场景)。
 
 ## 4. 内容目录怎么找
 

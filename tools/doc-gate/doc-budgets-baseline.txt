@@ -23,6 +23,7 @@
 .agents/notes/implemented/architecture/2026-11-11-replay-golden-fixture-and-smoke.md	8192
 .agents/notes/implemented/architecture/2026-11-12-session-network-guard-split.md	8192
 .agents/notes/implemented/architecture/2026-11-12-session-network-host.md	8192
+.agents/notes/implemented/architecture/2026-11-15-m2t2c-client-mirror-and-input.md	8192
 .agents/notes/implemented/feature/2026-10-29-client-smoke-arg.md	8192
 .agents/notes/implemented/feature/2026-10-30-scoring-and-round-controller.md	8192
 .agents/notes/implemented/feature/2026-10-31-autoplay-and-perf-baseline.md	8192
@@ -71,6 +72,7 @@
 .agents/notes/implemented/process/2026-11-12-m2t1b-budget-raise.md	8192
 .agents/notes/implemented/process/2026-11-12-m2t2-budget-raise.md	8192
 .agents/notes/implemented/process/2026-11-13-m2t2c-client-mirror-plan.md	8192
+.agents/notes/implemented/process/2026-11-15-m2t2c-task-page-budget-raise.md	8192
 .agents/notes/implemented/testing/2026-10-29-perf-baseline-method.md	8192
 .agents/notes/rejected/process/2026-10-28-rejected-v1-design-space.md	8192
 AGENTS.md	6144
@@ -127,7 +129,7 @@ docs/milestones/M2-局域网.md	12288
 docs/milestones/M2/T-1-发现.md	24576
 docs/milestones/M2/T-1b-房间身份与端点聚合.md	16384
 docs/milestones/M2/T-2-传输与会话宿主.md	32768
-docs/milestones/M2/T-2c-客户端镜像与输入接线.md	32768
+docs/milestones/M2/T-2c-客户端镜像与输入接线.md	40960
 docs/milestones/M2/T-3-重连与托管.md	18432
 docs/milestones/M2/T-4-观战.md	18432
 docs/milestones/M2/T-5-收口.md	20480
@@ -144,12 +146,12 @@ docs/postmortem/README.md	4096
 docs/reference/README.md	4096
 docs/reference/game-event-engine.md	8192
 docs/reference/godot-aot.md	8192
-docs/reference/mutation-ledger.md	77824
+docs/reference/mutation-ledger.md	86016
 docs/specs/discovery.md	10240
 docs/specs/protocol.md	10240
 docs/specs/replay-format.md	10240
 docs/subsystems/bot.md	10240
-docs/subsystems/client.md	11264
+docs/subsystems/client.md	14336
 docs/subsystems/core.md	10240
 docs/subsystems/flow.md	10240
 docs/subsystems/replay.md	10240

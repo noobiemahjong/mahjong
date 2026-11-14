@@ -15,7 +15,7 @@ public sealed class VisibilityPolicy
     /// <summary>座位数。</summary>
     private const int SeatCount = 4;
 
-    /// <summary>创建策略；构造面不公开，策略只随流的装配产生。</summary>
+    /// <summary>创建策略；构造面不公开，三个工厂按视角产生策略（流装配与客户端解码共用）。</summary>
     /// <param name="kind">观察视角。</param>
     /// <param name="seat">视角座位；没有座位的视角取 <see cref="NoSeat"/>。</param>
     private VisibilityPolicy(StreamVisibility kind, byte seat)
@@ -34,7 +34,7 @@ public sealed class VisibilityPolicy
     /// <param name="seat">座位 0–3。</param>
     /// <returns>新的座位视角策略。</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="seat"/> 不在 0–3。</exception>
-    internal static VisibilityPolicy ForSeat(byte seat)
+    public static VisibilityPolicy ForSeat(byte seat)
     {
         if (seat >= SeatCount)
         {
@@ -46,11 +46,11 @@ public sealed class VisibilityPolicy
 
     /// <summary>创建观战视角策略。</summary>
     /// <returns>新的观战视角策略，身份盲。</returns>
-    internal static VisibilityPolicy ForSpectator() => new(StreamVisibility.Spectator, NoSeat);
+    public static VisibilityPolicy ForSpectator() => new(StreamVisibility.Spectator, NoSeat);
 
     /// <summary>创建全景视角策略。</summary>
     /// <returns>新的全景视角策略，不过滤。</returns>
-    internal static VisibilityPolicy ForPanorama() => new(StreamVisibility.Panorama, NoSeat);
+    public static VisibilityPolicy ForPanorama() => new(StreamVisibility.Panorama, NoSeat);
 
     /// <summary>本流能否看到 <paramref name="ownerSeat"/> 手牌的物理牌 id。</summary>
     /// <param name="ownerSeat">手牌所有者座位 0–3。</param>

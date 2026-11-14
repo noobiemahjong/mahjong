@@ -4,9 +4,9 @@
 
 ## 1. 启动
 
-编辑器（开发时）：按 [run](run.md) 第 1–2 节打开工程并 F5，Output 出现 `M0.1 START` 后自动进入 `res://LocalGame.tscn`。
+编辑器（开发时）：按 [run](run.md) 第 1–2 节打开工程并 F5，Output 出现 `M0.1 START` 后显示主界面菜单，点 `单机游玩` 进入 `res://LocalGame.tscn`；`--join`/`--spectate` 等开发快捷方式绕过菜单，见 [client §1](../subsystems/client.md#1-启动与场景)。
 
-导出产物：先按 [aot-export](aot-export.md) 导出 `build/windows/Mahjong.exe` 并把 `content/` 复制到 exe 旁，直接运行该 exe。
+导出产物：先按 [aot-export](aot-export.md) 导出 `build/windows/Mahjong.exe` 并把 `content/` 复制到 exe 旁，直接运行该 exe，同样从主界面菜单点 `单机游玩` 起局。
 
 两种方式的区别只在宿主（编辑器 JIT / AOT 独立 exe），对局行为、场景与操作相同；导出 exe 的 stdout 在首帧完整渲染后会打印 `LOCAL READY`，口径见 [aot-export](aot-export.md) 的启动计时。
 

@@ -1,21 +1,60 @@
+using System.Globalization;
+using System.Net;
+using RandomNumberGenerator = System.Security.Cryptography.RandomNumberGenerator;
 using Godot;
 using Mahjong.Client.Network;
 using Mahjong.Client.View;
 using Mahjong.Core.Protocol;
+using Mahjong.Session.Network;
+using Mahjong.Session.Network.Discovery;
 using LobbyClient = Mahjong.Client.Network.NetworkLobby;
 
 namespace Mahjong.Client.UI;
 
 /// <summary>
-/// 加入/观战占位界面（T-2 §7）：只放状态文本与 Ready/Start 两个按钮，中文经 <see cref="UiFont.Apply"/>。
-/// 连接由 <see cref="LobbyClient"/> 发起；事件在网络线程触发，本类只经 <c>CallDeferred</c> 回主线程改文本。
+/// 局域网大厅界面（T-2c §4 D5）：一个场景承载三态——<see cref="LanUiMode.Browse"/> 是房间列表
+/// （<see cref="RoomList"/> 子实例 + 创建房间面板），<see cref="LanUiMode.Join"/>/<see cref="LanUiMode.Spectate"/>
+/// 是直连加入的大厅面板。三态先按模式判定，再才看 <see cref="Startup.JoinOptions"/>，因此 Browse 在没有命令行参数时不会早退。
+/// 加入只经 <see cref="LobbyClient.AttachRoomList"/> 订阅列表的 <c>JoinRequested</c>；观战行走观战角色（<see cref="HandshakeRoles.Spectator"/>）的同一加入路径。
+/// 连接由 <see cref="LobbyClient"/> 发起；事件在网络线程触发，本类只经 <c>CallDeferred</c> 回主线程改节点。
+/// 不读权威态；对局场景只按字符串切，不引用其脚本类型。
 /// </summary>
 public partial class NetworkLobby : Control
 {
+    /// <summary>房主窗口场景；创建房间成功后切过去。</summary>
+    private const string LanHostScenePath = "res://UI/LanHost.tscn";
+
+    /// <summary>对局场景（由 U5 产出）；本类只按字符串切场景。</summary>
+    private const string LanGameScenePath = "res://LanGame.tscn";
+
+    /// <summary>创建面板的缺省房间名。</summary>
+    private const string DefaultRoomName = "玩家 的房间";
+
+    /// <summary>创建面板的缺省 TCP 游戏端口。</summary>
+    private const int DefaultGamePort = 5001;
+
+    /// <summary>房间码长度：6 个 0x20–0x7E 的可见 ASCII 字符（D-M2-49）。</summary>
+    private const int RoomCodeLength = 6;
+
+    /// <summary>可见 ASCII 起点与取值个数（0x20 到 0x7E 共 0x5F 个）。</summary>
+    private const int RoomCodeFirst = 0x20;
+
+    /// <summary>房间码字符数。</summary>
+    private const int RoomCodeRange = 0x5F;
+
+    /// <summary>首/末位起点 0x21：默认随机码不含首尾空格（创建时房间码会 Trim，首尾空格会让长度变 5）。</summary>
+    private const int RoomCodeEdgeFirst = 0x21;
+
+    /// <summary>首/末位取值个数（0x21 到 0x7E 共 0x5E 个）。</summary>
+    private const int RoomCodeEdgeRange = 0x5E;
+
+    private LanUiMode _mode = LanUiMode.Browse;
     private LobbyClient? _lobby;
+    private RoomList? _roomList;
     private byte _role = HandshakeRoles.Player;
     private bool _joined;
     private bool _closed;
+    private bool _matchTaken;
 
     private Label _title = null!;
     private Label _statusLine = null!;
@@ -23,8 +62,17 @@ public partial class NetworkLobby : Control
     private Label _lobbyLine = null!;
     private Button _readyButton = null!;
     private Button _startButton = null!;
+    private Button _createRoomButton = null!;
+    private Control _createPanel = null!;
+    private LineEdit _roomNameInput = null!;
+    private LineEdit _roomCodeInput = null!;
+    private LineEdit _gamePortInput = null!;
+    private LineEdit _discoveryPortInput = null!;
+    private Button _createButton = null!;
+    private Button _cancelButton = null!;
+    private Label _createErrorLine = null!;
 
-    /// <summary>装配节点、接信号，并按 <see cref="Startup.JoinOptions"/> 发起一次加入。</summary>
+    /// <summary>装配节点、接信号，按 <see cref="Startup.LanUiMode"/> 进入对应态。</summary>
     public override void _Ready()
     {
         UiFont.Apply(this);
@@ -35,39 +83,74 @@ public partial class NetworkLobby : Control
         _lobbyLine = GetNode<Label>("LobbyLine");
         _readyButton = GetNode<Button>("ReadyButton");
         _startButton = GetNode<Button>("StartButton");
+        _createRoomButton = GetNode<Button>("CreateRoomButton");
+        _createPanel = GetNode<Control>("CreatePanel");
+        _roomNameInput = GetNode<LineEdit>("CreatePanel/RoomName");
+        _roomCodeInput = GetNode<LineEdit>("CreatePanel/RoomCode");
+        _gamePortInput = GetNode<LineEdit>("CreatePanel/GamePort");
+        _discoveryPortInput = GetNode<LineEdit>("CreatePanel/DiscoveryPort");
+        _createButton = GetNode<Button>("CreatePanel/CreateButton");
+        _cancelButton = GetNode<Button>("CreatePanel/CancelButton");
+        _createErrorLine = GetNode<Label>("CreatePanel/ErrorLine");
+        _roomList = GetNodeOrNull<RoomList>("RoomList");
 
         _title.Text = "局域网大厅";
         _readyButton.Text = "准备";
         _startButton.Text = "开始对局";
+        _createRoomButton.Text = "创建房间";
+        _createButton.Text = "创建";
+        _cancelButton.Text = "取消";
         _seatLine.Text = "座位：—";
         _lobbyLine.Text = "大厅：—";
         _readyButton.Disabled = true;
         _startButton.Disabled = true;
+        _createPanel.Visible = false;
+        _createErrorLine.Text = string.Empty;
+        _roomNameInput.Text = DefaultRoomName;
+        _roomCodeInput.Text = CreateRandomRoomCode();
+        _gamePortInput.Text = DefaultGamePort.ToString(CultureInfo.InvariantCulture);
+        _discoveryPortInput.Text = LanHostOptions.DefaultDiscoveryPort.ToString(CultureInfo.InvariantCulture);
 
-        LanJoinOptions? options = Startup.JoinOptions;
-        if (options is null)
-        {
-            _statusLine.Text = "缺少 --join/--spectate 参数。";
-            return;
-        }
-
-        _role = options.Role;
-        _lobby = new LobbyClient(options.Role);
-        _lobby.Joined += OnJoined;
-        _lobby.Rejected += OnRejected;
-        _lobby.Failed += OnFailed;
-        _lobby.LobbyChanged += OnLobbyChanged;
-        _lobby.Closed += OnClosed;
+        _createRoomButton.Pressed += OnCreateRoomPressed;
+        _createButton.Pressed += OnCreatePressed;
+        _cancelButton.Pressed += OnCancelPressed;
         _readyButton.Pressed += OnReadyPressed;
         _startButton.Pressed += OnStartPressed;
 
-        _statusLine.Text = options.IsSpectator ? "正在以观战身份连接…" : "正在连接…";
-        _ = JoinAsync(options);
+        // 先判模式：Browse 没有 JoinOptions 也不早退；未知模式按房间列表处理。
+        _mode = ResolveMode();
+        try
+        {
+            switch (_mode)
+            {
+                case LanUiMode.Join:
+                case LanUiMode.Spectate:
+                    BeginDirectJoin();
+                    break;
+                default:
+                    _mode = LanUiMode.Browse;
+                    EnterBrowse();
+                    break;
+            }
+        }
+        catch (Exception exception)
+        {
+            // 内容目录等启动期失败没有可恢复路径：一行 stderr + 退 1（与单机场景同一口径）。
+            GD.PrintErr("LAN LOBBY FAILED: " + exception.GetType().Name + ": " + exception.Message);
+            GetTree().Quit(1);
+        }
     }
 
-    /// <summary>释放连接与读循环。</summary>
+    /// <summary>取连接与列表订阅；未移交对局时释放连接（已移交的连接归 <c>LanMatch</c>）。</summary>
     public override void _ExitTree()
     {
+        RoomList? roomList = _roomList;
+        _roomList = null;
+        if (roomList is not null)
+        {
+            roomList.JoinSpectateRequested -= OnSpectateRequested;
+        }
+
         LobbyClient? lobby = _lobby;
         _lobby = null;
         if (lobby is not null)
@@ -76,6 +159,113 @@ public partial class NetworkLobby : Control
         }
     }
 
+    /// <summary>模式判定：命令行给的模式优先，其次是 <see cref="Startup.JoinOptions"/> 的角色，都没有就是 Browse。</summary>
+    /// <returns>本次界面的三态之一。</returns>
+    private static LanUiMode ResolveMode()
+    {
+        if (Startup.LanUiMode != LanUiMode.None)
+        {
+            return Startup.LanUiMode;
+        }
+
+        return Startup.JoinOptions switch
+        {
+            { IsSpectator: true } => LanUiMode.Spectate,
+            not null => LanUiMode.Join,
+            _ => LanUiMode.Browse,
+        };
+    }
+
+    /// <summary>Browse：房间列表挂到大厅上（只经 <c>AttachRoomList</c> 订阅加入），并显示创建入口。</summary>
+    private void EnterBrowse()
+    {
+        _role = HandshakeRoles.Player;
+        _lobby = CreateLobby(_role);
+        _lobby.AttachRoomList(_roomList);
+
+        if (_roomList is not null)
+        {
+            _roomList.JoinSpectateRequested += OnSpectateRequested;
+            _roomList.Visible = true;
+        }
+
+        _createRoomButton.Visible = true;
+        SetLobbyPanelVisible(false);
+    }
+
+    /// <summary>直连加入/观战（<c>--join</c>/<c>--spectate</c>）：列表整体移除，直接进大厅面板。</summary>
+    private void BeginDirectJoin()
+    {
+        _role = _mode == LanUiMode.Spectate ? HandshakeRoles.Spectator : HandshakeRoles.Player;
+        _createRoomButton.Visible = false;
+        SetLobbyPanelVisible(true);
+
+        RoomList? roomList = _roomList;
+        _roomList = null;
+        if (roomList is not null)
+        {
+            roomList.Visible = false;
+            roomList.QueueFree();
+        }
+
+        LanJoinOptions? options = Startup.JoinOptions;
+        if (options is null)
+        {
+            _statusLine.Text = "缺少 --join/--spectate 参数。";
+            _readyButton.Disabled = true;
+            _startButton.Disabled = true;
+            return;
+        }
+
+        _lobby = CreateLobby(_role);
+        _statusLine.Text = options.IsSpectator ? "正在以观战身份连接…" : "正在连接…";
+        _ = JoinAsync(options);
+    }
+
+    /// <summary>建大厅实例并接全部事件；<see cref="Startup.Content"/> 随实例走，移交对局时用同一份。</summary>
+    /// <param name="role">玩家或观战角色（<see cref="HandshakeRoles.Player"/>/<see cref="HandshakeRoles.Spectator"/>）。</param>
+    /// <returns>已接好事件的大厅实例。</returns>
+    private LobbyClient CreateLobby(byte role)
+    {
+        var lobby = new LobbyClient(role, Startup.Content);
+        lobby.Joined += OnJoined;
+        lobby.Rejected += OnRejected;
+        lobby.Failed += OnFailed;
+        lobby.LobbyChanged += OnLobbyChanged;
+        lobby.Closed += OnClosed;
+        return lobby;
+    }
+
+    /// <summary>
+    /// 换角色（Browse 里点「观战」）：停旧实例的订阅与列表挂载，再按新角色重建；
+    /// 新大厅必须重新接上列表（<see cref="LobbyClient.AttachRoomList"/>），否则 Browse 的行「加入 / 观战」
+    /// 没有订阅者接收，<see cref="RoomList"/> 会永远停在「连接中…」。
+    /// </summary>
+    /// <param name="role">新的玩家或观战角色。</param>
+    private void SwitchRole(byte role)
+    {
+        _role = role;
+        LobbyClient? previous = _lobby;
+        _lobby = null;
+        if (previous is not null)
+        {
+            previous.Joined -= OnJoined;
+            previous.Rejected -= OnRejected;
+            previous.Failed -= OnFailed;
+            previous.LobbyChanged -= OnLobbyChanged;
+            previous.Closed -= OnClosed;
+            previous.AttachRoomList(null);
+            _ = previous.DisposeAsync();
+        }
+
+        // 摘除订阅后没有人回写连接结果：先复位「连接中」，再按 Browse 语义重挂到新大厅。
+        _roomList?.ResetConnection();
+        _lobby = CreateLobby(role);
+        _lobby.AttachRoomList(_roomList);
+    }
+
+    /// <summary>直连加入：三态结果由事件驱动界面，异常只写状态行。</summary>
+    /// <param name="options">目标地址、端口与角色。</param>
     private async Task JoinAsync(LanJoinOptions options)
     {
         LobbyClient? lobby = _lobby;
@@ -86,7 +276,7 @@ public partial class NetworkLobby : Control
 
         try
         {
-            await lobby.JoinAsync(options, string.Empty, CancellationToken.None);
+            await lobby.JoinAsync(options, string.Empty, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception exception)
         {
@@ -94,12 +284,61 @@ public partial class NetworkLobby : Control
         }
     }
 
-    /// <summary>收到 Welcome：显示座位并解锁 Ready；观战只能在旁看，不送 Ready/Start。</summary>
+    /// <summary>观战加入：观战角色的同一路径，结果回写列表的错误行；成功后由 <c>Joined</c> 切换既定界面。</summary>
+    /// <param name="candidate">列表行对应的候选。</param>
+    /// <param name="password">密码输入框内容。</param>
+    private async Task JoinSpectateAsync(RoomCandidate candidate, string password)
+    {
+        LobbyClient? lobby = _lobby;
+        if (lobby is null)
+        {
+            return;
+        }
+
+        RoomJoinResult result;
+        try
+        {
+            result = await lobby
+                .JoinCandidateAsync(candidate, password, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            string message = "观战连接失败：" + exception.Message;
+            PostToMainThread(() => FailSpectate(message));
+            return;
+        }
+
+        if (result.Status != RoomJoinStatus.Joined)
+        {
+            string reason = Describe(result);
+            PostToMainThread(() => FailSpectate(reason));
+        }
+    }
+
+    /// <summary>观战失败回到 Browse：换回玩家角色（列表重挂到新大厅），再把原因写回列表错误行。</summary>
+    /// <param name="reason">失败原因；空时列表用自己的兜底文案。</param>
+    private void FailSpectate(string reason)
+    {
+        if (_mode == LanUiMode.Browse && !_joined)
+        {
+            SwitchRole(HandshakeRoles.Player);
+        }
+
+        _roomList?.OnConnectResult(false, reason);
+    }
+
+    /// <summary>收到 Welcome：隐藏列表、显示大厅面板，座位与 Ready/Start 可用性按角色与座位定。</summary>
+    /// <param name="welcome">握手结果。</param>
     private void OnJoined(WelcomeMessage welcome)
     {
         _joined = true;
         PostToMainThread(() =>
         {
+            // 观战成功时列表由订阅方直接发起了加入，连接结果的按钮状态在这里补回。
+            _roomList?.OnConnectResult(true, null);
+            HideBrowse();
+            SetLobbyPanelVisible(true);
             _seatLine.Text = welcome.SelfSeat == byte.MaxValue
                 ? "座位：观战（255）"
                 : "座位：" + welcome.SelfSeat;
@@ -115,31 +354,43 @@ public partial class NetworkLobby : Control
     private void OnFailed(string reason) =>
         PostToMainThread(() => _statusLine.Text = "连接失败：" + reason);
 
-    private void OnLobbyChanged(Mahjong.Session.Network.LobbyStatePayload payload) =>
+    /// <summary>
+    /// 大厅态：写五字段；观战只旁看（Ready/Start 恒禁用）；对局中且本连接不是观战 → 移交连接并切牌桌。
+    /// </summary>
+    /// <param name="payload">五字段大厅态。</param>
+    private void OnLobbyChanged(LobbyStatePayload payload) =>
         PostToMainThread(() =>
         {
             string state = payload.State switch
             {
-                Mahjong.Session.Network.LobbyStates.Waiting => "等待中",
-                Mahjong.Session.Network.LobbyStates.Playing => "对局中",
+                LobbyStates.Waiting => "等待中",
+                LobbyStates.Playing => "对局中",
                 _ => "已关闭",
             };
             _lobbyLine.Text = "大厅：" + state
                 + "   人数：" + payload.Players + "/" + payload.MaxPlayers
                 + "   准备位：" + payload.ReadyMask
-                + "   房主：" + (payload.HostSeat == Mahjong.Session.Network.LobbyStatePayload.NoHost
+                + "   房主：" + (payload.HostSeat == LobbyStatePayload.NoHost
                     ? "无"
                     : payload.HostSeat.ToString());
-            // 观战只旁看：Ready/Start 恒禁用，宿主广播 Sync kind 4 不得把按钮重新点亮（OnJoined 的禁用只是初值）。
+
             if (_role != HandshakeRoles.Player)
             {
                 _readyButton.Disabled = true;
                 _startButton.Disabled = true;
-                return;
+            }
+            else
+            {
+                _readyButton.Disabled = _closed
+                    || payload.State != LobbyStates.Waiting;
             }
 
-            _readyButton.Disabled = _closed
-                || payload.State != Mahjong.Session.Network.LobbyStates.Waiting;
+            if (payload.State == LobbyStates.Playing
+                && !_matchTaken
+                && _lobby is { SelfSeat: not byte.MaxValue })
+            {
+                TakeMatch();
+            }
         });
 
     private void OnClosed() =>
@@ -148,7 +399,7 @@ public partial class NetworkLobby : Control
             _closed = true;
             _readyButton.Disabled = true;
             _startButton.Disabled = true;
-            if (_joined)
+            if (_joined && !_matchTaken)
             {
                 _statusLine.Text = "连接已断开。";
             }
@@ -160,7 +411,195 @@ public partial class NetworkLobby : Control
     /// <summary>Start（verb 6）：只对房主座有效，非房主发送被服务端忽略。</summary>
     private void OnStartPressed() => _lobby?.SendStart();
 
+    /// <summary>Browse 的行「观战」：换成 role 1 的大厅再走同一加入路径。</summary>
+    /// <param name="candidate">被点的候选。</param>
+    /// <param name="password">密码输入框内容。</param>
+    private void OnSpectateRequested(RoomCandidate candidate, string password)
+    {
+        if (_mode != LanUiMode.Browse || _joined)
+        {
+            return;
+        }
+
+        SwitchRole(HandshakeRoles.Spectator);
+        _ = JoinSpectateAsync(candidate, password);
+    }
+
+    private void OnCreateRoomPressed()
+    {
+        _createErrorLine.Text = string.Empty;
+        _createPanel.Visible = true;
+    }
+
+    private void OnCancelPressed() => _createPanel.Visible = false;
+
+    /// <summary>
+    /// 创建房间：校验端口与房间码后在**同进程**起宿主（发现应答延后到房主客户端 Joined），
+    /// 成功则把参数写回 <see cref="Startup"/> 并切房主窗口；失败只写面板错误行、留在列表（不退出进程）。
+    /// 起好宿主却切不过去时先回滚宿主再留列表，否则端口一直被占，再点「创建」只会永远失败。
+    /// </summary>
+    private void OnCreatePressed()
+    {
+        if (!TryParsePort(_gamePortInput.Text, out int gamePort))
+        {
+            _createErrorLine.Text = "游戏端口无效：请输入 1-65535";
+            return;
+        }
+
+        if (!TryParsePort(_discoveryPortInput.Text, out int discoveryPort))
+        {
+            _createErrorLine.Text = "发现端口无效：请输入 1-65535";
+            return;
+        }
+
+        string roomName = _roomNameInput.Text.Trim();
+        if (roomName.Length == 0)
+        {
+            roomName = DefaultRoomName;
+        }
+
+        try
+        {
+            var options = new LanHostOptions(roomCode: _roomCodeInput.Text.Trim(), discoveryPort, gamePort, roomName);
+            LanHostMode mode = LanHostMode.Start(options, Startup.Content, deferAdvertising: true);
+            Startup.SetHost(options, mode);
+        }
+        catch (Exception exception)
+        {
+            _createErrorLine.Text = "创建房间失败：" + exception.Message;
+            return;
+        }
+
+        _createPanel.Visible = false;
+        Error sceneError = GetTree().ChangeSceneToFile(LanHostScenePath);
+        if (sceneError != Error.Ok)
+        {
+            RollBackStartedHost();
+            _createPanel.Visible = true;
+            ReportSceneSwitchFailure(sceneError, _createErrorLine, LanHostScenePath);
+        }
+    }
+
+    /// <summary>
+    /// 切房主场景失败的回滚：按 <see cref="LanHostMode.DisposeAsync"/> 停掉刚起的宿主（TCP/UDP 端口随之让出），
+    /// 并清掉 <see cref="Startup.HostMode"/>/<see cref="Startup.HostOptions"/> 句柄；界面留在列表。
+    /// 释放不等待（与本类 <c>_ExitTree</c>、<c>SwitchRole</c> 同一口径）。
+    /// </summary>
+    private static void RollBackStartedHost()
+    {
+        LanHostMode? mode = Startup.HostMode;
+        Startup.ClearHost();
+        if (mode is not null)
+        {
+            _ = mode.DisposeAsync();
+        }
+    }
+
+    /// <summary>把连接移交给对局并切场景；成功移交后本场景不再持有大厅，<see cref="_ExitTree"/> 因此不释放连接。</summary>
+    private void TakeMatch()
+    {
+        if (_lobby is not { } lobby)
+        {
+            return;
+        }
+
+        _matchTaken = true;
+        try
+        {
+            LanMatch.Take(lobby);
+        }
+        catch (Exception exception)
+        {
+            _matchTaken = false;
+            _statusLine.Text = "移交对局失败：" + exception.Message;
+            return;
+        }
+
+        _lobby = null;
+        Error sceneError = GetTree().ChangeSceneToFile(LanGameScenePath);
+        if (sceneError != Error.Ok)
+        {
+            ReportSceneSwitchFailure(sceneError, _statusLine, LanGameScenePath);
+        }
+    }
+
+    /// <summary>切场景失败不静默：一行 stderr + 界面上的目标场景与 Godot 错误名；进程继续，界面留在原地。</summary>
+    /// <param name="error">ChangeSceneToFile 的返回值。</param>
+    /// <param name="target">承接错误文案的标签。</param>
+    /// <param name="scenePath">切换失败的场景路径。</param>
+    private static void ReportSceneSwitchFailure(Error error, Label target, string scenePath)
+    {
+        string message = "切换场景失败：" + scenePath + "（" + error.ToString() + "）";
+        GD.PrintErr("LAN LOBBY FAILED: " + message);
+        target.Text = message;
+    }
+
+    private void HideBrowse()
+    {
+        RoomList? roomList = _roomList;
+        if (roomList is not null)
+        {
+            roomList.JoinSpectateRequested -= OnSpectateRequested;
+            roomList.Visible = false;
+            _roomList = null;
+        }
+
+        _createRoomButton.Visible = false;
+        _createPanel.Visible = false;
+    }
+
+    /// <summary>大厅面板（标题/状态/座位/大厅行/Ready/Start）整体显隐；Browse 期整体隐藏。</summary>
+    /// <param name="visible">是否显示。</param>
+    private void SetLobbyPanelVisible(bool visible)
+    {
+        _title.Visible = visible;
+        _statusLine.Visible = visible;
+        _seatLine.Visible = visible;
+        _lobbyLine.Visible = visible;
+        _readyButton.Visible = visible;
+        _startButton.Visible = visible;
+    }
+
+    /// <summary>端口文本校验：1–65535 的十进制整数。</summary>
+    /// <param name="text">输入框内容。</param>
+    /// <param name="port">成功时的端口。</param>
+    /// <returns>合法时 true。</returns>
+    private static bool TryParsePort(string text, out int port) =>
+        int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out port)
+        && port is >= 1 and <= 65535;
+
+    /// <summary>随机房间码：6 个 0x20–0x7E 的可见 ASCII 字符，首末位避开空格（D-M2-49）。</summary>
+    /// <returns>可直接进 <see cref="LanHostOptions"/> 且经 Trim 后仍是 6 位的房间码。</returns>
+    private static string CreateRandomRoomCode()
+    {
+        Span<byte> bytes = stackalloc byte[RoomCodeLength];
+        RandomNumberGenerator.Fill(bytes);
+        var characters = new char[RoomCodeLength];
+        for (int index = 0; index < characters.Length; index++)
+        {
+            bool edge = index == 0 || index == characters.Length - 1;
+            int first = edge ? RoomCodeEdgeFirst : RoomCodeFirst;
+            int range = edge ? RoomCodeEdgeRange : RoomCodeRange;
+            characters[index] = (char)(first + (bytes[index] % range));
+        }
+
+        return new string(characters);
+    }
+
+    /// <summary>三态结果的中文文案，只上界面不上线。</summary>
+    /// <param name="result">加入三态结果。</param>
+    /// <returns>失败原因文案。</returns>
+    private static string Describe(RoomJoinResult result) => result.Status switch
+    {
+        RoomJoinStatus.Rejected => "连接被拒绝（原因 " + result.RejectReason + "）",
+        RoomJoinStatus.Failed => string.IsNullOrWhiteSpace(result.FailureReason)
+            ? "连接失败"
+            : "连接失败：" + result.FailureReason,
+        _ => "已加入房间",
+    };
+
     /// <summary>把动作排到主线程；节点已释放时什么也不做。</summary>
+    /// <param name="action">要执行的界面动作。</param>
     private void PostToMainThread(Action action)
     {
         try

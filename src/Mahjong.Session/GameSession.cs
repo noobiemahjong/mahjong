@@ -354,14 +354,41 @@ public sealed partial class GameSession : IRequestRegistry, ISessionRequestSink
     bool IRequestRegistry.TryConsume(long requestId, out RequestOutcome outcome) =>
         ((IRequestRegistry)_requests).TryConsume(requestId, out outcome);
 
-    /// <summary>请求已打开：写 RequestOpened 事件，Bot 座位按固定延迟挂起到期应答。</summary>
+    /// <summary>请求已打开：写 RequestOpened 事件（响应窗口在载荷处收窄允许位），Bot 座位按固定延迟挂起到期应答。</summary>
     void ISessionRequestSink.RequestOpened(PendingRequest request)
     {
-        _events.EmitRequestOpened(_scheduler.Tick, request);
+        _events.EmitRequestOpened(_scheduler.Tick, NarrowResponseAllowed(request));
         if (!IsHumanSeat(request.Seat))
         {
             _botQueue.Add(new BotSubmission(request.RequestId, _scheduler.Tick + _botDelayTicks, request.Seat));
         }
+    }
+
+    /// <summary>
+    /// 收窄响应窗口请求对外发出的允许位：登记表给出响应目标（窗口弃牌）时，用校验器对该请求座复核碰与明杠，
+    /// 去掉不可能成立的位。只作用于事件载荷；登记表里的 <see cref="PendingRequest.Allowed"/> 与
+    /// <see cref="SubmitCore"/> 的拒绝判据保持原语义，非响应窗口请求原样返回。
+    /// </summary>
+    private PendingRequest NarrowResponseAllowed(PendingRequest request)
+    {
+        if (!_requests.TryGetResponseTarget(request.RequestId, out Tile target))
+        {
+            return request;
+        }
+
+        PlayerState responder = _state.Players[request.Seat];
+        AllowedVerbs allowed = request.Allowed;
+        if (!_verifier.Verify(_state, responder, SkillId.Pong, card: null, targetCard: target))
+        {
+            allowed &= ~AllowedVerbs.Pong;
+        }
+
+        if (!_verifier.Verify(_state, responder, SkillId.Kong, card: null, targetCard: target))
+        {
+            allowed &= ~AllowedVerbs.Kong;
+        }
+
+        return allowed == request.Allowed ? request : request with { Allowed = allowed };
     }
 
     /// <summary>请求已结算：写 RequestClosed 事件；Answered 且非 null 才携带应答命令。</summary>

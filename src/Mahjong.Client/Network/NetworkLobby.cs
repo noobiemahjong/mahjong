@@ -1,8 +1,7 @@
-using System.Buffers.Binary;
 using System.Net;
-using System.Net.Sockets;
 using RandomNumberGenerator = System.Security.Cryptography.RandomNumberGenerator;
 using Godot;
+using Mahjong.Core.Content;
 using Mahjong.Core.Protocol;
 using Mahjong.Session.Network;
 using Mahjong.Session.Network.Discovery;
@@ -55,29 +54,17 @@ public sealed class LanJoinOptions
 }
 
 /// <summary>
-/// 客户端大厅（T-2 §7、D-M2-21）：经 <see cref="RoomJoinClient"/> 加入（三态），
-/// <c>Welcome</c> 后打印一次 `LAN JOINED seat=&lt;n&gt;`，然后在后台读帧（Batch/Sync/Ping），
-/// 并把 <see cref="SendReady"/>/<see cref="SendStart"/> 直写成 verb 7/6 的 Command 帧——
-/// 不经 <c>InputRouter</c>、不进 <c>GameSession.Submit</c>（服务端由大厅消费）。
+/// 客户端大厅（T-2 §7、T-2c §3、D-M2-21）：经 <see cref="RoomJoinClient"/> 加入（三态），
+/// <c>Welcome</c> 后打印一次 `LAN JOINED seat=&lt;n&gt;`，并把已握手连接交给 <see cref="LanConnection"/>
+/// 独占读循环——本类只订阅它的事件、转发大厅命令，不再自己读帧。
+/// <see cref="Detach"/> 把连接移交对局（<see cref="LanMatch"/>），此后本类不再订阅、不 Ack、不关连接；
+/// <see cref="DisposeAsync"/> 只在未移交时释放连接。
 /// 事件在网络线程触发；订阅方（UI）自己 <c>Callable.From(...).CallDeferred()</c> 回主线程。
 /// </summary>
 public sealed class NetworkLobby : IAsyncDisposable
 {
     /// <summary>加入成功标记前缀；座位取 <c>Welcome.selfSeat</c>（观战 255，T-5 §1）。</summary>
     public const string JoinedMarkerPrefix = "LAN JOINED seat=";
-
-    /// <summary>Command payload 字节数：<c>i64 requestId, i64 clientSeq, u8 verb, u16 slot, u16 cardId</c>。</summary>
-    private const int CommandPayloadBytes = 21;
-
-    /// <summary>Batch 头字节数：<c>tick i64, seqBase i64, count u16</c>。</summary>
-    private const int BatchHeaderBytes = 18;
-
-    /// <summary>心跳轮询节拍：直接取 <see cref="HeartbeatMonitor.PingIntervalMilliseconds"/>，不另设第二套计时语义。</summary>
-    private static readonly TimeSpan HeartbeatInterval =
-        TimeSpan.FromMilliseconds(HeartbeatMonitor.PingIntervalMilliseconds);
-
-    /// <summary>本实例只持有一条连接，心跳登记号固定为 1（只在本监视器内去重，与宿主连接号无关）。</summary>
-    private const long HeartbeatConnectionId = 1;
 
     /// <summary>加入被本端取消时回给调用方的失败原因，不上界面。</summary>
     private const string CancelledReason = "cancelled";
@@ -92,23 +79,22 @@ public sealed class NetworkLobby : IAsyncDisposable
     private readonly RoomJoinClient _joiner;
     private readonly CancellationTokenSource _cts = new();
     private readonly CancellationToken _token;
-    private readonly HeartbeatMonitor _heartbeat;
-    private readonly SemaphoreSlim _sendGate = new(1, 1);
     private readonly object _lifecycleGate = new();
     private int _disposed;
 
-    private IConnection? _connection;
-    private Task? _readTask;
-    private Task? _heartbeatTask;
+    private LanConnection? _connection;
     private RoomList? _roomList;
-    private long _clientSeq;
-    private long _lastAckSeq;
-    private long _lastInboundTimestamp;
+    private string? _closeReason;
 
     /// <summary>创建大厅客户端；加入前不建立任何连接。</summary>
     /// <param name="role">0 玩家 / 1 观战；决定 Hello 的 role 与 <c>LAN JOINED</c> 的座位值。</param>
+    /// <param name="content">内容目录：同时提供进程级单例给对局渲染与握手哈希；null 时 Hello 懒加载。</param>
+    /// <param name="contentHash">内容哈希 32 字节；省略时取 <paramref name="content"/> 的哈希，再省略则懒加载。</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="role"/> 不是 0/1。</exception>
-    public NetworkLobby(byte role = HandshakeRoles.Player)
+    public NetworkLobby(
+        byte role = HandshakeRoles.Player,
+        ContentCatalog? content = null,
+        ReadOnlyMemory<byte>? contentHash = null)
     {
         if (role != HandshakeRoles.Player && role != HandshakeRoles.Spectator)
         {
@@ -116,9 +102,10 @@ public sealed class NetworkLobby : IAsyncDisposable
         }
 
         Role = role;
+        Content = content;
         _token = _cts.Token;
-        _heartbeat = new HeartbeatMonitor(_clock);
-        _joiner = new RoomJoinClient(new TcpTransport(), _clock);
+        ReadOnlyMemory<byte>? hash = contentHash ?? content?.ContentHash;
+        _joiner = new RoomJoinClient(new TcpTransport(), _clock, hash);
     }
 
     /// <summary>收到 Welcome：加入成功，参数是服务端回写的座位与 token。</summary>
@@ -130,20 +117,32 @@ public sealed class NetworkLobby : IAsyncDisposable
     /// <summary>连接/握手失败：参数是人类可读原因，不上线。</summary>
     public event Action<string>? Failed;
 
-    /// <summary>收到 <c>Sync kind 4</c> 大厅态（五字段，U4 §5.4）。</summary>
+    /// <summary>收到 <c>Sync kind 4</c> 大厅态（五字段，T-2 §3）。</summary>
     public event Action<LobbyStatePayload>? LobbyChanged;
 
-    /// <summary>读循环结束（对端关闭、坏帧或本端释放）。</summary>
+    /// <summary>读循环结束（对端关闭、坏帧、失步或本端释放）；关闭原因见 <see cref="CloseReason"/>。</summary>
     public event Action? Closed;
 
     /// <summary>本连接的角色：0 玩家 / 1 观战。</summary>
     public byte Role { get; }
 
+    /// <summary>构造时传入的内容目录；未传为 null（对局移交要求非 null）。</summary>
+    public ContentCatalog? Content { get; }
+
+    /// <summary>本连接座位 0–3；观战或未加入时为 255。</summary>
+    public byte SelfSeat { get; private set; } = byte.MaxValue;
+
+    /// <summary>握手结果；未加入时为 null。</summary>
+    public WelcomeMessage? Welcome { get; private set; }
+
     /// <summary>最近一次 <c>Sync kind 4</c> 大厅态；未收到时为 null。</summary>
     public LobbyStatePayload? Lobby { get; private set; }
 
-    /// <summary>加入成功后的活动连接；未加入时为 null。所有权归本实例。</summary>
-    public IConnection? Connection => _connection;
+    /// <summary>加入成功后的活动连接；未加入、已移交或已释放时为 null。</summary>
+    public LanConnection? Connection => _connection;
+
+    /// <summary>关闭原因；未关闭时为 null（<c>desync</c>/<c>protocol-error</c>/<c>heartbeat-timeout</c> 等）。</summary>
+    public string? CloseReason => _closeReason ?? _connection?.CloseReason;
 
     /// <summary>
     /// 直连加入（<c>--join</c>/<c>--spectate</c>）：用单端点候选走 <see cref="RoomJoinClient"/>，
@@ -172,7 +171,7 @@ public sealed class NetworkLobby : IAsyncDisposable
 
     /// <summary>
     /// 按候选加入（发现或手输的 <see cref="RoomCandidate"/>）：三态结果照原样返回，
-    /// 成功时启动读循环并打印一次 <c>LAN JOINED</c>。
+    /// 成功时建 <see cref="LanConnection"/> 并由它接手读循环，同时打印一次 <c>LAN JOINED</c>。
     /// </summary>
     /// <param name="candidate">房间候选；<c>RoomCode</c> 回填 Hello。</param>
     /// <param name="password">房间密码；无密码为空串。</param>
@@ -188,7 +187,7 @@ public sealed class NetworkLobby : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(password);
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
-        // 在途加入随本实例释放一起取消：场景退出后不再打印 LAN JOINED、也不再起读循环（U6-5）。
+        // 在途加入随本实例释放一起取消：场景退出后不再打印 LAN JOINED、也不再起读循环。
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _token);
         RoomJoinResult result = await _joiner
             .JoinAsync(candidate, new RoomJoinRequest(LanJoinOptions.DefaultPlayerName, password, 0, Role), linked.Token)
@@ -209,7 +208,7 @@ public sealed class NetworkLobby : IAsyncDisposable
         switch (result.Status)
         {
             case RoomJoinStatus.Joined when result.Welcome is { } welcome && result.Connection is { } connection:
-                // 发布连接、打标记与起两个循环都在生命周期锁内完成；释放流程持同一把锁取连接，
+                // 发布连接都在生命周期锁内完成；释放流程持同一把锁取连接，
                 // 因此取消后不会再把连接挂到已释放实例上（U6-r2-2）。
                 lock (_lifecycleGate)
                 {
@@ -219,12 +218,14 @@ public sealed class NetworkLobby : IAsyncDisposable
                     }
                     else
                     {
-                        _connection = connection;
-                        Volatile.Write(ref _lastInboundTimestamp, _clock.GetTimestamp());
-                        _heartbeat.Register(HeartbeatConnectionId);
+                        var lan = new LanConnection(connection, welcome);
+                        lan.Closed += OnConnectionClosed;
+                        lan.SyncReceived += OnSyncReceived;
+                        _connection = lan;
+                        SelfSeat = welcome.SelfSeat;
+                        Welcome = welcome;
+                        lan.Start();
                         GD.Print(JoinedMarkerPrefix + welcome.SelfSeat.ToString());
-                        _readTask = Task.Run(() => ReadLoopAsync(connection, _token), _token);
-                        _heartbeatTask = Task.Run(() => HeartbeatLoopAsync(connection, _token), _token);
                     }
                 }
 
@@ -248,13 +249,10 @@ public sealed class NetworkLobby : IAsyncDisposable
 
         return result;
     }
-
     /// <summary>
     /// 接 T-1 的 <see cref="RoomList"/> 接缝：订阅 <c>JoinRequested</c>，加入结果回写
     /// <c>RoomList.OnConnectResult</c>（经 <c>CallDeferred</c> 回主线程）。重复调用会先解绑旧列表。
     /// </summary>
-    /// 产品内暂无调用方：普通启动直接进 <c>res://LocalGame.tscn</c>，不建大厅实例；组装点归 T-5 §3 步 1
-    /// （房间列表 → 加入 → 大厅），由承载场景在 <c>_Ready</c> 里对本实例调用本方法。
     /// <param name="roomList">房间列表控制；传 null 只解绑。</param>
     public void AttachRoomList(RoomList? roomList)
     {
@@ -275,7 +273,7 @@ public sealed class NetworkLobby : IAsyncDisposable
         }
     }
 
-    /// <summary>发送大厅 Ready（verb 7）：观战不发按钮命令；直写 Command 帧，不经 <c>InputRouter</c>，重复发送幂等。</summary>
+    /// <summary>发送大厅 Ready（verb 7）：观战不发按钮命令；经 <see cref="LanConnection"/> 直写 Command 帧，重复发送幂等。</summary>
     public void SendReady()
     {
         // 观战的 selfSeat 恒 255，宿主侧一律按 seat-not-bound 断开；角色早退让任何调用方都发不出这条命令。
@@ -298,7 +296,31 @@ public sealed class NetworkLobby : IAsyncDisposable
         SendLobbyCommand(LobbyVerbs.Start);
     }
 
-    /// <summary>取消读循环并释放连接；可重复调用。</summary>
+    /// <summary>
+    /// 把已握手连接移交对局：返回同一个 <see cref="LanConnection"/>，本类此后不再订阅它的事件、
+    /// 也不再转发大厅命令；<b>不关闭连接</b>，<see cref="DisposeAsync"/> 因此在移交后不再释放它。
+    /// </summary>
+    /// <returns>交出的连接；读循环与心跳仍在运行。</returns>
+    /// <exception cref="ObjectDisposedException">本实例已释放。</exception>
+    /// <exception cref="InvalidOperationException">尚未加入房间，没有可移交的连接。</exception>
+    public LanConnection Detach()
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
+        LanConnection connection;
+        lock (_lifecycleGate)
+        {
+            connection = _connection ?? throw new InvalidOperationException("尚未加入房间，没有可移交的连接。");
+            connection.Closed -= OnConnectionClosed;
+            connection.SyncReceived -= OnSyncReceived;
+            _connection = null;
+        }
+
+        AttachRoomList(null);
+        return connection;
+    }
+
+    /// <summary>停止列表订阅并释放连接；已移交时只释放本对象（连接归对局）。可重复调用。</summary>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
@@ -309,18 +331,12 @@ public sealed class NetworkLobby : IAsyncDisposable
         AttachRoomList(null);
         _cts.Cancel();
 
-        // 与发布共用同一把锁：连接与两个任务要么一起取走，要么留给尚未发布的加入续延自行归还。
-        IConnection? connection;
-        Task? readTask;
-        Task? heartbeatTask;
+        // 与发布共用同一把锁：连接要么被本对象取走释放，要么已在 Detach 时移交。
+        LanConnection? connection;
         lock (_lifecycleGate)
         {
             connection = _connection;
-            readTask = _readTask;
-            heartbeatTask = _heartbeatTask;
             _connection = null;
-            _readTask = null;
-            _heartbeatTask = null;
         }
 
         if (connection is not null)
@@ -328,31 +344,7 @@ public sealed class NetworkLobby : IAsyncDisposable
             await connection.DisposeAsync().ConfigureAwait(false);
         }
 
-        if (readTask is not null)
-        {
-            try
-            {
-                await readTask.ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-            }
-        }
-
-        if (heartbeatTask is not null)
-        {
-            try
-            {
-                await heartbeatTask.ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-            }
-        }
-
-        _heartbeat.Forget(HeartbeatConnectionId);
         _cts.Dispose();
-        _sendGate.Dispose();
     }
 
     /// <summary>直连候选：单端点、本机版本常量、空房间码、16 字节房间身份。</summary>
@@ -425,237 +417,41 @@ public sealed class NetworkLobby : IAsyncDisposable
     };
 
     /// <summary>直写一条大厅命令帧；未加入或连接已关时只打一行错误、不抛。</summary>
+    /// <param name="verb">大厅动词 6/7。</param>
     private void SendLobbyCommand(byte verb)
     {
-        IConnection? connection = _connection;
+        LanConnection? connection = _connection;
         if (connection is null || !connection.IsOpen)
         {
             GD.PrintErr("尚未加入房间，大厅命令未发送。");
             return;
         }
 
-        byte[] frame = new byte[FrameCodec.HeaderBytes + CommandPayloadBytes];
-        long clientSeq = Interlocked.Increment(ref _clientSeq);
-        int written = FrameCodec.WriteCommand(frame, new CommandMessage(0, clientSeq, verb, 0, 0));
-        _ = SendFrameAsync(frame, written);
+        _ = connection.SendLobbyCommandAsync(verb, _token);
     }
 
-    /// <summary>写任务串行化：一条连接同时只有一个写者（TcpConnection 的并发契约）。</summary>
-    private async Task SendFrameAsync(byte[] frame, int length)
+    /// <summary>连接层关闭：记下原因，再向 UI 抛 <see cref="Closed"/>。</summary>
+    /// <param name="reason">连接层关闭原因，经 <see cref="CloseReason"/> 暴露。</param>
+    private void OnConnectionClosed(string reason)
     {
-        IConnection? connection = _connection;
-        if (connection is null)
-        {
-            return;
-        }
-
-        // 取闸门也在 try 内：释放瞬间的 ObjectDisposedException 走同一条静默失败路径，
-        // 且只有真正拿到闸门才 Release（U6-r2-3）。
-        bool acquired = false;
-        try
-        {
-            await _sendGate.WaitAsync().ConfigureAwait(false);
-            acquired = true;
-            if (connection.IsOpen)
-            {
-                await connection.SendAsync(frame.AsMemory(0, length), _token).ConfigureAwait(false);
-            }
-        }
-        catch (Exception exception) when (IsTransportFailure(exception))
-        {
-        }
-        finally
-        {
-            if (acquired)
-            {
-                _sendGate.Release();
-            }
-        }
-    }
-
-    /// <summary>后台读循环：Batch 只推进 Ack，Sync kind 4 更新大厅态，Ping 回 Pong。</summary>
-    private async Task ReadLoopAsync(IConnection connection, CancellationToken cancellationToken)
-    {
-        byte[] buffer = new byte[FrameCodec.MaxFrameBytes + FrameCodec.LengthPrefixBytes];
-        try
-        {
-            while (!cancellationToken.IsCancellationRequested)
-            {
-                FrameReadStatus status = await connection.ReadFrameAsync(buffer, cancellationToken)
-                    .ConfigureAwait(false);
-                if (status != FrameReadStatus.Frame)
-                {
-                    break;
-                }
-
-                int declaredLength = (int)BinaryPrimitives.ReadUInt32LittleEndian(buffer);
-                if (!FrameCodec.TryReadFrame(
-                        buffer.AsSpan(0, FrameCodec.LengthPrefixBytes + declaredLength),
-                        out byte type,
-                        out ReadOnlySpan<byte> payload))
-                {
-                    break;
-                }
-
-                // 任何有效帧都刷新入站计时：与宿主 LastFrameTimestamp 同一口径，供 15s 判死。
-                Volatile.Write(ref _lastInboundTimestamp, _clock.GetTimestamp());
-
-                switch (type)
-                {
-                    case FrameTypes.Sync:
-                        HandleSync(payload);
-                        break;
-
-                    case FrameTypes.Batch:
-                        HandleBatch(payload);
-                        break;
-
-                    case FrameTypes.Ping:
-                        await SendPongAsync(connection, cancellationToken).ConfigureAwait(false);
-                        break;
-
-                    // Pong 由本端 Ping 触发，只刷新上面的入站计时，不回帧。
-                    case FrameTypes.Pong:
-                        break;
-
-                    case FrameTypes.Reject:
-                        if (payload.Length >= 1)
-                        {
-                            Rejected?.Invoke(payload[0]);
-                        }
-
-                        return;
-
-                    default:
-                        break;
-                }
-            }
-        }
-        catch (Exception exception) when (IsTransportFailure(exception))
-        {
-        }
-        finally
-        {
-            Closed?.Invoke();
-        }
+        _closeReason = reason;
+        Closed?.Invoke();
     }
 
     /// <summary>Sync：只解析 kind 4（5 字节大厅态），其余 kind 由后续档位消费。</summary>
-    private void HandleSync(ReadOnlySpan<byte> payload)
+    /// <param name="kind">kind 字节。</param>
+    /// <param name="payload">kind 之后的载荷。</param>
+    private void OnSyncReceived(byte kind, ReadOnlyMemory<byte> payload)
     {
-        if (payload.Length != 1 + LobbyStatePayload.PayloadBytes || payload[0] != SyncKinds.Lobby)
+        if (kind != SyncKinds.Lobby || payload.Length != LobbyStatePayload.PayloadBytes)
         {
             return;
         }
 
-        var lobby = new LobbyStatePayload(payload[1], payload[2], payload[3], payload[4], payload[5]);
+        ReadOnlySpan<byte> body = payload.Span;
+        var lobby = new LobbyStatePayload(body[0], body[1], body[2], body[3], body[4]);
         Lobby = lobby;
         LobbyChanged?.Invoke(lobby);
     }
-
-    /// <summary>
-    /// Batch：按 <c>seqBase + count - 1</c> 推进 Ack，不解析子帧（牌桌归后续档位）。
-    /// 布局见 protocol §3：<c>tick i64 [0..8)</c>、<c>seqBase i64 [8..16)</c>、<c>count u16 [16..18)</c>、子帧自 18 起，无额外前缀。
-    /// </summary>
-    private void HandleBatch(ReadOnlySpan<byte> payload)
-    {
-        if (payload.Length < BatchHeaderBytes)
-        {
-            return;
-        }
-
-        long seqBase = BinaryPrimitives.ReadInt64LittleEndian(payload[8..]);
-        ushort count = BinaryPrimitives.ReadUInt16LittleEndian(payload[16..]);
-        if (count == 0)
-        {
-            return;
-        }
-
-        long lastSeq = seqBase + count - 1;
-        if (lastSeq <= Volatile.Read(ref _lastAckSeq))
-        {
-            return;
-        }
-
-        Volatile.Write(ref _lastAckSeq, lastSeq);
-        byte[] frame = new byte[FrameCodec.HeaderBytes + sizeof(long)];
-        int written = FrameCodec.WriteAck(frame, lastSeq);
-        _ = SendFrameAsync(frame, written);
-    }
-
-    /// <summary>
-    /// 客户端心跳（protocol §3、S7）：与宿主同一套 <see cref="HeartbeatMonitor"/> 计时，本类只提供轮询节拍与 I/O。
-    /// 每 <see cref="HeartbeatMonitor.PingIntervalMilliseconds"/> 取一拍动作：到点发 C→S <c>Ping</c>；
-    /// 15s 无有效入站帧与宿主同口径判死并关闭连接。
-    /// </summary>
-    private async Task HeartbeatLoopAsync(IConnection connection, CancellationToken cancellationToken)
-    {
-        try
-        {
-            while (!cancellationToken.IsCancellationRequested)
-            {
-                await Task.Delay(HeartbeatInterval, _clock, cancellationToken).ConfigureAwait(false);
-                HeartbeatAction action = _heartbeat.Next(
-                    HeartbeatConnectionId,
-                    Volatile.Read(ref _lastInboundTimestamp));
-                if (action == HeartbeatAction.Dead)
-                {
-                    connection.Close("heartbeat-timeout");
-                    return;
-                }
-
-                if (action == HeartbeatAction.Ping)
-                {
-                    await SendPingAsync(connection, cancellationToken).ConfigureAwait(false);
-                }
-            }
-        }
-        catch (Exception exception) when (IsTransportFailure(exception))
-        {
-        }
-    }
-
-    /// <summary>C→S 心跳：Ping 无 payload（protocol §3），回帧 Pong 由宿主负责。</summary>
-    private async Task SendPingAsync(IConnection connection, CancellationToken cancellationToken)
-    {
-        byte[] frame = new byte[FrameCodec.HeaderBytes];
-        int written = FrameCodec.WritePing(frame);
-        await SendControlFrameAsync(connection, frame, written, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>心跳应答：Ping 的 payload 为空，回一帧 Pong（T-2 §4 的 15s 判死口径）。</summary>
-    private async Task SendPongAsync(IConnection connection, CancellationToken cancellationToken)
-    {
-        byte[] frame = new byte[FrameCodec.HeaderBytes];
-        int written = SyncEncoder.WritePong(frame);
-        await SendControlFrameAsync(connection, frame, written, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>控制帧（Ping/Pong）串行写出：与命令帧共用写闸，连接已关时静默。</summary>
-    private async Task SendControlFrameAsync(
-        IConnection connection,
-        byte[] frame,
-        int length,
-        CancellationToken cancellationToken)
-    {
-        await _sendGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            if (connection.IsOpen)
-            {
-                await connection.SendAsync(frame.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
-            }
-        }
-        catch (Exception exception) when (IsTransportFailure(exception))
-        {
-        }
-        finally
-        {
-            _sendGate.Release();
-        }
-    }
-
-    /// <summary>传输层可静默的失败：连接被对端或本端关闭。</summary>
-    private static bool IsTransportFailure(Exception exception) =>
-        exception is IOException or SocketException or ObjectDisposedException or OperationCanceledException;
 }
+

@@ -7,13 +7,13 @@ using Xunit;
 namespace Mahjong.Tests.Session.Stream;
 
 /// <summary>
-/// 流层公共面：<c>Mahjong.Session.Stream</c> 恰 7 个公开类型、枚举数值、两域映射、协议常量形态，
+/// 流层公共面：<c>Mahjong.Session.Stream</c> 的公开类型精确清单、枚举数值、两域映射、协议常量形态，
 /// 以及 <c>Mahjong.Core.Stream</c> 零命中。数值与类型集合是已发布常量，逐项比对，不做「都非空」式弱断言。
 /// </summary>
 public sealed class StreamSurfaceTests
 {
     [Fact]
-    public void StreamNamespace_ExposesExactlySevenPublicTypes()
+    public void StreamNamespace_ExposesExactlyExpectedPublicTypes()
     {
         string[] actual = [.. typeof(ISessionStream).Assembly
             .GetExportedTypes()
@@ -21,16 +21,22 @@ public sealed class StreamSurfaceTests
             .Select(type => type.Name)
             .OrderBy(name => name, StringComparer.Ordinal)];
 
-        // C3：恰 7 个公开类型，逐名比对。
+        // C3：公开面精确清单，逐名比对；含子帧与批解码（SubFrameProfile/SubFrameError/
+        // StreamSubFrameReader/BatchFrame/BatchFrameReader）。新增公开类型必须同批改本清单。
         Assert.Equal(
             new[]
             {
+                "BatchFrame",
+                "BatchFrameReader",
                 "ISessionRecorder",
                 "ISessionStream",
                 "ISessionStreamFactory",
                 "StreamEventKind",
                 "StreamFrame",
+                "StreamSubFrameReader",
                 "StreamVisibility",
+                "SubFrameError",
+                "SubFrameProfile",
                 "VisibilityPolicy",
             },
             actual);

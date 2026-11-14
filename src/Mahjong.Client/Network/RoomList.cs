@@ -51,6 +51,13 @@ public partial class RoomList : Control
     /// </summary>
     public event Action<RoomCandidate, string>? JoinRequested;
 
+    /// <summary>
+    /// 行内「观战」被点：第一参为候选，第二参为密码输入框内容；订阅方以观战角色（<c>HandshakeRoles.Spectator</c>，值 1）
+    /// 走同一加入路径（只到大厅，画面归 T-4）。
+    /// 与 <see cref="JoinRequested"/> 分开是因为角色不同：大厅实例的角色决定 Hello 与 `LAN JOINED` 的座位值。
+    /// </summary>
+    public event Action<RoomCandidate, string>? JoinSpectateRequested;
+
     /// <summary>装配节点、接原生信号、读取最近连接并自动刷新一次。</summary>
     public override void _Ready()
     {
@@ -118,6 +125,29 @@ public partial class RoomList : Control
         }
 
         _errorLine.Text = string.IsNullOrWhiteSpace(reason) ? "连接被拒绝" : reason;
+    }
+
+    /// <summary>
+    /// 复位「连接中」并恢复「连接」按钮：大厅换角色或摘除列表订阅后没有订阅者回写连接结果，
+    /// 停在连接中会把行「加入 / 观战」与手动 IP 连接一起冻住直到重启。
+    /// </summary>
+    public void ResetConnection()
+    {
+        _connecting = false;
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (GodotObject.IsInstanceValid(_connectButton))
+        {
+            _connectButton.Disabled = false;
+        }
+
+        if (GodotObject.IsInstanceValid(_errorLine) && _errorLine.Text == ConnectingText)
+        {
+            _errorLine.Text = string.Empty;
+        }
     }
 
     private void OnRefreshPressed() => _ = RefreshAsync();
@@ -251,7 +281,7 @@ public partial class RoomList : Control
             if (_rows.TryGetValue(key, out RowEntry? existing))
             {
                 existing.Candidate = candidate;
-                existing.Row.Assign(model);
+                existing.Row.Assign(model, candidate.Compatible);
                 continue;
             }
 
@@ -264,7 +294,12 @@ public partial class RoomList : Control
 
             RoomRow row = scene.Instantiate<RoomRow>();
             _rowsContainer.AddChild(row);
-            row.Assign(model);
+
+            // 行只抛「点了哪个按钮」，候选在点击时按行键取当前值（同一行的候选会随发现轮次更新）。
+            RoomRowKey rowKey = key;
+            row.JoinPressed += () => OnRowJoinPressed(rowKey);
+            row.SpectatePressed += () => OnRowSpectatePressed(rowKey);
+            row.Assign(model, candidate.Compatible);
             _rows[key] = new RowEntry(row, candidate);
         }
 
@@ -304,11 +339,69 @@ public partial class RoomList : Control
             return;
         }
 
+        Action<RoomCandidate, string>? handler = JoinRequested;
+        if (handler is null)
+        {
+            // 没有订阅者就没人回写结果：不进入「连接中」，否则按钮会永久冻结。
+            _errorLine.Text = "大厅未就绪，无法加入。";
+            return;
+        }
+
+        EnterConnecting();
+        RecordRecent(candidate);
+        handler(candidate, password);
+    }
+
+    /// <summary>行「加入」：取该行当前的候选后走与手动 IP 相同的连接流程。</summary>
+    /// <param name="key">行键。</param>
+    private void OnRowJoinPressed(RoomRowKey key)
+    {
+        if (_rows.TryGetValue(key, out RowEntry? entry))
+        {
+            BeginConnect(entry.Candidate, _password.Text);
+        }
+    }
+
+    /// <summary>行「观战」：同一连接流程，事件带观战意图（role 由订阅方定）。</summary>
+    /// <param name="key">行键。</param>
+    private void OnRowSpectatePressed(RoomRowKey key)
+    {
+        if (_rows.TryGetValue(key, out RowEntry? entry))
+        {
+            BeginSpectate(entry.Candidate, _password.Text);
+        }
+    }
+
+    /// <summary>观战意图的公共前置与 <see cref="BeginConnect"/> 一致，只是不改 <c>JoinRequested</c>。</summary>
+    /// <param name="candidate">被点的候选。</param>
+    /// <param name="password">密码输入框内容。</param>
+    private void BeginSpectate(RoomCandidate candidate, string password)
+    {
+        if (_connecting)
+        {
+            return;
+        }
+
+        Action<RoomCandidate, string>? handler = JoinSpectateRequested;
+        if (handler is null)
+        {
+            // 没有订阅者就没人回写结果：不进入「连接中」，否则按钮会永久冻结。
+            _errorLine.Text = "大厅未就绪，无法观战。";
+            return;
+        }
+
+        RecordRecent(candidate);
+        // 换角色会摘除并重挂列表订阅（同时复位「连接中」）：先让订阅方换好，再进入连接中。
+        handler(candidate, password);
+        EnterConnecting();
+    }
+
+    /// <summary>进入「连接中…」：置按钮禁用并写提示文案；与 <see cref="ResetConnection"/> 成对。</summary>
+    private void EnterConnecting()
+    {
         _connecting = true;
         _connectButton.Disabled = true;
         _errorLine.Text = ConnectingText;
-        RecordRecent(candidate);
-        JoinRequested?.Invoke(candidate, password);
     }
 
     /// <summary>

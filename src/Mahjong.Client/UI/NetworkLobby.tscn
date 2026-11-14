@@ -1,6 +1,7 @@
-[gd_scene format=3 uid="uid://jmkk8r8lqcmo"]
+[gd_scene load_steps=3 format=3 uid="uid://jmkk8r8lqcmo"]
 
 [ext_resource type="Script" path="res://UI/NetworkLobby.cs" id="1_buv6d"]
+[ext_resource type="PackedScene" path="res://Network/RoomList.tscn" id="2_room_list"]
 
 [node name="NetworkLobby" type="Control" unique_id=40029026]
 layout_mode = 3
@@ -11,7 +12,11 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_buv6d")
 
+[node name="RoomList" parent="." instance=ExtResource("2_room_list")]
+visible = false
+
 [node name="Title" type="Label" parent="." unique_id=859389293]
+visible = false
 layout_mode = 0
 offset_left = 40.0
 offset_top = 24.0
@@ -21,6 +26,7 @@ theme_override_font_sizes/font_size = 28
 text = "局域网大厅"
 
 [node name="StatusLine" type="Label" parent="." unique_id=233466837]
+visible = false
 layout_mode = 0
 offset_left = 40.0
 offset_top = 80.0
@@ -29,6 +35,7 @@ offset_bottom = 116.0
 theme_override_font_sizes/font_size = 16
 
 [node name="SeatLine" type="Label" parent="." unique_id=782652608]
+visible = false
 layout_mode = 0
 offset_left = 40.0
 offset_top = 130.0
@@ -38,6 +45,7 @@ theme_override_font_sizes/font_size = 16
 text = "座位：—"
 
 [node name="LobbyLine" type="Label" parent="." unique_id=1080985244]
+visible = false
 layout_mode = 0
 offset_left = 40.0
 offset_top = 175.0
@@ -47,6 +55,7 @@ theme_override_font_sizes/font_size = 16
 text = "大厅：—"
 
 [node name="ReadyButton" type="Button" parent="." unique_id=1074174228]
+visible = false
 layout_mode = 0
 offset_left = 40.0
 offset_top = 240.0
@@ -56,6 +65,7 @@ theme_override_font_sizes/font_size = 16
 text = "准备"
 
 [node name="StartButton" type="Button" parent="." unique_id=628518010]
+visible = false
 layout_mode = 0
 offset_left = 220.0
 offset_top = 240.0
@@ -63,3 +73,89 @@ offset_right = 420.0
 offset_bottom = 290.0
 theme_override_font_sizes/font_size = 16
 text = "开始对局"
+
+[node name="CreateRoomButton" type="Button" parent="."]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 600.0
+offset_right = 260.0
+offset_bottom = 650.0
+theme_override_font_sizes/font_size = 16
+text = "创建房间"
+
+[node name="CreatePanel" type="Control" parent="."]
+visible = false
+layout_mode = 0
+offset_left = 240.0
+offset_top = 120.0
+offset_right = 1040.0
+offset_bottom = 540.0
+
+[node name="CreateTitle" type="Label" parent="CreatePanel"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 8.0
+offset_right = 400.0
+offset_bottom = 48.0
+theme_override_font_sizes/font_size = 24
+text = "创建房间"
+
+[node name="RoomName" type="LineEdit" parent="CreatePanel"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 64.0
+offset_right = 400.0
+offset_bottom = 108.0
+placeholder_text = "房间名"
+
+[node name="RoomCode" type="LineEdit" parent="CreatePanel"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 120.0
+offset_right = 400.0
+offset_bottom = 164.0
+placeholder_text = "房间码（6 个可见 ASCII，可改）"
+
+[node name="GamePort" type="LineEdit" parent="CreatePanel"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 176.0
+offset_right = 400.0
+offset_bottom = 220.0
+placeholder_text = "游戏端口"
+
+[node name="DiscoveryPort" type="LineEdit" parent="CreatePanel"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 232.0
+offset_right = 400.0
+offset_bottom = 276.0
+placeholder_text = "发现端口"
+
+[node name="CreateButton" type="Button" parent="CreatePanel"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 296.0
+offset_right = 140.0
+offset_bottom = 346.0
+theme_override_font_sizes/font_size = 16
+text = "创建"
+
+[node name="CancelButton" type="Button" parent="CreatePanel"]
+layout_mode = 0
+offset_left = 160.0
+offset_top = 296.0
+offset_right = 300.0
+offset_bottom = 346.0
+theme_override_font_sizes/font_size = 16
+text = "取消"
+
+[node name="ErrorLine" type="Label" parent="CreatePanel"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 360.0
+offset_right = 760.0
+offset_bottom = 400.0
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 2
+text = ""

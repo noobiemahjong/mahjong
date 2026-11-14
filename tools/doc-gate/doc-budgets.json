@@ -102,6 +102,10 @@
       "limitBytes": 8192
     },
     {
+      "path": ".agents/notes/implemented/architecture/2026-11-15-m2t2c-client-mirror-and-input.md",
+      "limitBytes": 8192
+    },
+    {
       "path": ".agents/notes/implemented/feature/2026-10-29-client-smoke-arg.md",
       "limitBytes": 8192
     },
@@ -291,6 +295,10 @@
     },
     {
       "path": ".agents/notes/implemented/process/2026-11-13-m2t2c-client-mirror-plan.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": ".agents/notes/implemented/process/2026-11-15-m2t2c-task-page-budget-raise.md",
       "limitBytes": 8192
     },
     {
@@ -519,7 +527,7 @@
     },
     {
       "path": "docs/milestones/M2/T-2c-客户端镜像与输入接线.md",
-      "limitBytes": 32768
+      "limitBytes": 40960
     },
     {
       "path": "docs/milestones/M2/T-3-重连与托管.md",
@@ -587,7 +595,7 @@
     },
     {
       "path": "docs/reference/mutation-ledger.md",
-      "limitBytes": 77824
+      "limitBytes": 86016
     },
     {
       "path": "docs/specs/discovery.md",
@@ -607,7 +615,7 @@
     },
     {
       "path": "docs/subsystems/client.md",
-      "limitBytes": 11264
+      "limitBytes": 14336
     },
     {
       "path": "docs/subsystems/core.md",

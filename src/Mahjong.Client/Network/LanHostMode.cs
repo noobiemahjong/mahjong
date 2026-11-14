@@ -22,6 +22,9 @@ public sealed class LanHostOptions
     /// <summary>单房模式的房间码：空串表示不校验房间码。</summary>
     public const string SingleRoomCode = "";
 
+    /// <summary>缺省房间名：创建面板未填时进发现应答。</summary>
+    public const string DefaultRoomName = "局域网房间";
+
     /// <summary>房主模式的逻辑 tick 率，与单机对局一致 10Hz。</summary>
     internal const int TickRate = 10;
 
@@ -29,9 +32,12 @@ public sealed class LanHostOptions
     /// <param name="roomCode">房间码：空串（单房）或 6 个 0x20–0x7E 的可见 ASCII 字符。</param>
     /// <param name="discoveryPort">UDP 发现端口，1–65535。</param>
     /// <param name="gamePort">TCP 游戏端口，1–65535。</param>
+    /// <param name="roomName">房间名；只进发现应答，不影响握手。</param>
+    /// <exception cref="ArgumentNullException"><paramref name="roomName"/> 为 null。</exception>
     /// <exception cref="ArgumentOutOfRangeException">房间码不是空串且不是 6 个可见 ASCII 字符，或端口越界。</exception>
-    public LanHostOptions(string roomCode, int discoveryPort, int gamePort)
+    public LanHostOptions(string roomCode, int discoveryPort, int gamePort, string roomName = DefaultRoomName)
     {
+        ArgumentNullException.ThrowIfNull(roomName);
         ValidateRoomCode(roomCode);
         ArgumentOutOfRangeException.ThrowIfLessThan(discoveryPort, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(discoveryPort, 65535);
@@ -39,12 +45,16 @@ public sealed class LanHostOptions
         ArgumentOutOfRangeException.ThrowIfGreaterThan(gamePort, 65535);
 
         RoomCode = roomCode;
+        RoomName = roomName;
         DiscoveryPort = discoveryPort;
         GamePort = gamePort;
     }
 
     /// <summary>房间码；空串表示单房（应答写 6 个 0）。</summary>
     public string RoomCode { get; }
+
+    /// <summary>房间名；只进发现应答，不参与握手。</summary>
+    public string RoomName { get; }
 
     /// <summary>UDP 发现端口。</summary>
     public int DiscoveryPort { get; }
@@ -89,8 +99,9 @@ public sealed class LanHostOptions
 }
 
 /// <summary>
-/// 房主模式（T-2 §7）：加载内容与查表，组装 <see cref="TcpSessionHost"/> 与 <see cref="LanDiscoveryResponder"/>，
-/// 先 <c>Bind</c> 再 <c>Start</c>，成功后打印一次 `LAN HOST READY port=&lt;p&gt;`。
+/// 房主模式（T-2 §7、T-2c §4 D5）：装配 <see cref="TcpSessionHost"/> 与 <see cref="LanDiscoveryResponder"/>，
+/// 先 <c>Bind</c> 再 <c>Start</c>（监听成功即打印一次 `LAN HOST READY port=&lt;p&gt;`），发现应答可延后到
+/// <see cref="BeginAdvertising"/> 再起——房主客户端 <c>Joined</c> 之后才广播，避免列表把自己算成可加入的远端。
 /// 宿主线程、会话与连接生命周期全在 <see cref="TcpSessionHost"/> 内；本类只管组装、标记与释放。
 /// </summary>
 public sealed class LanHostMode : IAsyncDisposable
@@ -98,20 +109,26 @@ public sealed class LanHostMode : IAsyncDisposable
     /// <summary>房主就绪标记前缀；端口为游戏监听端口（T-5 §1）。</summary>
     public const string ReadyMarkerPrefix = "LAN HOST READY port=";
 
-    /// <summary>房间对外的展示名与房主名，只进发现应答。</summary>
-    private const string RoomName = "局域网房间";
+    /// <summary>房主名，只进发现应答；房间名来自 <see cref="LanHostOptions.RoomName"/>。</summary>
     private const string HostNameText = "房主";
 
     /// <summary>就绪标记的进程级守卫：无论 Start 被调用几次，标记只打印一次（C13）。</summary>
     private static int _readyPrinted;
 
-    private readonly LanDiscoveryResponder _responder;
+    private readonly LanHostOptions _options;
     private readonly ClientRoomAdvertisement _advertisement;
+    private LanDiscoveryResponder? _responder;
+    private int _advertising;
 
-    private LanHostMode(TcpSessionHost host, LanDiscoveryResponder responder, ClientRoomAdvertisement advertisement)
+    private LanHostMode(
+        TcpSessionHost host,
+        LanHostOptions options,
+        ContentCatalog content,
+        ClientRoomAdvertisement advertisement)
     {
         Host = host;
-        _responder = responder;
+        _options = options;
+        Content = content;
         _advertisement = advertisement;
     }
 
@@ -121,22 +138,41 @@ public sealed class LanHostMode : IAsyncDisposable
     /// <summary>实际监听的游戏端口；<c>Bind(0)</c> 时是系统分配的端口。</summary>
     public int GamePort => Host.Port;
 
+    /// <summary>本进程唯一的内容目录：宿主会话、握手哈希与房主客户端渲染共用同一份。</summary>
+    public ContentCatalog Content { get; }
+
     /// <summary>
-    /// 组装并启动房主：内容与查表加载 → 宿主 <c>Bind</c>+<c>Start</c> → 发现应答 <c>Start</c> →
-    /// 打印一次 `LAN HOST READY port=&lt;p&gt;`。任一步失败抛异常，由调用方决定退出码（T-5：Bind/发现端口失败退 1）。
+    /// 以本进程内新加载的内容目录启动房主，等价于 <c>Start(options, ContentCatalog.Load(ContentPaths.Resolve()))</c>。
     /// </summary>
     /// <param name="options">已校验的房间码与两个端口。</param>
     /// <returns>已启动的房主模式句柄；调用方负责释放。</returns>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> 为 null。</exception>
-    /// <exception cref="InvalidOperationException">发现端口启动失败（端口占用/地址不可用/权限不足）。</exception>
     /// <exception cref="ContentLoadException">内容目录或查表加载失败。</exception>
     /// <exception cref="System.Net.Sockets.SocketException">游戏端口绑定失败。</exception>
     public static LanHostMode Start(LanHostOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        return Start(options, ContentCatalog.Load(ContentPaths.Resolve()));
+    }
+
+    /// <summary>
+    /// 组装并启动房主：查表加载 → 宿主 <c>Bind</c>+<c>Start</c> → 打印一次 `LAN HOST READY port=&lt;p&gt;` →
+    /// （未延后时）起发现应答。监听失败抛异常，由调用方决定退出码（T-5：Bind 失败退 1）。
+    /// </summary>
+    /// <param name="options">已校验的房间码与两个端口。</param>
+    /// <param name="content">进程级内容目录；宿主会话与握手哈希共用，本方法不重新加载。</param>
+    /// <param name="deferAdvertising">为 true 时不在这里起发现应答，等 <see cref="BeginAdvertising"/>。</param>
+    /// <returns>已启动的房主模式句柄；调用方负责释放。</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> 或 <paramref name="content"/> 为 null。</exception>
+    /// <exception cref="InvalidOperationException">发现端口启动失败（未延后时，端口占用/地址不可用/权限不足）。</exception>
+    /// <exception cref="ContentLoadException">查表加载失败。</exception>
+    /// <exception cref="System.Net.Sockets.SocketException">游戏端口绑定失败。</exception>
+    public static LanHostMode Start(LanHostOptions options, ContentCatalog content, bool deferAdvertising = false)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(content);
 
         string contentDirectory = ContentPaths.Resolve();
-        ContentCatalog content = ContentCatalog.Load(contentDirectory);
         TableCatalog tables = TableCatalog.Load(Path.Combine(contentDirectory, "tables"));
 
         var hostOptions = new TcpSessionHostOptions(
@@ -157,29 +193,61 @@ public sealed class LanHostMode : IAsyncDisposable
             throw;
         }
 
-        var advertisement = new ClientRoomAdvertisement(options.RoomCode, RoomName, HostNameText, content);
+        var advertisement = new ClientRoomAdvertisement(options.RoomCode, options.RoomName, HostNameText, content);
         advertisement.SetGamePort(host.Port);
-        var responder = new LanDiscoveryResponder(options.DiscoveryPort, advertisement);
-        DiscoveryStartResult started = responder.Start();
-        if (!started.Started)
-        {
-            host.Stop();
-            responder.Dispose();
-            throw new InvalidOperationException(
-                $"发现端口 {options.DiscoveryPort} 启动失败：{started.Error}。");
-        }
 
+        // READY 以「监听成功」为终点：发现端口冲突要到 BeginAdvertising 才暴露，届时调用方打 LAN HOST FAILED 退 1。
         if (Interlocked.Exchange(ref _readyPrinted, 1) == 0)
         {
             GD.Print(ReadyMarkerPrefix + host.Port.ToString());
         }
 
-        return new LanHostMode(host, responder, advertisement);
+        var mode = new LanHostMode(host, options, content, advertisement);
+        if (!deferAdvertising)
+        {
+            try
+            {
+                mode.BeginAdvertising();
+            }
+            catch
+            {
+                host.Stop();
+                throw;
+            }
+        }
+
+        return mode;
+    }
+
+    /// <summary>
+    /// 起 UDP 发现应答：延后启动的唯一出口，重复调用幂等；失败抛 <see cref="InvalidOperationException"/>，
+    /// 由调用方打一行 stderr 并退 1（T-5 §1 的 LAN HOST FAILED 契约）。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">发现端口启动失败（端口占用/地址不可用/权限不足）。</exception>
+    public void BeginAdvertising()
+    {
+        if (Interlocked.Exchange(ref _advertising, 1) != 0)
+        {
+            return;
+        }
+
+        var responder = new LanDiscoveryResponder(_options.DiscoveryPort, _advertisement);
+        DiscoveryStartResult started = responder.Start();
+        if (!started.Started)
+        {
+            responder.Dispose();
+            Volatile.Write(ref _advertising, 0);
+            throw new InvalidOperationException(
+                $"发现端口 {_options.DiscoveryPort} 启动失败：{started.Error}。");
+        }
+
+        _responder = responder;
     }
 
     /// <summary>
     /// 同步发现应答里的房间人数与对局状态（T-1 §1 的 <c>Players</c>/<c>IsPlaying</c>）。
-    /// 宿主未公开大厅快照，故大厅层（T-3/T-5）在成员变化后调用本方法；本批不接线。
+    /// 宿主未公开大厅快照，故房主客户端在自己的大厅事件里调用：<c>LobbyChanged</c> 时传
+    /// <c>(payload.Players, payload.State == LobbyStates.Playing)</c>，否则发现列表的这两列为恒 0。
     /// </summary>
     /// <param name="players">已加入的玩家数 0–4。</param>
     /// <param name="isPlaying">房间是否在对局中。</param>
@@ -197,7 +265,8 @@ public sealed class LanHostMode : IAsyncDisposable
     /// <summary>先停发现应答再停宿主；可重复调用。</summary>
     public async ValueTask DisposeAsync()
     {
-        _responder.Dispose();
+        _responder?.Dispose();
+        _responder = null;
         await Host.DisposeAsync().ConfigureAwait(false);
     }
 

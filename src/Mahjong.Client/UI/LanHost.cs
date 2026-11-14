@@ -1,17 +1,43 @@
+using System.Net;
 using Godot;
 using Mahjong.Client.Network;
 using Mahjong.Client.View;
+using Mahjong.Core.Protocol;
+using Mahjong.Session.Network;
+using Mahjong.Session.Network.Discovery;
+using LobbyClient = Mahjong.Client.Network.NetworkLobby;
 
 namespace Mahjong.Client.UI;
 
 /// <summary>
-/// 房主占位界面（T-2 §7）：只放状态文本与按钮，中文经 <see cref="UiFont.Apply"/>。
-/// 宿主已在 <see cref="Startup._Ready"/> 内由 <see cref="LanHostMode.Start"/> 启动，本场景只显示端口/房间码、
-/// 透传大厅设置（全知观战）与退出；不建会话、不碰套接字。
+/// 房主窗口（T-2c §4 D5）：宿主已由 <see cref="Startup"/> 的 <c>--host</c> 分支或房间列表「创建房间」启动，
+/// 本场景只做房主客户端本身——建一个玩家角色（<see cref="HandshakeRoles.Player"/>）的 <see cref="LobbyClient"/>，用
+/// <see cref="RoomCandidate.CreateLocal"/> 伪造成发现来的候选自加入（走与远端同一套握手与读循环），
+/// <c>Joined</c> 后才起发现应答并按大厅态刷新人数/准备位与 Start；<c>Playing</c> 时把连接移交
+/// <c>LanMatch</c> 并切牌桌。失败一律一行 stderr + <c>Quit(1)</c>，不做重试与降级（T-5 §1）。
+/// 中文经 <see cref="UiFont.Apply"/>；不读权威态，只消费大厅事件与握手结果。
 /// </summary>
 public partial class LanHost : Control
 {
+    /// <summary>对局场景（由 U5 产出）；本类只按字符串切场景，不引用其脚本类型。</summary>
+    private const string LanGameScenePath = "res://LanGame.tscn";
+
+    /// <summary>失败行前缀：一行 stderr，保持 T-5 §1 的退出码契约。</summary>
+    private const string FailurePrefix = "LAN HOST FAILED: ";
+
+    /// <summary>自加入等待 Welcome 的上限秒数；超时即失败退出。</summary>
+    private const double WelcomeTimeoutSeconds = 5.0;
+
+    /// <summary>房主座：自加入拿到的座位必须等于它。</summary>
+    private const byte HostSeat = 0;
+
     private LanHostMode? _mode;
+    private LanHostOptions? _options;
+    private LobbyClient? _lobby;
+    private double _welcomeElapsed;
+    private bool _joined;
+    private bool _failed;
+    private bool _matchTaken;
 
     private Label _title = null!;
     private Label _roomLine = null!;
@@ -21,7 +47,7 @@ public partial class LanHost : Control
     private Button _omniscientToggle = null!;
     private Button _quitButton = null!;
 
-    /// <summary>装配节点、接信号，并把已启动的宿主信息写到状态文本。</summary>
+    /// <summary>装配节点、接信号，并按已启动的宿主自加入。</summary>
     public override void _Ready()
     {
         UiFont.Apply(this);
@@ -38,30 +64,74 @@ public partial class LanHost : Control
         _startButton.Text = "开始对局";
         _omniscientToggle.Text = "全知观战";
         _quitButton.Text = "退出";
-        _hintLine.Text = "本机玩家接入后可开局；房主内嵌会话归后续档位。";
+        _hintLine.Text = "房主自己占 0 号座；人数够 1 人即可开局。";
+        _startButton.Disabled = true;
 
         _omniscientToggle.ButtonPressed = false;
         _omniscientToggle.Toggled += OnOmniscientToggled;
         _startButton.Pressed += OnStartPressed;
         _quitButton.Pressed += OnQuitPressed;
 
-        LanHostOptions? options = Startup.HostOptions;
-        LanHostMode? mode = Startup.HostMode;
-        if (options is null || mode is null)
+        _options = Startup.HostOptions;
+        _mode = Startup.HostMode;
+        if (_options is null || _mode is null)
         {
-            _mode = null;
-            _roomLine.Text = "房间码：—";
-            _statusLine.Text = "宿主未启动：缺少 --host 参数。";
-            _startButton.Disabled = true;
-            _omniscientToggle.Disabled = true;
+            Fail("宿主未启动。");
             return;
         }
 
-        _mode = mode;
-        _roomLine.Text = "房间码：" + (options.RoomCode.Length == 0 ? "单房" : options.RoomCode)
-            + "   发现端口：" + options.DiscoveryPort
-            + "   游戏端口：" + mode.GamePort;
-        _statusLine.Text = "已启动，等待玩家加入。";
+        _roomLine.Text = "房间码：" + (_options.RoomCode.Length == 0 ? "单房" : _options.RoomCode)
+            + "   发现端口：" + _options.DiscoveryPort
+            + "   游戏端口：" + _mode.GamePort
+            + "   房间名：" + _options.RoomName;
+        _statusLine.Text = "正在自加入…";
+
+        LobbyClient lobby;
+        try
+        {
+            lobby = new LobbyClient(HandshakeRoles.Player, Startup.Content);
+        }
+        catch (Exception exception)
+        {
+            Fail("内容目录加载失败：" + exception.GetType().Name + ": " + exception.Message);
+            return;
+        }
+
+        _lobby = lobby;
+        lobby.Joined += OnJoined;
+        lobby.Rejected += OnRejected;
+        lobby.Failed += OnFailed;
+        lobby.LobbyChanged += OnLobbyChanged;
+        lobby.Closed += OnClosed;
+
+        _ = SelfJoinAsync();
+    }
+
+    /// <summary>自加入超时计时：5 秒内没有 Welcome 即失败退出（不重试）。</summary>
+    /// <param name="delta">距上一帧的秒数。</param>
+    public override void _Process(double delta)
+    {
+        if (_joined || _failed || _matchTaken)
+        {
+            return;
+        }
+
+        _welcomeElapsed += delta;
+        if (_welcomeElapsed >= WelcomeTimeoutSeconds)
+        {
+            Fail("5 秒内未收到 Welcome。");
+        }
+    }
+
+    /// <summary>未移交对局时释放大厅与连接；已移交的连接归 <c>LanMatch</c>，本场景不再碰。</summary>
+    public override void _ExitTree()
+    {
+        LobbyClient? lobby = _lobby;
+        _lobby = null;
+        if (lobby is not null)
+        {
+            _ = lobby.DisposeAsync();
+        }
     }
 
     /// <summary>全知观战开关：仅 Waiting 期生效（D-M2-45），改后由宿主在下一拍重发大厅态。</summary>
@@ -79,12 +149,214 @@ public partial class LanHost : Control
             : "对局已开始，设置未生效。";
     }
 
-    /// <summary>开局：本机玩家尚无连接，发给玩家客户端（房主内嵌会话归 T-3/T-5）。</summary>
+    /// <summary>开局（verb 6）：只在 Waiting 且至少 1 人时可用，发送后等大厅态转过 Playing。</summary>
     private void OnStartPressed()
     {
-        _statusLine.Text = "本机玩家尚未接入，Start 未发送。";
+        if (_failed || _matchTaken)
+        {
+            return;
+        }
+
+        _lobby?.SendStart();
+        _statusLine.Text = "已请求开局，等待大厅切换。";
     }
 
     /// <summary>退出客户端进程；宿主随进程结束。</summary>
     private void OnQuitPressed() => GetTree().Quit();
+
+    /// <summary>自加入：本地端点 + 房主房间码 + 进程级内容哈希，走与远端相同的加入路径。</summary>
+    private async Task SelfJoinAsync()
+    {
+        LobbyClient? lobby = _lobby;
+        LanHostOptions? options = _options;
+        if (lobby is null || options is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var endpoint = new IPEndPoint(IPAddress.Loopback, options.GamePort);
+            RoomCandidate candidate = RoomCandidate.CreateLocal(
+                endpoint,
+                options.RoomCode,
+                Startup.Content.ContentHash,
+                ProtocolVersion.Value,
+                RulesVersion.Value,
+                (byte)LanHostOptions.TickRate);
+
+            RoomJoinResult result = await lobby
+                .JoinCandidateAsync(candidate, string.Empty, CancellationToken.None)
+                .ConfigureAwait(false);
+            if (result.Status != RoomJoinStatus.Joined)
+            {
+                PostToMainThread(() => Fail("自加入失败：" + Describe(result)));
+            }
+        }
+        catch (Exception exception)
+        {
+            PostToMainThread(() => Fail("自加入异常：" + exception.GetType().Name + ": " + exception.Message));
+        }
+    }
+
+    /// <summary>收到 Welcome：核对座位、起发现应答；发现端口失败即「READY 后紧跟 FAILED」退 1。</summary>
+    /// <param name="welcome">握手结果。</param>
+    private void OnJoined(WelcomeMessage welcome) =>
+        PostToMainThread(() =>
+        {
+            if (_failed)
+            {
+                return;
+            }
+
+            _joined = true;
+            if (welcome.SelfSeat != HostSeat)
+            {
+                Fail("房主座位不是 " + HostSeat.ToString() + "（selfSeat=" + welcome.SelfSeat.ToString() + "）。");
+                return;
+            }
+
+            try
+            {
+                _mode?.BeginAdvertising();
+            }
+            catch (Exception exception)
+            {
+                Fail("发现端口启动失败：" + exception.Message);
+                return;
+            }
+
+            _statusLine.Text = "已加入（座位 " + welcome.SelfSeat.ToString() + "），等待玩家加入。";
+            _hintLine.Text = "房主 / 0 号座：tickRate=" + welcome.TickRate.ToString();
+        });
+
+    private void OnRejected(byte reason) =>
+        PostToMainThread(() => Fail("自加入被拒绝（原因 " + reason.ToString() + "）。"));
+
+    private void OnFailed(string reason) =>
+        PostToMainThread(() => Fail("自加入失败：" + reason));
+
+    private void OnClosed() =>
+        PostToMainThread(() =>
+        {
+            if (_matchTaken || _failed)
+            {
+                return;
+            }
+
+            if (!_joined)
+            {
+                Fail("自加入未完成，连接已关闭。");
+                return;
+            }
+
+            _startButton.Disabled = true;
+            _statusLine.Text = "与宿主的连接已断开。";
+        });
+
+    /// <summary>
+    /// 大厅态（<c>Sync kind 4</c>）：同步发现应答的人数/对局状态（否则列表两列恒 0），
+    /// 刷新状态行与 Start 可用性，Playing 时移交连接并切牌桌。
+    /// </summary>
+    /// <param name="payload">五字段大厅态。</param>
+    private void OnLobbyChanged(LobbyStatePayload payload) =>
+        PostToMainThread(() =>
+        {
+            if (_failed || _matchTaken)
+            {
+                return;
+            }
+
+            _mode?.SetAdvertisement(payload.Players, payload.State == LobbyStates.Playing);
+            _statusLine.Text = "大厅：" + StateText(payload.State)
+                + "   人数：" + payload.Players.ToString() + "/" + payload.MaxPlayers.ToString()
+                + "   准备位：" + payload.ReadyMask.ToString();
+            _startButton.Disabled = payload.State != LobbyStates.Waiting || payload.Players < 1;
+
+            if (payload.State == LobbyStates.Playing)
+            {
+                TakeMatch();
+            }
+        });
+
+    /// <summary>把连接移交给对局并切场景；本场景不再持有大厅（<see cref="_ExitTree"/> 因此不释放连接）。</summary>
+    private void TakeMatch()
+    {
+        if (_matchTaken || _lobby is not { } lobby)
+        {
+            return;
+        }
+
+        _matchTaken = true;
+        try
+        {
+            LanMatch.Take(lobby);
+        }
+        catch (Exception exception)
+        {
+            Fail("移交对局失败：" + exception.Message);
+            return;
+        }
+
+        _lobby = null;
+        Error sceneError = GetTree().ChangeSceneToFile(LanGameScenePath);
+        if (sceneError != Error.Ok)
+        {
+            Fail("切换对局场景失败：" + LanGameScenePath + "（" + sceneError.ToString() + "）");
+        }
+    }
+
+    /// <summary>大厅状态文案；只上界面不上线。</summary>
+    /// <param name="state">大厅状态字节。</param>
+    /// <returns>中文状态名。</returns>
+    private static string StateText(byte state) => state switch
+    {
+        LobbyStates.Waiting => "等待中",
+        LobbyStates.Playing => "对局中",
+        _ => "已关闭",
+    };
+
+    /// <summary>三态结果的中文文案，只上界面不上线。</summary>
+    /// <param name="result">加入三态结果。</param>
+    /// <returns>失败原因文案。</returns>
+    private static string Describe(RoomJoinResult result) => result.Status switch
+    {
+        RoomJoinStatus.Rejected => "被拒绝（原因 " + result.RejectReason.ToString() + "）",
+        RoomJoinStatus.Failed => string.IsNullOrWhiteSpace(result.FailureReason)
+            ? "连接失败"
+            : result.FailureReason,
+        _ => "已加入",
+    };
+
+    /// <summary>失败出口：一行 stderr + <c>Quit(1)</c>，重复调用只生效一次。</summary>
+    /// <param name="reason">人类可读原因；换行会被压成空格，保证只打一行。</param>
+    private void Fail(string reason)
+    {
+        if (_failed)
+        {
+            return;
+        }
+
+        _failed = true;
+        string line = reason.Replace('\r', ' ').Replace('\n', ' ');
+        _statusLine.Text = line;
+        _hintLine.Text = string.Empty;
+        _startButton.Disabled = true;
+        _omniscientToggle.Disabled = true;
+        GD.PrintErr(FailurePrefix + line);
+        GetTree().Quit(1);
+    }
+
+    /// <summary>把动作排到主线程；节点已释放时什么也不做。</summary>
+    /// <param name="action">要执行的界面动作。</param>
+    private void PostToMainThread(Action action)
+    {
+        try
+        {
+            Callable.From(action).CallDeferred();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
 }

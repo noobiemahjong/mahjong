@@ -56,7 +56,7 @@ text = ""
 layout_mode = 0
 offset_left = 704.0
 offset_top = 0.0
-offset_right = 980.0
+offset_right = 968.0
 offset_bottom = 40.0
 theme_override_font_sizes/font_size = 16
 vertical_alignment = 1
@@ -64,9 +64,9 @@ text = ""
 
 [node name="Lock" type="Label" parent="."]
 layout_mode = 0
-offset_left = 984.0
+offset_left = 972.0
 offset_top = 0.0
-offset_right = 1030.0
+offset_right = 1018.0
 offset_bottom = 40.0
 theme_override_font_sizes/font_size = 16
 vertical_alignment = 1
@@ -74,9 +74,18 @@ text = ""
 
 [node name="Join" type="Button" parent="."]
 layout_mode = 0
-offset_left = 1040.0
+offset_left = 1026.0
 offset_top = 2.0
-offset_right = 1130.0
+offset_right = 1112.0
 offset_bottom = 38.0
 theme_override_font_sizes/font_size = 16
 text = "加入"
+
+[node name="Spectate" type="Button" parent="."]
+layout_mode = 0
+offset_left = 1120.0
+offset_top = 2.0
+offset_right = 1206.0
+offset_bottom = 38.0
+theme_override_font_sizes/font_size = 16
+text = "观战"

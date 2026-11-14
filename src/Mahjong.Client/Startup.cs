@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using Godot;
 using Mahjong.Client.Network;
+using Mahjong.Client.View;
 using Mahjong.Core.Content;
 using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Protocol;
@@ -12,20 +13,47 @@ using Mahjong.Session.Replay;
 
 namespace Mahjong.Client;
 
+/// <summary>主界面的局域网去向：产品路径从菜单起步，命令行只作为开发快捷方式（T-2c §4 D5）。</summary>
+public enum LanUiMode
+{
+    /// <summary>未选择局域网去向；主界面或非局域网模式。</summary>
+    None,
+
+    /// <summary>房间列表（创建 / 加入 / 观战 / 手动 IP）。</summary>
+    Browse,
+
+    /// <summary>按 <see cref="Startup.JoinOptions"/> 直连加入。</summary>
+    Join,
+
+    /// <summary>按 <see cref="Startup.JoinOptions"/> 直连观战。</summary>
+    Spectate,
+}
+
 /// <summary>
-/// 客户端入口场景的根节点。普通启动打印就绪标记后延迟切到本地对局场景。
+/// 客户端入口场景的根节点（<see cref="Control"/>）：普通启动显示主界面 <c>Menu</c>
+/// （<c>SingleButton</c>/<c>LanButton</c>/<c>QuitButton</c>），产品路径从菜单起步。
 /// 带 <c>--smoke</c> 时加载内容目录与查表、打印 contentHash 与表条目数，固定帧数后以 0 退出。
 /// 带 <c>--autoplay</c> 时跳过 UI，用四 Bot 会话同步跑完 8 局，打印终局标记后按结果退出。
 /// 带 <c>--record</c> 时按同一套会话事件写回放文件，与 <c>--autoplay</c> 或普通启动组合。
 /// 带 <c>--replay &lt;path&gt;</c> 时切到只读回放播放器场景，不建会话、不写盘。
-/// 带 <c>--host</c>/(<c>--join</c>|<c>--spectate</c>) 时进入局域网房主/加入模式，切到对应占位场景（T-2 §7）。
+/// 带 <c>--host</c>/(<c>--join</c>|<c>--spectate</c>) 只作为开发快捷方式：设好模式与句柄后直接进对应场景，
+/// 与主界面点出来的是同一套场景与同一套 <see cref="LanUiMode"/>。
 /// 启动模式按 D-M2-54 的优先级只取首个命中：<c>--autoplay</c>→<c>--smoke</c>→<c>--replay</c>→<c>--host</c>→
 /// <c>--join</c>→<c>--spectate</c>→普通；其余命中项打一行 stderr 后忽略。
 /// 三种网络模式同给、<c>--replay</c> 与 <c>--record</c> 同给、端口缺值/越界均以 1 退出。
 /// 内容或查表加载失败时打印原因并以非 0 退出，供 AOT 冒烟脚本判定导出产物可用。
 /// </summary>
-public partial class Startup : Node
+public partial class Startup : Control
 {
+    /// <summary>进程级内容目录：宿主会话、握手哈希与渲染共用；首次读取时加载，此后只读。</summary>
+    private static ContentCatalog? s_content;
+
+    /// <summary>本次启动选择的局域网去向；主界面「局域网游玩」写 <see cref="LanUiMode.Browse"/>。</summary>
+    public static LanUiMode LanUiMode { get; set; }
+
+    /// <summary>进程级内容目录单例（懒加载）：只加载一次，失败按 <see cref="ContentLoadException"/> 上抛。</summary>
+    public static ContentCatalog Content => s_content ??= ContentCatalog.Load(ContentPaths.Resolve());
+
     /// <summary>触发冒烟模式的命令行参数。</summary>
     private const string SmokeArgument = "--smoke";
 
@@ -108,8 +136,31 @@ public partial class Startup : Node
     /// <summary>已启动的房主模式句柄；只由 <c>--host</c> 分支写入，房主场景只读。</summary>
     internal static LanHostMode? HostMode { get; private set; }
 
-    /// <summary>加入/观战的目标与角色；只由 <c>--join</c>/<c>--spectate</c> 分支写入。</summary>
+    /// <summary>加入/观战的目标与角色；由 <c>--join</c>/<c>--spectate</c> 分支或房间列表写入。</summary>
     internal static LanJoinOptions? JoinOptions { get; private set; }
+
+    /// <summary>
+    /// 记下已启动的房主：<c>--host</c> 分支与房间列表「创建房间」共用，房主场景只读这两个字段。
+    /// </summary>
+    /// <param name="options">已启动宿主用的参数。</param>
+    /// <param name="mode">已启动的宿主句柄。</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> 或 <paramref name="mode"/> 为 null。</exception>
+    internal static void SetHost(LanHostOptions options, LanHostMode mode)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(mode);
+        HostOptions = options;
+        HostMode = mode;
+    }
+
+    /// <summary>
+    /// 放弃已记下的房主句柄：创建房间后切房主场景失败时回滚用；本方法只清引用，宿主释放归调用方。
+    /// </summary>
+    internal static void ClearHost()
+    {
+        HostOptions = null;
+        HostMode = null;
+    }
 
     public override void _Ready()
     {
@@ -190,7 +241,7 @@ public partial class Startup : Node
                     return;
                 }
 
-                Callable.From(OpenLocalGame).CallDeferred();
+                OpenMenu();
                 return;
         }
     }
@@ -219,7 +270,7 @@ public partial class Startup : Node
         try
         {
             string contentDirectory = ContentPaths.Resolve();
-            ContentCatalog content = ContentCatalog.Load(contentDirectory);
+            ContentCatalog content = Content;
 
             // 内容目录在查表之前打印：启动耗时以这一行为终点，查表耗时单独看 TABLES OK。
             GD.Print($"CONTENT OK {content.ContentHashHex}");
@@ -246,7 +297,7 @@ public partial class Startup : Node
         try
         {
             string contentDirectory = ContentPaths.Resolve();
-            ContentCatalog content = ContentCatalog.Load(contentDirectory);
+            ContentCatalog content = Content;
             TableCatalog tables = TableCatalog.Load(Path.Combine(contentDirectory, "tables"));
 
             SessionConfig config = new(null, 4, AutoplayTickRate);
@@ -475,8 +526,7 @@ public partial class Startup : Node
         try
         {
             var options = new LanHostOptions(roomCode, discoveryPort, gamePort);
-            HostMode = LanHostMode.Start(options);
-            HostOptions = options;
+            SetHost(options, LanHostMode.Start(options, Content, deferAdvertising: true));
             return true;
         }
         catch (ArgumentOutOfRangeException)
@@ -525,6 +575,7 @@ public partial class Startup : Node
             address,
             gamePort,
             spectator ? HandshakeRoles.Spectator : HandshakeRoles.Player);
+        LanUiMode = spectator ? LanUiMode.Spectate : LanUiMode.Join;
         return true;
     }
 
@@ -823,17 +874,83 @@ public partial class Startup : Node
             + $" dragonAi={tables.AiRowKeyCount(SuitType.Dragon)}");
     }
 
-    /// <summary>普通启动：切换到本地对局场景。</summary>
-    private void OpenLocalGame() => GetTree().ChangeSceneToFile(LocalGameScenePath);
+    /// <summary>
+    /// 主界面：装字体、接三个按钮——单机游玩进 <c>LocalGame</c>，局域网游玩记下 <see cref="LanUiMode.Browse"/>
+    /// 后进房间列表，退出关进程。
+    /// </summary>
+    private void OpenMenu()
+    {
+        UiFont.Apply(this);
+        LanUiMode = LanUiMode.None;
+
+        Button singleButton = GetNode<Button>("Menu/SingleButton");
+        Button lanButton = GetNode<Button>("Menu/LanButton");
+        Button quitButton = GetNode<Button>("Menu/QuitButton");
+        singleButton.Text = "单机游玩";
+        lanButton.Text = "局域网游玩";
+        quitButton.Text = "退出";
+
+        singleButton.Pressed += OnSinglePressed;
+        lanButton.Pressed += OnLanPressed;
+        quitButton.Pressed += OnQuitPressed;
+    }
+
+    private void OnSinglePressed()
+    {
+        Error sceneError = GetTree().ChangeSceneToFile(LocalGameScenePath);
+        if (sceneError != Error.Ok)
+        {
+            ReportSceneSwitchFailure(sceneError, LocalGameScenePath);
+        }
+    }
+
+    private void OnLanPressed()
+    {
+        LanUiMode = LanUiMode.Browse;
+        Error sceneError = GetTree().ChangeSceneToFile(NetworkLobbyScenePath);
+        if (sceneError != Error.Ok)
+        {
+            ReportSceneSwitchFailure(sceneError, NetworkLobbyScenePath);
+        }
+    }
+
+    private void OnQuitPressed() => GetTree().Quit();
 
     /// <summary>回放启动：切换到只读回放播放器场景。</summary>
-    private void OpenReplay() => GetTree().ChangeSceneToFile(ReplayScenePath);
+    private void OpenReplay()
+    {
+        Error sceneError = GetTree().ChangeSceneToFile(ReplayScenePath);
+        if (sceneError != Error.Ok)
+        {
+            ReportSceneSwitchFailure(sceneError, ReplayScenePath);
+        }
+    }
 
     /// <summary>房主启动：切换到房主占位场景（宿主已在 <c>_Ready</c> 内启动）。</summary>
-    private void OpenLanHost() => GetTree().ChangeSceneToFile(LanHostScenePath);
+    private void OpenLanHost()
+    {
+        Error sceneError = GetTree().ChangeSceneToFile(LanHostScenePath);
+        if (sceneError != Error.Ok)
+        {
+            ReportSceneSwitchFailure(sceneError, LanHostScenePath);
+        }
+    }
 
     /// <summary>加入/观战启动：切换到大厅占位场景（连按在该场景内发起）。</summary>
-    private void OpenNetworkLobby() => GetTree().ChangeSceneToFile(NetworkLobbyScenePath);
+    private void OpenNetworkLobby()
+    {
+        Error sceneError = GetTree().ChangeSceneToFile(NetworkLobbyScenePath);
+        if (sceneError != Error.Ok)
+        {
+            ReportSceneSwitchFailure(sceneError, NetworkLobbyScenePath);
+        }
+    }
+
+    /// <summary>切场景失败不静默：一行 stderr 带目标场景与 Godot 错误名，界面留在原地、进程继续。</summary>
+    /// <param name="error">ChangeSceneToFile 的返回值。</param>
+    /// <param name="scenePath">切换失败的场景路径。</param>
+    private static void ReportSceneSwitchFailure(Error error, string scenePath) =>
+        GD.PrintErr("STARTUP SCENE FAILED: " + scenePath + "（" + error.ToString() + "）");
 
     internal static bool HasArgument(string[] arguments, string expected)
     {

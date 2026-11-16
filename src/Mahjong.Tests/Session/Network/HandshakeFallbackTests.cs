@@ -13,6 +13,7 @@ namespace Mahjong.Tests.Session.Network;
 /// <summary>
 /// 加入回退路径（A4/C4）：<c>EndPoints</c> 逐端点尝试、首个 Welcome 即定、单端点 2s 与总 5s 预算、
 /// <c>Compatible = false</c> 不发起、空 <c>EndPoints</c> 回退 <see cref="RoomCandidate.EndPoint"/>。
+/// 尝试目标是「端点 IP + 候选 <c>GamePort</c>」（发现端点在 UDP 47777，不是加入端口），换算后去重。
 /// 传输与时间源都是注入替身，无真实 socket、无 sleep。
 /// </summary>
 [Collection("network-loopback")]
@@ -22,8 +23,10 @@ public sealed class HandshakeFallbackTests
     public async Task Join_TriesEndpointsInOrderAndStopsAtFirstWelcome()
     {
         FakeJoinTransport transport = new();
+
+        // 端口换算后统一为候选 GamePort，因此用两个地址而不是两个端口保持「两个不同目标」。
         IPEndPoint first = new(IPAddress.Loopback, 41001);
-        IPEndPoint second = new(IPAddress.Loopback, 41002);
+        IPEndPoint second = new(IPAddress.Parse("127.0.0.2"), 41001);
         transport.Fail(first, new SocketException((int)SocketError.ConnectionRefused));
         transport.Succeed(second, WelcomeFrame(selfSeat: 0, roomCode: "R1"));
         RoomJoinClient client = new(transport, new ManualTimeProvider(), SessionTestSupport.Content.ContentHash);
@@ -84,12 +87,13 @@ public sealed class HandshakeFallbackTests
     public async Task Join_UsesTwoSecondsPerEndpointAndFiveSecondsTotalBudget()
     {
         FakeJoinTransport transport = new();
+        // 端口换算后统一为候选 GamePort，因此用四个地址保持「四个不同目标」。
         IPEndPoint[] endpoints =
         [
             new(IPAddress.Loopback, 41004),
-            new(IPAddress.Loopback, 41005),
-            new(IPAddress.Loopback, 41006),
-            new(IPAddress.Loopback, 41007),
+            new(IPAddress.Parse("127.0.0.2"), 41004),
+            new(IPAddress.Parse("127.0.0.3"), 41004),
+            new(IPAddress.Parse("127.0.0.4"), 41004),
         ];
         foreach (IPEndPoint endPoint in endpoints)
         {
@@ -110,6 +114,90 @@ public sealed class HandshakeFallbackTests
             new[] { TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(1) },
             transport.AttemptTimeouts);
     }
+
+    [Fact]
+    public async Task Join_DiscoveryCandidate_UsesGamePortForEveryEndPointInOrder()
+    {
+        const ushort gamePort = 5001;
+        IPEndPoint firstSource = new(IPAddress.Loopback, DiscoverySourcePort);
+        IPEndPoint secondSource = new(IPAddress.Parse("127.0.0.2"), DiscoverySourcePort);
+        IPEndPoint[] sources = [firstSource, secondSource, firstSource];
+        FakeJoinTransport transport = new();
+        RoomJoinClient client = new(transport, new ManualTimeProvider(), SessionTestSupport.Content.ContentHash);
+
+        RoomJoinResult result = await client.JoinAsync(
+            CreateCandidate(roomCode: "R1", endPoint: firstSource, endPoints: sources) with { GamePort = gamePort },
+            new RoomJoinRequest(),
+            CancellationToken.None);
+
+        Assert.Equal(RoomJoinStatus.Failed, result.Status);
+        Assert.Equal(2, result.Attempts);
+        Assert.Equal(
+            new[] { new IPEndPoint(firstSource.Address, gamePort), new IPEndPoint(secondSource.Address, gamePort) },
+            transport.AttemptedEndPoints);
+    }
+
+    [Fact]
+    public async Task Join_ZeroGamePort_FallsBackToEndPointPort()
+    {
+        IPEndPoint source = new(IPAddress.Loopback, DiscoverySourcePort);
+        FakeJoinTransport transport = new();
+        transport.Succeed(source, WelcomeFrame(selfSeat: 1, roomCode: "R1"));
+        RoomJoinClient client = new(transport, new ManualTimeProvider(), SessionTestSupport.Content.ContentHash);
+
+        RoomJoinResult result = await client.JoinAsync(
+            CreateCandidate(roomCode: "R1", endPoint: source, endPoints: [source]) with { GamePort = 0 },
+            new RoomJoinRequest(),
+            CancellationToken.None);
+
+        Assert.Equal(RoomJoinStatus.Joined, result.Status);
+        Assert.Equal(new[] { source }, transport.AttemptedEndPoints);
+    }
+
+    [Fact]
+    public async Task Join_EmptyEndPoints_UsesEndPointIpWithGamePort()
+    {
+        const ushort gamePort = 5001;
+        IPEndPoint source = new(IPAddress.Parse("127.0.0.3"), DiscoverySourcePort);
+        IPEndPoint expected = new(source.Address, gamePort);
+        FakeJoinTransport transport = new();
+        transport.Succeed(expected, WelcomeFrame(selfSeat: 3, roomCode: "R1"));
+        RoomJoinClient client = new(transport, new ManualTimeProvider(), SessionTestSupport.Content.ContentHash);
+
+        RoomJoinResult result = await client.JoinAsync(
+            CreateCandidate(roomCode: "R1", endPoint: source, endPoints: []) with { EndPoints = [], GamePort = gamePort },
+            new RoomJoinRequest(),
+            CancellationToken.None);
+
+        Assert.Equal(RoomJoinStatus.Joined, result.Status);
+        Assert.Equal(new[] { expected }, transport.AttemptedEndPoints);
+    }
+
+    [Fact]
+    public async Task Join_ManualCandidate_KeepsEndPointPort()
+    {
+        IPEndPoint manual = new(IPAddress.Loopback, 5001);
+        FakeJoinTransport transport = new();
+        transport.Succeed(manual, WelcomeFrame(selfSeat: 0, roomCode: "R1"));
+        RoomJoinClient client = new(transport, new ManualTimeProvider(), SessionTestSupport.Content.ContentHash);
+
+        RoomJoinResult result = await client.JoinAsync(
+            RoomCandidate.CreateLocal(
+                manual,
+                "R1",
+                SessionTestSupport.Content.ContentHash,
+                ProtocolVersion.Value,
+                RulesVersion.Value,
+                10),
+            new RoomJoinRequest(),
+            CancellationToken.None);
+
+        Assert.Equal(RoomJoinStatus.Joined, result.Status);
+        Assert.Equal(new[] { manual }, transport.AttemptedEndPoints);
+    }
+
+    /// <summary>发现应答的来源端口：UDP 47777，不是对局 TCP 端口。</summary>
+    private const int DiscoverySourcePort = 47777;
 
     private static RoomCandidate CreateCandidate(string roomCode, IPEndPoint endPoint, IReadOnlyList<IPEndPoint> endPoints) =>
         new(

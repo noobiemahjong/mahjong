@@ -24,6 +24,7 @@
 .agents/notes/implemented/architecture/2026-11-12-session-network-guard-split.md	8192
 .agents/notes/implemented/architecture/2026-11-12-session-network-host.md	8192
 .agents/notes/implemented/architecture/2026-11-15-m2t2c-client-mirror-and-input.md	8192
+.agents/notes/implemented/architecture/2026-11-16-lan-join-endpoint-gameport.md	8192
 .agents/notes/implemented/feature/2026-10-29-client-smoke-arg.md	8192
 .agents/notes/implemented/feature/2026-10-30-scoring-and-round-controller.md	8192
 .agents/notes/implemented/feature/2026-10-31-autoplay-and-perf-baseline.md	8192

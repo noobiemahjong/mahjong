@@ -66,6 +66,8 @@ public sealed record RoomJoinResult(
 /// 客户端加入路径（D-M2-31、CR-M2T2-18）：按 <c>RoomCandidate.EndPoints</c> 顺序尝试，
 /// 单端点 2s、总 5s、首个 Welcome 即定；<c>Compatible = false</c> 不发起；空 <c>EndPoints</c> 回退
 /// <see cref="RoomCandidate.EndPoint"/>；<c>RoomCode</c> 回填 Hello。
+/// <c>EndPoints</c> 是发现来源端点（IP + UDP 发现端口），TCP 加入端口取 <see cref="RoomCandidate.GamePort"/>，
+/// 为 0 时回退端点端口。
 /// 单端点/总预算由调用方经 <see cref="ITransport.ConnectAsync"/> 的连接超时施加，剩余预算按
 /// 「失败尝试最多花掉自己的预算」扣减，因此总尝试时间不超过 5s。
 /// </summary>
@@ -132,9 +134,7 @@ public sealed class RoomJoinClient
             return RoomJoinResult.Failed("incompatible", 0);
         }
 
-        IReadOnlyList<IPEndPoint> endpoints = candidate.EndPoints is { Count: > 0 } discovered
-            ? discovered
-            : [candidate.EndPoint];
+        IReadOnlyList<IPEndPoint> endpoints = ResolveJoinEndPoints(candidate);
 
         TimeSpan remaining = TotalTimeout;
         int attempts = 0;
@@ -175,6 +175,32 @@ public sealed class RoomJoinClient
         }
 
         return RoomJoinResult.Failed(lastFailure, attempts);
+    }
+
+    /// <summary>
+    /// 把候选的来源端点换算成 TCP 加入目标：IP 取端点地址，端口取 <see cref="RoomCandidate.GamePort"/>
+    /// （为 0 时回退端点端口），换算后按地址去重并保留首次出现的顺序。
+    /// </summary>
+    /// <param name="candidate">发现或手输得到的候选。</param>
+    /// <returns>去重后的加入目标；恒非空。</returns>
+    private static IReadOnlyList<IPEndPoint> ResolveJoinEndPoints(RoomCandidate candidate)
+    {
+        IReadOnlyList<IPEndPoint> sources = candidate.EndPoints is { Count: > 0 } discovered
+            ? discovered
+            : [candidate.EndPoint];
+
+        int gamePort = candidate.GamePort;
+        List<IPEndPoint> targets = new(sources.Count);
+        foreach (IPEndPoint source in sources)
+        {
+            IPEndPoint target = gamePort != 0 ? new IPEndPoint(source.Address, gamePort) : source;
+            if (!targets.Contains(target))
+            {
+                targets.Add(target);
+            }
+        }
+
+        return targets;
     }
 
     private async Task<RoomJoinResult> AttemptAsync(

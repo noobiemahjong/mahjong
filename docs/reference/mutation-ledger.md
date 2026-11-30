@@ -287,3 +287,9 @@
 | ML-268 | `src/Mahjong.Session/Network/SpectatorDirectory.cs`（`TryAllocateId`/`TryAdd`） | 释放后复用旧 `Id` 或把 `Limit = 0` 当无限 | `SpectatorLimitTests.Directory_EnforcesRangeAndNonReusedMonotonicIds` | [T-4 规格](../milestones/M2/T-4-观战.md) | 未跑 |
 | ML-269 | `src/Mahjong.Client/Network/LanConnection.cs`（`IsOmniscientSpectator` 解码策略） | 全知观战仍用 `ForSpectator()` 解码导致手牌长度错位 | 测试缺口（客户端无单测）；全知流解码由 `SpectatorOmniscientTests` 在 Session 侧验证 | [T-4 规格](../milestones/M2/T-4-观战.md) | 未跑 |
 | ML-270 | `src/Mahjong.Client/View/LiveView.cs`（`Build(255)` 观战分支） | `viewerSeat == 255` 仍抛异常或索引 `Players[255]` | 测试缺口（客户端无单测）；T-5/M2.5 手工联调验证 | [T-4 规格](../milestones/M2/T-4-观战.md) | 未跑 |
+| ML-271 | `src/Mahjong.Session/Network/NetworkSessionAdapter.cs`（幂等表命中） | 命中仍调 `_session.Submit` | `CommandIngressTests`/`IdempotencyTests` 零二次 `Submit` | [T-5 规格](../milestones/M2/T-5-收口.md) | 未跑 |
+| ML-272 | `src/Mahjong.Session/SessionConfig.cs`（`GraceTicks` 默认值） | 默认 300 改 299 | `GraceTakeoverTests` 299 不接管、300 接管 | [T-5 规格](../milestones/M2/T-5-收口.md) | 未跑 |
+| ML-273 | `src/Mahjong.Session/Network/TcpSessionHost.cs`（`Sync kind 2` 权威补发） | 只由会话层 emit、宿主重放末尾不发 `Sync kind 2(0)` | `MidGameReconnectTests`/`ResumeReplayTests` 补权威 `Sync 2` 断言 | [T-5 规格](../milestones/M2/T-5-收口.md) | 未跑 |
+| ML-274 | `src/Mahjong.Session/Network/SpectatorDirectory.cs`（上限边界） | `_slots.Count >= _limit` 改 `>` | `SpectatorLimitTests` 第 9 人 `Reject(reason=7)` | [T-5 规格](../milestones/M2/T-5-收口.md) | 未跑 |
+| ML-275 | `src/Mahjong.Session/Network/Discovery/LanDiscoveryClient.cs`（去重键） | (`RoomId`, `From`, nonce) 去重丢弃 nonce 维度 | `DiscoveryNonceDedupTests` 同端点异 nonce 保留断言 | [T-5 规格](../milestones/M2/T-5-收口.md) | 未跑 |
+| ML-276 | `src/Mahjong.Session/Stream/StreamPayloadEncoder.cs`（`0x1B Reveal`） | 观战流改写揭示载荷 | `SpectatorRevealTests` 四座与两档观战逐字节同载荷 | [T-5 规格](../milestones/M2/T-5-收口.md) | 未跑 |

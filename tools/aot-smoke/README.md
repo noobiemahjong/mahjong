@@ -42,7 +42,8 @@ pwsh -File tools/aot-smoke/aot-smoke.ps1 -RepoRoot <repo-root> -GodotExe "<conso
 5. `--autoplay` x3, 60 s each: exit 0; same stderr rule; exactly one `AUTOPLAY READY` line and exactly one whole line `GAME OK rounds=8`; no `LOCAL READY` (autoplay skips the UI); launch to `AUTOPLAY READY` < 3000 ms and launch to `GAME OK` < 5000 ms per run; prints `AOT AUTOPLAY READY MS` / `AOT AUTOPLAY TOTAL MS run=<n> value=<ms>` and both medians.
 6. GUI x3, wait 60 s: waits for `LOCAL READY`, records launch-to-marker, then kills the process (its exit code is not asserted); captured stdout has exactly one `LOCAL READY` line and no timeout; median < 3000 ms; prints `AOT GUI STARTUP MS run=<n> value=<ms>` plus its median.
 7. `--replay <fixture>` x3: reads the fixture Trailer `frameCount`, waits for exactly one `REPLAY READY frames=<n>` line with `n` equal to that count and at least one `REPLAY SEEK MS from=<a> to=<b> value=<ms>` line per run, then kills the process (its exit code is not asserted); the seek median < 200 ms, launch to `REPLAY READY` < 3000 ms per run, the same stderr rule, and no `ERROR:` line in stdout; prints `AOT REPLAY READY MS` / `AOT REPLAY SEEK MS run=<n> value=<ms>` and both medians.
-8. `AOT AUTOPLAY OK` is printed right after the autoplay step; the last line is `AOT SMOKE OK`; exit 0 means every assertion passed.
+8. LAN loopback entry (registered for M2 T-5; run on user-scheduled L3 batch): `--host --room ABCDEF --discovery-port 47777 --game-port 5001` paired with `--join 127.0.0.1 --game-port 5001` expects exactly one `LAN HOST READY port=5001` and `LAN JOINED seat=0` / `LAN JOINED seat=1` with whitelisted stderr only (Note: `CR-M2T2C-13` GUI step adapts to menu entry on M2.5/T-7).
+9. `AOT AUTOPLAY OK` is printed right after the autoplay step; the last line is `AOT SMOKE OK`; exit 0 means every assertion passed.
 
 ## Engine noise
 

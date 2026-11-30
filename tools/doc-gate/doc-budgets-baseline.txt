@@ -77,6 +77,7 @@
 .agents/notes/implemented/process/2026-11-13-m2t2c-client-mirror-plan.md	8192
 .agents/notes/implemented/process/2026-11-15-m2t2c-task-page-budget-raise.md	8192
 .agents/notes/implemented/process/2026-11-30-m25-ui-porting-milestone.md	8192
+.agents/notes/implemented/process/2026-11-30-m2t5-closeout.md	8192
 .agents/notes/implemented/testing/2026-10-29-perf-baseline-method.md	8192
 .agents/notes/rejected/process/2026-10-28-rejected-v1-design-space.md	8192
 AGENTS.md	6144
@@ -88,6 +89,7 @@ docs/TABLES.md	16384
 docs/architecture.md	12288
 docs/cookbook/aot-export.md	10240
 docs/cookbook/build.md	8192
+docs/cookbook/lan.md	8192
 docs/cookbook/play.md	8192
 docs/cookbook/replay.md	8192
 docs/cookbook/rules-variants.md	10240
@@ -136,7 +138,7 @@ docs/milestones/M2/T-2-传输与会话宿主.md	32768
 docs/milestones/M2/T-2c-客户端镜像与输入接线.md	40960
 docs/milestones/M2/T-3-重连与托管.md	24576
 docs/milestones/M2/T-4-观战.md	24576
-docs/milestones/M2/T-5-收口.md	20480
+docs/milestones/M2/T-5-收口.md	24576
 docs/milestones/M2.5-UI成品化.md	12288
 docs/milestones/M2.5-实施规格.md	24576
 docs/milestones/M3-公网服务器.md	12288
@@ -152,7 +154,7 @@ docs/postmortem/README.md	4096
 docs/reference/README.md	4096
 docs/reference/game-event-engine.md	8192
 docs/reference/godot-aot.md	8192
-docs/reference/mutation-ledger.md	90112
+docs/reference/mutation-ledger.md	94208
 docs/specs/discovery.md	10240
 docs/specs/protocol.md	10240
 docs/specs/replay-format.md	10240
@@ -160,6 +162,7 @@ docs/subsystems/bot.md	10240
 docs/subsystems/client.md	14336
 docs/subsystems/core.md	10240
 docs/subsystems/flow.md	10240
+docs/subsystems/network.md	10240
 docs/subsystems/replay.md	10240
 docs/subsystems/rules.md	10240
 docs/subsystems/scoring.md	10240

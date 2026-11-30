@@ -51,6 +51,7 @@ Bot 决策也在调度器之外：`SimpleBotPolicy.Decide` 只读 `BotContext`�
 - **Client 投影/输入**：`TableViewState` 由 `TableViewProjection` 只读 `GameSession.State` 生成，按钮启用由 `LocalGame` 按 `ActiveRequests` 计算后传入；`InputRouter.SubmitVerb` 是唯一 `Submit` 调用点，`Table.Render` 不引用 Session 类型。
 - **流私有化**：`RequestOpened` 在流层按 `VisibilityPolicy.CanSeeRequestOpened` 整帧取舍（目标座位与全景各一条，身份盲观战与其他座位无帧），`RequestClosed` 与其余事件仍公开；`GameSession.GetStream` 取 0–3 或 255，观战走 `Streams.ForSpectator()`。
 - **网络专有事件**：`0x1B Reveal` 与 `0x1C HandCount` 走 `StreamEventKind`/`StreamKindMap` 与六流广播，`ReplayRecorder` 在录制面跳过两类型（回放 type = —），`ReplayValidation` 仍识别（旧 `.mjr` 可读）。
+- **网络发现/传输/观战**：`LanDiscoveryResponder`/`LanDiscoveryClient`（`RoomId` 聚合与版本门控）、`ITransport`/`IConnection`/`TcpSessionHost`/`NetworkSessionAdapter`（单宿主线程 `Pump`、256/64 有界队列、重连全量重放与幂等）、`SpectatorDirectory`（0–254 上限、身份盲/全知分流与只读门禁）；详述见 [network.md](subsystems/network.md)。
 - **协议/回放**：格式契约在 [specs/protocol.md](specs/protocol.md)、[specs/replay-format.md](specs/replay-format.md) 与 [specs/discovery.md](specs/discovery.md)；Core 里的协议常量是 `CommandVerb`、`AllowedVerbs`、`RequestKind`、`RequestOutcomeKind`、`ProtocolVersion`、`RulesVersion`。
 
 ## 扩展点
@@ -73,5 +74,6 @@ Bot 决策也在调度器之外：`SimpleBotPolicy.Decide` 只读 `BotContext`�
 - [replay.md](subsystems/replay.md)：回放文件类型、错误分类、写入与读取、播放数据源与时钟、路径与命名。
 - [rules.md](subsystems/rules.md)：胡牌判定（查表遍历、七对、鬼牌补齐、胡牌张）。
 - [client.md](subsystems/client.md)：启动与菜单、10Hz tick 与暂停、视图投影、输入与命令映射、结算层、局域网对局与命令上行。
+- [network.md](subsystems/network.md)：局域网发现、TCP 传输、房主内嵌宿主、重连/托管/幂等、观战与日志标记。
 
 确定性、并发、AOT 与序列化口径见 [src/AGENTS.md](../src/AGENTS.md)；文档 tier 与门禁见 [docs/AGENTS.md](AGENTS.md)。

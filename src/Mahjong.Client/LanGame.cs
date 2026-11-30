@@ -62,6 +62,7 @@ public partial class LanGame : Control
     private string? _spectatorModeLabel;
     private double _tickClock;
     private long _answeredRequestId;
+    private ushort? _selectedTileId;
     private bool _roundShown;
     private bool _gameOverShown;
     private bool _connectionLost;
@@ -186,12 +187,41 @@ public partial class LanGame : Control
         }
 
         ApplyAnswerGate();
+        PruneSelection();
         RefreshResultOverlay();
         return _cached with
         {
+            SelectedTileId = _selectedTileId,
             StatusLine = ComposeStatusLine(_cached.StatusLine),
             CountdownSeconds = ComputeCountdownSeconds(),
         };
+    }
+
+    private void PruneSelection()
+    {
+        if (_selectedTileId is not { } selected)
+        {
+            return;
+        }
+
+        if (_isSpectator
+            || _live?.OpenRequest is not { } request
+            || !TableViewProjection.IsAllowed(request.Allowed, CommandVerb.Discard))
+        {
+            _selectedTileId = null;
+            return;
+        }
+
+        IReadOnlyList<HandTileView> hand = _live.SelfHand;
+        for (int index = 0; index < hand.Count; index++)
+        {
+            if (hand[index].Id == selected)
+            {
+                return;
+            }
+        }
+
+        _selectedTileId = null;
     }
 
     private TableViewState BuildSnapshot()
@@ -349,7 +379,15 @@ public partial class LanGame : Control
             return;
         }
 
-        SendCommand(request, CommandVerb.Discard, (ushort)tile.HandSlot, tile.Id);
+        if (_selectedTileId == tile.Id)
+        {
+            // 二次点击同一张牌 = 出牌。
+            _selectedTileId = null;
+            SendCommand(request, CommandVerb.Discard, (ushort)tile.HandSlot, tile.Id);
+            return;
+        }
+
+        _selectedTileId = tile.Id;
     }
 
     /// <summary>动作按钮：先过 <see cref="TableViewProjection.IsAllowed"/> 门禁，通过后按动词取值发出（响应类动词 slot/cardId 为 0）。</summary>
@@ -371,6 +409,7 @@ public partial class LanGame : Control
             return;
         }
 
+        _selectedTileId = null;
         SendCommand(request, verb, 0, 0);
     }
 

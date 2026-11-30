@@ -266,7 +266,8 @@ public sealed class LiveView
                 (SeatState)seatState,
                 seatState == (byte)SeatState.Online,
                 avatarId,
-                _core.MeldGroupsOf(seat));
+                _core.MeldGroupsOf(seat),
+                _core.LastDrawnTileIdOf(seat));
         }
 
         return new TableViewState(

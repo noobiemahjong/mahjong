@@ -55,6 +55,7 @@ internal sealed class EventViewCore
     private byte _bankerSeat;
     private ushort _wallCount;
     private ushort? _lastDiscardTileId;
+    private readonly ushort?[] _lastDrawnTileId = new ushort?[SeatCount];
 
     /// <summary>当前行动座位；从未收到 RoundStarted/TurnStarted 时为 <see cref="NoCurrentSeat"/>。</summary>
     private byte _currentSeat = NoCurrentSeat;
@@ -121,6 +122,7 @@ internal sealed class EventViewCore
             _seatStates[seat] = 0;
             _handCounts[seat] = 0;
             _openRequests[seat] = null;
+            _lastDrawnTileId[seat] = null;
         }
 
         _horses.Clear();
@@ -186,6 +188,9 @@ internal sealed class EventViewCore
     /// <param name="seat">座位 0–3。</param>
     /// <returns>请求载荷或 null。</returns>
     public RequestOpenedPayload? OpenRequestOf(byte seat) => seat < SeatCount ? _openRequests[seat] : null;
+
+    /// <summary>该座最近摸入且尚未打出的物理牌 id；未摸牌或已出牌/鸣牌时为 null。</summary>
+    public ushort? LastDrawnTileIdOf(byte seat) => seat < SeatCount ? _lastDrawnTileId[seat] : null;
 
     /// <summary>该座副露：一项一个副露，文本是种类缩写加每张牌标签。</summary>
     /// <param name="seat">座位 0–3。</param>
@@ -290,7 +295,7 @@ internal sealed class EventViewCore
 
         return views;
     }
-    /// <summary>该座手牌真牌面，顺序同累积（摸牌先后）。</summary>
+    /// <summary>该座手牌真牌面，按 <see cref="HandOrdering"/> 排序，最近摸入的牌放末尾。</summary>
     /// <param name="seat">座位 0–3。</param>
     /// <returns>牌面快照；空手牌返回空集合。</returns>
     public IReadOnlyList<TileView> HandTilesOf(byte seat)
@@ -301,11 +306,16 @@ internal sealed class EventViewCore
             return Array.Empty<TileView>();
         }
 
-        var views = new TileView[hand.Count];
-        for (int index = 0; index < hand.Count; index++)
+        IReadOnlyList<Tile> ordered = OrderHandForDisplay(hand, _lastDrawnTileId[seat]);
+        var views = new TileView[ordered.Count];
+        for (int index = 0; index < ordered.Count; index++)
         {
-            ushort tileId = hand[index];
-            views[index] = new TileView(tileId, TableViewProjection.LabelOfCardId(_content, tileId), IsJoker(tileId), TypeOf(tileId));
+            Tile tile = ordered[index];
+            views[index] = new TileView(
+                tile.Id,
+                TableViewProjection.LabelOfCardId(_content, tile.Id),
+                IsJoker(tile.Id),
+                tile.Type);
         }
 
         return views;
@@ -339,7 +349,7 @@ internal sealed class EventViewCore
         return views;
     }
 
-    /// <summary>该座手牌的展示序快照：按 <see cref="HandOrdering"/> 排序，槽位回填累积下标。</summary>
+    /// <summary>该座手牌的展示序快照：按 <see cref="HandOrdering"/> 排序（刚摸到的牌排末尾），槽位回填累积下标。</summary>
     /// <param name="seat">座位 0–3。</param>
     /// <returns>展示序手牌；空手牌返回空集合。</returns>
     public IReadOnlyList<HandTileView> SelfHandOf(byte seat)
@@ -350,17 +360,11 @@ internal sealed class EventViewCore
             return Array.Empty<HandTileView>();
         }
 
-        var tiles = new Tile[accumulated.Count];
-        for (int index = 0; index < tiles.Length; index++)
+        IReadOnlyList<Tile> ordered = OrderHandForDisplay(accumulated, _lastDrawnTileId[seat]);
+        var hand = new HandTileView[ordered.Count];
+        for (int index = 0; index < ordered.Count; index++)
         {
-            tiles[index] = TileOf(accumulated[index]);
-        }
-
-        IReadOnlyList<Tile> sorted = HandOrdering.SortedForDisplay(tiles, _content.Joker);
-        var hand = new HandTileView[sorted.Count];
-        for (int index = 0; index < sorted.Count; index++)
-        {
-            Tile tile = sorted[index];
+            Tile tile = ordered[index];
             hand[index] = new HandTileView(
                 tile.Id,
                 TableViewProjection.LabelOfCardId(_content, tile.Id),
@@ -370,6 +374,18 @@ internal sealed class EventViewCore
         }
 
         return hand;
+    }
+
+    private IReadOnlyList<Tile> OrderHandForDisplay(List<ushort> accumulated, ushort? lastDrawnTileId)
+    {
+        var tiles = new Tile[accumulated.Count];
+        for (int index = 0; index < tiles.Length; index++)
+        {
+            tiles[index] = TileOf(accumulated[index]);
+        }
+
+        IReadOnlyList<Tile> sorted = HandOrdering.SortedForDisplay(tiles, _content.Joker);
+        return TableViewProjection.MoveLastDrawnToEnd(sorted, lastDrawnTileId);
     }
 
     /// <summary>把流层种类换算到会话域再读载荷：两域数值不同，客户端不引用 internal 的映射表。</summary>
@@ -458,6 +474,11 @@ internal sealed class EventViewCore
                 DealPayload dealt = SessionEventPayloadReader.ReadDeal(sessionEvent);
                 SetHand(dealt.Seat, dealt.TileIds);
                 SetHandCount(dealt.Seat, dealt.TileIds.Length > 0 ? dealt.TileIds.Length : dealt.Count);
+                if (IsValidSeat(dealt.Seat))
+                {
+                    _lastDrawnTileId[dealt.Seat] = null;
+                }
+
                 break;
             }
 
@@ -466,6 +487,11 @@ internal sealed class EventViewCore
                 HandSyncPayload synced = SessionEventPayloadReader.ReadHandSync(sessionEvent);
                 SetHand(synced.Seat, synced.TileIds);
                 SetHandCount(synced.Seat, synced.TileIds.Length > 0 ? synced.TileIds.Length : synced.Count);
+                if (IsValidSeat(synced.Seat))
+                {
+                    _lastDrawnTileId[synced.Seat] = null;
+                }
+
                 break;
             }
 
@@ -481,6 +507,11 @@ internal sealed class EventViewCore
                 if (IsValidTileId(drew.TileId))
                 {
                     _hands[drew.Seat].Add((ushort)drew.TileId);
+                    _lastDrawnTileId[drew.Seat] = (ushort)drew.TileId;
+                }
+                else
+                {
+                    _lastDrawnTileId[drew.Seat] = null;
                 }
 
                 AddHandCount(drew.Seat, 1);
@@ -499,6 +530,7 @@ internal sealed class EventViewCore
                 }
 
                 RemoveFirst(_hands[discarded.Seat], discarded.TileId);
+                _lastDrawnTileId[discarded.Seat] = null;
 
                 // slot 是该座弃牌列表的稠密下标：列表被鸣牌压缩后长度已变，落位按当前长度重算。
                 List<ushort> discards = _discards[discarded.Seat];
@@ -680,6 +712,7 @@ internal sealed class EventViewCore
             supplementTarget.Kind = MeldKind.KongSupplement;
             supplementTarget.TargetSeat = Meld.NoTargetSeat;
             AddHandCount(payload.Seat, -MeldDeduction(MeldKind.KongSupplement));
+            _lastDrawnTileId[payload.Seat] = null;
             _statusLine = TableViewProjection.MeldAbbreviation(payload.Kind);
             return;
         }
@@ -691,6 +724,7 @@ internal sealed class EventViewCore
 
         _melds[payload.Seat].Add(new MeldView(payload.Kind, payload.TargetSeat, tileIds));
         AddHandCount(payload.Seat, -MeldDeduction(payload.Kind));
+        _lastDrawnTileId[payload.Seat] = null;
         _statusLine = TableViewProjection.MeldAbbreviation(payload.Kind);
     }
 
@@ -809,6 +843,7 @@ internal sealed class EventViewCore
             _revealed[seat].Clear();
             _handCounts[seat] = 0;
             _openRequests[seat] = null;
+            _lastDrawnTileId[seat] = null;
         }
 
         _horses.Clear();

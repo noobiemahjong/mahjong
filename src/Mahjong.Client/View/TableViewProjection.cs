@@ -114,7 +114,8 @@ internal static class TableViewProjection
         ushort? lastDiscardTileId = null,
         int countdownSeconds = -1,
         string? spectatorModeLabel = null,
-        IReadOnlyList<IReadOnlyList<TileView>>? revealedBySeat = null)
+        IReadOnlyList<IReadOnlyList<TileView>>? revealedBySeat = null,
+        IReadOnlyList<ushort?>? lastDrawnBySeat = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(content);
@@ -144,6 +145,9 @@ internal static class TableViewProjection
             IReadOnlyList<TileView> revealed = revealedBySeat is not null && seat < revealedBySeat.Count
                 ? revealedBySeat[seat]
                 : Array.Empty<TileView>();
+            ushort? lastDrawnTileId = lastDrawnBySeat is not null && seat < lastDrawnBySeat.Count
+                ? lastDrawnBySeat[seat]
+                : null;
             players[viewIndex] = new PlayerView(
                 player.Seat,
                 (byte)viewIndex,
@@ -159,15 +163,20 @@ internal static class TableViewProjection
                 seatState,
                 seatState == SeatState.Online,
                 avatarId,
-                ProjectMeldGroups(player, content));
+                ProjectMeldGroups(player, content),
+                lastDrawnTileId);
         }
+
+        ushort? selfLastDrawnTileId = panorama
+            ? null
+            : (lastDrawnBySeat is not null && viewerSeat < lastDrawnBySeat.Count ? lastDrawnBySeat[viewerSeat] : null);
 
         return new TableViewState(
             state.RoundNo,
             viewerSeat,
             (ushort)state.Wall.Count,
             players,
-            panorama ? Array.Empty<HandTileView>() : ProjectHand(state.Players[viewerSeat], content),
+            panorama ? Array.Empty<HandTileView>() : ProjectHand(state.Players[viewerSeat], content, selfLastDrawnTileId),
             selectedTileId,
             enabledActions,
             statusLine,
@@ -180,7 +189,7 @@ internal static class TableViewProjection
     /// <summary>全景/观战视角的座位名：按绝对座位编号，不用「你/下家/对家/上家」。</summary>
     private static string SeatName(int seat) => $"{seat + 1}号位";
 
-    private static IReadOnlyList<HandTileView> ProjectHand(PlayerState player, ContentCatalog content)
+    private static IReadOnlyList<HandTileView> ProjectHand(PlayerState player, ContentCatalog content, ushort? lastDrawnTileId)
     {
         IReadOnlyList<Tile> sorted = HandOrdering.SortedForDisplay(player.Hand.Items, content.Joker);
         if (sorted.Count == 0)
@@ -188,10 +197,11 @@ internal static class TableViewProjection
             return Array.Empty<HandTileView>();
         }
 
-        var hand = new HandTileView[sorted.Count];
-        for (int index = 0; index < sorted.Count; index++)
+        IReadOnlyList<Tile> ordered = MoveLastDrawnToEnd(sorted, lastDrawnTileId);
+        var hand = new HandTileView[ordered.Count];
+        for (int index = 0; index < ordered.Count; index++)
         {
-            Tile tile = sorted[index];
+            Tile tile = ordered[index];
             // 展示序下标不是槽位：槽位回填该牌在 PlayerState.Hand 里的真实下标。
             hand[index] = new HandTileView(
                 tile.Id,
@@ -202,6 +212,41 @@ internal static class TableViewProjection
         }
 
         return hand;
+    }
+
+    internal static IReadOnlyList<Tile> MoveLastDrawnToEnd(IReadOnlyList<Tile> sorted, ushort? lastDrawnTileId)
+    {
+        if (lastDrawnTileId is not { } drawnId || sorted.Count < 2)
+        {
+            return sorted;
+        }
+
+        int drawnIndex = -1;
+        for (int index = 0; index < sorted.Count; index++)
+        {
+            if (sorted[index].Id == drawnId)
+            {
+                drawnIndex = index;
+                break;
+            }
+        }
+
+        if (drawnIndex < 0 || drawnIndex == sorted.Count - 1)
+        {
+            return sorted;
+        }
+
+        var ordered = new List<Tile>(sorted.Count);
+        for (int index = 0; index < sorted.Count; index++)
+        {
+            if (index != drawnIndex)
+            {
+                ordered.Add(sorted[index]);
+            }
+        }
+
+        ordered.Add(sorted[drawnIndex]);
+        return ordered;
     }
 
     private static IReadOnlyList<TileView> ProjectMelds(PlayerState player, ContentCatalog content)

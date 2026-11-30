@@ -72,6 +72,7 @@ public partial class LocalGame : Control
     private string _lastAction = "发牌中";
     private readonly List<(byte HorseSeat, ushort TileId)> _roundHorses = [];
     private readonly List<ushort>[] _revealedIds = [[], [], [], []];
+    private readonly ushort?[] _lastDrawnTileIds = new ushort?[4];
     private sbyte _roundWinnerSeat = -1;
 
     /// <summary>取节点、加载内容与查表并启动第一局；内容失败打印原因并以 1 退出。</summary>
@@ -147,7 +148,8 @@ public partial class LocalGame : Control
             _lastDiscardedCardId == 0 ? null : _lastDiscardedCardId,
             BuildCountdownSeconds(),
             null,
-            BuildRevealedViews());
+            BuildRevealedViews(),
+            _lastDrawnTileIds);
         _clickRouter.BeginFrame();
         _table.Render(_view, _clickRouter, OnTileClicked, OnActionClicked);
         RegisterOverlayButtons();
@@ -368,6 +370,8 @@ public partial class LocalGame : Control
         {
             revealed.Clear();
         }
+
+        Array.Clear(_lastDrawnTileIds);
         _currentRoundNo = 1;
         _finishedRoundNo = 1;
         _lastAction = "发牌中";
@@ -410,6 +414,8 @@ public partial class LocalGame : Control
                     {
                         revealed.Clear();
                     }
+
+                    Array.Clear(_lastDrawnTileIds);
                     _lastAction = $"第 {payload.RoundNo} 局开始";
                     break;
                 }
@@ -426,6 +432,11 @@ public partial class LocalGame : Control
                 case SessionEventKind.Discarded:
                 {
                     DiscardedPayload payload = SessionEventPayloadReader.ReadDiscarded(sessionEvent);
+                    if (payload.Seat < GameState.PlayerCount)
+                    {
+                        _lastDrawnTileIds[payload.Seat] = null;
+                    }
+
                     _lastDiscardedCardId = payload.TileId;
                     _lastAction = $"{RelativeName(payload.Seat)} 打出 {TileLabel(payload.TileId)}";
                     break;
@@ -434,6 +445,11 @@ public partial class LocalGame : Control
                 case SessionEventKind.Meld:
                 {
                     MeldPayload payload = SessionEventPayloadReader.ReadMeld(sessionEvent);
+                    if (payload.Seat < GameState.PlayerCount)
+                    {
+                        _lastDrawnTileIds[payload.Seat] = null;
+                    }
+
                     if (payload.TargetSeat != Meld.NoTargetSeat && Array.IndexOf(payload.TileIds, _lastDiscardedCardId) >= 0)
                     {
                         _lastDiscardedCardId = 0;
@@ -446,6 +462,11 @@ public partial class LocalGame : Control
                 case SessionEventKind.Drew:
                 {
                     DrewPayload payload = SessionEventPayloadReader.ReadDrew(sessionEvent);
+                    if (payload.Seat < GameState.PlayerCount)
+                    {
+                        _lastDrawnTileIds[payload.Seat] = payload.TileId > 0 ? (ushort)payload.TileId : null;
+                    }
+
                     _lastAction = payload.Seat == HumanSeat ? "你摸牌" : $"{RelativeName(payload.Seat)} 摸牌";
                     break;
                 }

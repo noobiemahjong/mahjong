@@ -18,8 +18,24 @@ public static class ClientSettings
     /// <summary>设置变更后触发，参数为规范化后的新值。</summary>
     public static event Action<ClientSettingsData>? Changed;
 
-    /// <summary>当前设置快照；读取失败时已回退默认值，绝不抛出。</summary>
-    public static ClientSettingsData Current => s_current ??= ClientSettingsStore.Load(DiskPath(), Log);
+    /// <summary>
+    /// 当前设置快照；首次加载时若文件缺失或仍为缺省占位名，自动随机分配一个玩家昵称并落盘。
+    /// 读取失败时回退默认值，绝不抛出。
+    /// </summary>
+    public static ClientSettingsData Current => s_current ??= LoadInitial();
+
+    private static ClientSettingsData LoadInitial()
+    {
+        string path = DiskPath();
+        ClientSettingsData loaded = ClientSettingsStore.Load(path, Log);
+        if (string.Equals(loaded.PlayerName, ClientSettingsData.DefaultPlayerName, StringComparison.Ordinal))
+        {
+            loaded = (loaded with { PlayerName = PlayerNamePool.PickRandom() }).Normalize();
+            ClientSettingsStore.Save(path, loaded, Log);
+        }
+
+        return loaded;
+    }
 
     /// <summary>
     /// 应用一次修改：规范化、立即写盘、触发 <see cref="Changed"/>。写盘失败只记日志，内存值仍生效。

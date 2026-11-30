@@ -78,6 +78,7 @@ public partial class SettingsDialog : Control
         LineEdit name = GetNode<LineEdit>("%NameInput");
         name.TextSubmitted += _ => CommitName();
         name.FocusExited += CommitName;
+        GetNode<Button>("%RandomNameButton").Pressed += OnRandomNamePressed;
         GetNode<Button>("%CloseButton").Pressed += Close;
 
         PlayOpenAnimation();
@@ -129,10 +130,16 @@ public partial class SettingsDialog : Control
         _segInactiveStyle = MakeBox(new Color(0f, 0f, 0f, 0f), Colors.Transparent, 0, 7);
         _segHoverStyle = MakeBox(new Color(0.16f, 0.28f, 0.24f, 0.9f), Colors.Transparent, 0, 7);
 
-        // 昵称输入框样式。
+        // 昵称输入框样式与右侧随机骰子按钮样式。
         LineEdit name = GetNode<LineEdit>("%NameInput");
         name.AddThemeStyleboxOverride("normal", MakeBox(new Color(0.063f, 0.125f, 0.106f, 1f), new Color(0.22f, 0.37f, 0.32f, 0.9f), 1, 8, 12, 6));
         name.AddThemeStyleboxOverride("focus", MakeBox(new Color(0.075f, 0.145f, 0.122f, 1f), new Color(0.90f, 0.74f, 0.40f, 1f), 2, 8, 12, 6));
+
+        Button randomBtn = GetNode<Button>("%RandomNameButton");
+        randomBtn.AddThemeStyleboxOverride("normal", MakeBox(new Color(0.11f, 0.22f, 0.185f, 1f), new Color(0.28f, 0.45f, 0.39f, 0.9f), 1, 8));
+        randomBtn.AddThemeStyleboxOverride("hover", MakeBox(new Color(0.16f, 0.30f, 0.25f, 1f), new Color(0.90f, 0.74f, 0.40f, 0.95f), 1, 8));
+        randomBtn.AddThemeStyleboxOverride("pressed", MakeBox(new Color(0.08f, 0.17f, 0.14f, 1f), new Color(0.96f, 0.80f, 0.42f, 1f), 1, 8));
+        randomBtn.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
 
         // 左侧当前头像预览框：白底圆角卡片 + 金边。
         PanelContainer preview = GetNode<PanelContainer>("%PreviewFrame");
@@ -220,6 +227,21 @@ public partial class SettingsDialog : Control
             grid.AddChild(card);
             _avatarCells[id] = new AvatarCell(card, badge);
         }
+    }
+
+    private void OnRandomNamePressed()
+    {
+        string next = PlayerNamePool.PickRandom(exclude: ClientSettings.Current.PlayerName);
+        GetNode<LineEdit>("%NameInput").Text = next;
+        ClientSettings.Update(s => s with { PlayerName = next });
+        AudioManager.Instance?.PlaySfx(SfxKind.Dice);
+
+        TextureRect dice = GetNode<TextureRect>("%DiceIcon");
+        dice.RotationDegrees = 0f;
+        Tween spin = CreateTween();
+        spin.SetEase(Tween.EaseType.Out);
+        spin.SetTrans(Tween.TransitionType.Back);
+        spin.TweenProperty(dice, "rotation_degrees", 360f, 0.28f);
     }
 
     private void CommitName()

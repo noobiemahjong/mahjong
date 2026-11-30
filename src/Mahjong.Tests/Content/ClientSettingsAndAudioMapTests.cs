@@ -83,4 +83,27 @@ public sealed class ClientSettingsAndAudioMapTests
         var indices = tiles.Select(AudioPaths.TileVoiceIndex).Order().ToList();
         Assert.Equal(Enumerable.Range(1, 34), indices);
     }
+
+    [Fact]
+    public void PlayerNamePool_Has20ValidUniqueNamesAndExcludesCurrent()
+    {
+        Assert.Equal(20, PlayerNamePool.Names.Count);
+        Assert.Equal(20, PlayerNamePool.Names.Distinct(StringComparer.Ordinal).Count());
+        foreach (string name in PlayerNamePool.Names)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(name));
+            Assert.InRange(name.Length, 1, ClientSettingsData.MaxPlayerNameLength);
+            Assert.NotEqual(ClientSettingsData.DefaultPlayerName, name);
+        }
+
+        var rng = new Random(42);
+        string current = PlayerNamePool.Names[0];
+        for (int i = 0; i < 50; i++)
+        {
+            string picked = PlayerNamePool.PickRandom(exclude: current, rng: rng);
+            Assert.Contains(picked, PlayerNamePool.Names);
+            Assert.NotEqual(current, picked);
+            current = picked;
+        }
+    }
 }

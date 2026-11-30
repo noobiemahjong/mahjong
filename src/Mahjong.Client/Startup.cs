@@ -97,8 +97,11 @@ public partial class Startup : Control
     /// <summary>普通启动进入的本地对局场景。</summary>
     private const string LocalGameScenePath = "res://LocalGame.tscn";
 
-    /// <summary>回放播放场景；由 <c>--replay</c> 分支在 <c>_Ready</c> 结束后延迟切入。</summary>
+    /// <summary>回放播放场景；由 <c>--replay</c> 分支或本地回放选择器切入。</summary>
     internal const string ReplayScenePath = "res://ReplayPlayer.tscn";
+
+    /// <summary>本地回放选择器场景。</summary>
+    internal const string LocalReplayPickerScenePath = "res://UI/LocalReplayPicker.tscn";
 
     /// <summary>房主占位场景（T-2 §7）。</summary>
     internal const string LanHostScenePath = "res://UI/LanHost.tscn";
@@ -121,9 +124,11 @@ public partial class Startup : Control
     /// <summary>全景观察座位：事件编码不做可见性过滤。</summary>
     private const byte FullViewSeat = byte.MaxValue;
 
+    private readonly TileTextureCatalog _textures = new();
     private bool _smokeMode;
     private bool _failed;
     private int _elapsedFrames;
+    private bool _menuActive;
 
     /// <summary>本次启动是否开启回放录制；由 <c>--record</c> 决定。</summary>
     internal static bool RecordEnabled { get; private set; }
@@ -131,8 +136,18 @@ public partial class Startup : Control
     /// <summary>命令行给出的回放目录原值；为空时用默认目录。</summary>
     internal static string ReplayDirectory { get; private set; } = string.Empty;
 
-    /// <summary>命令行给出的回放文件路径；由 <c>--replay</c> 决定，播放器场景只读该值。</summary>
+    /// <summary>命令行或本地回放选择器给出的回放文件路径；播放器场景只读该值。</summary>
     internal static string ReplayFilePath { get; private set; } = string.Empty;
+
+    /// <summary>是否从本地回放选择器进入回放播放器；true 时播放器退出回到选择器而非结束进程。</summary>
+    internal static bool ReplayFromPicker { get; set; }
+
+    /// <summary>设置待播放的本地回放文件路径（供本地回放选择器使用）。</summary>
+    internal static void SetReplayFilePath(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ReplayFilePath = path;
+    }
 
     /// <summary>房主模式的启动参数；只由 <c>--host</c> 分支写入，房主场景只读。</summary>
     internal static LanHostOptions? HostOptions { get; private set; }
@@ -883,30 +898,73 @@ public partial class Startup : Control
     }
 
     /// <summary>
-    /// 主界面：装字体、接三个按钮——单机游玩进 <c>LocalGame</c>，局域网游玩记下 <see cref="LanUiMode.Browse"/>
-    /// 后进房间列表，退出关进程。
+    /// 主界面：装字体、接 5 个入口按钮与左上角档案栏，播放主界面 BGM；
+    /// 档案栏订阅 <see cref="ClientSettings.Changed"/> 即时刷新头像与昵称。
     /// </summary>
     private void OpenMenu()
     {
         UiFont.Apply(this);
         LanUiMode = LanUiMode.None;
+        ReplayFromPicker = false;
+        _menuActive = true;
 
-        Button singleButton = GetNode<Button>("Menu/SingleButton");
-        Button lanButton = GetNode<Button>("Menu/LanButton");
-        Button quitButton = GetNode<Button>("Menu/QuitButton");
+        Button singleButton = GetNode<Button>("%SingleButton");
+        Button lanButton = GetNode<Button>("%LanButton");
+        Button replayButton = GetNode<Button>("%ReplayButton");
+        Button settingsButton = GetNode<Button>("%SettingsButton");
+        Button quitButton = GetNode<Button>("%QuitButton");
+        Button profileBar = GetNode<Button>("%ProfileBar");
+        Label versionLabel = GetNode<Label>("%VersionLabel");
+
         singleButton.Text = "单机游玩";
-        lanButton.Text = "局域网游玩";
+        lanButton.Text = "局域网联机";
+        replayButton.Text = "本地回放";
+        settingsButton.Text = "设置";
         quitButton.Text = "退出";
+        versionLabel.Text = "v" + ProjectSettings.GetSetting("application/config/version", "0.2.5");
 
         singleButton.Pressed += OnSinglePressed;
         lanButton.Pressed += OnLanPressed;
+        replayButton.Pressed += OnReplayPressed;
+        settingsButton.Pressed += OnSettingsPressed;
         quitButton.Pressed += OnQuitPressed;
-        GetNode<Button>("Menu/SettingsButton").Pressed += () => SettingsDialog.Open(this);
+        profileBar.Pressed += OnSettingsPressed;
+
+        ClientSettings.Changed += OnSettingsChanged;
+        RefreshProfileBar(ClientSettings.Current);
         AudioManager.Instance?.PlayBgm(BgmKind.MainMenu);
+    }
+
+    public override void _ExitTree()
+    {
+        if (_menuActive)
+        {
+            ClientSettings.Changed -= OnSettingsChanged;
+            _menuActive = false;
+        }
+    }
+
+    private void OnSettingsChanged(ClientSettingsData settings)
+    {
+        if (!GodotObject.IsInstanceValid(this))
+        {
+            return;
+        }
+
+        RefreshProfileBar(settings);
+    }
+
+    private void RefreshProfileBar(ClientSettingsData settings)
+    {
+        TextureRect avatar = GetNode<TextureRect>("%AvatarIcon");
+        Label nameLabel = GetNode<Label>("%PlayerNameLabel");
+        avatar.Texture = _textures.GetAvatar(settings.AvatarId);
+        nameLabel.Text = settings.PlayerName;
     }
 
     private void OnSinglePressed()
     {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
         Error sceneError = GetTree().ChangeSceneToFile(LocalGameScenePath);
         if (sceneError != Error.Ok)
         {
@@ -916,6 +974,7 @@ public partial class Startup : Control
 
     private void OnLanPressed()
     {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
         LanUiMode = LanUiMode.Browse;
         Error sceneError = GetTree().ChangeSceneToFile(NetworkLobbyScenePath);
         if (sceneError != Error.Ok)
@@ -924,7 +983,27 @@ public partial class Startup : Control
         }
     }
 
-    private void OnQuitPressed() => GetTree().Quit();
+    private void OnReplayPressed()
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        Error sceneError = GetTree().ChangeSceneToFile(LocalReplayPickerScenePath);
+        if (sceneError != Error.Ok)
+        {
+            ReportSceneSwitchFailure(sceneError, LocalReplayPickerScenePath);
+        }
+    }
+
+    private void OnSettingsPressed()
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        SettingsDialog.Open(this);
+    }
+
+    private void OnQuitPressed()
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        GetTree().Quit(0);
+    }
 
     /// <summary>回放启动：切换到只读回放播放器场景。</summary>
     private void OpenReplay()

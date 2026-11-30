@@ -1,0 +1,108 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://UI/ConnectingOverlay.cs" id="1_script"]
+[ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_connecting.png" id="3_connecting"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_spinner_overlay.png" id="4_spinner"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_Card"]
+content_margin_left = 32.0
+content_margin_top = 24.0
+content_margin_right = 32.0
+content_margin_bottom = 24.0
+bg_color = Color(0.075, 0.145, 0.125, 0.94)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.82, 0.67, 0.37, 0.9)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+shadow_color = Color(0, 0, 0, 0.5)
+shadow_size = 20
+shadow_offset = Vector2(0, 6)
+
+[node name="ConnectingOverlay" type="Control"]
+visible = false
+z_index = 50
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+theme = ExtResource("2_theme")
+script = ExtResource("1_script")
+
+[node name="Dimmer" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.05, 0.04, 0.68)
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Card" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(300, 180)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBox_Card")
+
+[node name="VBox" type="VBoxContainer" parent="Center/Card"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="IconWrap" type="CenterContainer" parent="Center/Card/VBox"]
+layout_mode = 2
+
+[node name="IconBox" type="Control" parent="Center/Card/VBox/IconWrap"]
+custom_minimum_size = Vector2(88, 88)
+layout_mode = 2
+
+[node name="ConnectingIcon" type="TextureRect" parent="Center/Card/VBox/IconWrap/IconBox"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = 12.0
+offset_right = -12.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("3_connecting")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Spinner" type="TextureRect" parent="Center/Card/VBox/IconWrap/IconBox"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+pivot_offset = Vector2(44, 44)
+texture = ExtResource("4_spinner")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="MessageLabel" type="Label" parent="Center/Card/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.9, 0.76, 1)
+theme_override_font_sizes/font_size = 24
+text = "正在连接…"
+horizontal_alignment = 1

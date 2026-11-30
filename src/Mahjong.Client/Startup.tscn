@@ -1,6 +1,76 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://Startup.cs" id="1_startup"]
+[ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_bg_mainmenu.jpg" id="3_bg"]
+[ext_resource type="Script" path="res://UI/SafeAreaContainer.cs" id="4_safe"]
+[ext_resource type="Texture2D" path="res://content/art/avatars/avatar01.png" id="5_avatar"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_avatar_border.png" id="6_border"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_exit.png" id="7_exit"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_ProfileNormal"]
+content_margin_left = 12.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
+bg_color = Color(0.067, 0.133, 0.114, 0.86)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.82, 0.67, 0.37, 0.85)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_ProfileHover"]
+content_margin_left = 12.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
+bg_color = Color(0.102, 0.196, 0.168, 0.92)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.95, 0.8, 0.46, 0.96)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_QuitNormal"]
+content_margin_left = 20.0
+content_margin_top = 8.0
+content_margin_right = 20.0
+content_margin_bottom = 8.0
+bg_color = Color(0.102, 0.184, 0.161, 0.88)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.788, 0.643, 0.361, 0.82)
+corner_radius_top_left = 26
+corner_radius_top_right = 26
+corner_radius_bottom_right = 26
+corner_radius_bottom_left = 26
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_QuitHover"]
+content_margin_left = 20.0
+content_margin_top = 8.0
+content_margin_right = 20.0
+content_margin_bottom = 8.0
+bg_color = Color(0.45, 0.17, 0.16, 0.92)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.95, 0.72, 0.48, 0.95)
+corner_radius_top_left = 26
+corner_radius_top_right = 26
+corner_radius_bottom_right = 26
+corner_radius_bottom_left = 26
 
 [node name="Startup" type="Control"]
 layout_mode = 3
@@ -9,36 +79,227 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme = ExtResource("2_theme")
 script = ExtResource("1_startup")
 
-[node name="Menu" type="VBoxContainer" parent="."]
-layout_mode = 0
-offset_left = 40.0
-offset_top = 64.0
-offset_right = 320.0
-offset_bottom = 244.0
-theme_override_constants/separation = 12
+[node name="Background" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("3_bg")
+expand_mode = 1
+stretch_mode = 6
 
-[node name="SingleButton" type="Button" parent="Menu"]
-custom_minimum_size = Vector2(0, 48)
+[node name="SafeArea" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("4_safe")
+
+[node name="Content" type="Control" parent="SafeArea"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+mouse_filter = 2
+
+[node name="Columns" type="HBoxContainer" parent="SafeArea/Content"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="LeftSpacer" type="Control" parent="SafeArea/Content/Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.35
+mouse_filter = 2
+
+[node name="MenuWrap" type="CenterContainer" parent="SafeArea/Content/Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.0
+mouse_filter = 2
+
+[node name="Menu" type="VBoxContainer" parent="SafeArea/Content/Columns/MenuWrap"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="SingleButton" type="Button" parent="SafeArea/Content/Columns/MenuWrap/Menu"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 68)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"GreenBigButton"
+theme_override_colors/font_color = Color(1, 0.99, 0.94, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.24, 0.06, 0.9)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 28
 text = "单机游玩"
 
-[node name="LanButton" type="Button" parent="Menu"]
-custom_minimum_size = Vector2(0, 48)
+[node name="LanButton" type="Button" parent="SafeArea/Content/Columns/MenuWrap/Menu"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 68)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "局域网游玩"
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"OrangeBigButton"
+theme_override_colors/font_color = Color(1, 0.99, 0.94, 1)
+theme_override_colors/font_outline_color = Color(0.34, 0.14, 0.02, 0.9)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 28
+text = "局域网联机"
 
-[node name="SettingsButton" type="Button" parent="Menu"]
-custom_minimum_size = Vector2(0, 48)
+[node name="ReplayButton" type="Button" parent="SafeArea/Content/Columns/MenuWrap/Menu"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 72)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"BlueLongButton"
+theme_override_colors/font_color = Color(1, 0.99, 0.96, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.18, 0.3, 0.9)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 25
+text = "本地回放"
+
+[node name="SettingsButton" type="Button" parent="SafeArea/Content/Columns/MenuWrap/Menu"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 72)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"YellowLongButton"
+theme_override_colors/font_color = Color(1, 0.99, 0.94, 1)
+theme_override_colors/font_outline_color = Color(0.35, 0.2, 0.02, 0.9)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 25
 text = "设置"
 
-[node name="QuitButton" type="Button" parent="Menu"]
-custom_minimum_size = Vector2(0, 48)
+[node name="QuitButton" type="Button" parent="SafeArea/Content/Columns/MenuWrap/Menu"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 54)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.95, 0.96, 0.94, 1)
+theme_override_font_sizes/font_size = 23
+theme_override_styles/normal = SubResource("StyleBox_QuitNormal")
+theme_override_styles/hover = SubResource("StyleBox_QuitHover")
+theme_override_styles/pressed = SubResource("StyleBox_QuitHover")
+theme_override_styles/focus = SubResource("StyleBox_QuitNormal")
 text = "退出"
+icon = ExtResource("7_exit")
+expand_icon = true
+
+[node name="ProfileBar" type="Button" parent="SafeArea/Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(260, 82)
+layout_mode = 1
+offset_right = 280.0
+offset_bottom = 82.0
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_styles/normal = SubResource("StyleBox_ProfileNormal")
+theme_override_styles/hover = SubResource("StyleBox_ProfileHover")
+theme_override_styles/pressed = SubResource("StyleBox_ProfileHover")
+theme_override_styles/focus = SubResource("StyleBox_ProfileNormal")
+
+[node name="HBox" type="HBoxContainer" parent="SafeArea/Content/ProfileBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = 8.0
+offset_right = -14.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="AvatarFrame" type="Control" parent="SafeArea/Content/ProfileBar/HBox"]
+custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+
+[node name="AvatarIcon" type="TextureRect" parent="SafeArea/Content/ProfileBar/HBox/AvatarFrame"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 4.0
+offset_top = 4.0
+offset_right = -4.0
+offset_bottom = -4.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("5_avatar")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="AvatarBorder" type="TextureRect" parent="SafeArea/Content/ProfileBar/HBox/AvatarFrame"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("6_border")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Info" type="VBoxContainer" parent="SafeArea/Content/ProfileBar/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="PlayerNameLabel" type="Label" parent="SafeArea/Content/ProfileBar/HBox/Info"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.94, 0.82, 1)
+theme_override_font_sizes/font_size = 22
+text = "玩家"
+text_overrun_behavior = 3
+
+[node name="EditHint" type="Label" parent="SafeArea/Content/ProfileBar/HBox/Info"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.66, 0.78, 0.73, 1)
+theme_override_font_sizes/font_size = 14
+text = "点击修改档案与设置"
+
+[node name="VersionLabel" type="Label" parent="SafeArea/Content"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -220.0
+offset_top = -34.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.92, 0.9, 0.82, 0.88)
+theme_override_colors/font_outline_color = Color(0.04, 0.08, 0.06, 0.85)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 18
+text = "v0.2.5"
+horizontal_alignment = 2
+vertical_alignment = 2

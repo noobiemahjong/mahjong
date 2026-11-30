@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace Mahjong.Session.Settings;
 
 /// <summary>随机玩家昵称词库；纯静态只读表，AOT 安全。</summary>
@@ -32,13 +34,12 @@ public static class PlayerNamePool
     /// 随机抽取一个昵称；传入 <paramref name="exclude"/> 时尽量避开当前昵称，保证点击骰子总能换出新名字。
     /// </summary>
     /// <param name="exclude">希望避开的当前昵称；可为 null。</param>
-    /// <param name="rng">随机数源；null 时使用 <see cref="Random.Shared"/>。</param>
+    /// <param name="rng">随机数源；null 时使用加密随机源 <see cref="RandomNumberGenerator.GetInt32(int)"/>。</param>
     public static string PickRandom(string? exclude = null, Random? rng = null)
     {
-        Random random = rng ?? Random.Shared;
         if (Names.Count <= 1 || string.IsNullOrEmpty(exclude))
         {
-            return Names[random.Next(Names.Count)];
+            return Names[NextIndex(Names.Count, rng)];
         }
 
         int excludedIndex = -1;
@@ -53,10 +54,13 @@ public static class PlayerNamePool
 
         if (excludedIndex < 0)
         {
-            return Names[random.Next(Names.Count)];
+            return Names[NextIndex(Names.Count, rng)];
         }
 
-        int pick = random.Next(Names.Count - 1);
+        int pick = NextIndex(Names.Count - 1, rng);
         return Names[pick >= excludedIndex ? pick + 1 : pick];
     }
+
+    private static int NextIndex(int count, Random? rng) =>
+        rng is not null ? rng.Next(count) : RandomNumberGenerator.GetInt32(count);
 }

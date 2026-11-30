@@ -1,6 +1,42 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://Network/RoomList.cs" id="1_room_list"]
+[ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_lobby_bg.jpg" id="3_bg"]
+[ext_resource type="Script" path="res://UI/SafeAreaContainer.cs" id="4_safe"]
+[ext_resource type="PackedScene" path="res://UI/ConnectingOverlay.tscn" id="5_connecting"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_Tray"]
+content_margin_left = 14.0
+content_margin_top = 12.0
+content_margin_right = 14.0
+content_margin_bottom = 12.0
+bg_color = Color(0.047, 0.098, 0.082, 0.84)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.204, 0.345, 0.298, 0.85)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_Bar"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.067, 0.133, 0.114, 0.9)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.788, 0.643, 0.361, 0.52)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
 
 [node name="RoomList" type="Control"]
 layout_mode = 3
@@ -9,83 +45,144 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme = ExtResource("2_theme")
 script = ExtResource("1_room_list")
 
-[node name="Title" type="Label" parent="."]
-layout_mode = 0
-offset_left = 40.0
-offset_top = 24.0
-offset_right = 640.0
-offset_bottom = 64.0
-theme_override_font_sizes/font_size = 28
-text = "局域网房间"
+[node name="Background" type="TextureRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("3_bg")
+expand_mode = 1
+stretch_mode = 6
 
-[node name="RefreshButton" type="Button" parent="."]
-layout_mode = 0
-offset_left = 1040.0
-offset_top = 24.0
-offset_right = 1240.0
-offset_bottom = 64.0
-theme_override_font_sizes/font_size = 16
+[node name="SafeArea" type="MarginContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("4_safe")
+
+[node name="Layout" type="VBoxContainer" parent="SafeArea"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Header" type="HBoxContainer" parent="SafeArea/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="SafeArea/Layout/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TitleLabel"
+theme_override_colors/font_color = Color(0.965, 0.902, 0.745, 1)
+theme_override_font_sizes/font_size = 26
+text = "局域网房间"
+vertical_alignment = 1
+
+[node name="RefreshButton" type="Button" parent="SafeArea/Layout/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(124, 44)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 20
 text = "刷新"
 
-[node name="Rows" type="VBoxContainer" parent="."]
-layout_mode = 0
-offset_left = 40.0
-offset_top = 88.0
-offset_right = 1240.0
-offset_bottom = 436.0
-theme_override_constants/separation = 4
+[node name="ListTray" type="PanelContainer" parent="SafeArea/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_styles/panel = SubResource("StyleBox_Tray")
 
-[node name="EmptyHint" type="Label" parent="."]
-layout_mode = 0
-offset_left = 40.0
-offset_top = 100.0
-offset_right = 700.0
-offset_bottom = 136.0
-theme_override_font_sizes/font_size = 16
+[node name="Scroll" type="ScrollContainer" parent="SafeArea/Layout/ListTray"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="ListContent" type="VBoxContainer" parent="SafeArea/Layout/ListTray/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="EmptyHint" type="Label" parent="SafeArea/Layout/ListTray/Scroll/ListContent"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 6
+theme_override_colors/font_color = Color(0.68, 0.78, 0.74, 1)
+theme_override_font_sizes/font_size = 20
 text = "未发现房间，可手动输入 IP"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
 
-[node name="ManualIp" type="LineEdit" parent="."]
-layout_mode = 0
-offset_left = 40.0
-offset_top = 456.0
-offset_right = 300.0
-offset_bottom = 500.0
+[node name="Rows" type="VBoxContainer" parent="SafeArea/Layout/ListTray/Scroll/ListContent"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="ManualBar" type="PanelContainer" parent="SafeArea/Layout"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBox_Bar")
+
+[node name="HBox" type="HBoxContainer" parent="SafeArea/Layout/ManualBar"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ManualIp" type="LineEdit" parent="SafeArea/Layout/ManualBar/HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 2.0
+theme_override_font_sizes/font_size = 18
 placeholder_text = "手动 IP（IPv4）"
 
-[node name="ManualPort" type="LineEdit" parent="."]
-layout_mode = 0
-offset_left = 310.0
-offset_top = 456.0
-offset_right = 410.0
-offset_bottom = 500.0
+[node name="ManualPort" type="LineEdit" parent="SafeArea/Layout/ManualBar/HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.8
+theme_override_font_sizes/font_size = 18
 placeholder_text = "端口"
 
-[node name="Password" type="LineEdit" parent="."]
-layout_mode = 0
-offset_left = 420.0
-offset_top = 456.0
-offset_right = 620.0
-offset_bottom = 500.0
+[node name="Password" type="LineEdit" parent="SafeArea/Layout/ManualBar/HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.2
+theme_override_font_sizes/font_size = 18
 placeholder_text = "密码（可选）"
 secret = true
 
-[node name="ConnectButton" type="Button" parent="."]
-layout_mode = 0
-offset_left = 630.0
-offset_top = 456.0
-offset_right = 750.0
-offset_bottom = 500.0
-theme_override_font_sizes/font_size = 16
+[node name="ConnectButton" type="Button" parent="SafeArea/Layout/ManualBar/HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(124, 44)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"YellowButton"
+theme_override_font_sizes/font_size = 20
 text = "连接"
 
-[node name="ErrorLine" type="Label" parent="."]
-layout_mode = 0
-offset_left = 40.0
-offset_top = 512.0
-offset_right = 1240.0
-offset_bottom = 572.0
-theme_override_font_sizes/font_size = 16
-autowrap_mode = 2
+[node name="ErrorLine" type="Label" parent="SafeArea/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.72, 0.52, 1)
+theme_override_font_sizes/font_size = 17
 text = ""
+autowrap_mode = 2
+
+[node name="ConnectingOverlay" parent="." instance=ExtResource("5_connecting")]
+unique_name_in_owner = true

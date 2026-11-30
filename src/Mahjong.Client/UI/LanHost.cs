@@ -1,10 +1,14 @@
 using System.Net;
 using Godot;
+using Mahjong.Client.Audio;
 using Mahjong.Client.Network;
+using Mahjong.Client.Settings;
 using Mahjong.Client.View;
+using Mahjong.Core.Content;
 using Mahjong.Core.Protocol;
 using Mahjong.Session.Network;
 using Mahjong.Session.Network.Discovery;
+using Mahjong.Session.Settings;
 using LobbyClient = Mahjong.Client.Network.NetworkLobby;
 
 namespace Mahjong.Client.UI;
@@ -34,6 +38,7 @@ public partial class LanHost : Control
     private LanHostMode? _mode;
     private LanHostOptions? _options;
     private LobbyClient? _lobby;
+    private LobbyStatePayload? _lastLobbyState;
     private double _welcomeElapsed;
     private bool _joined;
     private bool _failed;
@@ -43,34 +48,50 @@ public partial class LanHost : Control
     private Label _roomLine = null!;
     private Label _statusLine = null!;
     private Label _hintLine = null!;
+    private Label _spectatorCountLabel = null!;
     private Button _startButton = null!;
     private Button _omniscientToggle = null!;
     private Button _quitButton = null!;
+    private Button _settingsButton = null!;
+    private ConnectingOverlay _connectingOverlay = null!;
+    private readonly LobbySeatSlot[] _seatSlots = new LobbySeatSlot[4];
 
     /// <summary>装配节点、接信号，并按已启动的宿主自加入。</summary>
     public override void _Ready()
     {
         UiFont.Apply(this);
 
-        _title = GetNode<Label>("Title");
-        _roomLine = GetNode<Label>("RoomLine");
-        _statusLine = GetNode<Label>("StatusLine");
-        _hintLine = GetNode<Label>("HintLine");
-        _startButton = GetNode<Button>("StartButton");
-        _omniscientToggle = GetNode<Button>("OmniscientToggle");
-        _quitButton = GetNode<Button>("QuitButton");
+        _title = GetNode<Label>("%Title");
+        _roomLine = GetNode<Label>("%RoomLine");
+        _statusLine = GetNode<Label>("%StatusLine");
+        _hintLine = GetNode<Label>("%HintLine");
+        _spectatorCountLabel = GetNode<Label>("%SpectatorCountLabel");
+        _startButton = GetNode<Button>("%StartButton");
+        _omniscientToggle = GetNode<Button>("%OmniscientToggle");
+        _quitButton = GetNode<Button>("%QuitButton");
+        _settingsButton = GetNode<Button>("%SettingsButton");
+        _connectingOverlay = GetNode<ConnectingOverlay>("%ConnectingOverlay");
+        for (int index = 0; index < _seatSlots.Length; index++)
+        {
+            _seatSlots[index] = GetNode<LobbySeatSlot>($"%SeatSlot{index}");
+        }
 
         _title.Text = "局域网房主";
         _startButton.Text = "开始对局";
-        _omniscientToggle.Text = "全知观战";
+        _omniscientToggle.Text = "全知观战：关";
         _quitButton.Text = "退出";
         _hintLine.Text = "房主自己占 0 号座；人数够 1 人即可开局。";
+        _spectatorCountLabel.Text = "观战人数：0";
         _startButton.Disabled = true;
 
         _omniscientToggle.ButtonPressed = false;
         _omniscientToggle.Toggled += OnOmniscientToggled;
         _startButton.Pressed += OnStartPressed;
         _quitButton.Pressed += OnQuitPressed;
+        _settingsButton.Pressed += OnSettingsPressed;
+
+        AudioManager.Instance?.PlayBgm(BgmKind.MainMenu);
+        RefreshSeatSlots();
 
         _options = Startup.HostOptions;
         _mode = Startup.HostMode;
@@ -85,6 +106,7 @@ public partial class LanHost : Control
             + "   游戏端口：" + _mode.GamePort
             + "   房间名：" + _options.RoomName;
         _statusLine.Text = "正在自加入…";
+        _connectingOverlay.ShowConnecting("正在建立房主大厅…");
 
         LobbyClient lobby;
         try
@@ -138,12 +160,14 @@ public partial class LanHost : Control
     /// <param name="pressed">按钮是否按下。</param>
     private void OnOmniscientToggled(bool pressed)
     {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
         if (_mode is null)
         {
             return;
         }
 
         bool applied = _mode.TryUpdateLobbySettings(null, pressed);
+        _omniscientToggle.Text = pressed ? "全知观战：开" : "全知观战：关";
         _statusLine.Text = applied
             ? (pressed ? "已开启全知观战。" : "已关闭全知观战。")
             : "对局已开始，设置未生效。";
@@ -152,6 +176,7 @@ public partial class LanHost : Control
     /// <summary>开局（verb 6）：只在 Waiting 且至少 1 人时可用，发送后等大厅态转过 Playing。</summary>
     private void OnStartPressed()
     {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
         if (_failed || _matchTaken)
         {
             return;
@@ -162,7 +187,17 @@ public partial class LanHost : Control
     }
 
     /// <summary>退出客户端进程；宿主随进程结束。</summary>
-    private void OnQuitPressed() => GetTree().Quit();
+    private void OnQuitPressed()
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        GetTree().Quit();
+    }
+
+    private void OnSettingsPressed()
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        SettingsDialog.Open(this);
+    }
 
     /// <summary>自加入：本地端点 + 房主房间码 + 进程级内容哈希，走与远端相同的加入路径。</summary>
     private async Task SelfJoinAsync()
@@ -210,6 +245,7 @@ public partial class LanHost : Control
             }
 
             _joined = true;
+            _connectingOverlay.HideConnecting();
             if (welcome.SelfSeat != HostSeat)
             {
                 Fail("房主座位不是 " + HostSeat.ToString() + "（selfSeat=" + welcome.SelfSeat.ToString() + "）。");
@@ -228,6 +264,7 @@ public partial class LanHost : Control
 
             _statusLine.Text = "已加入（座位 " + welcome.SelfSeat.ToString() + "），等待玩家加入。";
             _hintLine.Text = "房主 / 0 号座：tickRate=" + welcome.TickRate.ToString();
+            RefreshSeatSlots();
         });
 
     private void OnRejected(byte reason) =>
@@ -267,17 +304,42 @@ public partial class LanHost : Control
                 return;
             }
 
+            _lastLobbyState = payload;
             _mode?.SetAdvertisement(payload.Players, payload.State == LobbyStates.Playing);
             _statusLine.Text = "大厅：" + StateText(payload.State)
                 + "   人数：" + payload.Players.ToString() + "/" + payload.MaxPlayers.ToString()
                 + "   准备位：" + payload.ReadyMask.ToString();
+            int spectators = _mode?.Host.Spectators.Count ?? 0;
+            _spectatorCountLabel.Text = "观战人数：" + spectators.ToString();
             _startButton.Disabled = payload.State != LobbyStates.Waiting || payload.Players < 1;
+            _omniscientToggle.Disabled = payload.State != LobbyStates.Waiting;
+            RefreshSeatSlots();
 
             if (payload.State == LobbyStates.Playing)
             {
                 TakeMatch();
             }
         });
+
+    /// <summary>根据最新大厅态与房主档案刷新四座槽位卡片。</summary>
+    private void RefreshSeatSlots()
+    {
+        ClientSettingsData profile = ClientSettings.Current;
+        int players = _lastLobbyState?.Players ?? (_joined ? 1 : 0);
+        byte readyMask = _lastLobbyState?.ReadyMask ?? 0;
+        byte hostSeat = _lastLobbyState?.HostSeat ?? HostSeat;
+
+        for (int seat = 0; seat < _seatSlots.Length; seat++)
+        {
+            bool isSelf = seat == HostSeat;
+            bool isHost = hostSeat == seat;
+            bool isReady = (readyMask & (1 << seat)) != 0;
+            bool occupied = (isSelf && _joined) || isHost || isReady || seat < players;
+            string name = isSelf ? profile.PlayerName : $"玩家 {seat + 1}";
+            ushort avatarId = isSelf ? profile.AvatarId : (ushort)((seat % 4) + 1);
+            _seatSlots[seat].UpdateSlot(seat, occupied, name, avatarId, isHost, isReady, isSelf);
+        }
+    }
 
     /// <summary>把连接移交给对局并切场景；本场景不再持有大厅（<see cref="_ExitTree"/> 因此不释放连接）。</summary>
     private void TakeMatch()
@@ -338,6 +400,7 @@ public partial class LanHost : Control
         }
 
         _failed = true;
+        _connectingOverlay.HideConnecting();
         string line = reason.Replace('\r', ' ').Replace('\n', ' ');
         _statusLine.Text = line;
         _hintLine.Text = string.Empty;

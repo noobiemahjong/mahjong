@@ -3,7 +3,10 @@ using System.Globalization;
 using System.Net;
 using RandomNumberGenerator = System.Security.Cryptography.RandomNumberGenerator;
 using Godot;
+using Mahjong.Client.Audio;
+using Mahjong.Client.UI;
 using Mahjong.Client.View;
+using Mahjong.Core.Content;
 using Mahjong.Session.Network.Discovery;
 
 namespace Mahjong.Client.Network;
@@ -36,6 +39,9 @@ public partial class RoomList : Control
     private LineEdit _password = null!;
     private Button _connectButton = null!;
     private Label _errorLine = null!;
+    private ConnectingOverlay _connectingOverlay = null!;
+    private TextureRect _background = null!;
+    private SafeAreaContainer _safeArea = null!;
 
     private CancellationTokenSource? _refreshSource;
     private IReadOnlyList<RoomCandidate>? _pendingSnapshot;
@@ -62,15 +68,18 @@ public partial class RoomList : Control
     public override void _Ready()
     {
         UiFont.Apply(this);
-        _title = GetNode<Label>("Title");
-        _refreshButton = GetNode<Button>("RefreshButton");
-        _rowsContainer = GetNode<VBoxContainer>("Rows");
-        _emptyHint = GetNode<Label>("EmptyHint");
-        _manualIp = GetNode<LineEdit>("ManualIp");
-        _manualPort = GetNode<LineEdit>("ManualPort");
-        _password = GetNode<LineEdit>("Password");
-        _connectButton = GetNode<Button>("ConnectButton");
-        _errorLine = GetNode<Label>("ErrorLine");
+        _background = GetNode<TextureRect>("%Background");
+        _safeArea = GetNode<SafeAreaContainer>("%SafeArea");
+        _title = GetNode<Label>("%Title");
+        _refreshButton = GetNode<Button>("%RefreshButton");
+        _rowsContainer = GetNode<VBoxContainer>("%Rows");
+        _emptyHint = GetNode<Label>("%EmptyHint");
+        _manualIp = GetNode<LineEdit>("%ManualIp");
+        _manualPort = GetNode<LineEdit>("%ManualPort");
+        _password = GetNode<LineEdit>("%Password");
+        _connectButton = GetNode<Button>("%ConnectButton");
+        _errorLine = GetNode<Label>("%ErrorLine");
+        _connectingOverlay = GetNode<ConnectingOverlay>("%ConnectingOverlay");
 
         _title.Text = "局域网房间";
         _emptyHint.Text = EmptyHintText;
@@ -83,6 +92,24 @@ public partial class RoomList : Control
 
         LoadRecent();
         _ = RefreshAsync();
+    }
+
+    /// <summary>嵌入在大厅外壳内时隐藏重复背景与外层安全区边距；单独打开场景时保留完整视觉壳。</summary>
+    public void SetEmbeddedMode(bool embedded)
+    {
+        if (GodotObject.IsInstanceValid(_background))
+        {
+            _background.Visible = !embedded;
+        }
+
+        if (GodotObject.IsInstanceValid(_safeArea))
+        {
+            _safeArea.BaseLeft = embedded ? 0 : 28;
+            _safeArea.BaseTop = embedded ? 0 : 20;
+            _safeArea.BaseRight = embedded ? 0 : 28;
+            _safeArea.BaseBottom = embedded ? 0 : 20;
+            _safeArea.ApplySafeArea();
+        }
     }
 
     /// <summary>取消进行中的刷新并释放发现客户端；场景销毁后不再更新节点。</summary>
@@ -108,6 +135,11 @@ public partial class RoomList : Control
     public void OnConnectResult(bool welcome, string? reason)
     {
         _connecting = false;
+        if (!_disposed && GodotObject.IsInstanceValid(_connectingOverlay))
+        {
+            _connectingOverlay.HideConnecting();
+        }
+
         if (!_disposed && GodotObject.IsInstanceValid(_connectButton))
         {
             _connectButton.Disabled = false;
@@ -139,6 +171,11 @@ public partial class RoomList : Control
             return;
         }
 
+        if (GodotObject.IsInstanceValid(_connectingOverlay))
+        {
+            _connectingOverlay.HideConnecting();
+        }
+
         if (GodotObject.IsInstanceValid(_connectButton))
         {
             _connectButton.Disabled = false;
@@ -150,11 +187,16 @@ public partial class RoomList : Control
         }
     }
 
-    private void OnRefreshPressed() => _ = RefreshAsync();
+    private void OnRefreshPressed()
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        _ = RefreshAsync();
+    }
 
     /// <summary>点「连接」：校验手动 IPv4 与端口，合法才合成候选并进入连接中状态。</summary>
     private void OnConnectPressed()
     {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
         if (_connecting)
         {
             return;
@@ -396,12 +438,16 @@ public partial class RoomList : Control
         EnterConnecting();
     }
 
-    /// <summary>进入「连接中…」：置按钮禁用并写提示文案；与 <see cref="ResetConnection"/> 成对。</summary>
+    /// <summary>进入「连接中…」：置按钮禁用、显示连接中遮罩并写提示文案；与 <see cref="ResetConnection"/> 成对。</summary>
     private void EnterConnecting()
     {
         _connecting = true;
         _connectButton.Disabled = true;
         _errorLine.Text = ConnectingText;
+        if (GodotObject.IsInstanceValid(_connectingOverlay))
+        {
+            _connectingOverlay.ShowConnecting(ConnectingText);
+        }
     }
 
     /// <summary>

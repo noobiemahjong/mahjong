@@ -1,0 +1,73 @@
+using Godot;
+using Mahjong.Client.View;
+
+namespace Mahjong.Client.UI;
+
+/// <summary>
+/// 大厅四座槽位卡片（`SeatSlot0..3`）：展示座位号、玩家头像（`avatar01..18.png` + `ui_avatar_border.png`）、
+/// 昵称底框（`ui_name_bg.png`）、房主徽章（`ui_blanker.png`）、准备勾（`ui_tick.png`）与「等待加入 / Bot 补位」状态。
+/// </summary>
+public partial class LobbySeatSlot : PanelContainer
+{
+    private static readonly string[] SeatWinds = ["东", "南", "西", "北"];
+    private static readonly Color OccupiedStatusColor = new(0.45f, 0.88f, 0.64f, 1f);
+    private static readonly Color EmptyStatusColor = new(0.68f, 0.76f, 0.72f, 1f);
+    private static readonly Color EmptyModulate = new(0.65f, 0.70f, 0.68f, 0.65f);
+
+    private readonly TileTextureCatalog _textures = new();
+
+    private Label _seatLabel = null!;
+    private TextureRect _avatarIcon = null!;
+    private TextureRect _hostBadge = null!;
+    private TextureRect _readyTick = null!;
+    private Label _nameLabel = null!;
+    private Label _statusLabel = null!;
+
+    public override void _Ready()
+    {
+        _seatLabel = GetNode<Label>("%SeatLabel");
+        _avatarIcon = GetNode<TextureRect>("%AvatarIcon");
+        _hostBadge = GetNode<TextureRect>("%HostBadge");
+        _readyTick = GetNode<TextureRect>("%ReadyTick");
+        _nameLabel = GetNode<Label>("%NameLabel");
+        _statusLabel = GetNode<Label>("%StatusLabel");
+    }
+
+    /// <summary>刷新槽位展示：已入座玩家显示头像、昵称、房主徽章与准备勾；空座显示 Bot 补位提示。</summary>
+    public void UpdateSlot(
+        int seatIndex,
+        bool occupied,
+        string displayName,
+        ushort avatarId,
+        bool isHost,
+        bool isReady,
+        bool isSelf)
+    {
+        if (_seatLabel is null)
+        {
+            return;
+        }
+
+        string wind = seatIndex >= 0 && seatIndex < SeatWinds.Length ? SeatWinds[seatIndex] : "?";
+        _seatLabel.Text = $"座位 {seatIndex + 1}（{wind}）";
+        _hostBadge.Visible = isHost;
+        _readyTick.Visible = occupied && isReady;
+
+        if (occupied)
+        {
+            _avatarIcon.Texture = _textures.GetAvatar(avatarId);
+            _avatarIcon.Modulate = Colors.White;
+            _nameLabel.Text = isSelf ? displayName + "（我）" : displayName;
+            _statusLabel.Text = isReady ? "已准备" : (isHost ? "房主 · 等待开局" : "已入座");
+            _statusLabel.AddThemeColorOverride("font_color", OccupiedStatusColor);
+        }
+        else
+        {
+            _avatarIcon.Texture = _textures.GetAvatar((ushort)((seatIndex % 4) + 1));
+            _avatarIcon.Modulate = EmptyModulate;
+            _nameLabel.Text = "空位";
+            _statusLabel.Text = "等待加入 / Bot 补位";
+            _statusLabel.AddThemeColorOverride("font_color", EmptyStatusColor);
+        }
+    }
+}

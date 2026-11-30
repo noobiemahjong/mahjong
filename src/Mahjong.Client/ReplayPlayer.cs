@@ -603,8 +603,18 @@ public partial class ReplayPlayer : Control
         SilentSeek((int)Math.Round(_progress.Value));
     }
 
-    /// <summary>退出按钮：结束进程（退出码 0）。</summary>
-    private void OnExitPressed() => GetTree().Quit();
+    /// <summary>退出按钮：从本地回放选择器进入时返回选择器，命令行 <c>--replay</c> 时结束进程（退出码 0）。</summary>
+    private void OnExitPressed()
+    {
+        if (Startup.ReplayFromPicker)
+        {
+            Startup.ReplayFromPicker = false;
+            GetTree().ChangeSceneToFile(Startup.LocalReplayPickerScenePath);
+            return;
+        }
+
+        GetTree().Quit();
+    }
 
     /// <summary>
     /// 拒播落法：状态行给文案，牌桌与控制条置灰，除 <c>Exit</c> 外全部禁用；不退出进程。

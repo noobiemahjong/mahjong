@@ -1,6 +1,77 @@
-[gd_scene format=3 uid="uid://d3oe4k1pqc034"]
+[gd_scene load_steps=13 format=3 uid="uid://d3oe4k1pqc034"]
 
 [ext_resource type="Script" path="res://UI/LanHost.cs" id="1_qi0je"]
+[ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_lobby_bg.jpg" id="3_bg"]
+[ext_resource type="Script" path="res://UI/SafeAreaContainer.cs" id="4_safe"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_exit.png" id="5_exit"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_settings.png" id="6_settings"]
+[ext_resource type="PackedScene" path="res://UI/LobbySeatSlot.tscn" id="7_seat_slot"]
+[ext_resource type="PackedScene" path="res://UI/ConnectingOverlay.tscn" id="8_connecting"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_Shell"]
+content_margin_left = 20.0
+content_margin_top = 16.0
+content_margin_right = 20.0
+content_margin_bottom = 16.0
+bg_color = Color(0.067, 0.133, 0.114, 0.88)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.788, 0.643, 0.361, 0.82)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_IconBtn"]
+content_margin_left = 14.0
+content_margin_top = 6.0
+content_margin_right = 14.0
+content_margin_bottom = 6.0
+bg_color = Color(0.102, 0.184, 0.161, 0.92)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.788, 0.643, 0.361, 0.78)
+corner_radius_top_left = 22
+corner_radius_top_right = 22
+corner_radius_bottom_right = 22
+corner_radius_bottom_left = 22
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_IconBtnHover"]
+content_margin_left = 14.0
+content_margin_top = 6.0
+content_margin_right = 14.0
+content_margin_bottom = 6.0
+bg_color = Color(0.15, 0.27, 0.23, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.95, 0.8, 0.46, 0.95)
+corner_radius_top_left = 22
+corner_radius_top_right = 22
+corner_radius_bottom_right = 22
+corner_radius_bottom_left = 22
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_InfoCard"]
+content_margin_left = 16.0
+content_margin_top = 12.0
+content_margin_right = 16.0
+content_margin_bottom = 12.0
+bg_color = Color(0.055, 0.11, 0.094, 0.88)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.24, 0.42, 0.36, 0.82)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
 
 [node name="LanHost" type="Control" unique_id=801037012]
 layout_mode = 3
@@ -9,67 +80,172 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme = ExtResource("2_theme")
 script = ExtResource("1_qi0je")
 
-[node name="Title" type="Label" parent="." unique_id=102361638]
-layout_mode = 0
-offset_left = 40.0
-offset_top = 24.0
-offset_right = 640.0
-offset_bottom = 64.0
-theme_override_font_sizes/font_size = 28
+[node name="Background" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("3_bg")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="SafeArea" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("4_safe")
+
+[node name="Shell" type="PanelContainer" parent="SafeArea"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBox_Shell")
+
+[node name="Root" type="VBoxContainer" parent="SafeArea/Shell"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Header" type="HBoxContainer" parent="SafeArea/Shell/Root"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="QuitButton" type="Button" parent="SafeArea/Shell/Root/Header" unique_id=819863084]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(124, 46)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.95, 0.96, 0.94, 1)
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBox_IconBtn")
+theme_override_styles/hover = SubResource("StyleBox_IconBtnHover")
+theme_override_styles/pressed = SubResource("StyleBox_IconBtnHover")
+theme_override_styles/focus = SubResource("StyleBox_IconBtn")
+text = "退出"
+icon = ExtResource("5_exit")
+expand_icon = true
+
+[node name="Title" type="Label" parent="SafeArea/Shell/Root/Header" unique_id=102361638]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TitleLabel"
+theme_override_colors/font_color = Color(0.965, 0.902, 0.745, 1)
+theme_override_font_sizes/font_size = 30
 text = "局域网房主"
+horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="RoomLine" type="Label" parent="." unique_id=227798593]
-layout_mode = 0
-offset_left = 40.0
-offset_top = 80.0
-offset_right = 1240.0
-offset_bottom = 116.0
-theme_override_font_sizes/font_size = 16
+[node name="SettingsButton" type="Button" parent="SafeArea/Shell/Root/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(46, 46)
+layout_mode = 2
+tooltip_text = "设置"
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_styles/normal = SubResource("StyleBox_IconBtn")
+theme_override_styles/hover = SubResource("StyleBox_IconBtnHover")
+theme_override_styles/pressed = SubResource("StyleBox_IconBtnHover")
+theme_override_styles/focus = SubResource("StyleBox_IconBtn")
+icon = ExtResource("6_settings")
+icon_alignment = 1
+expand_icon = true
+
+[node name="InfoCard" type="PanelContainer" parent="SafeArea/Shell/Root"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBox_InfoCard")
+
+[node name="InfoRows" type="VBoxContainer" parent="SafeArea/Shell/Root/InfoCard"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="RoomLine" type="Label" parent="SafeArea/Shell/Root/InfoCard/InfoRows" unique_id=227798593]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.89, 0.68, 1)
+theme_override_font_sizes/font_size = 19
 text = "房间码：—"
+autowrap_mode = 2
 
-[node name="StatusLine" type="Label" parent="." unique_id=1602858748]
-layout_mode = 0
-offset_left = 40.0
-offset_top = 130.0
-offset_right = 1240.0
-offset_bottom = 166.0
-theme_override_font_sizes/font_size = 16
+[node name="StatusLine" type="Label" parent="SafeArea/Shell/Root/InfoCard/InfoRows" unique_id=1602858748]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.92, 0.88, 1)
+theme_override_font_sizes/font_size = 17
+text = ""
+autowrap_mode = 2
 
-[node name="HintLine" type="Label" parent="." unique_id=188920865]
-layout_mode = 0
-offset_left = 40.0
-offset_top = 175.0
-offset_right = 1240.0
-offset_bottom = 211.0
+[node name="HintLine" type="Label" parent="SafeArea/Shell/Root/InfoCard/InfoRows" unique_id=188920865]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.66, 0.78, 0.74, 1)
 theme_override_font_sizes/font_size = 16
 text = "房主自己占 0 号座；人数够 1 人即可开局。"
+autowrap_mode = 2
 
-[node name="StartButton" type="Button" parent="." unique_id=1250674961]
-layout_mode = 0
-offset_left = 40.0
-offset_top = 240.0
-offset_right = 240.0
-offset_bottom = 290.0
-theme_override_font_sizes/font_size = 16
+[node name="SeatsCenter" type="CenterContainer" parent="SafeArea/Shell/Root"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="SeatsRow" type="HBoxContainer" parent="SafeArea/Shell/Root/SeatsCenter"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="SeatSlot0" parent="SafeArea/Shell/Root/SeatsCenter/SeatsRow" instance=ExtResource("7_seat_slot")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="SeatSlot1" parent="SafeArea/Shell/Root/SeatsCenter/SeatsRow" instance=ExtResource("7_seat_slot")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="SeatSlot2" parent="SafeArea/Shell/Root/SeatsCenter/SeatsRow" instance=ExtResource("7_seat_slot")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="SeatSlot3" parent="SafeArea/Shell/Root/SeatsCenter/SeatsRow" instance=ExtResource("7_seat_slot")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Footer" type="HBoxContainer" parent="SafeArea/Shell/Root"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="SpectatorCountLabel" type="Label" parent="SafeArea/Shell/Root/Footer"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.76, 0.86, 0.82, 1)
+theme_override_font_sizes/font_size = 18
+text = "观战人数：0"
+vertical_alignment = 1
+
+[node name="OmniscientToggle" type="Button" parent="SafeArea/Shell/Root/Footer" unique_id=11504686]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 52)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+toggle_mode = true
+theme_type_variation = &"YellowButton"
+theme_override_font_sizes/font_size = 20
+text = "全知观战：关"
+
+[node name="StartButton" type="Button" parent="SafeArea/Shell/Root/Footer" unique_id=1250674961]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 52)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"GreenBigButton"
+theme_override_font_sizes/font_size = 22
 text = "开始对局"
 
-[node name="OmniscientToggle" type="Button" parent="." unique_id=11504686]
-layout_mode = 0
-offset_left = 260.0
-offset_top = 240.0
-offset_right = 460.0
-offset_bottom = 290.0
-theme_override_font_sizes/font_size = 16
-toggle_mode = true
-text = "全知观战"
-
-[node name="QuitButton" type="Button" parent="." unique_id=819863084]
-layout_mode = 0
-offset_left = 480.0
-offset_top = 240.0
-offset_right = 640.0
-offset_bottom = 290.0
-theme_override_font_sizes/font_size = 16
-text = "退出"
+[node name="ConnectingOverlay" parent="." instance=ExtResource("8_connecting")]
+unique_name_in_owner = true

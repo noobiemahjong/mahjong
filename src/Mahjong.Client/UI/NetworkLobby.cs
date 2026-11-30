@@ -2,11 +2,15 @@ using System.Globalization;
 using System.Net;
 using RandomNumberGenerator = System.Security.Cryptography.RandomNumberGenerator;
 using Godot;
+using Mahjong.Client.Audio;
 using Mahjong.Client.Network;
+using Mahjong.Client.Settings;
 using Mahjong.Client.View;
+using Mahjong.Core.Content;
 using Mahjong.Core.Protocol;
 using Mahjong.Session.Network;
 using Mahjong.Session.Network.Discovery;
+using Mahjong.Session.Settings;
 using LobbyClient = Mahjong.Client.Network.NetworkLobby;
 
 namespace Mahjong.Client.UI;
@@ -21,6 +25,9 @@ namespace Mahjong.Client.UI;
 /// </summary>
 public partial class NetworkLobby : Control
 {
+    /// <summary>主界面场景；点「返回」切回主界面。</summary>
+    private const string StartupScenePath = "res://Startup.tscn";
+
     /// <summary>房主窗口场景；创建房间成功后切过去。</summary>
     private const string LanHostScenePath = "res://UI/LanHost.tscn";
 
@@ -52,6 +59,8 @@ public partial class NetworkLobby : Control
     private LobbyClient? _lobby;
     private RoomList? _roomList;
     private byte _role = HandshakeRoles.Player;
+    private byte _selfSeat = byte.MaxValue;
+    private LobbyStatePayload? _lastLobbyState;
     private bool _joined;
     private bool _closed;
     private bool _matchTaken;
@@ -60,9 +69,14 @@ public partial class NetworkLobby : Control
     private Label _statusLine = null!;
     private Label _seatLine = null!;
     private Label _lobbyLine = null!;
+    private Label _spectatorCountLabel = null!;
     private Button _readyButton = null!;
     private Button _startButton = null!;
     private Button _createRoomButton = null!;
+    private Button _backButton = null!;
+    private Button _settingsButton = null!;
+    private Control _browsePane = null!;
+    private Control _lobbyPane = null!;
     private Control _createPanel = null!;
     private LineEdit _roomNameInput = null!;
     private LineEdit _roomCodeInput = null!;
@@ -71,42 +85,61 @@ public partial class NetworkLobby : Control
     private Button _createButton = null!;
     private Button _cancelButton = null!;
     private Label _createErrorLine = null!;
+    private ConnectingOverlay _connectingOverlay = null!;
+    private readonly LobbySeatSlot[] _seatSlots = new LobbySeatSlot[4];
 
     /// <summary>装配节点、接信号，按 <see cref="Startup.LanUiMode"/> 进入对应态。</summary>
     public override void _Ready()
     {
         UiFont.Apply(this);
 
-        _title = GetNode<Label>("Title");
-        _statusLine = GetNode<Label>("StatusLine");
-        _seatLine = GetNode<Label>("SeatLine");
-        _lobbyLine = GetNode<Label>("LobbyLine");
-        _readyButton = GetNode<Button>("ReadyButton");
-        _startButton = GetNode<Button>("StartButton");
-        _createRoomButton = GetNode<Button>("CreateRoomButton");
-        _createPanel = GetNode<Control>("CreatePanel");
-        _roomNameInput = GetNode<LineEdit>("CreatePanel/RoomName");
-        _roomCodeInput = GetNode<LineEdit>("CreatePanel/RoomCode");
-        _gamePortInput = GetNode<LineEdit>("CreatePanel/GamePort");
-        _discoveryPortInput = GetNode<LineEdit>("CreatePanel/DiscoveryPort");
-        _createButton = GetNode<Button>("CreatePanel/CreateButton");
-        _cancelButton = GetNode<Button>("CreatePanel/CancelButton");
-        _createErrorLine = GetNode<Label>("CreatePanel/ErrorLine");
-        _roomList = GetNodeOrNull<RoomList>("RoomList");
+        _title = GetNode<Label>("%Title");
+        _statusLine = GetNode<Label>("%StatusLine");
+        _seatLine = GetNode<Label>("%SeatLine");
+        _lobbyLine = GetNode<Label>("%LobbyLine");
+        _spectatorCountLabel = GetNode<Label>("%SpectatorCountLabel");
+        _readyButton = GetNode<Button>("%ReadyButton");
+        _startButton = GetNode<Button>("%StartButton");
+        _createRoomButton = GetNode<Button>("%CreateRoomButton");
+        _backButton = GetNode<Button>("%BackButton");
+        _settingsButton = GetNode<Button>("%SettingsButton");
+        _browsePane = GetNode<Control>("%BrowsePane");
+        _lobbyPane = GetNode<Control>("%LobbyPane");
+        _createPanel = GetNode<Control>("%CreatePanel");
+        _roomNameInput = GetNode<LineEdit>("%RoomName");
+        _roomCodeInput = GetNode<LineEdit>("%RoomCode");
+        _gamePortInput = GetNode<LineEdit>("%GamePort");
+        _discoveryPortInput = GetNode<LineEdit>("%DiscoveryPort");
+        _createButton = GetNode<Button>("%CreateButton");
+        _cancelButton = GetNode<Button>("%CancelButton");
+        _createErrorLine = GetNode<Label>("%ErrorLine");
+        _connectingOverlay = GetNode<ConnectingOverlay>("%ConnectingOverlay");
+        _roomList = GetNodeOrNull<RoomList>("%RoomList");
+        for (int index = 0; index < _seatSlots.Length; index++)
+        {
+            _seatSlots[index] = GetNode<LobbySeatSlot>($"%SeatSlot{index}");
+        }
+
+        _roomList?.SetEmbeddedMode(true);
 
         _title.Text = "局域网大厅";
         _readyButton.Text = "准备";
         _startButton.Text = "开始对局";
-        _createRoomButton.Text = "创建房间";
+        // 创建房间按钮贴图 ui_btn_create_room.png 自带文字，避免叠加重影。
+        _createRoomButton.Text = string.Empty;
         _createButton.Text = "创建";
         _cancelButton.Text = "取消";
         _seatLine.Text = "座位：—";
         _lobbyLine.Text = "大厅：—";
+        _spectatorCountLabel.Text = "观战人数：—";
         _readyButton.Disabled = true;
         _startButton.Disabled = true;
         _createPanel.Visible = false;
         _createErrorLine.Text = string.Empty;
-        _roomNameInput.Text = DefaultRoomName;
+        ClientSettingsData profile = ClientSettings.Current;
+        _roomNameInput.Text = string.IsNullOrWhiteSpace(profile.PlayerName)
+            ? DefaultRoomName
+            : profile.PlayerName + " 的房间";
         _roomCodeInput.Text = CreateRandomRoomCode();
         _gamePortInput.Text = DefaultGamePort.ToString(CultureInfo.InvariantCulture);
         _discoveryPortInput.Text = LanHostOptions.DefaultDiscoveryPort.ToString(CultureInfo.InvariantCulture);
@@ -116,6 +149,11 @@ public partial class NetworkLobby : Control
         _cancelButton.Pressed += OnCancelPressed;
         _readyButton.Pressed += OnReadyPressed;
         _startButton.Pressed += OnStartPressed;
+        _backButton.Pressed += OnBackPressed;
+        _settingsButton.Pressed += OnSettingsPressed;
+
+        AudioManager.Instance?.PlayBgm(BgmKind.MainMenu);
+        RefreshSeatSlots();
 
         // 先判模式：Browse 没有 JoinOptions 也不早退；未知模式按房间列表处理。
         _mode = ResolveMode();
@@ -218,7 +256,9 @@ public partial class NetworkLobby : Control
         }
 
         _lobby = CreateLobby(_role);
-        _statusLine.Text = options.IsSpectator ? "正在以观战身份连接…" : "正在连接…";
+        string connectingMessage = options.IsSpectator ? "正在以观战身份连接…" : "正在连接…";
+        _statusLine.Text = connectingMessage;
+        _connectingOverlay.ShowConnecting(connectingMessage);
         _ = JoinAsync(options);
     }
 
@@ -333,8 +373,10 @@ public partial class NetworkLobby : Control
     private void OnJoined(WelcomeMessage welcome)
     {
         _joined = true;
+        _selfSeat = welcome.SelfSeat;
         PostToMainThread(() =>
         {
+            _connectingOverlay.HideConnecting();
             // 观战成功时列表由订阅方直接发起了加入，连接结果的按钮状态在这里补回。
             _roomList?.OnConnectResult(true, null);
             HideBrowse();
@@ -343,16 +385,26 @@ public partial class NetworkLobby : Control
                 ? "座位：观战（255）"
                 : "座位：" + welcome.SelfSeat;
             _statusLine.Text = welcome.SelfSeat == byte.MaxValue ? "已加入（观战）。" : "已加入。";
+            _spectatorCountLabel.Text = welcome.SelfSeat == byte.MaxValue ? "观战人数：≥ 1（当前为观战席）" : "观战人数：由房主同步";
             _readyButton.Disabled = welcome.SelfSeat == byte.MaxValue;
             _startButton.Disabled = welcome.SelfSeat == byte.MaxValue || _role != HandshakeRoles.Player;
+            RefreshSeatSlots();
         });
     }
 
     private void OnRejected(byte reason) =>
-        PostToMainThread(() => _statusLine.Text = "连接被拒绝（原因 " + reason + "）。");
+        PostToMainThread(() =>
+        {
+            _connectingOverlay.HideConnecting();
+            _statusLine.Text = "连接被拒绝（原因 " + reason + "）。";
+        });
 
     private void OnFailed(string reason) =>
-        PostToMainThread(() => _statusLine.Text = "连接失败：" + reason);
+        PostToMainThread(() =>
+        {
+            _connectingOverlay.HideConnecting();
+            _statusLine.Text = "连接失败：" + reason;
+        });
 
     /// <summary>
     /// 大厅态：写五字段；观战只旁看（Ready/Start 恒禁用）；对局中且本连接不是观战 → 移交连接并切牌桌。
@@ -361,6 +413,7 @@ public partial class NetworkLobby : Control
     private void OnLobbyChanged(LobbyStatePayload payload) =>
         PostToMainThread(() =>
         {
+            _lastLobbyState = payload;
             string state = payload.State switch
             {
                 LobbyStates.Waiting => "等待中",
@@ -373,6 +426,7 @@ public partial class NetworkLobby : Control
                 + "   房主：" + (payload.HostSeat == LobbyStatePayload.NoHost
                     ? "无"
                     : payload.HostSeat.ToString());
+            RefreshSeatSlots();
 
             if (_role != HandshakeRoles.Player)
             {
@@ -396,6 +450,7 @@ public partial class NetworkLobby : Control
     private void OnClosed() =>
         PostToMainThread(() =>
         {
+            _connectingOverlay.HideConnecting();
             _closed = true;
             _readyButton.Disabled = true;
             _startButton.Disabled = true;
@@ -406,10 +461,34 @@ public partial class NetworkLobby : Control
         });
 
     /// <summary>Ready（verb 7）：直写帧、不经 <c>InputRouter</c>，重复发送幂等。</summary>
-    private void OnReadyPressed() => _lobby?.SendReady();
+    private void OnReadyPressed()
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        _lobby?.SendReady();
+    }
 
     /// <summary>Start（verb 6）：只对房主座有效，非房主发送被服务端忽略。</summary>
-    private void OnStartPressed() => _lobby?.SendStart();
+    private void OnStartPressed()
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        _lobby?.SendStart();
+    }
+
+    private void OnBackPressed()
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        Error sceneError = GetTree().ChangeSceneToFile(StartupScenePath);
+        if (sceneError != Error.Ok)
+        {
+            ReportSceneSwitchFailure(sceneError, _statusLine, StartupScenePath);
+        }
+    }
+
+    private void OnSettingsPressed()
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        SettingsDialog.Open(this);
+    }
 
     /// <summary>Browse 的行「观战」：换成 role 1 的大厅再走同一加入路径。</summary>
     /// <param name="candidate">被点的候选。</param>
@@ -427,11 +506,16 @@ public partial class NetworkLobby : Control
 
     private void OnCreateRoomPressed()
     {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
         _createErrorLine.Text = string.Empty;
         _createPanel.Visible = true;
     }
 
-    private void OnCancelPressed() => _createPanel.Visible = false;
+    private void OnCancelPressed()
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        _createPanel.Visible = false;
+    }
 
     /// <summary>
     /// 创建房间：校验端口与房间码后在**同进程**起宿主（发现应答延后到房主客户端 Joined），
@@ -544,20 +628,38 @@ public partial class NetworkLobby : Control
             _roomList = null;
         }
 
+        _browsePane.Visible = false;
         _createRoomButton.Visible = false;
         _createPanel.Visible = false;
     }
 
-    /// <summary>大厅面板（标题/状态/座位/大厅行/Ready/Start）整体显隐；Browse 期整体隐藏。</summary>
-    /// <param name="visible">是否显示。</param>
+    /// <summary>大厅面板与 Browse 列表互斥显隐；Browse 期只显示房间列表与创建入口。</summary>
+    /// <param name="visible">是否显示大厅等待态。</param>
     private void SetLobbyPanelVisible(bool visible)
     {
-        _title.Visible = visible;
-        _statusLine.Visible = visible;
-        _seatLine.Visible = visible;
-        _lobbyLine.Visible = visible;
-        _readyButton.Visible = visible;
-        _startButton.Visible = visible;
+        _lobbyPane.Visible = visible;
+        _browsePane.Visible = !visible;
+        _title.Text = visible ? "局域网大厅" : "局域网房间列表";
+    }
+
+    /// <summary>根据最新大厅态与本机档案刷新四座槽位卡片。</summary>
+    private void RefreshSeatSlots()
+    {
+        ClientSettingsData profile = ClientSettings.Current;
+        int players = _lastLobbyState?.Players ?? (_selfSeat < 4 ? 1 : 0);
+        byte readyMask = _lastLobbyState?.ReadyMask ?? 0;
+        byte hostSeat = _lastLobbyState?.HostSeat ?? LobbyStatePayload.NoHost;
+
+        for (int seat = 0; seat < _seatSlots.Length; seat++)
+        {
+            bool isSelf = _selfSeat == seat;
+            bool isHost = hostSeat == seat;
+            bool isReady = (readyMask & (1 << seat)) != 0;
+            bool occupied = isSelf || isHost || isReady || seat < players;
+            string name = isSelf ? profile.PlayerName : (isHost ? "房主" : $"玩家 {seat + 1}");
+            ushort avatarId = isSelf ? profile.AvatarId : (ushort)((seat % 4) + 1);
+            _seatSlots[seat].UpdateSlot(seat, occupied, name, avatarId, isHost, isReady, isSelf);
+        }
     }
 
     /// <summary>端口文本校验：1–65535 的十进制整数。</summary>

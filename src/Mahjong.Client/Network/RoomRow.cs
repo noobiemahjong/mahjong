@@ -1,4 +1,6 @@
 using Godot;
+using Mahjong.Client.Audio;
+using Mahjong.Core.Content;
 using Mahjong.Session.Network.Discovery;
 
 namespace Mahjong.Client.Network;
@@ -27,19 +29,28 @@ public partial class RoomRow : Control
     /// <summary>解析固定节点；节点路径与场景一一对应，缺失即场景损坏。</summary>
     public override void _Ready()
     {
-        _roomName = GetNode<Label>("RoomName");
-        _hostName = GetNode<Label>("HostName");
-        _players = GetNode<Label>("Players");
-        _version = GetNode<Label>("Version");
-        _state = GetNode<Label>("State");
-        _lock = GetNode<Label>("Lock");
-        _join = GetNode<Button>("Join");
-        _spectate = GetNode<Button>("Spectate");
+        _roomName = GetNode<Label>("%RoomName");
+        _hostName = GetNode<Label>("%HostName");
+        _players = GetNode<Label>("%Players");
+        _version = GetNode<Label>("%Version");
+        _state = GetNode<Label>("%State");
+        _lock = GetNode<Label>("%Lock");
+        _join = GetNode<Button>("%Join");
+        _spectate = GetNode<Button>("%Spectate");
 
-        _join.Text = "加入";
+        // 加入按钮贴图 ui_btn_join.png 自带「加入房间」文字，避免叠加重影。
+        _join.Text = string.Empty;
         _spectate.Text = "观战";
-        _join.Pressed += () => JoinPressed?.Invoke();
-        _spectate.Pressed += () => SpectatePressed?.Invoke();
+        _join.Pressed += () =>
+        {
+            AudioManager.Instance?.PlaySfx(SfxKind.Button);
+            JoinPressed?.Invoke();
+        };
+        _spectate.Pressed += () =>
+        {
+            AudioManager.Instance?.PlaySfx(SfxKind.Button);
+            SpectatePressed?.Invoke();
+        };
     }
 
     /// <summary>
@@ -60,9 +71,9 @@ public partial class RoomRow : Control
         _state.Text = model.StatusText;
         _lock.Text = model.HasPassword ? "锁" : string.Empty;
         _join.Disabled = !model.CanJoin;
-        _join.TooltipText = model.StatusText;
+        _join.TooltipText = string.IsNullOrWhiteSpace(model.StatusText) ? "加入房间" : model.StatusText;
         _spectate.Disabled = !canSpectate;
-        _spectate.TooltipText = model.StatusText;
+        _spectate.TooltipText = string.IsNullOrWhiteSpace(model.StatusText) ? "观战" : model.StatusText;
     }
 
     /// <summary>兼容旧调用：观战可用性退化为「可加入或对局中」（调用方拿不到版本门控结果时）。</summary>

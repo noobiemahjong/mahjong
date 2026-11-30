@@ -1,0 +1,145 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://UI/LobbySeatSlot.cs" id="1_script"]
+[ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
+[ext_resource type="Texture2D" path="res://content/art/avatars/avatar01.png" id="3_avatar"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_avatar_border.png" id="4_border"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_blanker.png" id="5_host"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_tick.png" id="6_tick"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_name_bg.png" id="7_name_bg"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_Slot"]
+content_margin_left = 14.0
+content_margin_top = 14.0
+content_margin_right = 14.0
+content_margin_bottom = 14.0
+bg_color = Color(0.086, 0.165, 0.141, 0.92)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.788, 0.643, 0.361, 0.72)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[node name="LobbySeatSlot" type="PanelContainer"]
+custom_minimum_size = Vector2(220, 236)
+size_flags_horizontal = 3
+theme = ExtResource("2_theme")
+theme_override_styles/panel = SubResource("StyleBox_Slot")
+script = ExtResource("1_script")
+
+[node name="VBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="TopRow" type="HBoxContainer" parent="VBox"]
+layout_mode = 2
+
+[node name="SeatLabel" type="Label" parent="VBox/TopRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.95, 0.87, 0.66, 1)
+theme_override_font_sizes/font_size = 18
+text = "座位 1（东）"
+
+[node name="HostBadge" type="TextureRect" parent="VBox/TopRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+tooltip_text = "房主"
+texture = ExtResource("5_host")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="AvatarCenter" type="CenterContainer" parent="VBox"]
+layout_mode = 2
+
+[node name="AvatarFrame" type="Control" parent="VBox/AvatarCenter"]
+custom_minimum_size = Vector2(92, 92)
+layout_mode = 2
+
+[node name="AvatarIcon" type="TextureRect" parent="VBox/AvatarCenter/AvatarFrame"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 6.0
+offset_top = 6.0
+offset_right = -6.0
+offset_bottom = -6.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("3_avatar")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="AvatarBorder" type="TextureRect" parent="VBox/AvatarCenter/AvatarFrame"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("4_border")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ReadyTick" type="TextureRect" parent="VBox/AvatarCenter/AvatarFrame"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -30.0
+offset_top = -30.0
+offset_right = 2.0
+offset_bottom = 2.0
+grow_horizontal = 0
+grow_vertical = 0
+texture = ExtResource("6_tick")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="NamePlate" type="NinePatchRect" parent="VBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+texture = ExtResource("7_name_bg")
+patch_margin_left = 20
+patch_margin_top = 6
+patch_margin_right = 20
+patch_margin_bottom = 6
+
+[node name="NameLabel" type="Label" parent="VBox/NamePlate"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_right = -8.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.98, 0.96, 0.9, 1)
+theme_override_font_sizes/font_size = 18
+text = "空位"
+horizontal_alignment = 1
+vertical_alignment = 1
+text_overrun_behavior = 3
+
+[node name="StatusLabel" type="Label" parent="VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.76, 0.72, 1)
+theme_override_font_sizes/font_size = 16
+text = "等待加入 / Bot 补位"
+horizontal_alignment = 1

@@ -175,6 +175,7 @@ public sealed partial class GameSession
         }
 
         short[] totals = CopyScores(_scores.TotalScores);
+        MarkAllSeatsOffline(_scheduler.Tick);
         _events.EmitGameEnded(
             _scheduler.Tick,
             totals,

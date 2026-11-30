@@ -146,6 +146,10 @@
       "limitBytes": 8192
     },
     {
+      "path": ".agents/notes/implemented/feature/2026-11-30-m2t3-reconnect-and-bot-takeover.md",
+      "limitBytes": 8192
+    },
+    {
       "path": ".agents/notes/implemented/process/2026-10-28-design-baseline-and-change-procedure.md",
       "limitBytes": 8192
     },
@@ -535,7 +539,7 @@
     },
     {
       "path": "docs/milestones/M2/T-3-重连与托管.md",
-      "limitBytes": 18432
+      "limitBytes": 24576
     },
     {
       "path": "docs/milestones/M2/T-4-观战.md",

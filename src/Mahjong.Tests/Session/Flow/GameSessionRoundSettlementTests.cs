@@ -334,7 +334,18 @@ public sealed class GameSessionRoundSettlementTests
             }
             else
             {
-                Assert.Equal(SessionEventKind.GameEnded, next.Kind);
+                // 第 8 局结束同 tick 先将四座置 Offline（SeatStateChanged(3)），紧随其后产出 GameEnded（T-3 §1/C10）。
+                int probe = index + 1;
+                while (probe < driver.Events.Count
+                    && driver.Events[probe].Kind == SessionEventKind.SeatStateChanged
+                    && driver.Events[probe].Tick == sessionEvent.Tick)
+                {
+                    probe++;
+                }
+
+                Assert.True(probe < driver.Events.Count);
+                Assert.Equal(sessionEvent.Tick, driver.Events[probe].Tick);
+                Assert.Equal(SessionEventKind.GameEnded, driver.Events[probe].Kind);
             }
         }
 

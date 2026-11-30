@@ -34,6 +34,7 @@
 .agents/notes/implemented/feature/2026-10-31-simple-bot-policy.md	8192
 .agents/notes/implemented/feature/2026-11-12-lan-discovery.md	8192
 .agents/notes/implemented/feature/2026-11-12-room-identity-endpoint-aggregation.md	8192
+.agents/notes/implemented/feature/2026-11-30-m2t3-reconnect-and-bot-takeover.md	8192
 .agents/notes/implemented/process/2026-10-28-design-baseline-and-change-procedure.md	8192
 .agents/notes/implemented/process/2026-10-28-governance-and-doc-tiers.md	8192
 .agents/notes/implemented/process/2026-10-29-aot-smoke-tool.md	8192
@@ -131,7 +132,7 @@ docs/milestones/M2/T-1-发现.md	24576
 docs/milestones/M2/T-1b-房间身份与端点聚合.md	16384
 docs/milestones/M2/T-2-传输与会话宿主.md	32768
 docs/milestones/M2/T-2c-客户端镜像与输入接线.md	40960
-docs/milestones/M2/T-3-重连与托管.md	18432
+docs/milestones/M2/T-3-重连与托管.md	24576
 docs/milestones/M2/T-4-观战.md	18432
 docs/milestones/M2/T-5-收口.md	20480
 docs/milestones/M3-公网服务器.md	12288

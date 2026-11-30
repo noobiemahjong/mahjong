@@ -218,6 +218,8 @@ public sealed partial class GameSession : IRequestRegistry, ISessionRequestSink
             return;
         }
 
+        // 宽限到期扫描定序在 Step 最前：先于 ProcessBotQueue 与调度器，同 tick 到期即落 Bot（T-3 §3/C3）。
+        ScanGraceDeadlines(tick);
         ProcessBotQueue(tick);
         _scheduler.Step(tick);
         _tick = tick;
@@ -354,11 +356,11 @@ public sealed partial class GameSession : IRequestRegistry, ISessionRequestSink
     bool IRequestRegistry.TryConsume(long requestId, out RequestOutcome outcome) =>
         ((IRequestRegistry)_requests).TryConsume(requestId, out outcome);
 
-    /// <summary>请求已打开：写 RequestOpened 事件（响应窗口在载荷处收窄允许位），Bot 座位按固定延迟挂起到期应答。</summary>
+    /// <summary>请求已打开：写 RequestOpened 事件（响应窗口在载荷处收窄允许位），Bot 驱动座位按固定延迟挂起到期应答。</summary>
     void ISessionRequestSink.RequestOpened(PendingRequest request)
     {
         _events.EmitRequestOpened(_scheduler.Tick, NarrowResponseAllowed(request));
-        if (!IsHumanSeat(request.Seat))
+        if (_seatStates[request.Seat].BotDriven)
         {
             _botQueue.Add(new BotSubmission(request.RequestId, _scheduler.Tick + _botDelayTicks, request.Seat));
         }
@@ -734,6 +736,11 @@ public sealed partial class GameSession : IRequestRegistry, ISessionRequestSink
         if (config.ResponseTimeoutTicks < 1)
         {
             throw new ArgumentOutOfRangeException("config", config.ResponseTimeoutTicks, "ResponseTimeoutTicks 至少为 1。");
+        }
+
+        if (config.GraceTicks < 1)
+        {
+            throw new ArgumentOutOfRangeException("config", config.GraceTicks, "GraceTicks 至少为 1。");
         }
 
         return humanSeats;

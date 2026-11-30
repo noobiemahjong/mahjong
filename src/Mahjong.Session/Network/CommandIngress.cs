@@ -96,7 +96,8 @@ internal sealed class CommandIngress
         LobbyCommandFilter? tryLobbyCommand,
         CommandSubmitter? submit,
         out string? closeReason,
-        out SubmitResult result)
+        out SubmitResult result,
+        bool deduplicate = true)
     {
         closeReason = null;
         result = default;
@@ -155,7 +156,8 @@ internal sealed class CommandIngress
         }
 
         // requestId > 0 才查表；命中只回上次结果、不再 Submit（D-M2-16/D-M2-37）。
-        if (message.RequestId > 0 && _applied.TryGetValue((seat, message.RequestId), out SubmitResult prior))
+        // 宿主已装配 NetworkSessionAdapter 时由适配器统一持桶与清桶（deduplicate=false），避免两套表不同步。
+        if (deduplicate && message.RequestId > 0 && _applied.TryGetValue((seat, message.RequestId), out SubmitResult prior))
         {
             result = prior;
             return true;
@@ -178,7 +180,7 @@ internal sealed class CommandIngress
             return true;
         }
 
-        if (message.RequestId > 0)
+        if (deduplicate && message.RequestId > 0)
         {
             _applied[(seat, message.RequestId)] = submitted;
         }

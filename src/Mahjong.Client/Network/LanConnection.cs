@@ -82,13 +82,15 @@ public sealed class LanConnection : IAsyncDisposable
     /// <summary>创建连接包装；构造只做校验与准备，必须再调用 <see cref="Start"/> 才开始读写。</summary>
     /// <param name="connection">已完成 <c>Welcome</c> 握手的活动连接；所有权归本实例。</param>
     /// <param name="welcome">握手结果：座位与 tick 率取它。</param>
+    /// <param name="initialClientSeq">重连续发基准（上一连接已发出的最大 <c>clientSeq</c>，默认 0；T-3 §5/D-M2-27）。</param>
     /// <exception cref="ArgumentNullException"><paramref name="connection"/> 为 null。</exception>
-    public LanConnection(IConnection connection, WelcomeMessage welcome)
+    public LanConnection(IConnection connection, WelcomeMessage welcome, long initialClientSeq = 0)
     {
         ArgumentNullException.ThrowIfNull(connection);
 
         _connection = connection;
         _welcome = welcome;
+        _clientSeq = Math.Max(0, initialClientSeq);
         _token = _cts.Token;
         _heartbeat = new HeartbeatMonitor(_clock);
 
@@ -136,9 +138,24 @@ public sealed class LanConnection : IAsyncDisposable
         _heartbeatTask = Task.Run(() => HeartbeatLoopAsync(_token), _token);
     }
 
-    /// <summary>下一个客户端序号：每连接从 1 单调递增，只用于 <c>Command.clientSeq</c>。</summary>
+    /// <summary>当前已分配的最大 <c>clientSeq</c>（供重连后构造新连接延续单调序，T-3 §5）。</summary>
+    public long LastClientSeq => Volatile.Read(ref _clientSeq);
+
+    /// <summary>下一个客户端序号：单调递增，只用于 <c>Command.clientSeq</c>。</summary>
     /// <returns>新的 clientSeq。</returns>
     public long NextClientSeq() => Interlocked.Increment(ref _clientSeq);
+
+    /// <summary>发送重连 Resume 帧（<c>playerToken 32B + lastAckSeq i64</c>，T-3 §4/C6）；写失败静默。</summary>
+    /// <param name="playerToken">服务端在 <c>Welcome</c> 颁发的 32 字节 token 原文。</param>
+    /// <param name="lastAckSeq">客户端最后应用的 seq（只作诊断，服务端恒从 1 重放）。</param>
+    /// <param name="cancellationToken">外部取消令牌。</param>
+    /// <returns>写出完成的任务。</returns>
+    public Task SendResumeAsync(ReadOnlyMemory<byte> playerToken, long lastAckSeq, CancellationToken cancellationToken)
+    {
+        byte[] frame = new byte[FrameCodec.HeaderBytes + HandshakeCodec.PlayerTokenBytes + sizeof(long)];
+        int written = HandshakeCodec.WriteResume(frame, new ResumeMessage(playerToken.ToArray(), lastAckSeq));
+        return SendFrameAsync(frame, written, cancellationToken);
+    }
 
     /// <summary>发送对局命令（payload 21 字节，无 seat）；写失败静默，不上抛。</summary>
     /// <param name="requestId">应答的请求号；非应答命令为 0。</param>

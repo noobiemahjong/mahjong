@@ -306,6 +306,35 @@ public sealed class ResponseWindow
         _closed = true;
     }
 
+    /// <summary>
+    /// 重置未关闭窗口的截止 tick（用于托管交还时给重连玩家完整响应时长，T-3 §3/C5）；
+    /// 不改变各候选的 <c>RequestId</c>，只更新窗口与每个 <see cref="PendingRequest"/> 的 <c>DeadlineTick</c>。
+    /// </summary>
+    /// <param name="newDeadlineTick">新的截止 tick，不得为负。</param>
+    /// <exception cref="InvalidOperationException">窗口未开或已关闭。</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="newDeadlineTick"/> 为负。</exception>
+    public void ResetDeadline(long newDeadlineTick)
+    {
+        if (!_opened || _closed)
+        {
+            throw new InvalidOperationException("Cannot reset deadline on an unopened or closed response window.");
+        }
+
+        if (newDeadlineTick < 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(newDeadlineTick),
+                newDeadlineTick,
+                "Deadline tick must be non-negative.");
+        }
+
+        _deadlineTick = newDeadlineTick;
+        for (int index = 0; index < _requests.Length; index++)
+        {
+            _requests[index] = _requests[index] with { DeadlineTick = newDeadlineTick };
+        }
+    }
+
     /// <summary>按“杠 &gt; 碰、arrivalSeq 升序、座位升序”找出胜者下标；无有效提交返回 -1。</summary>
     private int FindWinner()
     {

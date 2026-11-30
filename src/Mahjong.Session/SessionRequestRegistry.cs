@@ -347,6 +347,151 @@ internal sealed class SessionRequestRegistry : IRequestRegistry
     }
 
     /// <summary>
+    /// 列出指定座位当前所有未结算且未应答的开放请求，按 <c>RequestId</c> 升序返回。
+    /// 供 Bot 接管补入队与重连补发请求使用。
+    /// </summary>
+    /// <param name="seat">座位 0–3。</param>
+    /// <returns>该座未应答的开放请求快照。</returns>
+    public IReadOnlyList<PendingRequest> GetOpenUnansweredForSeat(byte seat)
+    {
+        List<PendingRequest> result = [];
+        foreach (SingleRequest single in _singles)
+        {
+            if (!single.Settled && !single.Answered && single.Request.Seat == seat)
+            {
+                result.Add(single.Request);
+            }
+        }
+
+        foreach (ResponseGroup group in _groups)
+        {
+            if (group.Closed || !group.Window.IsOpen)
+            {
+                continue;
+            }
+
+            IReadOnlyList<PendingRequest> requests = group.Window.Requests;
+            for (int index = 0; index < requests.Count; index++)
+            {
+                if (requests[index].Seat == seat && group.Commands[index] is null)
+                {
+                    result.Add(requests[index]);
+                }
+            }
+        }
+
+        foreach (RobbingKongGroup group in _robbingGroups)
+        {
+            if (group.Closed)
+            {
+                continue;
+            }
+
+            for (int index = 0; index < group.Requests.Length; index++)
+            {
+                if (group.Requests[index].Seat == seat && !group.Answered[index])
+                {
+                    result.Add(group.Requests[index]);
+                }
+            }
+        }
+
+        if (result.Count == 0)
+        {
+            return Array.Empty<PendingRequest>();
+        }
+
+        result.Sort(static (left, right) => left.RequestId.CompareTo(right.RequestId));
+        return result;
+    }
+
+    /// <summary>
+    /// 重置指定座位所有未结算且未应答请求的截止 tick（T-3 §3/C5）：
+    /// <c>Discard</c>/<c>Win</c> 用 <paramref name="turnDeadlineTick"/>，响应窗口与抢杠用
+    /// <paramref name="responseDeadlineTick"/>；不换 <c>RequestId</c>，返回更新后的请求列表供重发 <c>RequestOpened</c>。
+    /// </summary>
+    /// <param name="seat">座位 0–3。</param>
+    /// <param name="turnDeadlineTick">自己回合请求的新截止 tick。</param>
+    /// <param name="responseDeadlineTick">响应窗口与抢杠请求的新截止 tick。</param>
+    /// <returns>按 <c>RequestId</c> 升序排列的已重置请求列表。</returns>
+    public IReadOnlyList<PendingRequest> ResetSeatDeadlines(byte seat, long turnDeadlineTick, long responseDeadlineTick)
+    {
+        List<PendingRequest> updated = [];
+        foreach (SingleRequest single in _singles)
+        {
+            if (single.Settled || single.Answered || single.Request.Seat != seat)
+            {
+                continue;
+            }
+
+            long newDeadline = single.Request.Kind is RequestKind.Discard or RequestKind.Win
+                ? turnDeadlineTick
+                : responseDeadlineTick;
+            single.Request = single.Request with { DeadlineTick = newDeadline };
+            updated.Add(single.Request);
+        }
+
+        foreach (ResponseGroup group in _groups)
+        {
+            if (group.Closed || !group.Window.IsOpen)
+            {
+                continue;
+            }
+
+            IReadOnlyList<PendingRequest> requests = group.Window.Requests;
+            for (int index = 0; index < requests.Count; index++)
+            {
+                if (requests[index].Seat == seat && group.Commands[index] is null)
+                {
+                    group.Window.ResetDeadline(responseDeadlineTick);
+                    updated.Add(group.Window.Requests[index]);
+                }
+            }
+        }
+
+        foreach (RobbingKongGroup group in _robbingGroups)
+        {
+            if (group.Closed)
+            {
+                continue;
+            }
+
+            bool seatPending = false;
+            int seatIndex = -1;
+            for (int index = 0; index < group.Requests.Length; index++)
+            {
+                if (group.Requests[index].Seat == seat && !group.Answered[index])
+                {
+                    seatPending = true;
+                    seatIndex = index;
+                    break;
+                }
+            }
+
+            if (!seatPending)
+            {
+                continue;
+            }
+
+            group.DeadlineTick = responseDeadlineTick;
+            for (int index = 0; index < group.Requests.Length; index++)
+            {
+                group.Requests[index] = group.Requests[index] with { DeadlineTick = responseDeadlineTick };
+            }
+
+            updated.Add(group.Requests[seatIndex]);
+        }
+
+        if (updated.Count == 0)
+        {
+            return Array.Empty<PendingRequest>();
+        }
+
+        updated.Sort(static (left, right) => left.RequestId.CompareTo(right.RequestId));
+        return updated;
+    }
+
+    /// <summary>
     /// 响应窗口候选请求的响应目标：窗口弃牌。窗口已关闭后仍按候选身份返回 true，不表示窗口仍开放。
     /// </summary>
     /// <param name="requestId">请求 id。</param>

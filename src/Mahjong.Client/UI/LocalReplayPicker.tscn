@@ -150,17 +150,19 @@ text = "刷新"
 
 [node name="SettingsButton" type="Button" parent="SafeArea/Shell/Root/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(46, 46)
+custom_minimum_size = Vector2(116, 46)
 layout_mode = 2
 tooltip_text = "设置"
 focus_mode = 0
 mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.95, 0.96, 0.94, 1)
+theme_override_font_sizes/font_size = 20
 theme_override_styles/normal = SubResource("StyleBox_IconBtn")
 theme_override_styles/hover = SubResource("StyleBox_IconBtnHover")
 theme_override_styles/pressed = SubResource("StyleBox_IconBtnHover")
 theme_override_styles/focus = SubResource("StyleBox_IconBtn")
+text = "设置"
 icon = ExtResource("6_settings")
-icon_alignment = 1
 expand_icon = true
 
 [node name="ListTray" type="PanelContainer" parent="SafeArea/Shell/Root"]

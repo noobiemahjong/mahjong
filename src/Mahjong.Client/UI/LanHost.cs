@@ -44,13 +44,17 @@ public partial class LanHost : Control
     private bool _failed;
     private bool _matchTaken;
 
+    private static readonly Color SwitchOnColor = new(0.322f, 0.820f, 0.588f, 1f);
+    private static readonly Color SwitchOffColor = new(0.58f, 0.68f, 0.64f, 1f);
+
     private Label _title = null!;
     private Label _roomLine = null!;
     private Label _statusLine = null!;
     private Label _hintLine = null!;
     private Label _spectatorCountLabel = null!;
+    private Label _omniscientStateLabel = null!;
     private Button _startButton = null!;
-    private Button _omniscientToggle = null!;
+    private ToggleSwitch _omniscientToggle = null!;
     private Button _quitButton = null!;
     private Button _settingsButton = null!;
     private ConnectingOverlay _connectingOverlay = null!;
@@ -66,8 +70,9 @@ public partial class LanHost : Control
         _statusLine = GetNode<Label>("%StatusLine");
         _hintLine = GetNode<Label>("%HintLine");
         _spectatorCountLabel = GetNode<Label>("%SpectatorCountLabel");
+        _omniscientStateLabel = GetNode<Label>("%OmniscientStateLabel");
         _startButton = GetNode<Button>("%StartButton");
-        _omniscientToggle = GetNode<Button>("%OmniscientToggle");
+        _omniscientToggle = GetNode<ToggleSwitch>("%OmniscientToggle");
         _quitButton = GetNode<Button>("%QuitButton");
         _settingsButton = GetNode<Button>("%SettingsButton");
         _connectingOverlay = GetNode<ConnectingOverlay>("%ConnectingOverlay");
@@ -78,13 +83,13 @@ public partial class LanHost : Control
 
         _title.Text = "局域网房主";
         _startButton.Text = "开始对局";
-        _omniscientToggle.Text = "全知观战：关";
         _quitButton.Text = "退出";
         _hintLine.Text = "房主自己占 0 号座；人数够 1 人即可开局。";
         _spectatorCountLabel.Text = "观战人数：0";
         _startButton.Disabled = true;
 
-        _omniscientToggle.ButtonPressed = false;
+        _omniscientToggle.SyncPressed(false);
+        UpdateOmniscientLabel(false);
         _omniscientToggle.Toggled += OnOmniscientToggled;
         _startButton.Pressed += OnStartPressed;
         _quitButton.Pressed += OnQuitPressed;
@@ -167,10 +172,16 @@ public partial class LanHost : Control
         }
 
         bool applied = _mode.TryUpdateLobbySettings(null, pressed);
-        _omniscientToggle.Text = pressed ? "全知观战：开" : "全知观战：关";
+        UpdateOmniscientLabel(pressed);
         _statusLine.Text = applied
             ? (pressed ? "已开启全知观战。" : "已关闭全知观战。")
             : "对局已开始，设置未生效。";
+    }
+
+    private void UpdateOmniscientLabel(bool enabled)
+    {
+        _omniscientStateLabel.Text = enabled ? "开启" : "关闭";
+        _omniscientStateLabel.AddThemeColorOverride("font_color", enabled ? SwitchOnColor : SwitchOffColor);
     }
 
     /// <summary>开局（verb 6）：只在 Waiting 且至少 1 人时可用，发送后等大厅态转过 Playing。</summary>

@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3 uid="uid://d3oe4k1pqc034"]
+[gd_scene load_steps=15 format=3 uid="uid://d3oe4k1pqc034"]
 
 [ext_resource type="Script" path="res://UI/LanHost.cs" id="1_qi0je"]
 [ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
@@ -8,6 +8,7 @@
 [ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_settings.png" id="6_settings"]
 [ext_resource type="PackedScene" path="res://UI/LobbySeatSlot.tscn" id="7_seat_slot"]
 [ext_resource type="PackedScene" path="res://UI/ConnectingOverlay.tscn" id="8_connecting"]
+[ext_resource type="Script" path="res://UI/ToggleSwitch.cs" id="9_toggle"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBox_Shell"]
 content_margin_left = 20.0
@@ -68,6 +69,22 @@ border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
 border_color = Color(0.24, 0.42, 0.36, 0.82)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_SwitchCard"]
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+bg_color = Color(0.082, 0.157, 0.133, 0.94)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.788, 0.643, 0.361, 0.65)
 corner_radius_top_left = 12
 corner_radius_top_right = 12
 corner_radius_bottom_right = 12
@@ -144,17 +161,19 @@ vertical_alignment = 1
 
 [node name="SettingsButton" type="Button" parent="SafeArea/Shell/Root/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(46, 46)
+custom_minimum_size = Vector2(116, 46)
 layout_mode = 2
 tooltip_text = "设置"
 focus_mode = 0
 mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.95, 0.96, 0.94, 1)
+theme_override_font_sizes/font_size = 20
 theme_override_styles/normal = SubResource("StyleBox_IconBtn")
 theme_override_styles/hover = SubResource("StyleBox_IconBtnHover")
 theme_override_styles/pressed = SubResource("StyleBox_IconBtnHover")
 theme_override_styles/focus = SubResource("StyleBox_IconBtn")
+text = "设置"
 icon = ExtResource("6_settings")
-icon_alignment = 1
 expand_icon = true
 
 [node name="InfoCard" type="PanelContainer" parent="SafeArea/Shell/Root"]
@@ -226,16 +245,37 @@ theme_override_font_sizes/font_size = 18
 text = "观战人数：0"
 vertical_alignment = 1
 
-[node name="OmniscientToggle" type="Button" parent="SafeArea/Shell/Root/Footer" unique_id=11504686]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(180, 52)
+[node name="OmniscientCard" type="PanelContainer" parent="SafeArea/Shell/Root/Footer"]
 layout_mode = 2
-focus_mode = 0
-mouse_default_cursor_shape = 2
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("StyleBox_SwitchCard")
+
+[node name="HBox" type="HBoxContainer" parent="SafeArea/Shell/Root/Footer/OmniscientCard"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="OmniscientLabel" type="Label" parent="SafeArea/Shell/Root/Footer/OmniscientCard/HBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.93, 0.95, 0.93, 1)
+theme_override_font_sizes/font_size = 18
+text = "全知观战"
+
+[node name="OmniscientStateLabel" type="Label" parent="SafeArea/Shell/Root/Footer/OmniscientCard/HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(36, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.58, 0.68, 0.64, 1)
+theme_override_font_sizes/font_size = 16
+text = "关闭"
+horizontal_alignment = 2
+
+[node name="OmniscientToggle" type="BaseButton" parent="SafeArea/Shell/Root/Footer/OmniscientCard/HBox" unique_id=11504686]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(58, 30)
+layout_mode = 2
+size_flags_vertical = 4
 toggle_mode = true
-theme_type_variation = &"YellowButton"
-theme_override_font_sizes/font_size = 20
-text = "全知观战：关"
+script = ExtResource("9_toggle")
 
 [node name="StartButton" type="Button" parent="SafeArea/Shell/Root/Footer" unique_id=1250674961]
 unique_name_in_owner = true

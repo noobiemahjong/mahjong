@@ -42,6 +42,7 @@ public partial class RoomList : Control
     private ConnectingOverlay _connectingOverlay = null!;
     private TextureRect _background = null!;
     private SafeAreaContainer _safeArea = null!;
+    private Control _header = null!;
 
     private CancellationTokenSource? _refreshSource;
     private IReadOnlyList<RoomCandidate>? _pendingSnapshot;
@@ -70,6 +71,7 @@ public partial class RoomList : Control
         UiFont.Apply(this);
         _background = GetNode<TextureRect>("%Background");
         _safeArea = GetNode<SafeAreaContainer>("%SafeArea");
+        _header = GetNode<Control>("%Header");
         _title = GetNode<Label>("%Title");
         _refreshButton = GetNode<Button>("%RefreshButton");
         _rowsContainer = GetNode<VBoxContainer>("%Rows");
@@ -94,12 +96,17 @@ public partial class RoomList : Control
         _ = RefreshAsync();
     }
 
-    /// <summary>嵌入在大厅外壳内时隐藏重复背景与外层安全区边距；单独打开场景时保留完整视觉壳。</summary>
+    /// <summary>嵌入在大厅外壳内时隐藏重复背景、外层安全区边距与内层标题栏；单独打开场景时保留完整视觉壳。</summary>
     public void SetEmbeddedMode(bool embedded)
     {
         if (GodotObject.IsInstanceValid(_background))
         {
             _background.Visible = !embedded;
+        }
+
+        if (GodotObject.IsInstanceValid(_header))
+        {
+            _header.Visible = !embedded;
         }
 
         if (GodotObject.IsInstanceValid(_safeArea))
@@ -111,6 +118,9 @@ public partial class RoomList : Control
             _safeArea.ApplySafeArea();
         }
     }
+
+    /// <summary>供宿主标题栏统一刷新按钮触发一次局域网房间刷新。</summary>
+    public void TriggerRefresh() => OnRefreshPressed();
 
     /// <summary>取消进行中的刷新并释放发现客户端；场景销毁后不再更新节点。</summary>
     public override void _ExitTree()

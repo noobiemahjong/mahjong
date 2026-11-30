@@ -920,7 +920,7 @@ public partial class Startup : Control
         lanButton.Text = "局域网联机";
         replayButton.Text = "本地回放";
         settingsButton.Text = "设置";
-        quitButton.Text = "退出";
+        quitButton.Text = string.Empty;
         versionLabel.Text = "v" + ProjectSettings.GetSetting("application/config/version", "0.2.5");
 
         singleButton.Pressed += OnSinglePressed;

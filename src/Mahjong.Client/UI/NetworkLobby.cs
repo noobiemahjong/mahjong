@@ -74,6 +74,7 @@ public partial class NetworkLobby : Control
     private Button _startButton = null!;
     private Button _createRoomButton = null!;
     private Button _backButton = null!;
+    private Button _headerRefreshButton = null!;
     private Button _settingsButton = null!;
     private Control _browsePane = null!;
     private Control _lobbyPane = null!;
@@ -102,6 +103,7 @@ public partial class NetworkLobby : Control
         _startButton = GetNode<Button>("%StartButton");
         _createRoomButton = GetNode<Button>("%CreateRoomButton");
         _backButton = GetNode<Button>("%BackButton");
+        _headerRefreshButton = GetNode<Button>("%HeaderRefreshButton");
         _settingsButton = GetNode<Button>("%SettingsButton");
         _browsePane = GetNode<Control>("%BrowsePane");
         _lobbyPane = GetNode<Control>("%LobbyPane");
@@ -150,6 +152,7 @@ public partial class NetworkLobby : Control
         _readyButton.Pressed += OnReadyPressed;
         _startButton.Pressed += OnStartPressed;
         _backButton.Pressed += OnBackPressed;
+        _headerRefreshButton.Pressed += () => _roomList?.TriggerRefresh();
         _settingsButton.Pressed += OnSettingsPressed;
 
         AudioManager.Instance?.PlayBgm(BgmKind.MainMenu);
@@ -639,6 +642,7 @@ public partial class NetworkLobby : Control
     {
         _lobbyPane.Visible = visible;
         _browsePane.Visible = !visible;
+        _headerRefreshButton.Visible = !visible;
         _title.Text = visible ? "局域网大厅" : "局域网房间列表";
     }
 

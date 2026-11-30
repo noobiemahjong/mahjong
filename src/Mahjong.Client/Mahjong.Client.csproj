@@ -2,7 +2,8 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <PublishAot>true</PublishAot>
+    <!-- NativeAOT 仅用于同 OS 桌面发布；Windows 主机交叉编译 android-arm64 时 ILCompiler 不支持跨 OS，Android 走标准 .NET 运行时。 -->
+    <PublishAot Condition="!$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('android'))">true</PublishAot>
     <!-- Godot.NET.Sdk 以带 Version 的隐式 PackageReference 注入 GodotSharp，与中央包管理冲突 -->
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <!-- GodotSharp 4.7.2 未提供裁剪/AOT 标注，ILC 必然对引用程序集聚合出 IL2104/IL3053；它们不是本仓代码可修的，

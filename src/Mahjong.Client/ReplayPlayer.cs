@@ -71,7 +71,7 @@ public partial class ReplayPlayer : Control
         ContentCatalog content;
         try
         {
-            string contentDirectory = ContentPaths.Resolve();
+            string contentDirectory = ClientContentPaths.Resolve();
             content = ContentCatalog.Load(contentDirectory);
         }
         catch (Exception exception)

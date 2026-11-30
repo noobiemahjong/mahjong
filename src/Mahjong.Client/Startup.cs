@@ -56,7 +56,7 @@ public partial class Startup : Control
     public static LanUiMode LanUiMode { get; set; }
 
     /// <summary>进程级内容目录单例（懒加载）：只加载一次，失败按 <see cref="ContentLoadException"/> 上抛。</summary>
-    public static ContentCatalog Content => s_content ??= ContentCatalog.Load(ContentPaths.Resolve());
+    public static ContentCatalog Content => s_content ??= ContentCatalog.Load(ClientContentPaths.Resolve());
 
     /// <summary>触发冒烟模式的命令行参数。</summary>
     private const string SmokeArgument = "--smoke";
@@ -273,7 +273,7 @@ public partial class Startup : Control
     {
         try
         {
-            string contentDirectory = ContentPaths.Resolve();
+            string contentDirectory = ClientContentPaths.Resolve();
             ContentCatalog content = Content;
 
             // 内容目录在查表之前打印：启动耗时以这一行为终点，查表耗时单独看 TABLES OK。
@@ -300,7 +300,7 @@ public partial class Startup : Control
     {
         try
         {
-            string contentDirectory = ContentPaths.Resolve();
+            string contentDirectory = ClientContentPaths.Resolve();
             ContentCatalog content = Content;
             TableCatalog tables = TableCatalog.Load(Path.Combine(contentDirectory, "tables"));
 

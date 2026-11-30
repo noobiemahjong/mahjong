@@ -82,7 +82,7 @@ public partial class LocalGame : Control
 
         try
         {
-            string contentDirectory = ContentPaths.Resolve();
+            string contentDirectory = ClientContentPaths.Resolve();
             _content = ContentCatalog.Load(contentDirectory);
             _tables = TableCatalog.Load(Path.Combine(contentDirectory, "tables"));
             // 响应窗口的 Allowed 对全体候选恒置 Kong，按钮启用前要用 Core 的权威校验器收窄。

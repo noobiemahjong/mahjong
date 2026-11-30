@@ -11,4 +11,5 @@ src/Mahjong.Client/content/
 .mcp/
 *.uid
 src/Mahjong.Client/addons/godot_ai/
+src/Mahjong.Client/android/
 .agent-work/

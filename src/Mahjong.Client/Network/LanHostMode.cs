@@ -152,7 +152,7 @@ public sealed class LanHostMode : IAsyncDisposable
     public static LanHostMode Start(LanHostOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return Start(options, ContentCatalog.Load(ContentPaths.Resolve()));
+        return Start(options, ContentCatalog.Load(ClientContentPaths.Resolve()));
     }
 
     /// <summary>
@@ -172,7 +172,7 @@ public sealed class LanHostMode : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(content);
 
-        string contentDirectory = ContentPaths.Resolve();
+        string contentDirectory = ClientContentPaths.Resolve();
         TableCatalog tables = TableCatalog.Load(Path.Combine(contentDirectory, "tables"));
 
         var hostOptions = new TcpSessionHostOptions(

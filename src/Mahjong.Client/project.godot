@@ -29,6 +29,7 @@ AudioManager="*res://Audio/AudioManager.cs"
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
+window/handheld/orientation=4
 
 [dotnet]
 
@@ -47,3 +48,4 @@ theme/custom="res://Theme/MahjongTheme.tres"
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true

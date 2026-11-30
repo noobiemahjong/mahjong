@@ -140,7 +140,13 @@ docs/milestones/M2/T-3-重连与托管.md	24576
 docs/milestones/M2/T-4-观战.md	24576
 docs/milestones/M2/T-5-收口.md	24576
 docs/milestones/M2.5-UI成品化.md	12288
-docs/milestones/M2.5-实施规格.md	24576
+docs/milestones/M2.5/T-1-素材与Theme底座.md	16384
+docs/milestones/M2.5/T-2-音频设置与档案.md	16384
+docs/milestones/M2.5/T-3-主界面与局域网大厅.md	16384
+docs/milestones/M2.5/T-4-牌桌四朝向与观战回放.md	16384
+docs/milestones/M2.5/T-5-对局动效层.md	16384
+docs/milestones/M2.5/T-6-局间确认与结算面板.md	16384
+docs/milestones/M2.5/T-7-验收与AOT收口.md	16384
 docs/milestones/M3-公网服务器.md	12288
 docs/milestones/M3-实施规格.md	16384
 docs/milestones/M4-实施规格.md	16384

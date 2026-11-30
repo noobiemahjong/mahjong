@@ -1,6 +1,6 @@
 # Agent Note: 新增 M2.5 里程碑——UI 成品化、音频与局间确认前移至 M3 之前
 
-Status: implemented — 在 M2 收口与 M3 公网服务器之间新增 [M2.5 UI 成品化](../../../../docs/milestones/M2.5-UI成品化.md) 及其可施工规格 [M2.5 实施规格](../../../../docs/milestones/M2.5-实施规格.md)，将原 M4 T-4（音频/设置/导航）与 T-5（旧素材 UI 成品化）主体前移，并纳入完整旧版动效与联机局间确认协议。
+Status: implemented — 在 M2 收口与 M3 公网服务器之间新增 [M2.5 UI 成品化](../../../../docs/milestones/M2.5-UI成品化.md) 及分任务规格 `docs/milestones/M2.5/T-1…T-7`，将原 M4 T-4（音频/设置/导航）与 T-5（旧素材 UI 成品化）主体前移，并纳入完整旧版动效与联机局间确认协议。
 
 ## Problem
 
@@ -23,4 +23,4 @@ Status: implemented — 在 M2 收口与 M3 公网服务器之间新增 [M2.5 UI
 ## Consequences
 
 - 里程碑链更新为 `M2 → M2.5 → M3 → M4 → M5`；`M2.5` 当前状态为 `阻塞（等 M2）`，`M3` 前置更新为 `阻塞（等 M2.5）`。
-- 做 M2 T-4/T-5 时可直接参照 [M2.5 实施规格](../../../../docs/milestones/M2.5-实施规格.md) 对齐观战标识、马牌数据与 AOT 入口，减少后续衔接成本。
+- 做 M2 T-4/T-5 时可直接参照 [M2.5 UI 成品化](../../../../docs/milestones/M2.5-UI成品化.md) 任务表对齐观战标识、马牌数据与 AOT 入口，减少后续衔接成本。

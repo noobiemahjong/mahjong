@@ -115,7 +115,8 @@ internal static class TableViewProjection
         int countdownSeconds = -1,
         string? spectatorModeLabel = null,
         IReadOnlyList<IReadOnlyList<TileView>>? revealedBySeat = null,
-        IReadOnlyList<ushort?>? lastDrawnBySeat = null)
+        IReadOnlyList<ushort?>? lastDrawnBySeat = null,
+        IReadOnlyList<bool>? hasDrawnBySeat = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(content);
@@ -148,6 +149,8 @@ internal static class TableViewProjection
             ushort? lastDrawnTileId = lastDrawnBySeat is not null && seat < lastDrawnBySeat.Count
                 ? lastDrawnBySeat[seat]
                 : null;
+            bool hasDrawnTile = (hasDrawnBySeat is not null && seat < hasDrawnBySeat.Count && hasDrawnBySeat[seat])
+                || lastDrawnTileId is not null;
             players[viewIndex] = new PlayerView(
                 player.Seat,
                 (byte)viewIndex,
@@ -164,7 +167,8 @@ internal static class TableViewProjection
                 seatState == SeatState.Online,
                 avatarId,
                 ProjectMeldGroups(player, content),
-                lastDrawnTileId);
+                lastDrawnTileId,
+                hasDrawnTile);
         }
 
         ushort? selfLastDrawnTileId = panorama
@@ -191,13 +195,12 @@ internal static class TableViewProjection
 
     private static IReadOnlyList<HandTileView> ProjectHand(PlayerState player, ContentCatalog content, ushort? lastDrawnTileId)
     {
-        IReadOnlyList<Tile> sorted = HandOrdering.SortedForDisplay(player.Hand.Items, content.Joker);
-        if (sorted.Count == 0)
+        if (player.Hand.Items.Count == 0)
         {
             return Array.Empty<HandTileView>();
         }
 
-        IReadOnlyList<Tile> ordered = MoveLastDrawnToEnd(sorted, lastDrawnTileId);
+        IReadOnlyList<Tile> ordered = OrderForTableDisplay(player.Hand.Items, content.Joker, lastDrawnTileId);
         var hand = new HandTileView[ordered.Count];
         for (int index = 0; index < ordered.Count; index++)
         {
@@ -214,38 +217,49 @@ internal static class TableViewProjection
         return hand;
     }
 
-    internal static IReadOnlyList<Tile> MoveLastDrawnToEnd(IReadOnlyList<Tile> sorted, ushort? lastDrawnTileId)
+    internal static IReadOnlyList<Tile> OrderForTableDisplay(
+        IEnumerable<Tile> tiles,
+        JokerRule joker,
+        ushort? lastDrawnTileId)
     {
-        if (lastDrawnTileId is not { } drawnId || sorted.Count < 2)
+        IReadOnlyList<Tile> sorted = HandOrdering.SortedForDisplay(tiles, joker);
+        if (sorted.Count == 0)
         {
             return sorted;
         }
 
-        int drawnIndex = -1;
+        TileType? jokerType = joker.Type;
+        var jokers = new List<Tile>();
+        var normals = new List<Tile>(sorted.Count);
+        Tile? drawnTile = null;
+
         for (int index = 0; index < sorted.Count; index++)
         {
-            if (sorted[index].Id == drawnId)
+            Tile tile = sorted[index];
+            if (drawnTile is null && lastDrawnTileId is { } drawnId && tile.Id == drawnId)
             {
-                drawnIndex = index;
-                break;
+                drawnTile = tile;
+                continue;
             }
-        }
 
-        if (drawnIndex < 0 || drawnIndex == sorted.Count - 1)
-        {
-            return sorted;
+            if (jokerType is { } jt && tile.Type.Id == jt.Id)
+            {
+                jokers.Add(tile);
+            }
+            else
+            {
+                normals.Add(tile);
+            }
         }
 
         var ordered = new List<Tile>(sorted.Count);
-        for (int index = 0; index < sorted.Count; index++)
+        ordered.AddRange(jokers);
+        ordered.AddRange(normals);
+        if (drawnTile is { } tail)
         {
-            if (index != drawnIndex)
-            {
-                ordered.Add(sorted[index]);
-            }
+            ordered.Add(tail);
         }
 
-        ordered.Add(sorted[drawnIndex]);
         return ordered;
     }
 

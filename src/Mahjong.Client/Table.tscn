@@ -80,15 +80,16 @@ mouse_filter = 2
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 42.0
+offset_bottom = 50.0
 grow_horizontal = 2
 mouse_filter = 2
 
 [node name="RoundBadge" type="TextureRect" parent="SafeArea/BoardRoot/TopBar"]
 layout_mode = 0
-offset_top = 2.0
-offset_right = 140.0
-offset_bottom = 38.0
+offset_left = 20.0
+offset_top = 10.0
+offset_right = 160.0
+offset_bottom = 46.0
 mouse_filter = 2
 texture = ExtResource("12_round_badge")
 expand_mode = 1
@@ -351,13 +352,14 @@ layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_top = -200.0
-offset_right = 88.0
-offset_bottom = -100.0
+offset_left = 8.0
+offset_top = -62.0
+offset_right = 182.0
+offset_bottom = -8.0
 grow_vertical = 0
 mouse_filter = 2
 
-[node name="Discards" type="GridContainer" parent="SafeArea/BoardRoot/Players/Player0"]
+[node name="Discards" type="VBoxContainer" parent="SafeArea/BoardRoot/Players/Player0"]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 7
@@ -372,9 +374,8 @@ offset_bottom = -96.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
-theme_override_constants/h_separation = -1
-theme_override_constants/v_separation = -11
-columns = 10
+theme_override_constants/separation = -11
+alignment = 2
 
 [node name="Revealed" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player0"]
 layout_mode = 1
@@ -444,9 +445,9 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -88.0
-offset_top = 175.0
-offset_bottom = 275.0
+offset_left = -178.0
+offset_right = -4.0
+offset_bottom = 54.0
 grow_horizontal = 0
 mouse_filter = 2
 
@@ -455,10 +456,10 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -140.0
-offset_top = 10.0
-offset_right = -94.0
-offset_bottom = 450.0
+offset_left = -64.0
+offset_top = 58.0
+offset_right = -18.0
+offset_bottom = 456.0
 grow_horizontal = 0
 mouse_filter = 2
 theme_override_constants/separation = 10
@@ -481,10 +482,10 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -190.0
-offset_top = 10.0
-offset_right = -144.0
-offset_bottom = 450.0
+offset_left = -114.0
+offset_top = 58.0
+offset_right = -68.0
+offset_bottom = 456.0
 grow_horizontal = 0
 mouse_filter = 2
 theme_override_constants/separation = -14
@@ -495,10 +496,10 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -336.0
-offset_top = 60.0
-offset_right = -148.0
-offset_bottom = 360.0
+offset_left = -262.0
+offset_top = 64.0
+offset_right = -74.0
+offset_bottom = 364.0
 grow_horizontal = 0
 mouse_filter = 2
 theme_override_constants/separation = -1
@@ -508,8 +509,8 @@ alignment = 2
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_top = 40.0
-offset_bottom = 226.0
+offset_top = 46.0
+offset_bottom = 232.0
 grow_horizontal = 2
 mouse_filter = 2
 
@@ -583,17 +584,17 @@ mouse_filter = 2
 
 [node name="InfoSlot" type="Control" parent="SafeArea/BoardRoot/Players/Player3"]
 layout_mode = 1
-offset_top = 175.0
-offset_right = 88.0
-offset_bottom = 275.0
+offset_left = 4.0
+offset_right = 178.0
+offset_bottom = 54.0
 mouse_filter = 2
 
 [node name="HandColumn" type="VBoxContainer" parent="SafeArea/BoardRoot/Players/Player3"]
 layout_mode = 1
-offset_left = 94.0
-offset_top = 10.0
-offset_right = 140.0
-offset_bottom = 450.0
+offset_left = 18.0
+offset_top = 58.0
+offset_right = 64.0
+offset_bottom = 456.0
 mouse_filter = 2
 theme_override_constants/separation = 10
 alignment = 1
@@ -612,20 +613,20 @@ alignment = 1
 
 [node name="Revealed" type="VBoxContainer" parent="SafeArea/BoardRoot/Players/Player3"]
 layout_mode = 1
-offset_left = 144.0
-offset_top = 10.0
-offset_right = 190.0
-offset_bottom = 450.0
+offset_left = 68.0
+offset_top = 58.0
+offset_right = 114.0
+offset_bottom = 456.0
 mouse_filter = 2
 theme_override_constants/separation = -14
 alignment = 1
 
 [node name="Discards" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player3"]
 layout_mode = 1
-offset_left = 148.0
-offset_top = 60.0
-offset_right = 336.0
-offset_bottom = 360.0
+offset_left = 74.0
+offset_top = 64.0
+offset_right = 262.0
+offset_bottom = 364.0
 mouse_filter = 2
 theme_override_constants/separation = -1
 alignment = 0

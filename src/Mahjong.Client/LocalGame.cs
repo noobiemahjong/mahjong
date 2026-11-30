@@ -73,6 +73,7 @@ public partial class LocalGame : Control
     private readonly List<(byte HorseSeat, ushort TileId)> _roundHorses = [];
     private readonly List<ushort>[] _revealedIds = [[], [], [], []];
     private readonly ushort?[] _lastDrawnTileIds = new ushort?[4];
+    private readonly bool[] _hasDrawnTile = new bool[4];
     private sbyte _roundWinnerSeat = -1;
 
     /// <summary>取节点、加载内容与查表并启动第一局；内容失败打印原因并以 1 退出。</summary>
@@ -149,7 +150,8 @@ public partial class LocalGame : Control
             BuildCountdownSeconds(),
             null,
             BuildRevealedViews(),
-            _lastDrawnTileIds);
+            _lastDrawnTileIds,
+            _hasDrawnTile);
         _clickRouter.BeginFrame();
         _table.Render(_view, _clickRouter, OnTileClicked, OnActionClicked);
         RegisterOverlayButtons();
@@ -372,6 +374,7 @@ public partial class LocalGame : Control
         }
 
         Array.Clear(_lastDrawnTileIds);
+        Array.Clear(_hasDrawnTile);
         _currentRoundNo = 1;
         _finishedRoundNo = 1;
         _lastAction = "发牌中";
@@ -416,6 +419,7 @@ public partial class LocalGame : Control
                     }
 
                     Array.Clear(_lastDrawnTileIds);
+                    Array.Clear(_hasDrawnTile);
                     _lastAction = $"第 {payload.RoundNo} 局开始";
                     break;
                 }
@@ -435,6 +439,7 @@ public partial class LocalGame : Control
                     if (payload.Seat < GameState.PlayerCount)
                     {
                         _lastDrawnTileIds[payload.Seat] = null;
+                        _hasDrawnTile[payload.Seat] = false;
                     }
 
                     _lastDiscardedCardId = payload.TileId;
@@ -448,6 +453,7 @@ public partial class LocalGame : Control
                     if (payload.Seat < GameState.PlayerCount)
                     {
                         _lastDrawnTileIds[payload.Seat] = null;
+                        _hasDrawnTile[payload.Seat] = false;
                     }
 
                     if (payload.TargetSeat != Meld.NoTargetSeat && Array.IndexOf(payload.TileIds, _lastDiscardedCardId) >= 0)
@@ -465,6 +471,7 @@ public partial class LocalGame : Control
                     if (payload.Seat < GameState.PlayerCount)
                     {
                         _lastDrawnTileIds[payload.Seat] = payload.TileId > 0 ? (ushort)payload.TileId : null;
+                        _hasDrawnTile[payload.Seat] = true;
                     }
 
                     _lastAction = payload.Seat == HumanSeat ? "你摸牌" : $"{RelativeName(payload.Seat)} 摸牌";

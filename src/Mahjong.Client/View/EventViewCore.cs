@@ -56,6 +56,7 @@ internal sealed class EventViewCore
     private ushort _wallCount;
     private ushort? _lastDiscardTileId;
     private readonly ushort?[] _lastDrawnTileId = new ushort?[SeatCount];
+    private readonly bool[] _hasDrawnTile = new bool[SeatCount];
 
     /// <summary>当前行动座位；从未收到 RoundStarted/TurnStarted 时为 <see cref="NoCurrentSeat"/>。</summary>
     private byte _currentSeat = NoCurrentSeat;
@@ -123,6 +124,7 @@ internal sealed class EventViewCore
             _handCounts[seat] = 0;
             _openRequests[seat] = null;
             _lastDrawnTileId[seat] = null;
+            _hasDrawnTile[seat] = false;
         }
 
         _horses.Clear();
@@ -191,6 +193,9 @@ internal sealed class EventViewCore
 
     /// <summary>该座最近摸入且尚未打出的物理牌 id；未摸牌或已出牌/鸣牌时为 null。</summary>
     public ushort? LastDrawnTileIdOf(byte seat) => seat < SeatCount ? _lastDrawnTileId[seat] : null;
+
+    /// <summary>该座当前是否处于「刚摸牌未出牌/鸣牌」阶段（暗牌对手也可用此显示摸牌间距）。</summary>
+    public bool HasDrawnTileOf(byte seat) => seat < SeatCount && _hasDrawnTile[seat];
 
     /// <summary>该座副露：一项一个副露，文本是种类缩写加每张牌标签。</summary>
     /// <param name="seat">座位 0–3。</param>
@@ -384,8 +389,7 @@ internal sealed class EventViewCore
             tiles[index] = TileOf(accumulated[index]);
         }
 
-        IReadOnlyList<Tile> sorted = HandOrdering.SortedForDisplay(tiles, _content.Joker);
-        return TableViewProjection.MoveLastDrawnToEnd(sorted, lastDrawnTileId);
+        return TableViewProjection.OrderForTableDisplay(tiles, _content.Joker, lastDrawnTileId);
     }
 
     /// <summary>把流层种类换算到会话域再读载荷：两域数值不同，客户端不引用 internal 的映射表。</summary>
@@ -477,6 +481,7 @@ internal sealed class EventViewCore
                 if (IsValidSeat(dealt.Seat))
                 {
                     _lastDrawnTileId[dealt.Seat] = null;
+                    _hasDrawnTile[dealt.Seat] = false;
                 }
 
                 break;
@@ -490,6 +495,7 @@ internal sealed class EventViewCore
                 if (IsValidSeat(synced.Seat))
                 {
                     _lastDrawnTileId[synced.Seat] = null;
+                    _hasDrawnTile[synced.Seat] = false;
                 }
 
                 break;
@@ -514,6 +520,7 @@ internal sealed class EventViewCore
                     _lastDrawnTileId[drew.Seat] = null;
                 }
 
+                _hasDrawnTile[drew.Seat] = true;
                 AddHandCount(drew.Seat, 1);
                 _wallCount = drew.WallCount;
                 _statusLine = "摸牌";
@@ -531,6 +538,7 @@ internal sealed class EventViewCore
 
                 RemoveFirst(_hands[discarded.Seat], discarded.TileId);
                 _lastDrawnTileId[discarded.Seat] = null;
+                _hasDrawnTile[discarded.Seat] = false;
 
                 // slot 是该座弃牌列表的稠密下标：列表被鸣牌压缩后长度已变，落位按当前长度重算。
                 List<ushort> discards = _discards[discarded.Seat];
@@ -713,6 +721,7 @@ internal sealed class EventViewCore
             supplementTarget.TargetSeat = Meld.NoTargetSeat;
             AddHandCount(payload.Seat, -MeldDeduction(MeldKind.KongSupplement));
             _lastDrawnTileId[payload.Seat] = null;
+            _hasDrawnTile[payload.Seat] = false;
             _statusLine = TableViewProjection.MeldAbbreviation(payload.Kind);
             return;
         }
@@ -725,6 +734,7 @@ internal sealed class EventViewCore
         _melds[payload.Seat].Add(new MeldView(payload.Kind, payload.TargetSeat, tileIds));
         AddHandCount(payload.Seat, -MeldDeduction(payload.Kind));
         _lastDrawnTileId[payload.Seat] = null;
+        _hasDrawnTile[payload.Seat] = false;
         _statusLine = TableViewProjection.MeldAbbreviation(payload.Kind);
     }
 
@@ -844,6 +854,7 @@ internal sealed class EventViewCore
             _handCounts[seat] = 0;
             _openRequests[seat] = null;
             _lastDrawnTileId[seat] = null;
+            _hasDrawnTile[seat] = false;
         }
 
         _horses.Clear();

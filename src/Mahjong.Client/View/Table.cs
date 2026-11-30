@@ -19,8 +19,12 @@ public partial class Table : Control
 {
     private const int SeatCount = 4;
     private const int DefaultBaseBottom = 10;
-    private const int DrawGapPixels = 12;
+    private const int DrawGapPixels = 22;
+    private const int HorzDiscardTilesPerRow = 10;
     private const int SideDiscardTilesPerColumn = 9;
+    private const int HorzHandSeparation = -1;
+    private const int SideFlatSeparation = -14;
+    private const int SideBackSeparation = -32;
 
     private static readonly Vector2 SelfHandTileSize = new(52, 81);
     private static readonly Vector2 SelfSpectatorTileSize = new(36, 56);
@@ -135,32 +139,28 @@ public partial class Table : Control
             "HandAndMelds/Hand",
             "HandAndMelds/Melds",
             "Discards",
-            "Revealed",
-            verticalInfoCard: true);
+            "Revealed");
         _players[1] = BuildPlayerWidgets(
             "SafeArea/BoardRoot/Players/Player1",
             "InfoSlot",
             "HandColumn/Hand",
             "HandColumn/Melds",
             "Discards",
-            "Revealed",
-            verticalInfoCard: true);
+            "Revealed");
         _players[2] = BuildPlayerWidgets(
             "SafeArea/BoardRoot/Players/Player2",
             "InfoSlot",
             "TopRow/Hand",
             "TopRow/Melds",
             "Discards",
-            "TopRow/Revealed",
-            verticalInfoCard: false);
+            "TopRow/Revealed");
         _players[3] = BuildPlayerWidgets(
             "SafeArea/BoardRoot/Players/Player3",
             "InfoSlot",
             "HandColumn/Hand",
             "HandColumn/Melds",
             "Discards",
-            "Revealed",
-            verticalInfoCard: true);
+            "Revealed");
 
         _actionButtons[CommandVerb.Pong] = _actionsRoot.GetNode<BaseButton>("Pong");
         _actionButtons[CommandVerb.Kong] = _actionsRoot.GetNode<BaseButton>("Kong");
@@ -254,27 +254,28 @@ public partial class Table : Control
         string handPath,
         string meldsPath,
         string discardsPath,
-        string revealedPath,
-        bool verticalInfoCard)
+        string revealedPath)
     {
         Control root = GetNode<Control>(playerRootPath);
         Control infoSlot = root.GetNode<Control>(infoSlotPath);
 
-        BoxContainer container = verticalInfoCard
-            ? new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Center }
-            : new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Begin };
-        container.AddThemeConstantOverride("separation", verticalInfoCard ? 2 : 6);
-        infoSlot.AddChild(container);
-        container.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        var row = new HBoxContainer
+        {
+            MouseFilter = MouseFilterEnum.Ignore,
+            Alignment = BoxContainer.AlignmentMode.Begin,
+        };
+        row.AddThemeConstantOverride("separation", 6);
+        infoSlot.AddChild(row);
+        row.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
         var avatarFrame = new Control
         {
-            CustomMinimumSize = verticalInfoCard ? new Vector2(52, 52) : new Vector2(48, 48),
-            SizeFlagsHorizontal = verticalInfoCard ? SizeFlags.ShrinkCenter : SizeFlags.ShrinkBegin,
+            CustomMinimumSize = new Vector2(48, 48),
+            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        container.AddChild(avatarFrame);
+        row.AddChild(avatarFrame);
 
         var avatar = new TextureRect
         {
@@ -372,17 +373,17 @@ public partial class Table : Control
 
         var metaCol = new VBoxContainer
         {
-            SizeFlagsHorizontal = verticalInfoCard ? SizeFlags.ShrinkCenter : SizeFlags.ExpandFill,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
             MouseFilter = MouseFilterEnum.Ignore,
             Alignment = BoxContainer.AlignmentMode.Center,
         };
-        metaCol.AddThemeConstantOverride("separation", verticalInfoCard ? 2 : 3);
-        container.AddChild(metaCol);
+        metaCol.AddThemeConstantOverride("separation", 3);
+        row.AddChild(metaCol);
 
         var nameBg = new TextureRect
         {
-            CustomMinimumSize = verticalInfoCard ? new Vector2(86, 20) : new Vector2(114, 24),
+            CustomMinimumSize = new Vector2(114, 24),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.Scale,
             MouseFilter = MouseFilterEnum.Ignore,
@@ -393,23 +394,23 @@ public partial class Table : Control
         var nameLabel = new Label
         {
             MouseFilter = MouseFilterEnum.Ignore,
-            HorizontalAlignment = verticalInfoCard ? HorizontalAlignment.Center : HorizontalAlignment.Left,
+            HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
             TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
         };
-        nameLabel.AddThemeFontSizeOverride("font_size", verticalInfoCard ? 13 : 15);
+        nameLabel.AddThemeFontSizeOverride("font_size", 15);
         nameLabel.AddThemeColorOverride("font_color", NormalNameColor);
         nameLabel.AddThemeColorOverride("font_outline_color", new Color(0.05f, 0.08f, 0.06f, 0.95f));
         nameLabel.AddThemeConstantOverride("outline_size", 2);
         nameBg.AddChild(nameLabel);
         nameLabel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        nameLabel.OffsetLeft = verticalInfoCard ? 4 : 6;
+        nameLabel.OffsetLeft = 6;
         nameLabel.OffsetRight = -4;
 
         var scoreBg = new TextureRect
         {
-            CustomMinimumSize = verticalInfoCard ? new Vector2(84, 18) : new Vector2(96, 22),
-            SizeFlagsHorizontal = verticalInfoCard ? SizeFlags.ShrinkCenter : SizeFlags.ShrinkBegin,
+            CustomMinimumSize = new Vector2(96, 22),
+            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.Scale,
             MouseFilter = MouseFilterEnum.Ignore,
@@ -424,7 +425,7 @@ public partial class Table : Control
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        scoreLabel.AddThemeFontSizeOverride("font_size", verticalInfoCard ? 13 : 15);
+        scoreLabel.AddThemeFontSizeOverride("font_size", 15);
         scoreLabel.AddThemeColorOverride("font_color", ScoreTextColor);
         scoreLabel.AddThemeColorOverride("font_outline_color", ScoreOutlineColor);
         scoreLabel.AddThemeConstantOverride("outline_size", 3);
@@ -531,6 +532,7 @@ public partial class Table : Control
         ClearChildren(container);
         _handWidgets.Clear();
 
+        int horzSpacer = DrawGapPixels - HorzHandSeparation;
         if (state.ViewerSeat == byte.MaxValue)
         {
             // 观战视角：全知显示 0 号位正面倒牌，身份盲显示 0 号位牌背。
@@ -541,7 +543,7 @@ public partial class Table : Control
                 {
                     if (hasDrawGap && index == player0.HandTiles.Count - 1)
                     {
-                        container.AddChild(CreateHorizontalSpacer(DrawGapPixels));
+                        container.AddChild(CreateHorizontalSpacer(horzSpacer));
                     }
 
                     TileView tile = player0.HandTiles[index];
@@ -550,8 +552,14 @@ public partial class Table : Control
             }
             else
             {
+                bool hasDrawGap = player0.HasDrawnTile && player0.HandCount >= 2;
                 for (int index = 0; index < player0.HandCount; index++)
                 {
+                    if (hasDrawGap && index == player0.HandCount - 1)
+                    {
+                        container.AddChild(CreateHorizontalSpacer(horzSpacer));
+                    }
+
                     container.AddChild(CreateTileNode(0, TileSpritePose.BackStanding, BackPlaceholderType, SelfSpectatorTileSize));
                 }
             }
@@ -564,7 +572,7 @@ public partial class Table : Control
         {
             if (drawGap && index == state.Hand.Count - 1)
             {
-                container.AddChild(CreateHorizontalSpacer(DrawGapPixels));
+                container.AddChild(CreateHorizontalSpacer(horzSpacer));
             }
 
             HandTileView tile = state.Hand[index];
@@ -581,11 +589,15 @@ public partial class Table : Control
 
         bool vertical = relativeSeat is 1 or 3;
         bool hasFaceUp = player.HandTiles.Count > 0;
+        int separation = vertical
+            ? (hasFaceUp ? SideFlatSeparation : SideBackSeparation)
+            : HorzHandSeparation;
         if (vertical)
         {
-            container.AddThemeConstantOverride("separation", hasFaceUp ? -14 : -32);
+            container.AddThemeConstantOverride("separation", separation);
         }
 
+        int spacerExtent = DrawGapPixels - separation;
         if (hasFaceUp)
         {
             Vector2 size = vertical ? SideFlatTileSize : TopHandTileSize;
@@ -594,7 +606,7 @@ public partial class Table : Control
             {
                 if (drawGap && index == player.HandTiles.Count - 1)
                 {
-                    container.AddChild(vertical ? CreateVerticalSpacer(DrawGapPixels) : CreateHorizontalSpacer(DrawGapPixels));
+                    container.AddChild(vertical ? CreateVerticalSpacer(spacerExtent) : CreateHorizontalSpacer(spacerExtent));
                 }
 
                 TileView tile = player.HandTiles[index];
@@ -604,8 +616,14 @@ public partial class Table : Control
         else
         {
             Vector2 size = vertical ? SideBackTileSize : TopHandTileSize;
+            bool drawGap = player.HasDrawnTile && player.HandCount >= 2;
             for (int index = 0; index < player.HandCount; index++)
             {
+                if (drawGap && index == player.HandCount - 1)
+                {
+                    container.AddChild(vertical ? CreateVerticalSpacer(spacerExtent) : CreateHorizontalSpacer(spacerExtent));
+                }
+
                 container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.BackStanding, BackPlaceholderType, size));
             }
         }
@@ -653,8 +671,40 @@ public partial class Table : Control
         ushort? lastDiscardTileId)
     {
         ClearChildren(container);
-        bool vertical = relativeSeat is 1 or 3;
-        if (!vertical)
+        if (relativeSeat == 0)
+        {
+            int rowCount = (discards.Count + HorzDiscardTilesPerRow - 1) / HorzDiscardTilesPerRow;
+            for (int rowIndex = 0; rowIndex < rowCount; rowIndex++)
+            {
+                var row = new HBoxContainer
+                {
+                    MouseFilter = MouseFilterEnum.Ignore,
+                    Alignment = BoxContainer.AlignmentMode.Begin,
+                };
+                row.AddThemeConstantOverride("separation", HorzHandSeparation);
+                container.AddChild(row);
+                container.MoveChild(row, 0);
+
+                int start = rowIndex * HorzDiscardTilesPerRow;
+                int end = Math.Min(discards.Count, start + HorzDiscardTilesPerRow);
+                for (int index = start; index < end; index++)
+                {
+                    TileView tile = discards[index];
+                    bool isLast = lastDiscardTileId is { } lastId && tile.Id == lastId;
+                    row.AddChild(CreateTileNode(
+                        relativeSeat,
+                        TileSpritePose.Flat,
+                        tile.Type,
+                        HorzFlatTileSize,
+                        tile.IsJoker,
+                        showDiscardMarker: isLast));
+                }
+            }
+
+            return;
+        }
+
+        if (relativeSeat == 2)
         {
             for (int index = 0; index < discards.Count; index++)
             {
@@ -1030,6 +1080,7 @@ public partial class Table : Control
         && current.IsOnline == next.IsOnline
         && current.AvatarId == next.AvatarId
         && current.LastDrawnTileId == next.LastDrawnTileId
+        && current.HasDrawnTile == next.HasDrawnTile
         && SameTiles(current.Melds, next.Melds)
         && SameMeldGroups(current.MeldGroups, next.MeldGroups)
         && SameTiles(current.Discards, next.Discards)

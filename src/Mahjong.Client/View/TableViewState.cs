@@ -38,7 +38,8 @@ public sealed record PlayerView(
     bool IsOnline,
     ushort AvatarId = 1,
     IReadOnlyList<MeldGroupView>? MeldGroups = null,
-    ushort? LastDrawnTileId = null);
+    ushort? LastDrawnTileId = null,
+    bool HasDrawnTile = false);
 
 /// <summary>自己手牌的展示项：展示序号与手牌域真实槽位分离，提交命令必须用 <see cref="HandSlot"/>。</summary>
 public readonly record struct HandTileView(

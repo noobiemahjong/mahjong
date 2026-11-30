@@ -90,7 +90,8 @@ public sealed class ReplayView
                 seatState == (byte)SeatState.Online,
                 (ushort)(seat + 1),
                 _core.MeldGroupsOf(seat),
-                _core.LastDrawnTileIdOf(seat));
+                _core.LastDrawnTileIdOf(seat),
+                _core.HasDrawnTileOf(seat));
         }
 
         return new TableViewState(

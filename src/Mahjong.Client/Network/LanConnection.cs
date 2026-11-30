@@ -94,11 +94,32 @@ public sealed class LanConnection : IAsyncDisposable
         _token = _cts.Token;
         _heartbeat = new HeartbeatMonitor(_clock);
 
-        // Batch 解码必须用本连接所属流的视角：座位流看他座手牌是 2 字节降级形态，
-        // 观战流同样只见张数；用全景策略解码会按全量长度读、直接判坏帧。
+        // Batch 解码必须用本连接所属流的视角：座位流看他座手牌是 2 字节降级形态；
+        // 全知观战（Welcome.Settings omniscientSpectator=1）连全景流，用 ForPanorama 解码；身份盲观战用 ForSpectator。
+        IsOmniscientSpectator = SelfSeat == SpectatorSeat && ReadOmniscientSetting(welcome.Settings);
         _visibility = SelfSeat == SpectatorSeat
-            ? VisibilityPolicy.ForSpectator()
+            ? (IsOmniscientSpectator ? VisibilityPolicy.ForPanorama() : VisibilityPolicy.ForSpectator())
             : VisibilityPolicy.ForSeat(SelfSeat);
+    }
+
+    private static bool ReadOmniscientSetting(IReadOnlyList<WelcomeSetting>? settings)
+    {
+        if (settings is null)
+        {
+            return false;
+        }
+
+        for (int index = 0; index < settings.Count; index++)
+        {
+            WelcomeSetting entry = settings[index];
+            if (string.Equals(entry.Key, "omniscientSpectator", StringComparison.Ordinal))
+            {
+                return string.Equals(entry.Value, "1", StringComparison.Ordinal)
+                    || string.Equals(entry.Value, "true", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        return false;
     }
 
     /// <summary>读循环已结束；参数是关闭原因（<see cref="DesyncReason"/>/<see cref="ProtocolErrorReason"/> 等）。</summary>
@@ -110,6 +131,9 @@ public sealed class LanConnection : IAsyncDisposable
 
     /// <summary>本连接座位 0–3；观战为 255。</summary>
     public byte SelfSeat => _welcome.SelfSeat;
+
+    /// <summary>是否为全知观战（<c>SelfSeat == 255</c> 且 <c>Welcome.Settings</c> 含 <c>omniscientSpectator=1</c>，T-4 §3/§6）。</summary>
+    public bool IsOmniscientSpectator { get; }
 
     /// <summary>逻辑 tick 频率（Welcome 的 tickRate）。</summary>
     public int TickRate => _welcome.TickRate;

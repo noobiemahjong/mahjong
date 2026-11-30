@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://UI/Spectator.cs" id="1_spec"]
+
+[node name="Spectator" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_spec")
+
+[node name="SpectatorBanner" type="Label" parent="."]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 24.0
+offset_right = 640.0
+offset_bottom = 64.0
+theme_override_font_sizes/font_size = 24
+text = "全知观战"
+
+[node name="StatusLine" type="Label" parent="."]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 80.0
+offset_right = 1240.0
+offset_bottom = 120.0
+theme_override_font_sizes/font_size = 16
+text = "观战中（只读）"

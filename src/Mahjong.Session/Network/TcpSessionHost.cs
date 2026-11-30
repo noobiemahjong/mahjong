@@ -534,6 +534,41 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         {
             BroadcastLobbyState();
         }
+        else if (decision.Role == HandshakeRoles.Spectator && _session is { IsStarted: true } playingSession)
+        {
+            // T-4 §4/C6：局中观战 Welcome 后直接从 seq 1 全量重放到 snapshotLastSeq，末尾补一次权威大厅态，
+            // 后续实时帧（Seq > snapshotLastSeq）同写队列续接，无交错、无缺口、无重复。
+            ReplaySpectatorFromSeq1(connection, playingSession);
+        }
+    }
+
+    private void ReplaySpectatorFromSeq1(HostedConnection connection, GameSession session)
+    {
+        ISessionStream? stream = StreamFor(session, connection);
+        if (stream is null)
+        {
+            return;
+        }
+
+        long snapshotLastSeq = stream.LastSeq;
+        IReadOnlyList<StreamFrame> history = stream.GetFramesFrom(1);
+        if (!EnqueueBatches(connection, history, snapshotLastSeq))
+        {
+            return;
+        }
+
+        connection.LastSentSeq = snapshotLastSeq;
+        EnqueueLobbyStateSync(connection);
+    }
+
+    private void EnqueueLobbyStateSync(HostedConnection connection)
+    {
+        LobbyStatePayload payload = _lobby.Snapshot;
+        Span<byte> frame = stackalloc byte[FrameCodec.HeaderBytes + SyncEncoder.KindBytes + LobbyStatePayload.PayloadBytes];
+        Span<byte> body = stackalloc byte[LobbyStatePayload.PayloadBytes];
+        payload.WriteTo(body);
+        int length = SyncEncoder.Write(frame, SyncKinds.Lobby, body);
+        TryEnqueueOutbound(connection, frame[..length]);
     }
 
     /// <summary>
@@ -601,6 +636,14 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     /// </summary>
     private void PumpIngress(HostedConnection connection, in InboundFrame frame)
     {
+        // T-4 §5/C5：观战无座位绑定，上行只允许 Ping 与 Ack；Command/Resume/二次 Hello 一律断开并记端点+原因，不 Submit、不回 Reject。
+        if (connection.Seat == UnboundSeat && frame.Type is not (FrameTypes.Ping or FrameTypes.Ack))
+        {
+            _log($"session-host: spectator read-only violation endpoint={connection.Connection.RemoteEndPoint} frameType=0x{frame.Type:X2} reason=spectator-read-only");
+            _requests.Writer.TryWrite(HostRequest.Close(connection.Id, "spectator-read-only"));
+            return;
+        }
+
         switch (frame.Type)
         {
             case FrameTypes.Command:
@@ -877,8 +920,10 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
 
         foreach (HostedConnection connection in _connections.Values)
         {
+            // T-4 §4/C6：Sync kind 2 为座位定向状态快照，不进观战队列（观战侧取流内 SeatStateChanged 0x19）。
             if (!connection.Closed
                 && connection.HandshakeComplete
+                && connection.Seat < SeatDirectory.SeatCount
                 && !connection.AwaitingResume
                 && connection.Id != excludeConnectionId)
             {

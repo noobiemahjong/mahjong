@@ -215,26 +215,29 @@ public sealed class LiveView
 
     /// <summary>
     /// 投影一帧：视角 0–3 按相对座位旋转（下标 = <c>(seat − viewerSeat + 4) % 4</c>），
-    /// 自己手牌取展示序、按钮取本座请求的 <c>Allowed</c>；<see cref="NeedsResync"/> 期间无可用动作且状态行为「同步中」。
+    /// 自己手牌取展示序、按钮取本座请求的 <c>Allowed</c>；视角 255（观战，T-4 §3）不旋转、不索引 <c>Players[255]</c>、
+    /// 无自己手牌与按钮（只读），身份盲观战的 <c>HandTiles</c> 恒空，全知观战由全景流自然填充。
+    /// <see cref="NeedsResync"/> 期间无可用动作且状态行为「同步中」。
     /// </summary>
-    /// <param name="viewerSeat">视角座位 0–3；观战（255）归 T-4，不在此处渲染。</param>
+    /// <param name="viewerSeat">视角座位 0–3，或 255 表示观战。</param>
     /// <returns>本帧的只读牌桌快照。</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="viewerSeat"/> 不在 0–3。</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="viewerSeat"/> 不在 0–3 且不等于 255。</exception>
     public TableViewState Build(byte viewerSeat)
     {
-        if (viewerSeat >= SeatCount)
+        bool isSpectator = viewerSeat == byte.MaxValue;
+        if (!isSpectator && viewerSeat >= SeatCount)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(viewerSeat),
                 viewerSeat,
-                "实时视图只支持 0–3 视角；观战（255）归 T-4。");
+                "实时视图视角必须是 0–3 或 255（观战）。");
         }
 
         _viewerSeat = viewerSeat;
         var players = new PlayerView[SeatCount];
         for (byte seat = 0; seat < SeatCount; seat++)
         {
-            int relativeSeat = (seat - viewerSeat + SeatCount) % SeatCount;
+            int relativeSeat = isSpectator ? seat : (seat - viewerSeat + SeatCount) % SeatCount;
             byte seatState = _core.SeatStateOf(seat);
             players[relativeSeat] = new PlayerView(
                 seat,
@@ -257,9 +260,9 @@ public sealed class LiveView
             viewerSeat,
             _core.WallCount,
             players,
-            SelfHand,
+            isSpectator ? Array.Empty<HandTileView>() : SelfHand,
             null,
-            EnabledActions(),
+            isSpectator ? NoActions : EnabledActions(),
             NeedsResync ? ResyncStatusLine : _core.StatusLine);
     }
 

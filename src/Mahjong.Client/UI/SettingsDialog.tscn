@@ -1,17 +1,110 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://UI/SettingsDialog.cs" id="1_dialog"]
 [ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
-[ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_settings_close.png" id="3_close"]
+[ext_resource type="Script" path="res://UI/ToggleSwitch.cs" id="3_toggle"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_Dialog"]
+bg_color = Color(0.086, 0.165, 0.141, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.788, 0.643, 0.361, 0.92)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
+shadow_color = Color(0, 0, 0, 0.48)
+shadow_size = 24
+shadow_offset = Vector2(0, 8)
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_Header"]
+bg_color = Color(0.063, 0.125, 0.106, 1)
+border_width_bottom = 1
+border_color = Color(0.788, 0.643, 0.361, 0.38)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_Card"]
+content_margin_left = 20.0
+content_margin_top = 18.0
+content_margin_right = 20.0
+content_margin_bottom = 18.0
+bg_color = Color(0.114, 0.208, 0.18, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.204, 0.345, 0.298, 0.85)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_Row"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.082, 0.157, 0.133, 0.92)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.173, 0.302, 0.259, 0.7)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_Segmented"]
+content_margin_left = 4.0
+content_margin_top = 4.0
+content_margin_right = 4.0
+content_margin_bottom = 4.0
+bg_color = Color(0.063, 0.125, 0.106, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2, 0.34, 0.29, 0.85)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_AvatarTray"]
+content_margin_left = 10.0
+content_margin_top = 10.0
+content_margin_right = 10.0
+content_margin_bottom = 10.0
+bg_color = Color(0.075, 0.145, 0.122, 0.95)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.18, 0.31, 0.267, 0.8)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_AccentBar"]
+bg_color = Color(0.898, 0.737, 0.4, 1)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
 
 [node name="SettingsDialog" type="Control"]
-theme = ExtResource("2_theme")
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme = ExtResource("2_theme")
 script = ExtResource("1_dialog")
 
 [node name="Dimmer" type="ColorRect" parent="."]
@@ -22,7 +115,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0, 0, 0, 0.55)
+color = Color(0.03, 0.06, 0.05, 0.72)
 
 [node name="Center" type="CenterContainer" parent="."]
 layout_mode = 1
@@ -35,145 +128,361 @@ mouse_filter = 2
 
 [node name="Panel" type="PanelContainer" parent="Center"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(720, 0)
+custom_minimum_size = Vector2(960, 0)
 layout_mode = 2
-theme_type_variation = &"SettingsPanel"
+theme_override_styles/panel = SubResource("StyleBox_Dialog")
 
-[node name="Margin" type="MarginContainer" parent="Center/Panel"]
+[node name="Root" type="VBoxContainer" parent="Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="HeaderBar" type="PanelContainer" parent="Center/Panel/Root"]
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBox_Header")
+
+[node name="HeaderMargin" type="MarginContainer" parent="Center/Panel/Root/HeaderBar"]
 layout_mode = 2
 theme_override_constants/margin_left = 24
 theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 8
 
-[node name="Rows" type="VBoxContainer" parent="Center/Panel/Margin"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="Header" type="HBoxContainer" parent="Center/Panel/Margin/Rows"]
+[node name="Header" type="HBoxContainer" parent="Center/Panel/Root/HeaderBar/HeaderMargin"]
 layout_mode = 2
 
-[node name="Spacer" type="Control" parent="Center/Panel/Margin/Rows/Header"]
+[node name="Spacer" type="Control" parent="Center/Panel/Root/HeaderBar/HeaderMargin/Header"]
 custom_minimum_size = Vector2(38, 0)
 layout_mode = 2
 
-[node name="Title" type="Label" parent="Center/Panel/Margin/Rows/Header"]
+[node name="Title" type="Label" parent="Center/Panel/Root/HeaderBar/HeaderMargin/Header"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"TitleLabel"
-theme_override_colors/font_color = Color(0.32, 0.18, 0.08, 1)
-text = "设置"
+theme_override_colors/font_color = Color(0.965, 0.902, 0.745, 1)
+theme_override_font_sizes/font_size = 28
+text = "游戏设置"
 horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="CloseButton" type="TextureButton" parent="Center/Panel/Margin/Rows/Header"]
+[node name="CloseButton" type="Button" parent="Center/Panel/Root/HeaderBar/HeaderMargin/Header"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(38, 38)
 layout_mode = 2
 size_flags_vertical = 4
-texture_normal = ExtResource("3_close")
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.92, 0.95, 0.93, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 20
+text = "✕"
 
-[node name="ToggleRow" type="HBoxContainer" parent="Center/Panel/Margin/Rows"]
+[node name="BodyMargin" type="MarginContainer" parent="Center/Panel/Root"]
 layout_mode = 2
-theme_override_constants/separation = 32
-alignment = 1
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 14
 
-[node name="MusicToggle" type="CheckButton" parent="Center/Panel/Margin/Rows/ToggleRow"]
+[node name="Columns" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="AudioCard" type="PanelContainer" parent="Center/Panel/Root/BodyMargin/Columns"]
+custom_minimum_size = Vector2(400, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/panel = SubResource("StyleBox_Card")
+
+[node name="AudioRows" type="VBoxContainer" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="AudioHeading" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Bar" type="Panel" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/AudioHeading"]
+custom_minimum_size = Vector2(4, 20)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("StyleBox_AccentBar")
+
+[node name="Label" type="Label" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/AudioHeading"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.941, 0.867, 0.659, 1)
+theme_override_font_sizes/font_size = 20
+text = "音频与语音"
+
+[node name="MusicRow" type="PanelContainer" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBox_Row")
+
+[node name="HBox" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/MusicRow"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="MusicLabel" type="Label" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/MusicRow/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.918, 0.949, 0.933, 1)
+theme_override_font_sizes/font_size = 18
+text = "背景音乐"
+
+[node name="MusicState" type="Label" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/MusicRow/HBox"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "音乐"
+theme_override_colors/font_color = Color(0.322, 0.82, 0.588, 1)
+theme_override_font_sizes/font_size = 15
+text = "开启"
 
-[node name="SoundToggle" type="CheckButton" parent="Center/Panel/Margin/Rows/ToggleRow"]
+[node name="MusicToggle" type="BaseButton" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/MusicRow/HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(58, 30)
+layout_mode = 2
+size_flags_vertical = 4
+toggle_mode = true
+script = ExtResource("3_toggle")
+
+[node name="SoundRow" type="PanelContainer" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBox_Row")
+
+[node name="HBox" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/SoundRow"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="SoundLabel" type="Label" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/SoundRow/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.918, 0.949, 0.933, 1)
+theme_override_font_sizes/font_size = 18
+text = "游戏音效"
+
+[node name="SoundState" type="Label" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/SoundRow/HBox"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "音效"
+theme_override_colors/font_color = Color(0.322, 0.82, 0.588, 1)
+theme_override_font_sizes/font_size = 15
+text = "开启"
 
-[node name="MasterRow" type="HBoxContainer" parent="Center/Panel/Margin/Rows"]
+[node name="SoundToggle" type="BaseButton" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/SoundRow/HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(58, 30)
+layout_mode = 2
+size_flags_vertical = 4
+toggle_mode = true
+script = ExtResource("3_toggle")
+
+[node name="MasterBlock" type="VBoxContainer" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Top" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/MasterBlock"]
 layout_mode = 2
 
-[node name="MasterLabel" type="Label" parent="Center/Panel/Margin/Rows/MasterRow"]
-custom_minimum_size = Vector2(120, 0)
+[node name="MasterLabel" type="Label" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/MasterBlock/Top"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.32, 0.18, 0.08, 1)
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.918, 0.949, 0.933, 1)
+theme_override_font_sizes/font_size = 18
 text = "主音量"
 
-[node name="MasterSlider" type="HSlider" parent="Center/Panel/Margin/Rows/MasterRow"]
+[node name="MasterValue" type="Label" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/MasterBlock/Top"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.953, 0.812, 0.478, 1)
+theme_override_font_sizes/font_size = 18
+text = "80%"
+horizontal_alignment = 2
+
+[node name="MasterSlider" type="HSlider" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/MasterBlock"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 28)
 layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
+focus_mode = 0
+mouse_default_cursor_shape = 2
 step = 1.0
 value = 80.0
 
-[node name="SfxRow" type="HBoxContainer" parent="Center/Panel/Margin/Rows"]
+[node name="SfxBlock" type="VBoxContainer" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Top" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/SfxBlock"]
 layout_mode = 2
 
-[node name="SfxLabel" type="Label" parent="Center/Panel/Margin/Rows/SfxRow"]
-custom_minimum_size = Vector2(120, 0)
+[node name="SfxLabel" type="Label" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/SfxBlock/Top"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.32, 0.18, 0.08, 1)
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.918, 0.949, 0.933, 1)
+theme_override_font_sizes/font_size = 18
 text = "音效音量"
 
-[node name="SfxSlider" type="HSlider" parent="Center/Panel/Margin/Rows/SfxRow"]
+[node name="SfxValue" type="Label" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/SfxBlock/Top"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.953, 0.812, 0.478, 1)
+theme_override_font_sizes/font_size = 18
+text = "80%"
+horizontal_alignment = 2
+
+[node name="SfxSlider" type="HSlider" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/SfxBlock"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 28)
 layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
+focus_mode = 0
+mouse_default_cursor_shape = 2
 step = 1.0
 value = 80.0
 
-[node name="GenderRow" type="HBoxContainer" parent="Center/Panel/Margin/Rows"]
+[node name="GenderBlock" type="VBoxContainer" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows"]
 layout_mode = 2
+theme_override_constants/separation = 8
 
-[node name="GenderLabel" type="Label" parent="Center/Panel/Margin/Rows/GenderRow"]
-custom_minimum_size = Vector2(120, 0)
+[node name="GenderLabel" type="Label" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/GenderBlock"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.32, 0.18, 0.08, 1)
-text = "语音"
+theme_override_colors/font_color = Color(0.918, 0.949, 0.933, 1)
+theme_override_font_sizes/font_size = 18
+text = "语音播报"
 
-[node name="GenderOption" type="OptionButton" parent="Center/Panel/Margin/Rows/GenderRow"]
+[node name="GenderShell" type="PanelContainer" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/GenderBlock"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBox_Segmented")
+
+[node name="GenderOption" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/GenderBlock/GenderShell"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="FemaleButton" type="Button" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/GenderBlock/GenderShell/GenderOption"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
 size_flags_horizontal = 3
-item_count = 2
-popup/item_0/text = "女声"
-popup/item_0/id = 0
-popup/item_1/text = "男声"
-popup/item_1/id = 1
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 18
+text = "女声"
 
-[node name="NameRow" type="HBoxContainer" parent="Center/Panel/Margin/Rows"]
+[node name="MaleButton" type="Button" parent="Center/Panel/Root/BodyMargin/Columns/AudioCard/AudioRows/GenderBlock/GenderShell/GenderOption"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 18
+text = "男声"
 
-[node name="NameLabel" type="Label" parent="Center/Panel/Margin/Rows/NameRow"]
-custom_minimum_size = Vector2(120, 0)
+[node name="ProfileCard" type="PanelContainer" parent="Center/Panel/Root/BodyMargin/Columns"]
+custom_minimum_size = Vector2(470, 0)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.32, 0.18, 0.08, 1)
-text = "昵称"
+size_flags_horizontal = 3
+theme_override_styles/panel = SubResource("StyleBox_Card")
 
-[node name="NameInput" type="LineEdit" parent="Center/Panel/Margin/Rows/NameRow"]
+[node name="ProfileRows" type="VBoxContainer" parent="Center/Panel/Root/BodyMargin/Columns/ProfileCard"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="ProfileHeading" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/Columns/ProfileCard/ProfileRows"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Bar" type="Panel" parent="Center/Panel/Root/BodyMargin/Columns/ProfileCard/ProfileRows/ProfileHeading"]
+custom_minimum_size = Vector2(4, 20)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("StyleBox_AccentBar")
+
+[node name="Label" type="Label" parent="Center/Panel/Root/BodyMargin/Columns/ProfileCard/ProfileRows/ProfileHeading"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.941, 0.867, 0.659, 1)
+theme_override_font_sizes/font_size = 20
+text = "玩家档案"
+
+[node name="IdentityRow" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/Columns/ProfileCard/ProfileRows"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="PreviewFrame" type="PanelContainer" parent="Center/Panel/Root/BodyMargin/Columns/ProfileCard/ProfileRows/IdentityRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(68, 68)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="PreviewAvatar" type="TextureRect" parent="Center/Panel/Root/BodyMargin/Columns/ProfileCard/ProfileRows/IdentityRow/PreviewFrame"]
 unique_name_in_owner = true
 layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="NameBox" type="VBoxContainer" parent="Center/Panel/Root/BodyMargin/Columns/ProfileCard/ProfileRows/IdentityRow"]
+layout_mode = 2
 size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 6
+
+[node name="NameLabel" type="Label" parent="Center/Panel/Root/BodyMargin/Columns/ProfileCard/ProfileRows/IdentityRow/NameBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.71, 0.81, 0.769, 1)
+theme_override_font_sizes/font_size = 15
+text = "玩家昵称（最多 16 字）"
+
+[node name="NameInput" type="LineEdit" parent="Center/Panel/Root/BodyMargin/Columns/ProfileCard/ProfileRows/IdentityRow/NameBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.957, 0.973, 0.965, 1)
+theme_override_colors/font_placeholder_color = Color(0.52, 0.64, 0.59, 1)
+theme_override_colors/caret_color = Color(0.953, 0.812, 0.478, 1)
+theme_override_font_sizes/font_size = 20
 placeholder_text = "玩家"
 max_length = 16
 
-[node name="AvatarLabel" type="Label" parent="Center/Panel/Margin/Rows"]
+[node name="AvatarLabel" type="Label" parent="Center/Panel/Root/BodyMargin/Columns/ProfileCard/ProfileRows"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.32, 0.18, 0.08, 1)
-text = "头像"
+theme_override_colors/font_color = Color(0.71, 0.81, 0.769, 1)
+theme_override_font_sizes/font_size = 15
+text = "选择头像"
 
-[node name="AvatarGrid" type="GridContainer" parent="Center/Panel/Margin/Rows"]
+[node name="AvatarTray" type="PanelContainer" parent="Center/Panel/Root/BodyMargin/Columns/ProfileCard/ProfileRows"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBox_AvatarTray")
+
+[node name="AvatarGrid" type="GridContainer" parent="Center/Panel/Root/BodyMargin/Columns/ProfileCard/ProfileRows/AvatarTray"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 4
-theme_override_constants/h_separation = 10
-theme_override_constants/v_separation = 6
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
 columns = 6
 
-[node name="VersionLabel" type="Label" parent="Center/Panel/Margin/Rows"]
+[node name="FooterMargin" type="MarginContainer" parent="Center/Panel/Root"]
+layout_mode = 2
+theme_override_constants/margin_left = 26
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 26
+theme_override_constants/margin_bottom = 14
+
+[node name="Footer" type="HBoxContainer" parent="Center/Panel/Root/FooterMargin"]
+layout_mode = 2
+
+[node name="HintLabel" type="Label" parent="Center/Panel/Root/FooterMargin/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.51, 0.65, 0.6, 1)
+theme_override_font_sizes/font_size = 15
+text = "所有修改实时生效并自动保存"
+
+[node name="VersionLabel" type="Label" parent="Center/Panel/Root/FooterMargin/Footer"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.32, 0.18, 0.08, 1)
+theme_override_colors/font_color = Color(0.61, 0.74, 0.69, 1)
+theme_override_font_sizes/font_size = 15
+text = "版本 0.2.5"
 horizontal_alignment = 2
-text = "版本"

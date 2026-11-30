@@ -1,0 +1,40 @@
+using Godot;
+using Mahjong.Session.Settings;
+
+namespace Mahjong.Client.Settings;
+
+/// <summary>
+/// 进程级玩家设置：首次访问时从 <c>user://settings.json</c> 加载，之后在内存里持有；
+/// <see cref="Update"/> 规范化、落盘并通知订阅方（音频总线、昵称显示）。
+/// 所有访问都在主线程；联机线程读取 <see cref="Current"/> 只得到不可变快照。
+/// </summary>
+public static class ClientSettings
+{
+    /// <summary>设置文件的 Godot 虚拟路径。</summary>
+    public const string UserPath = "user://settings.json";
+
+    private static ClientSettingsData? s_current;
+
+    /// <summary>设置变更后触发，参数为规范化后的新值。</summary>
+    public static event Action<ClientSettingsData>? Changed;
+
+    /// <summary>当前设置快照；读取失败时已回退默认值，绝不抛出。</summary>
+    public static ClientSettingsData Current => s_current ??= ClientSettingsStore.Load(DiskPath(), Log);
+
+    /// <summary>
+    /// 应用一次修改：规范化、立即写盘、触发 <see cref="Changed"/>。写盘失败只记日志，内存值仍生效。
+    /// </summary>
+    /// <param name="change">基于当前值产生新值。</param>
+    public static void Update(Func<ClientSettingsData, ClientSettingsData> change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        ClientSettingsData next = change(Current).Normalize();
+        s_current = next;
+        ClientSettingsStore.Save(DiskPath(), next, Log);
+        Changed?.Invoke(next);
+    }
+
+    private static string DiskPath() => ProjectSettings.GlobalizePath(UserPath);
+
+    private static void Log(string line) => GD.Print(line);
+}

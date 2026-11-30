@@ -3,8 +3,10 @@ using RandomNumberGenerator = System.Security.Cryptography.RandomNumberGenerator
 using Godot;
 using Mahjong.Core.Content;
 using Mahjong.Core.Protocol;
+using Mahjong.Client.Settings;
 using Mahjong.Session.Network;
 using Mahjong.Session.Network.Discovery;
+using Mahjong.Session.Settings;
 
 namespace Mahjong.Client.Network;
 
@@ -189,8 +191,9 @@ public sealed class NetworkLobby : IAsyncDisposable
 
         // 在途加入随本实例释放一起取消：场景退出后不再打印 LAN JOINED、也不再起读循环。
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _token);
+        ClientSettingsData profile = ClientSettings.Current;
         RoomJoinResult result = await _joiner
-            .JoinAsync(candidate, new RoomJoinRequest(LanJoinOptions.DefaultPlayerName, password, 0, Role), linked.Token)
+            .JoinAsync(candidate, new RoomJoinRequest(profile.PlayerName, password, profile.AvatarId, Role), linked.Token)
             .ConfigureAwait(false);
 
         // 加入与释放竞争时以本端取消为准：交还连接所有权，不进入已释放的读循环。

@@ -1,0 +1,86 @@
+using Mahjong.Core.Content;
+using Mahjong.Session.Settings;
+using Mahjong.Tests.Support;
+using Xunit;
+
+namespace Mahjong.Tests.Content;
+
+/// <summary>客户端设置读写、规范化与 83 条音轨路径映射；不引用 Godot。</summary>
+public sealed class ClientSettingsAndAudioMapTests
+{
+    private static readonly string[] Genders = ["female", "male"];
+
+    private static string TempFile() =>
+        Path.Combine(Path.GetTempPath(), "mahjong-settings-" + Guid.NewGuid().ToString("N"), "settings.json");
+
+    [Fact]
+    public void SettingsRoundTrip_PreservesAllFieldsAndNormalizesInvalidValues()
+    {
+        string path = TempFile();
+        var original = new ClientSettingsData(false, false, 0.25f, 0.5f, "male", "小明", 7);
+        Assert.True(ClientSettingsStore.Save(path, original));
+        Assert.Equal(original, ClientSettingsStore.Load(path));
+
+        var dirty = new ClientSettingsData(true, true, 3f, -1f, "robot", "  " + new string('名', 40) + "  ", 99);
+        Assert.True(ClientSettingsStore.Save(path, dirty));
+        var loaded = ClientSettingsStore.Load(path);
+        Assert.Equal(1f, loaded.MasterVolume);
+        Assert.Equal(0f, loaded.SfxVolume);
+        Assert.Equal("female", loaded.VoiceGender);
+        Assert.Equal(new string('名', 16), loaded.PlayerName);
+        Assert.Equal((ushort)1, loaded.AvatarId);
+
+        Assert.Equal("玩家", new ClientSettingsData(PlayerName: "   ").Normalize().PlayerName);
+        Assert.Equal((ushort)1, new ClientSettingsData(AvatarId: 0).Normalize().AvatarId);
+        Assert.Equal((ushort)18, new ClientSettingsData(AvatarId: 18).Normalize().AvatarId);
+        Assert.Equal(0.8f, new ClientSettingsData(MasterVolume: float.NaN).Normalize().MasterVolume);
+    }
+
+    [Fact]
+    public void SettingsCorruptJson_FallsBackToDefaultsWithoutThrowing()
+    {
+        var logs = new List<string>();
+        string missing = TempFile();
+        Assert.Equal(new ClientSettingsData(), ClientSettingsStore.Load(missing, logs.Add));
+        Assert.Single(logs);
+
+        string corrupt = TempFile();
+        Directory.CreateDirectory(Path.GetDirectoryName(corrupt)!);
+        foreach (string body in new[] { "{ not json", "", "null", "{\"masterVolume\":\"loud\"}", "[1,2]" })
+        {
+            File.WriteAllText(corrupt, body);
+            logs.Clear();
+            Assert.Equal(new ClientSettingsData(), ClientSettingsStore.Load(corrupt, logs.Add));
+            Assert.Single(logs);
+        }
+    }
+
+    [Fact]
+    public void AudioVoicePaths_CoverAll34TilesAnd3SkillsForBothGenders()
+    {
+        var paths = new List<string>();
+        paths.AddRange(Enum.GetValues<BgmKind>().Select(AudioPaths.Bgm));
+        paths.AddRange(Enum.GetValues<SfxKind>().Select(AudioPaths.Sfx));
+        foreach (string gender in Genders)
+        {
+            for (int index = 1; index <= AudioPaths.TileVoiceCount; index++)
+            {
+                paths.Add(AudioPaths.TileVoice(gender, index));
+            }
+
+            paths.AddRange(Enum.GetValues<SkillVoiceKind>().Select(k => AudioPaths.SkillVoice(gender, k)));
+        }
+
+        Assert.Equal(83, paths.Count);
+        Assert.Equal(83, paths.Distinct(StringComparer.Ordinal).Count());
+        foreach (string path in paths)
+        {
+            Assert.True(File.Exists(Path.Combine(RepoPaths.ContentDirectory, path.Replace('/', Path.DirectorySeparatorChar))), $"missing {path}");
+        }
+
+        // 牌种到序号的公式覆盖 1..34 且无重复。
+        var tiles = ContentCatalog.Load(RepoPaths.ContentDirectory).TileTypes;
+        var indices = tiles.Select(AudioPaths.TileVoiceIndex).Order().ToList();
+        Assert.Equal(Enumerable.Range(1, 34), indices);
+    }
+}

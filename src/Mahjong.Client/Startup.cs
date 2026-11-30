@@ -2,7 +2,10 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using Godot;
+using Mahjong.Client.Audio;
 using Mahjong.Client.Network;
+using Mahjong.Client.Settings;
+using Mahjong.Client.UI;
 using Mahjong.Client.View;
 using Mahjong.Core.Content;
 using Mahjong.Core.Content.Tables;
@@ -10,6 +13,7 @@ using Mahjong.Core.Protocol;
 using Mahjong.Core.Rules;
 using Mahjong.Session;
 using Mahjong.Session.Replay;
+using Mahjong.Session.Settings;
 
 namespace Mahjong.Client;
 
@@ -428,12 +432,16 @@ public partial class Startup : Control
         for (int seat = 0; seat < seats.Length; seat++)
         {
             byte seatId = (byte)seat;
+            bool isBot = config.HumanSeat != seatId;
+            ClientSettingsData profile = ClientSettings.Current;
+            // Bot 按座位序固定头像 2/3/4 与名称「电脑1/2/3」；真人座用设置里的昵称与头像。
+            int botOrdinal = seat - (seat > config.HumanSeat ? 1 : 0) + 1;
             seats[seat] = new ReplaySeatInfo(
                 seatId,
                 new byte[ReplayFormat.ContentHashSize],
-                "玩家" + (seat + 1).ToString(CultureInfo.InvariantCulture),
-                0,
-                config.HumanSeat != seatId);
+                isBot ? "电脑" + botOrdinal.ToString(CultureInfo.InvariantCulture) : profile.PlayerName,
+                isBot ? (ushort)(botOrdinal + 1) : profile.AvatarId,
+                isBot);
         }
 
         ReplaySettingsEntry[] settings =
@@ -893,6 +901,8 @@ public partial class Startup : Control
         singleButton.Pressed += OnSinglePressed;
         lanButton.Pressed += OnLanPressed;
         quitButton.Pressed += OnQuitPressed;
+        GetNode<Button>("Menu/SettingsButton").Pressed += () => SettingsDialog.Open(this);
+        AudioManager.Instance?.PlayBgm(BgmKind.MainMenu);
     }
 
     private void OnSinglePressed()

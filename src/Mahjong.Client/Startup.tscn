@@ -31,6 +31,12 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "局域网游玩"
 
+[node name="SettingsButton" type="Button" parent="Menu"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "设置"
+
 [node name="QuitButton" type="Button" parent="Menu"]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2

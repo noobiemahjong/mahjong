@@ -11,12 +11,18 @@ config_version=5
 [application]
 
 config/name="Mahjong"
+config/version="0.2.5"
 run/main_scene="res://Startup.tscn"
 config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
+
+[audio]
+
+buses/default_bus_layout="res://Audio/default_bus_layout.tres"
 
 [autoload]
 
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
+AudioManager="*res://Audio/AudioManager.cs"
 
 [display]
 

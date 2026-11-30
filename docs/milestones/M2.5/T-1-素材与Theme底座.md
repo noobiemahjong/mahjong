@@ -65,7 +65,7 @@ public static class TileArtPaths
 
 | 用例 | 断言点 |
 |---|---|
-| `AllManifestEntries_ExistOnDiskAndCountsMatch` | 三份 `manifest.json`（art/fonts/audio）所有 `target` 文件均存在且计数对齐（284 PNG + 3 JPG / 4 TTF / 83 MP3） |
+| `AllManifestEntries_ExistOnDiskAndCountsMatch` | 三份 `manifest.json`（art/fonts/audio）所有 `target` 文件均存在且计数对齐（278 PNG + 2 JPG / 4 TTF / 83 MP3） |
 | `TileArtPaths_CoversAll34TilesAcross4RelativeSeats` | 34 种 `TileType` × 4 相对座位 × `Standing`/`Flat`/`BackStanding`/`BackFlat` 全部命中实际存在的 PNG |
 | `AvatarPaths_Covers1To18AndClampsOutOfRange` | `1..18` 命中 `avatar01..18.png`，`0`/`19` 安全回退到 `avatar01.png` |
 | `ServerContentManifestHash_RemainsUnchanged` | `ContentCatalog.Load` 校验服务端 `content/manifest.json` 与 `ContentHash` 不受客户端素材影响 |
@@ -83,4 +83,8 @@ public static class TileArtPaths
 
 ## 实施记录
 
-未开工。
+- 素材：`tools/import-client-assets.ps1` 一次性只读复制并生成三份清单（art 280 = 278 PNG + 2 JPG、fonts 4、audio 83）；§1 表逐行相加 PNG 为 277，原文「284」为算术笔误，已改；`ui_game_room_bg.jpg` 实为 PNG 内容，Godot 拒绝扩展名不符，入库目标改为 `.png`，清单 `source` 仍记原名，故 PNG 278、JPG 2。`ninePatch` 取自旧 `.meta` 的 `spriteBorder`，仅作记录；Theme 的边距按贴图尺寸单独设定。
+- 同步：`tools/sync-content.ps1` 以 robocopy 镜像 `tables/ art/ fonts/ audio/` 与顶层 `*.json`，连跑两次退出码 0，`content/manifest.json` 未变。仓内顶层 JSON 实为 `rules/skills/suits/tiles`，同步按目录实际文件而非 §1 列的名字。
+- 映射：`Mahjong.Core.Content.TileArtPaths` / `TileSpritePose`；`Mahjong.Client/View/TileTextureCatalog` 懒加载缓存；`UiFont.Apply` 改读 `MahjongTheme.tres`，不再用系统字体。
+- Theme：`src/Mahjong.Client/Theme/MahjongTheme.tres`，`project.godot` 的 `[gui] theme/custom` 指向它；`CheckButton` 开/关图标按规格取 `ui_blue_toggle`/`ui_toggle_background`，成品开关组合留给 T-2。
+- 验证：`ClientAssetManifestTests` 20 例通过；`dotnet build Mahjong.sln -warnaserror` 0 警告 0 错误。全量 `dotnet test` 1643 例通过；`doc-gate -Fail` 0 errors。C5：Godot MCP `resource_manage load` 打开 `MahjongTheme.tres` 无错误，`default_font` 为 `DFYuanW7-GB2312.ttf`，字号 24。

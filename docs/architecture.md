@@ -47,7 +47,7 @@ Bot 决策也在调度器之外：`SimpleBotPolicy.Decide` 只读 `BotContext`�
 - **Command**：上行命令模型在 `Flow/Commands.cs`；`GameSession.Submit` 复核座位、开放请求、动词位与动作合法性（`Rules/CardAndSkillVerifier`），只记应答，结算在下一 tick 的 `BeginTick`。
 - **ResponseWindow**：`ResponseWindow` 管弃牌响应的开窗、`TrySubmit`/`TryPass`、`Close` 与仲裁，产出 `ResponseResult` 与逐座 `RequestOutcome`；挂接、超时与座位过滤由 `GameSession`/`SessionRequestRegistry` 适配。
 - **Flow/Action**：`Flow/` 下的状态类型、`GameAction`、`ActionScheduler`、`IRequestRegistry`、`RequestGroup` 组成纯 C# 编排层，不引用引擎类型，不读墙钟。
-- **Content**：`ContentCatalog` 校验 4 个 JSON 与 manifest 哈希，`TableCatalog` 读 6 个 `.bytes`，`ContentPaths` 解析内容根；内容目录由调用方显式传入。
+- **Content**：`ContentCatalog` 校验 4 个 JSON 与 manifest 哈希，`TableCatalog` 读 6 个 `.bytes`，`ContentPaths` 解析内容根；内容目录由调用方显式传入；客户端美术/字体/音频清单不进 `contentHash`，见 [Note](../.agents/notes/implemented/feature/2026-11-30-m25t1-client-assets-theme.md)。
 - **Client 投影/输入**：`TableViewState` 由 `TableViewProjection` 只读 `GameSession.State` 生成，按钮启用由 `LocalGame` 按 `ActiveRequests` 计算后传入；`InputRouter.SubmitVerb` 是唯一 `Submit` 调用点，`Table.Render` 不引用 Session 类型。
 - **流私有化**：`RequestOpened` 在流层按 `VisibilityPolicy.CanSeeRequestOpened` 整帧取舍（目标座位与全景各一条，身份盲观战与其他座位无帧），`RequestClosed` 与其余事件仍公开；`GameSession.GetStream` 取 0–3 或 255，观战走 `Streams.ForSpectator()`。
 - **网络专有事件**：`0x1B Reveal` 与 `0x1C HandCount` 走 `StreamEventKind`/`StreamKindMap` 与六流广播，`ReplayRecorder` 在录制面跳过两类型（回放 type = —），`ReplayValidation` 仍识别（旧 `.mjr` 可读）。

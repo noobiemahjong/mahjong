@@ -1,0 +1,22 @@
+[
+  {
+    "source": "Fonts/ACGN-SetoPopGB-Flash.ttf",
+    "target": "fonts/ACGN-SetoPopGB-Flash.ttf",
+    "usage": "font title"
+  },
+  {
+    "source": "Fonts/DFYuanW7-GB2312.ttf",
+    "target": "fonts/DFYuanW7-GB2312.ttf",
+    "usage": "font default"
+  },
+  {
+    "source": "Fonts/Lets-go-Digital.TTF",
+    "target": "fonts/Lets-go-Digital.TTF",
+    "usage": "font timer"
+  },
+  {
+    "source": "Fonts/num.ttf",
+    "target": "fonts/num.ttf",
+    "usage": "font score"
+  }
+]

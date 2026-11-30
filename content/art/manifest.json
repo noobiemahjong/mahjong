@@ -1,0 +1,1498 @@
+[
+  {
+    "source": "Textures/Cards/0/0_11.png",
+    "target": "art/cards/0/0_11.png",
+    "usage": "card seat=0 0_11"
+  },
+  {
+    "source": "Textures/Cards/0/0_12.png",
+    "target": "art/cards/0/0_12.png",
+    "usage": "card seat=0 0_12"
+  },
+  {
+    "source": "Textures/Cards/0/0_13.png",
+    "target": "art/cards/0/0_13.png",
+    "usage": "card seat=0 0_13"
+  },
+  {
+    "source": "Textures/Cards/0/0_14.png",
+    "target": "art/cards/0/0_14.png",
+    "usage": "card seat=0 0_14"
+  },
+  {
+    "source": "Textures/Cards/0/0_15.png",
+    "target": "art/cards/0/0_15.png",
+    "usage": "card seat=0 0_15"
+  },
+  {
+    "source": "Textures/Cards/0/0_16.png",
+    "target": "art/cards/0/0_16.png",
+    "usage": "card seat=0 0_16"
+  },
+  {
+    "source": "Textures/Cards/0/0_17.png",
+    "target": "art/cards/0/0_17.png",
+    "usage": "card seat=0 0_17"
+  },
+  {
+    "source": "Textures/Cards/0/0_18.png",
+    "target": "art/cards/0/0_18.png",
+    "usage": "card seat=0 0_18"
+  },
+  {
+    "source": "Textures/Cards/0/0_19.png",
+    "target": "art/cards/0/0_19.png",
+    "usage": "card seat=0 0_19"
+  },
+  {
+    "source": "Textures/Cards/0/0_21.png",
+    "target": "art/cards/0/0_21.png",
+    "usage": "card seat=0 0_21"
+  },
+  {
+    "source": "Textures/Cards/0/0_22.png",
+    "target": "art/cards/0/0_22.png",
+    "usage": "card seat=0 0_22"
+  },
+  {
+    "source": "Textures/Cards/0/0_23.png",
+    "target": "art/cards/0/0_23.png",
+    "usage": "card seat=0 0_23"
+  },
+  {
+    "source": "Textures/Cards/0/0_24.png",
+    "target": "art/cards/0/0_24.png",
+    "usage": "card seat=0 0_24"
+  },
+  {
+    "source": "Textures/Cards/0/0_25.png",
+    "target": "art/cards/0/0_25.png",
+    "usage": "card seat=0 0_25"
+  },
+  {
+    "source": "Textures/Cards/0/0_26.png",
+    "target": "art/cards/0/0_26.png",
+    "usage": "card seat=0 0_26"
+  },
+  {
+    "source": "Textures/Cards/0/0_27.png",
+    "target": "art/cards/0/0_27.png",
+    "usage": "card seat=0 0_27"
+  },
+  {
+    "source": "Textures/Cards/0/0_28.png",
+    "target": "art/cards/0/0_28.png",
+    "usage": "card seat=0 0_28"
+  },
+  {
+    "source": "Textures/Cards/0/0_29.png",
+    "target": "art/cards/0/0_29.png",
+    "usage": "card seat=0 0_29"
+  },
+  {
+    "source": "Textures/Cards/0/0_31.png",
+    "target": "art/cards/0/0_31.png",
+    "usage": "card seat=0 0_31"
+  },
+  {
+    "source": "Textures/Cards/0/0_32.png",
+    "target": "art/cards/0/0_32.png",
+    "usage": "card seat=0 0_32"
+  },
+  {
+    "source": "Textures/Cards/0/0_33.png",
+    "target": "art/cards/0/0_33.png",
+    "usage": "card seat=0 0_33"
+  },
+  {
+    "source": "Textures/Cards/0/0_34.png",
+    "target": "art/cards/0/0_34.png",
+    "usage": "card seat=0 0_34"
+  },
+  {
+    "source": "Textures/Cards/0/0_35.png",
+    "target": "art/cards/0/0_35.png",
+    "usage": "card seat=0 0_35"
+  },
+  {
+    "source": "Textures/Cards/0/0_36.png",
+    "target": "art/cards/0/0_36.png",
+    "usage": "card seat=0 0_36"
+  },
+  {
+    "source": "Textures/Cards/0/0_37.png",
+    "target": "art/cards/0/0_37.png",
+    "usage": "card seat=0 0_37"
+  },
+  {
+    "source": "Textures/Cards/0/0_38.png",
+    "target": "art/cards/0/0_38.png",
+    "usage": "card seat=0 0_38"
+  },
+  {
+    "source": "Textures/Cards/0/0_39.png",
+    "target": "art/cards/0/0_39.png",
+    "usage": "card seat=0 0_39"
+  },
+  {
+    "source": "Textures/Cards/0/0_41.png",
+    "target": "art/cards/0/0_41.png",
+    "usage": "card seat=0 0_41"
+  },
+  {
+    "source": "Textures/Cards/0/0_42.png",
+    "target": "art/cards/0/0_42.png",
+    "usage": "card seat=0 0_42"
+  },
+  {
+    "source": "Textures/Cards/0/0_43.png",
+    "target": "art/cards/0/0_43.png",
+    "usage": "card seat=0 0_43"
+  },
+  {
+    "source": "Textures/Cards/0/0_44.png",
+    "target": "art/cards/0/0_44.png",
+    "usage": "card seat=0 0_44"
+  },
+  {
+    "source": "Textures/Cards/0/0_51.png",
+    "target": "art/cards/0/0_51.png",
+    "usage": "card seat=0 0_51"
+  },
+  {
+    "source": "Textures/Cards/0/0_52.png",
+    "target": "art/cards/0/0_52.png",
+    "usage": "card seat=0 0_52"
+  },
+  {
+    "source": "Textures/Cards/0/0_53.png",
+    "target": "art/cards/0/0_53.png",
+    "usage": "card seat=0 0_53"
+  },
+  {
+    "source": "Textures/Cards/0/1_00.png",
+    "target": "art/cards/0/1_00.png",
+    "usage": "card seat=0 1_00"
+  },
+  {
+    "source": "Textures/Cards/0/1_11.png",
+    "target": "art/cards/0/1_11.png",
+    "usage": "card seat=0 1_11"
+  },
+  {
+    "source": "Textures/Cards/0/1_12.png",
+    "target": "art/cards/0/1_12.png",
+    "usage": "card seat=0 1_12"
+  },
+  {
+    "source": "Textures/Cards/0/1_13.png",
+    "target": "art/cards/0/1_13.png",
+    "usage": "card seat=0 1_13"
+  },
+  {
+    "source": "Textures/Cards/0/1_14.png",
+    "target": "art/cards/0/1_14.png",
+    "usage": "card seat=0 1_14"
+  },
+  {
+    "source": "Textures/Cards/0/1_15.png",
+    "target": "art/cards/0/1_15.png",
+    "usage": "card seat=0 1_15"
+  },
+  {
+    "source": "Textures/Cards/0/1_16.png",
+    "target": "art/cards/0/1_16.png",
+    "usage": "card seat=0 1_16"
+  },
+  {
+    "source": "Textures/Cards/0/1_17.png",
+    "target": "art/cards/0/1_17.png",
+    "usage": "card seat=0 1_17"
+  },
+  {
+    "source": "Textures/Cards/0/1_18.png",
+    "target": "art/cards/0/1_18.png",
+    "usage": "card seat=0 1_18"
+  },
+  {
+    "source": "Textures/Cards/0/1_19.png",
+    "target": "art/cards/0/1_19.png",
+    "usage": "card seat=0 1_19"
+  },
+  {
+    "source": "Textures/Cards/0/1_21.png",
+    "target": "art/cards/0/1_21.png",
+    "usage": "card seat=0 1_21"
+  },
+  {
+    "source": "Textures/Cards/0/1_22.png",
+    "target": "art/cards/0/1_22.png",
+    "usage": "card seat=0 1_22"
+  },
+  {
+    "source": "Textures/Cards/0/1_23.png",
+    "target": "art/cards/0/1_23.png",
+    "usage": "card seat=0 1_23"
+  },
+  {
+    "source": "Textures/Cards/0/1_24.png",
+    "target": "art/cards/0/1_24.png",
+    "usage": "card seat=0 1_24"
+  },
+  {
+    "source": "Textures/Cards/0/1_25.png",
+    "target": "art/cards/0/1_25.png",
+    "usage": "card seat=0 1_25"
+  },
+  {
+    "source": "Textures/Cards/0/1_26.png",
+    "target": "art/cards/0/1_26.png",
+    "usage": "card seat=0 1_26"
+  },
+  {
+    "source": "Textures/Cards/0/1_27.png",
+    "target": "art/cards/0/1_27.png",
+    "usage": "card seat=0 1_27"
+  },
+  {
+    "source": "Textures/Cards/0/1_28.png",
+    "target": "art/cards/0/1_28.png",
+    "usage": "card seat=0 1_28"
+  },
+  {
+    "source": "Textures/Cards/0/1_29.png",
+    "target": "art/cards/0/1_29.png",
+    "usage": "card seat=0 1_29"
+  },
+  {
+    "source": "Textures/Cards/0/1_31.png",
+    "target": "art/cards/0/1_31.png",
+    "usage": "card seat=0 1_31"
+  },
+  {
+    "source": "Textures/Cards/0/1_32.png",
+    "target": "art/cards/0/1_32.png",
+    "usage": "card seat=0 1_32"
+  },
+  {
+    "source": "Textures/Cards/0/1_33.png",
+    "target": "art/cards/0/1_33.png",
+    "usage": "card seat=0 1_33"
+  },
+  {
+    "source": "Textures/Cards/0/1_34.png",
+    "target": "art/cards/0/1_34.png",
+    "usage": "card seat=0 1_34"
+  },
+  {
+    "source": "Textures/Cards/0/1_35.png",
+    "target": "art/cards/0/1_35.png",
+    "usage": "card seat=0 1_35"
+  },
+  {
+    "source": "Textures/Cards/0/1_36.png",
+    "target": "art/cards/0/1_36.png",
+    "usage": "card seat=0 1_36"
+  },
+  {
+    "source": "Textures/Cards/0/1_37.png",
+    "target": "art/cards/0/1_37.png",
+    "usage": "card seat=0 1_37"
+  },
+  {
+    "source": "Textures/Cards/0/1_38.png",
+    "target": "art/cards/0/1_38.png",
+    "usage": "card seat=0 1_38"
+  },
+  {
+    "source": "Textures/Cards/0/1_39.png",
+    "target": "art/cards/0/1_39.png",
+    "usage": "card seat=0 1_39"
+  },
+  {
+    "source": "Textures/Cards/0/1_41.png",
+    "target": "art/cards/0/1_41.png",
+    "usage": "card seat=0 1_41"
+  },
+  {
+    "source": "Textures/Cards/0/1_42.png",
+    "target": "art/cards/0/1_42.png",
+    "usage": "card seat=0 1_42"
+  },
+  {
+    "source": "Textures/Cards/0/1_43.png",
+    "target": "art/cards/0/1_43.png",
+    "usage": "card seat=0 1_43"
+  },
+  {
+    "source": "Textures/Cards/0/1_44.png",
+    "target": "art/cards/0/1_44.png",
+    "usage": "card seat=0 1_44"
+  },
+  {
+    "source": "Textures/Cards/0/1_51.png",
+    "target": "art/cards/0/1_51.png",
+    "usage": "card seat=0 1_51"
+  },
+  {
+    "source": "Textures/Cards/0/1_52.png",
+    "target": "art/cards/0/1_52.png",
+    "usage": "card seat=0 1_52"
+  },
+  {
+    "source": "Textures/Cards/0/1_53.png",
+    "target": "art/cards/0/1_53.png",
+    "usage": "card seat=0 1_53"
+  },
+  {
+    "source": "Textures/Cards/1/0_00.png",
+    "target": "art/cards/1/0_00.png",
+    "usage": "card seat=1 0_00"
+  },
+  {
+    "source": "Textures/Cards/1/1_00.png",
+    "target": "art/cards/1/1_00.png",
+    "usage": "card seat=1 1_00"
+  },
+  {
+    "source": "Textures/Cards/1/1_11.png",
+    "target": "art/cards/1/1_11.png",
+    "usage": "card seat=1 1_11"
+  },
+  {
+    "source": "Textures/Cards/1/1_12.png",
+    "target": "art/cards/1/1_12.png",
+    "usage": "card seat=1 1_12"
+  },
+  {
+    "source": "Textures/Cards/1/1_13.png",
+    "target": "art/cards/1/1_13.png",
+    "usage": "card seat=1 1_13"
+  },
+  {
+    "source": "Textures/Cards/1/1_14.png",
+    "target": "art/cards/1/1_14.png",
+    "usage": "card seat=1 1_14"
+  },
+  {
+    "source": "Textures/Cards/1/1_15.png",
+    "target": "art/cards/1/1_15.png",
+    "usage": "card seat=1 1_15"
+  },
+  {
+    "source": "Textures/Cards/1/1_16.png",
+    "target": "art/cards/1/1_16.png",
+    "usage": "card seat=1 1_16"
+  },
+  {
+    "source": "Textures/Cards/1/1_17.png",
+    "target": "art/cards/1/1_17.png",
+    "usage": "card seat=1 1_17"
+  },
+  {
+    "source": "Textures/Cards/1/1_18.png",
+    "target": "art/cards/1/1_18.png",
+    "usage": "card seat=1 1_18"
+  },
+  {
+    "source": "Textures/Cards/1/1_19.png",
+    "target": "art/cards/1/1_19.png",
+    "usage": "card seat=1 1_19"
+  },
+  {
+    "source": "Textures/Cards/1/1_21.png",
+    "target": "art/cards/1/1_21.png",
+    "usage": "card seat=1 1_21"
+  },
+  {
+    "source": "Textures/Cards/1/1_22.png",
+    "target": "art/cards/1/1_22.png",
+    "usage": "card seat=1 1_22"
+  },
+  {
+    "source": "Textures/Cards/1/1_23.png",
+    "target": "art/cards/1/1_23.png",
+    "usage": "card seat=1 1_23"
+  },
+  {
+    "source": "Textures/Cards/1/1_24.png",
+    "target": "art/cards/1/1_24.png",
+    "usage": "card seat=1 1_24"
+  },
+  {
+    "source": "Textures/Cards/1/1_25.png",
+    "target": "art/cards/1/1_25.png",
+    "usage": "card seat=1 1_25"
+  },
+  {
+    "source": "Textures/Cards/1/1_26.png",
+    "target": "art/cards/1/1_26.png",
+    "usage": "card seat=1 1_26"
+  },
+  {
+    "source": "Textures/Cards/1/1_27.png",
+    "target": "art/cards/1/1_27.png",
+    "usage": "card seat=1 1_27"
+  },
+  {
+    "source": "Textures/Cards/1/1_28.png",
+    "target": "art/cards/1/1_28.png",
+    "usage": "card seat=1 1_28"
+  },
+  {
+    "source": "Textures/Cards/1/1_29.png",
+    "target": "art/cards/1/1_29.png",
+    "usage": "card seat=1 1_29"
+  },
+  {
+    "source": "Textures/Cards/1/1_31.png",
+    "target": "art/cards/1/1_31.png",
+    "usage": "card seat=1 1_31"
+  },
+  {
+    "source": "Textures/Cards/1/1_32.png",
+    "target": "art/cards/1/1_32.png",
+    "usage": "card seat=1 1_32"
+  },
+  {
+    "source": "Textures/Cards/1/1_33.png",
+    "target": "art/cards/1/1_33.png",
+    "usage": "card seat=1 1_33"
+  },
+  {
+    "source": "Textures/Cards/1/1_34.png",
+    "target": "art/cards/1/1_34.png",
+    "usage": "card seat=1 1_34"
+  },
+  {
+    "source": "Textures/Cards/1/1_35.png",
+    "target": "art/cards/1/1_35.png",
+    "usage": "card seat=1 1_35"
+  },
+  {
+    "source": "Textures/Cards/1/1_36.png",
+    "target": "art/cards/1/1_36.png",
+    "usage": "card seat=1 1_36"
+  },
+  {
+    "source": "Textures/Cards/1/1_37.png",
+    "target": "art/cards/1/1_37.png",
+    "usage": "card seat=1 1_37"
+  },
+  {
+    "source": "Textures/Cards/1/1_38.png",
+    "target": "art/cards/1/1_38.png",
+    "usage": "card seat=1 1_38"
+  },
+  {
+    "source": "Textures/Cards/1/1_39.png",
+    "target": "art/cards/1/1_39.png",
+    "usage": "card seat=1 1_39"
+  },
+  {
+    "source": "Textures/Cards/1/1_41.png",
+    "target": "art/cards/1/1_41.png",
+    "usage": "card seat=1 1_41"
+  },
+  {
+    "source": "Textures/Cards/1/1_42.png",
+    "target": "art/cards/1/1_42.png",
+    "usage": "card seat=1 1_42"
+  },
+  {
+    "source": "Textures/Cards/1/1_43.png",
+    "target": "art/cards/1/1_43.png",
+    "usage": "card seat=1 1_43"
+  },
+  {
+    "source": "Textures/Cards/1/1_44.png",
+    "target": "art/cards/1/1_44.png",
+    "usage": "card seat=1 1_44"
+  },
+  {
+    "source": "Textures/Cards/1/1_51.png",
+    "target": "art/cards/1/1_51.png",
+    "usage": "card seat=1 1_51"
+  },
+  {
+    "source": "Textures/Cards/1/1_52.png",
+    "target": "art/cards/1/1_52.png",
+    "usage": "card seat=1 1_52"
+  },
+  {
+    "source": "Textures/Cards/1/1_53.png",
+    "target": "art/cards/1/1_53.png",
+    "usage": "card seat=1 1_53"
+  },
+  {
+    "source": "Textures/Cards/2/0_00.png",
+    "target": "art/cards/2/0_00.png",
+    "usage": "card seat=2 0_00"
+  },
+  {
+    "source": "Textures/Cards/2/1_00.png",
+    "target": "art/cards/2/1_00.png",
+    "usage": "card seat=2 1_00"
+  },
+  {
+    "source": "Textures/Cards/2/1_11.png",
+    "target": "art/cards/2/1_11.png",
+    "usage": "card seat=2 1_11"
+  },
+  {
+    "source": "Textures/Cards/2/1_12.png",
+    "target": "art/cards/2/1_12.png",
+    "usage": "card seat=2 1_12"
+  },
+  {
+    "source": "Textures/Cards/2/1_13.png",
+    "target": "art/cards/2/1_13.png",
+    "usage": "card seat=2 1_13"
+  },
+  {
+    "source": "Textures/Cards/2/1_14.png",
+    "target": "art/cards/2/1_14.png",
+    "usage": "card seat=2 1_14"
+  },
+  {
+    "source": "Textures/Cards/2/1_15.png",
+    "target": "art/cards/2/1_15.png",
+    "usage": "card seat=2 1_15"
+  },
+  {
+    "source": "Textures/Cards/2/1_16.png",
+    "target": "art/cards/2/1_16.png",
+    "usage": "card seat=2 1_16"
+  },
+  {
+    "source": "Textures/Cards/2/1_17.png",
+    "target": "art/cards/2/1_17.png",
+    "usage": "card seat=2 1_17"
+  },
+  {
+    "source": "Textures/Cards/2/1_18.png",
+    "target": "art/cards/2/1_18.png",
+    "usage": "card seat=2 1_18"
+  },
+  {
+    "source": "Textures/Cards/2/1_19.png",
+    "target": "art/cards/2/1_19.png",
+    "usage": "card seat=2 1_19"
+  },
+  {
+    "source": "Textures/Cards/2/1_21.png",
+    "target": "art/cards/2/1_21.png",
+    "usage": "card seat=2 1_21"
+  },
+  {
+    "source": "Textures/Cards/2/1_22.png",
+    "target": "art/cards/2/1_22.png",
+    "usage": "card seat=2 1_22"
+  },
+  {
+    "source": "Textures/Cards/2/1_23.png",
+    "target": "art/cards/2/1_23.png",
+    "usage": "card seat=2 1_23"
+  },
+  {
+    "source": "Textures/Cards/2/1_24.png",
+    "target": "art/cards/2/1_24.png",
+    "usage": "card seat=2 1_24"
+  },
+  {
+    "source": "Textures/Cards/2/1_25.png",
+    "target": "art/cards/2/1_25.png",
+    "usage": "card seat=2 1_25"
+  },
+  {
+    "source": "Textures/Cards/2/1_26.png",
+    "target": "art/cards/2/1_26.png",
+    "usage": "card seat=2 1_26"
+  },
+  {
+    "source": "Textures/Cards/2/1_27.png",
+    "target": "art/cards/2/1_27.png",
+    "usage": "card seat=2 1_27"
+  },
+  {
+    "source": "Textures/Cards/2/1_28.png",
+    "target": "art/cards/2/1_28.png",
+    "usage": "card seat=2 1_28"
+  },
+  {
+    "source": "Textures/Cards/2/1_29.png",
+    "target": "art/cards/2/1_29.png",
+    "usage": "card seat=2 1_29"
+  },
+  {
+    "source": "Textures/Cards/2/1_31.png",
+    "target": "art/cards/2/1_31.png",
+    "usage": "card seat=2 1_31"
+  },
+  {
+    "source": "Textures/Cards/2/1_32.png",
+    "target": "art/cards/2/1_32.png",
+    "usage": "card seat=2 1_32"
+  },
+  {
+    "source": "Textures/Cards/2/1_33.png",
+    "target": "art/cards/2/1_33.png",
+    "usage": "card seat=2 1_33"
+  },
+  {
+    "source": "Textures/Cards/2/1_34.png",
+    "target": "art/cards/2/1_34.png",
+    "usage": "card seat=2 1_34"
+  },
+  {
+    "source": "Textures/Cards/2/1_35.png",
+    "target": "art/cards/2/1_35.png",
+    "usage": "card seat=2 1_35"
+  },
+  {
+    "source": "Textures/Cards/2/1_36.png",
+    "target": "art/cards/2/1_36.png",
+    "usage": "card seat=2 1_36"
+  },
+  {
+    "source": "Textures/Cards/2/1_37.png",
+    "target": "art/cards/2/1_37.png",
+    "usage": "card seat=2 1_37"
+  },
+  {
+    "source": "Textures/Cards/2/1_38.png",
+    "target": "art/cards/2/1_38.png",
+    "usage": "card seat=2 1_38"
+  },
+  {
+    "source": "Textures/Cards/2/1_39.png",
+    "target": "art/cards/2/1_39.png",
+    "usage": "card seat=2 1_39"
+  },
+  {
+    "source": "Textures/Cards/2/1_41.png",
+    "target": "art/cards/2/1_41.png",
+    "usage": "card seat=2 1_41"
+  },
+  {
+    "source": "Textures/Cards/2/1_42.png",
+    "target": "art/cards/2/1_42.png",
+    "usage": "card seat=2 1_42"
+  },
+  {
+    "source": "Textures/Cards/2/1_43.png",
+    "target": "art/cards/2/1_43.png",
+    "usage": "card seat=2 1_43"
+  },
+  {
+    "source": "Textures/Cards/2/1_44.png",
+    "target": "art/cards/2/1_44.png",
+    "usage": "card seat=2 1_44"
+  },
+  {
+    "source": "Textures/Cards/2/1_51.png",
+    "target": "art/cards/2/1_51.png",
+    "usage": "card seat=2 1_51"
+  },
+  {
+    "source": "Textures/Cards/2/1_52.png",
+    "target": "art/cards/2/1_52.png",
+    "usage": "card seat=2 1_52"
+  },
+  {
+    "source": "Textures/Cards/2/1_53.png",
+    "target": "art/cards/2/1_53.png",
+    "usage": "card seat=2 1_53"
+  },
+  {
+    "source": "Textures/Cards/3/0_00.png",
+    "target": "art/cards/3/0_00.png",
+    "usage": "card seat=3 0_00"
+  },
+  {
+    "source": "Textures/Cards/3/1_00.png",
+    "target": "art/cards/3/1_00.png",
+    "usage": "card seat=3 1_00"
+  },
+  {
+    "source": "Textures/Cards/3/1_11.png",
+    "target": "art/cards/3/1_11.png",
+    "usage": "card seat=3 1_11"
+  },
+  {
+    "source": "Textures/Cards/3/1_12.png",
+    "target": "art/cards/3/1_12.png",
+    "usage": "card seat=3 1_12"
+  },
+  {
+    "source": "Textures/Cards/3/1_13.png",
+    "target": "art/cards/3/1_13.png",
+    "usage": "card seat=3 1_13"
+  },
+  {
+    "source": "Textures/Cards/3/1_14.png",
+    "target": "art/cards/3/1_14.png",
+    "usage": "card seat=3 1_14"
+  },
+  {
+    "source": "Textures/Cards/3/1_15.png",
+    "target": "art/cards/3/1_15.png",
+    "usage": "card seat=3 1_15"
+  },
+  {
+    "source": "Textures/Cards/3/1_16.png",
+    "target": "art/cards/3/1_16.png",
+    "usage": "card seat=3 1_16"
+  },
+  {
+    "source": "Textures/Cards/3/1_17.png",
+    "target": "art/cards/3/1_17.png",
+    "usage": "card seat=3 1_17"
+  },
+  {
+    "source": "Textures/Cards/3/1_18.png",
+    "target": "art/cards/3/1_18.png",
+    "usage": "card seat=3 1_18"
+  },
+  {
+    "source": "Textures/Cards/3/1_19.png",
+    "target": "art/cards/3/1_19.png",
+    "usage": "card seat=3 1_19"
+  },
+  {
+    "source": "Textures/Cards/3/1_21.png",
+    "target": "art/cards/3/1_21.png",
+    "usage": "card seat=3 1_21"
+  },
+  {
+    "source": "Textures/Cards/3/1_22.png",
+    "target": "art/cards/3/1_22.png",
+    "usage": "card seat=3 1_22"
+  },
+  {
+    "source": "Textures/Cards/3/1_23.png",
+    "target": "art/cards/3/1_23.png",
+    "usage": "card seat=3 1_23"
+  },
+  {
+    "source": "Textures/Cards/3/1_24.png",
+    "target": "art/cards/3/1_24.png",
+    "usage": "card seat=3 1_24"
+  },
+  {
+    "source": "Textures/Cards/3/1_25.png",
+    "target": "art/cards/3/1_25.png",
+    "usage": "card seat=3 1_25"
+  },
+  {
+    "source": "Textures/Cards/3/1_26.png",
+    "target": "art/cards/3/1_26.png",
+    "usage": "card seat=3 1_26"
+  },
+  {
+    "source": "Textures/Cards/3/1_27.png",
+    "target": "art/cards/3/1_27.png",
+    "usage": "card seat=3 1_27"
+  },
+  {
+    "source": "Textures/Cards/3/1_28.png",
+    "target": "art/cards/3/1_28.png",
+    "usage": "card seat=3 1_28"
+  },
+  {
+    "source": "Textures/Cards/3/1_29.png",
+    "target": "art/cards/3/1_29.png",
+    "usage": "card seat=3 1_29"
+  },
+  {
+    "source": "Textures/Cards/3/1_31.png",
+    "target": "art/cards/3/1_31.png",
+    "usage": "card seat=3 1_31"
+  },
+  {
+    "source": "Textures/Cards/3/1_32.png",
+    "target": "art/cards/3/1_32.png",
+    "usage": "card seat=3 1_32"
+  },
+  {
+    "source": "Textures/Cards/3/1_33.png",
+    "target": "art/cards/3/1_33.png",
+    "usage": "card seat=3 1_33"
+  },
+  {
+    "source": "Textures/Cards/3/1_34.png",
+    "target": "art/cards/3/1_34.png",
+    "usage": "card seat=3 1_34"
+  },
+  {
+    "source": "Textures/Cards/3/1_35.png",
+    "target": "art/cards/3/1_35.png",
+    "usage": "card seat=3 1_35"
+  },
+  {
+    "source": "Textures/Cards/3/1_36.png",
+    "target": "art/cards/3/1_36.png",
+    "usage": "card seat=3 1_36"
+  },
+  {
+    "source": "Textures/Cards/3/1_37.png",
+    "target": "art/cards/3/1_37.png",
+    "usage": "card seat=3 1_37"
+  },
+  {
+    "source": "Textures/Cards/3/1_38.png",
+    "target": "art/cards/3/1_38.png",
+    "usage": "card seat=3 1_38"
+  },
+  {
+    "source": "Textures/Cards/3/1_39.png",
+    "target": "art/cards/3/1_39.png",
+    "usage": "card seat=3 1_39"
+  },
+  {
+    "source": "Textures/Cards/3/1_41.png",
+    "target": "art/cards/3/1_41.png",
+    "usage": "card seat=3 1_41"
+  },
+  {
+    "source": "Textures/Cards/3/1_42.png",
+    "target": "art/cards/3/1_42.png",
+    "usage": "card seat=3 1_42"
+  },
+  {
+    "source": "Textures/Cards/3/1_43.png",
+    "target": "art/cards/3/1_43.png",
+    "usage": "card seat=3 1_43"
+  },
+  {
+    "source": "Textures/Cards/3/1_44.png",
+    "target": "art/cards/3/1_44.png",
+    "usage": "card seat=3 1_44"
+  },
+  {
+    "source": "Textures/Cards/3/1_51.png",
+    "target": "art/cards/3/1_51.png",
+    "usage": "card seat=3 1_51"
+  },
+  {
+    "source": "Textures/Cards/3/1_52.png",
+    "target": "art/cards/3/1_52.png",
+    "usage": "card seat=3 1_52"
+  },
+  {
+    "source": "Textures/Cards/3/1_53.png",
+    "target": "art/cards/3/1_53.png",
+    "usage": "card seat=3 1_53"
+  },
+  {
+    "source": "Textures/Cards/ui_card_any.png",
+    "target": "art/cards/marks/ui_card_any.png",
+    "usage": "mark ui_card_any"
+  },
+  {
+    "source": "Textures/Cards/ui_joker_mask.png",
+    "target": "art/cards/marks/ui_joker_mask.png",
+    "usage": "mark ui_joker_mask"
+  },
+  {
+    "source": "Textures/Cards/ui_sign_discard.png",
+    "target": "art/cards/marks/ui_sign_discard.png",
+    "usage": "mark ui_sign_discard"
+  },
+  {
+    "source": "Textures/Cards/ui_sign_hand_card.png",
+    "target": "art/cards/marks/ui_sign_hand_card.png",
+    "usage": "mark ui_sign_hand_card"
+  },
+  {
+    "source": "Textures/Cards/ui_winning_mark.png",
+    "target": "art/cards/marks/ui_winning_mark.png",
+    "usage": "mark ui_winning_mark"
+  },
+  {
+    "source": "Textures/UI/ui_alert_bg.png",
+    "target": "art/ui/ui_alert_bg.png",
+    "usage": "ui ui_alert_bg",
+    "ninePatch": [
+      6,
+      7,
+      90,
+      111
+    ]
+  },
+  {
+    "source": "Textures/UI/ui_avatar_border.png",
+    "target": "art/ui/ui_avatar_border.png",
+    "usage": "ui ui_avatar_border"
+  },
+  {
+    "source": "Textures/UI/ui_avatar_name_bg.png",
+    "target": "art/ui/ui_avatar_name_bg.png",
+    "usage": "ui ui_avatar_name_bg",
+    "ninePatch": [
+      0,
+      0,
+      208,
+      0
+    ]
+  },
+  {
+    "source": "Textures/UI/ui_bamboo.png",
+    "target": "art/ui/ui_bamboo.png",
+    "usage": "ui ui_bamboo"
+  },
+  {
+    "source": "Textures/UI/ui_bg_loading.png",
+    "target": "art/ui/ui_bg_loading.png",
+    "usage": "ui ui_bg_loading"
+  },
+  {
+    "source": "Textures/UI/ui_bg_settings.png",
+    "target": "art/ui/ui_bg_settings.png",
+    "usage": "ui ui_bg_settings",
+    "ninePatch": [
+      8,
+      11,
+      8,
+      95
+    ]
+  },
+  {
+    "source": "Textures/UI/ui_big_winner.png",
+    "target": "art/ui/ui_big_winner.png",
+    "usage": "ui ui_big_winner"
+  },
+  {
+    "source": "Textures/UI/ui_blanker.png",
+    "target": "art/ui/ui_blanker.png",
+    "usage": "ui ui_blanker"
+  },
+  {
+    "source": "Textures/UI/ui_blue_toggle.png",
+    "target": "art/ui/ui_blue_toggle.png",
+    "usage": "ui ui_blue_toggle"
+  },
+  {
+    "source": "Textures/UI/ui_bottom.png",
+    "target": "art/ui/ui_bottom.png",
+    "usage": "ui ui_bottom"
+  },
+  {
+    "source": "Textures/UI/ui_btn_blue_long.png",
+    "target": "art/ui/ui_btn_blue_long.png",
+    "usage": "ui ui_btn_blue_long"
+  },
+  {
+    "source": "Textures/UI/ui_btn_close_small.png",
+    "target": "art/ui/ui_btn_close_small.png",
+    "usage": "ui ui_btn_close_small"
+  },
+  {
+    "source": "Textures/UI/ui_btn_close.png",
+    "target": "art/ui/ui_btn_close.png",
+    "usage": "ui ui_btn_close"
+  },
+  {
+    "source": "Textures/UI/ui_btn_create_room.png",
+    "target": "art/ui/ui_btn_create_room.png",
+    "usage": "ui ui_btn_create_room"
+  },
+  {
+    "source": "Textures/UI/ui_btn_dice.png",
+    "target": "art/ui/ui_btn_dice.png",
+    "usage": "ui ui_btn_dice"
+  },
+  {
+    "source": "Textures/UI/ui_btn_exit.png",
+    "target": "art/ui/ui_btn_exit.png",
+    "usage": "ui ui_btn_exit"
+  },
+  {
+    "source": "Textures/UI/ui_btn_green_big.png",
+    "target": "art/ui/ui_btn_green_big.png",
+    "usage": "ui ui_btn_green_big",
+    "ninePatch": [
+      17,
+      0,
+      64,
+      0
+    ]
+  },
+  {
+    "source": "Textures/UI/ui_btn_join.png",
+    "target": "art/ui/ui_btn_join.png",
+    "usage": "ui ui_btn_join"
+  },
+  {
+    "source": "Textures/UI/ui_btn_menu.png",
+    "target": "art/ui/ui_btn_menu.png",
+    "usage": "ui ui_btn_menu"
+  },
+  {
+    "source": "Textures/UI/ui_btn_orange_big.png",
+    "target": "art/ui/ui_btn_orange_big.png",
+    "usage": "ui ui_btn_orange_big",
+    "ninePatch": [
+      16,
+      0,
+      67,
+      0
+    ]
+  },
+  {
+    "source": "Textures/UI/ui_btn_settings_close.png",
+    "target": "art/ui/ui_btn_settings_close.png",
+    "usage": "ui ui_btn_settings_close"
+  },
+  {
+    "source": "Textures/UI/ui_btn_settings.png",
+    "target": "art/ui/ui_btn_settings.png",
+    "usage": "ui ui_btn_settings"
+  },
+  {
+    "source": "Textures/UI/ui_btn_tips.png",
+    "target": "art/ui/ui_btn_tips.png",
+    "usage": "ui ui_btn_tips"
+  },
+  {
+    "source": "Textures/UI/ui_btn_yellow_long.png",
+    "target": "art/ui/ui_btn_yellow_long.png",
+    "usage": "ui ui_btn_yellow_long"
+  },
+  {
+    "source": "Textures/UI/ui_Button_bg1.png",
+    "target": "art/ui/ui_Button_bg1.png",
+    "usage": "ui ui_Button_bg1"
+  },
+  {
+    "source": "Textures/UI/ui_Button_bg2.png",
+    "target": "art/ui/ui_Button_bg2.png",
+    "usage": "ui ui_Button_bg2"
+  },
+  {
+    "source": "Textures/UI/ui_Button_bg3.png",
+    "target": "art/ui/ui_Button_bg3.png",
+    "usage": "ui ui_Button_bg3"
+  },
+  {
+    "source": "Textures/UI/ui_Button_bg4.png",
+    "target": "art/ui/ui_Button_bg4.png",
+    "usage": "ui ui_Button_bg4"
+  },
+  {
+    "source": "Textures/UI/ui_button_blue.png",
+    "target": "art/ui/ui_button_blue.png",
+    "usage": "ui ui_button_blue"
+  },
+  {
+    "source": "Textures/UI/ui_button_yellow.png",
+    "target": "art/ui/ui_button_yellow.png",
+    "usage": "ui ui_button_yellow",
+    "ninePatch": [
+      66,
+      0,
+      71,
+      0
+    ]
+  },
+  {
+    "source": "Textures/UI/ui_check_background.png",
+    "target": "art/ui/ui_check_background.png",
+    "usage": "ui ui_check_background"
+  },
+  {
+    "source": "Textures/UI/ui_check_mask.png",
+    "target": "art/ui/ui_check_mask.png",
+    "usage": "ui ui_check_mask"
+  },
+  {
+    "source": "Textures/UI/ui_connecting.png",
+    "target": "art/ui/ui_connecting.png",
+    "usage": "ui ui_connecting"
+  },
+  {
+    "source": "Textures/UI/ui_dragon.png",
+    "target": "art/ui/ui_dragon.png",
+    "usage": "ui ui_dragon"
+  },
+  {
+    "source": "Textures/UI/ui_end_game_result_negative.png",
+    "target": "art/ui/ui_end_game_result_negative.png",
+    "usage": "ui ui_end_game_result_negative"
+  },
+  {
+    "source": "Textures/UI/ui_end_game_result_positive.png",
+    "target": "art/ui/ui_end_game_result_positive.png",
+    "usage": "ui ui_end_game_result_positive"
+  },
+  {
+    "source": "Textures/UI/ui_flag_background.png",
+    "target": "art/ui/ui_flag_background.png",
+    "usage": "ui ui_flag_background",
+    "ninePatch": [
+      15,
+      19,
+      15,
+      21
+    ]
+  },
+  {
+    "source": "Textures/UI/ui_game_over_banker.png",
+    "target": "art/ui/ui_game_over_banker.png",
+    "usage": "ui ui_game_over_banker"
+  },
+  {
+    "source": "Textures/UI/ui_game_result_draw.png",
+    "target": "art/ui/ui_game_result_draw.png",
+    "usage": "ui ui_game_result_draw"
+  },
+  {
+    "source": "Textures/UI/ui_game_result_lose.png",
+    "target": "art/ui/ui_game_result_lose.png",
+    "usage": "ui ui_game_result_lose"
+  },
+  {
+    "source": "Textures/UI/ui_game_result_win.png",
+    "target": "art/ui/ui_game_result_win.png",
+    "usage": "ui ui_game_result_win"
+  },
+  {
+    "source": "Textures/UI/ui_health_game.png",
+    "target": "art/ui/ui_health_game.png",
+    "usage": "ui ui_health_game"
+  },
+  {
+    "source": "Textures/UI/ui_highlight.png",
+    "target": "art/ui/ui_highlight.png",
+    "usage": "ui ui_highlight",
+    "ninePatch": [
+      95,
+      0,
+      95,
+      0
+    ]
+  },
+  {
+    "source": "Textures/UI/ui_indicator_background.png",
+    "target": "art/ui/ui_indicator_background.png",
+    "usage": "ui ui_indicator_background"
+  },
+  {
+    "source": "Textures/UI/ui_indicator_east.png",
+    "target": "art/ui/ui_indicator_east.png",
+    "usage": "ui ui_indicator_east"
+  },
+  {
+    "source": "Textures/UI/ui_indicator_north.png",
+    "target": "art/ui/ui_indicator_north.png",
+    "usage": "ui ui_indicator_north"
+  },
+  {
+    "source": "Textures/UI/ui_indicator_overlay.png",
+    "target": "art/ui/ui_indicator_overlay.png",
+    "usage": "ui ui_indicator_overlay"
+  },
+  {
+    "source": "Textures/UI/ui_indicator_south.png",
+    "target": "art/ui/ui_indicator_south.png",
+    "usage": "ui ui_indicator_south"
+  },
+  {
+    "source": "Textures/UI/ui_indicator_west.png",
+    "target": "art/ui/ui_indicator_west.png",
+    "usage": "ui ui_indicator_west"
+  },
+  {
+    "source": "Textures/UI/ui_input.png",
+    "target": "art/ui/ui_input.png",
+    "usage": "ui ui_input",
+    "ninePatch": [
+      12,
+      12,
+      13,
+      11
+    ]
+  },
+  {
+    "source": "Textures/UI/ui_line.png",
+    "target": "art/ui/ui_line.png",
+    "usage": "ui ui_line",
+    "ninePatch": [
+      94,
+      0,
+      94,
+      0
+    ]
+  },
+  {
+    "source": "Textures/UI/ui_mask.png",
+    "target": "art/ui/ui_mask.png",
+    "usage": "ui ui_mask"
+  },
+  {
+    "source": "Textures/UI/ui_music.png",
+    "target": "art/ui/ui_music.png",
+    "usage": "ui ui_music"
+  },
+  {
+    "source": "Textures/UI/ui_name_bg.png",
+    "target": "art/ui/ui_name_bg.png",
+    "usage": "ui ui_name_bg",
+    "ninePatch": [
+      76,
+      0,
+      77,
+      0
+    ]
+  },
+  {
+    "source": "Textures/UI/ui_num_deck_card.png",
+    "target": "art/ui/ui_num_deck_card.png",
+    "usage": "ui ui_num_deck_card"
+  },
+  {
+    "source": "Textures/UI/ui_num_round.png",
+    "target": "art/ui/ui_num_round.png",
+    "usage": "ui ui_num_round"
+  },
+  {
+    "source": "Textures/UI/ui_offline_flag.png",
+    "target": "art/ui/ui_offline_flag.png",
+    "usage": "ui ui_offline_flag"
+  },
+  {
+    "source": "Textures/UI/ui_round_background.png",
+    "target": "art/ui/ui_round_background.png",
+    "usage": "ui ui_round_background"
+  },
+  {
+    "source": "Textures/UI/ui_score.png",
+    "target": "art/ui/ui_score.png",
+    "usage": "ui ui_score",
+    "ninePatch": [
+      11,
+      0,
+      11,
+      0
+    ]
+  },
+  {
+    "source": "Textures/UI/ui_sider_bg.png",
+    "target": "art/ui/ui_sider_bg.png",
+    "usage": "ui ui_sider_bg",
+    "ninePatch": [
+      12,
+      0,
+      12,
+      0
+    ]
+  },
+  {
+    "source": "Textures/UI/ui_sider_fill.png",
+    "target": "art/ui/ui_sider_fill.png",
+    "usage": "ui ui_sider_fill",
+    "ninePatch": [
+      14,
+      0,
+      14,
+      0
+    ]
+  },
+  {
+    "source": "Textures/UI/ui_spinner_overlay.png",
+    "target": "art/ui/ui_spinner_overlay.png",
+    "usage": "ui ui_spinner_overlay"
+  },
+  {
+    "source": "Textures/UI/ui_tick.png",
+    "target": "art/ui/ui_tick.png",
+    "usage": "ui ui_tick"
+  },
+  {
+    "source": "Textures/UI/ui_time_bg.png",
+    "target": "art/ui/ui_time_bg.png",
+    "usage": "ui ui_time_bg"
+  },
+  {
+    "source": "Textures/UI/ui_toggle_background.png",
+    "target": "art/ui/ui_toggle_background.png",
+    "usage": "ui ui_toggle_background",
+    "ninePatch": [
+      25,
+      0,
+      25,
+      0
+    ]
+  },
+  {
+    "source": "Textures/UI/ui_tooltip_bg.png",
+    "target": "art/ui/ui_tooltip_bg.png",
+    "usage": "ui ui_tooltip_bg",
+    "ninePatch": [
+      5,
+      9,
+      5,
+      16
+    ]
+  },
+  {
+    "source": "Textures/UI/ui_bg_mainmenu.jpg",
+    "target": "art/ui/ui_bg_mainmenu.jpg",
+    "usage": "background ui_bg_mainmenu"
+  },
+  {
+    "source": "Textures/UI/ui_lobby_bg.jpg",
+    "target": "art/ui/ui_lobby_bg.jpg",
+    "usage": "background ui_lobby_bg"
+  },
+  {
+    "source": "Textures/UI/ui_game_room_bg.jpg",
+    "target": "art/ui/ui_game_room_bg.png",
+    "usage": "background ui_game_room_bg"
+  },
+  {
+    "source": "Textures/icon.png",
+    "target": "art/ui/icon.png",
+    "usage": "app icon"
+  },
+  {
+    "source": "Textures/UI/avatar/avatar01.png",
+    "target": "art/avatars/avatar01.png",
+    "usage": "avatar 1"
+  },
+  {
+    "source": "Textures/UI/avatar/avatar02.png",
+    "target": "art/avatars/avatar02.png",
+    "usage": "avatar 2"
+  },
+  {
+    "source": "Textures/UI/avatar/avatar03.png",
+    "target": "art/avatars/avatar03.png",
+    "usage": "avatar 3"
+  },
+  {
+    "source": "Textures/UI/avatar/avatar04.png",
+    "target": "art/avatars/avatar04.png",
+    "usage": "avatar 4"
+  },
+  {
+    "source": "Textures/UI/avatar/avatar05.png",
+    "target": "art/avatars/avatar05.png",
+    "usage": "avatar 5"
+  },
+  {
+    "source": "Textures/UI/avatar/avatar06.png",
+    "target": "art/avatars/avatar06.png",
+    "usage": "avatar 6"
+  },
+  {
+    "source": "Textures/UI/avatar/avatar07.png",
+    "target": "art/avatars/avatar07.png",
+    "usage": "avatar 7"
+  },
+  {
+    "source": "Textures/UI/avatar/avatar08.png",
+    "target": "art/avatars/avatar08.png",
+    "usage": "avatar 8"
+  },
+  {
+    "source": "Textures/UI/avatar/avatar09.png",
+    "target": "art/avatars/avatar09.png",
+    "usage": "avatar 9"
+  },
+  {
+    "source": "Textures/UI/avatar/avatar10.png",
+    "target": "art/avatars/avatar10.png",
+    "usage": "avatar 10"
+  },
+  {
+    "source": "Textures/UI/avatar/avatar11.png",
+    "target": "art/avatars/avatar11.png",
+    "usage": "avatar 11"
+  },
+  {
+    "source": "Textures/UI/avatar/avatar12.png",
+    "target": "art/avatars/avatar12.png",
+    "usage": "avatar 12"
+  },
+  {
+    "source": "Textures/UI/avatar/avatar13.png",
+    "target": "art/avatars/avatar13.png",
+    "usage": "avatar 13"
+  },
+  {
+    "source": "Textures/UI/avatar/avatar14.png",
+    "target": "art/avatars/avatar14.png",
+    "usage": "avatar 14"
+  },
+  {
+    "source": "Textures/UI/avatar/avatar15.png",
+    "target": "art/avatars/avatar15.png",
+    "usage": "avatar 15"
+  },
+  {
+    "source": "Textures/UI/avatar/avatar16.png",
+    "target": "art/avatars/avatar16.png",
+    "usage": "avatar 16"
+  },
+  {
+    "source": "Textures/UI/avatar/avatar17.png",
+    "target": "art/avatars/avatar17.png",
+    "usage": "avatar 17"
+  },
+  {
+    "source": "Textures/UI/avatar/avatar18.png",
+    "target": "art/avatars/avatar18.png",
+    "usage": "avatar 18"
+  },
+  {
+    "source": "Textures/UI/Skill/ui_button_skill_kong.png",
+    "target": "art/skills/ui_button_skill_kong.png",
+    "usage": "skill ui_button_skill_kong"
+  },
+  {
+    "source": "Textures/UI/Skill/ui_button_skill_pass.png",
+    "target": "art/skills/ui_button_skill_pass.png",
+    "usage": "skill ui_button_skill_pass"
+  },
+  {
+    "source": "Textures/UI/Skill/ui_button_skill_pong.png",
+    "target": "art/skills/ui_button_skill_pong.png",
+    "usage": "skill ui_button_skill_pong"
+  },
+  {
+    "source": "Textures/UI/Skill/ui_button_skill_win.png",
+    "target": "art/skills/ui_button_skill_win.png",
+    "usage": "skill ui_button_skill_win"
+  },
+  {
+    "source": "Textures/UI/Skill/ui_kong_fade.png",
+    "target": "art/skills/ui_kong_fade.png",
+    "usage": "skill ui_kong_fade"
+  },
+  {
+    "source": "Textures/UI/Skill/ui_Kong.png",
+    "target": "art/skills/ui_Kong.png",
+    "usage": "skill ui_Kong"
+  },
+  {
+    "source": "Textures/UI/Skill/ui_pong_fade.png",
+    "target": "art/skills/ui_pong_fade.png",
+    "usage": "skill ui_pong_fade"
+  },
+  {
+    "source": "Textures/UI/Skill/ui_Pong.png",
+    "target": "art/skills/ui_Pong.png",
+    "usage": "skill ui_Pong"
+  },
+  {
+    "source": "Textures/UI/Skill/ui_self_drawn_fade.png",
+    "target": "art/skills/ui_self_drawn_fade.png",
+    "usage": "skill ui_self_drawn_fade"
+  },
+  {
+    "source": "Textures/UI/Skill/ui_Self_Drawn.png",
+    "target": "art/skills/ui_Self_Drawn.png",
+    "usage": "skill ui_Self_Drawn"
+  }
+]

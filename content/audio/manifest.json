@@ -1,0 +1,417 @@
+[
+  {
+    "source": "Resources/Sounds/openning.mp3",
+    "target": "audio/bgm/openning.mp3",
+    "usage": "bgm openning"
+  },
+  {
+    "source": "Resources/Sounds/main_menu.mp3",
+    "target": "audio/bgm/main_menu.mp3",
+    "usage": "bgm main_menu"
+  },
+  {
+    "source": "Resources/Sounds/room.mp3",
+    "target": "audio/bgm/room.mp3",
+    "usage": "bgm room"
+  },
+  {
+    "source": "Resources/Sounds/button.mp3",
+    "target": "audio/sfx/button.mp3",
+    "usage": "sfx button"
+  },
+  {
+    "source": "Resources/Sounds/card_down.mp3",
+    "target": "audio/sfx/card_down.mp3",
+    "usage": "sfx card_down"
+  },
+  {
+    "source": "Resources/Sounds/dice.mp3",
+    "target": "audio/sfx/dice.mp3",
+    "usage": "sfx dice"
+  },
+  {
+    "source": "Resources/Sounds/discard.mp3",
+    "target": "audio/sfx/discard.mp3",
+    "usage": "sfx discard"
+  },
+  {
+    "source": "Resources/Sounds/game_deal.mp3",
+    "target": "audio/sfx/game_deal.mp3",
+    "usage": "sfx game_deal"
+  },
+  {
+    "source": "Resources/Sounds/select_mahjong.mp3",
+    "target": "audio/sfx/select_mahjong.mp3",
+    "usage": "sfx select_mahjong"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/1.mp3",
+    "target": "audio/voice/female/mahjong/1.mp3",
+    "usage": "voice female mahjong 1"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/2.mp3",
+    "target": "audio/voice/female/mahjong/2.mp3",
+    "usage": "voice female mahjong 2"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/3.mp3",
+    "target": "audio/voice/female/mahjong/3.mp3",
+    "usage": "voice female mahjong 3"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/4.mp3",
+    "target": "audio/voice/female/mahjong/4.mp3",
+    "usage": "voice female mahjong 4"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/5.mp3",
+    "target": "audio/voice/female/mahjong/5.mp3",
+    "usage": "voice female mahjong 5"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/6.mp3",
+    "target": "audio/voice/female/mahjong/6.mp3",
+    "usage": "voice female mahjong 6"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/7.mp3",
+    "target": "audio/voice/female/mahjong/7.mp3",
+    "usage": "voice female mahjong 7"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/8.mp3",
+    "target": "audio/voice/female/mahjong/8.mp3",
+    "usage": "voice female mahjong 8"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/9.mp3",
+    "target": "audio/voice/female/mahjong/9.mp3",
+    "usage": "voice female mahjong 9"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/10.mp3",
+    "target": "audio/voice/female/mahjong/10.mp3",
+    "usage": "voice female mahjong 10"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/11.mp3",
+    "target": "audio/voice/female/mahjong/11.mp3",
+    "usage": "voice female mahjong 11"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/12.mp3",
+    "target": "audio/voice/female/mahjong/12.mp3",
+    "usage": "voice female mahjong 12"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/13.mp3",
+    "target": "audio/voice/female/mahjong/13.mp3",
+    "usage": "voice female mahjong 13"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/14.mp3",
+    "target": "audio/voice/female/mahjong/14.mp3",
+    "usage": "voice female mahjong 14"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/15.mp3",
+    "target": "audio/voice/female/mahjong/15.mp3",
+    "usage": "voice female mahjong 15"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/16.mp3",
+    "target": "audio/voice/female/mahjong/16.mp3",
+    "usage": "voice female mahjong 16"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/17.mp3",
+    "target": "audio/voice/female/mahjong/17.mp3",
+    "usage": "voice female mahjong 17"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/18.mp3",
+    "target": "audio/voice/female/mahjong/18.mp3",
+    "usage": "voice female mahjong 18"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/19.mp3",
+    "target": "audio/voice/female/mahjong/19.mp3",
+    "usage": "voice female mahjong 19"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/20.mp3",
+    "target": "audio/voice/female/mahjong/20.mp3",
+    "usage": "voice female mahjong 20"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/21.mp3",
+    "target": "audio/voice/female/mahjong/21.mp3",
+    "usage": "voice female mahjong 21"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/22.mp3",
+    "target": "audio/voice/female/mahjong/22.mp3",
+    "usage": "voice female mahjong 22"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/23.mp3",
+    "target": "audio/voice/female/mahjong/23.mp3",
+    "usage": "voice female mahjong 23"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/24.mp3",
+    "target": "audio/voice/female/mahjong/24.mp3",
+    "usage": "voice female mahjong 24"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/25.mp3",
+    "target": "audio/voice/female/mahjong/25.mp3",
+    "usage": "voice female mahjong 25"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/26.mp3",
+    "target": "audio/voice/female/mahjong/26.mp3",
+    "usage": "voice female mahjong 26"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/27.mp3",
+    "target": "audio/voice/female/mahjong/27.mp3",
+    "usage": "voice female mahjong 27"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/28.mp3",
+    "target": "audio/voice/female/mahjong/28.mp3",
+    "usage": "voice female mahjong 28"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/29.mp3",
+    "target": "audio/voice/female/mahjong/29.mp3",
+    "usage": "voice female mahjong 29"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/30.mp3",
+    "target": "audio/voice/female/mahjong/30.mp3",
+    "usage": "voice female mahjong 30"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/31.mp3",
+    "target": "audio/voice/female/mahjong/31.mp3",
+    "usage": "voice female mahjong 31"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/32.mp3",
+    "target": "audio/voice/female/mahjong/32.mp3",
+    "usage": "voice female mahjong 32"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/33.mp3",
+    "target": "audio/voice/female/mahjong/33.mp3",
+    "usage": "voice female mahjong 33"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Mahjong/34.mp3",
+    "target": "audio/voice/female/mahjong/34.mp3",
+    "usage": "voice female mahjong 34"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Skills/Kong.mp3",
+    "target": "audio/voice/female/skills/Kong.mp3",
+    "usage": "voice female skill Kong"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Skills/Pong.mp3",
+    "target": "audio/voice/female/skills/Pong.mp3",
+    "usage": "voice female skill Pong"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Female/Skills/SelfDrawn.mp3",
+    "target": "audio/voice/female/skills/SelfDrawn.mp3",
+    "usage": "voice female skill SelfDrawn"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/1.mp3",
+    "target": "audio/voice/male/mahjong/1.mp3",
+    "usage": "voice male mahjong 1"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/2.mp3",
+    "target": "audio/voice/male/mahjong/2.mp3",
+    "usage": "voice male mahjong 2"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/3.mp3",
+    "target": "audio/voice/male/mahjong/3.mp3",
+    "usage": "voice male mahjong 3"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/4.mp3",
+    "target": "audio/voice/male/mahjong/4.mp3",
+    "usage": "voice male mahjong 4"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/5.mp3",
+    "target": "audio/voice/male/mahjong/5.mp3",
+    "usage": "voice male mahjong 5"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/6.mp3",
+    "target": "audio/voice/male/mahjong/6.mp3",
+    "usage": "voice male mahjong 6"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/7.mp3",
+    "target": "audio/voice/male/mahjong/7.mp3",
+    "usage": "voice male mahjong 7"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/8.mp3",
+    "target": "audio/voice/male/mahjong/8.mp3",
+    "usage": "voice male mahjong 8"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/9.mp3",
+    "target": "audio/voice/male/mahjong/9.mp3",
+    "usage": "voice male mahjong 9"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/10.mp3",
+    "target": "audio/voice/male/mahjong/10.mp3",
+    "usage": "voice male mahjong 10"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/11.mp3",
+    "target": "audio/voice/male/mahjong/11.mp3",
+    "usage": "voice male mahjong 11"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/12.mp3",
+    "target": "audio/voice/male/mahjong/12.mp3",
+    "usage": "voice male mahjong 12"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/13.mp3",
+    "target": "audio/voice/male/mahjong/13.mp3",
+    "usage": "voice male mahjong 13"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/14.mp3",
+    "target": "audio/voice/male/mahjong/14.mp3",
+    "usage": "voice male mahjong 14"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/15.mp3",
+    "target": "audio/voice/male/mahjong/15.mp3",
+    "usage": "voice male mahjong 15"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/16.mp3",
+    "target": "audio/voice/male/mahjong/16.mp3",
+    "usage": "voice male mahjong 16"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/17.mp3",
+    "target": "audio/voice/male/mahjong/17.mp3",
+    "usage": "voice male mahjong 17"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/18.mp3",
+    "target": "audio/voice/male/mahjong/18.mp3",
+    "usage": "voice male mahjong 18"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/19.mp3",
+    "target": "audio/voice/male/mahjong/19.mp3",
+    "usage": "voice male mahjong 19"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/20.mp3",
+    "target": "audio/voice/male/mahjong/20.mp3",
+    "usage": "voice male mahjong 20"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/21.mp3",
+    "target": "audio/voice/male/mahjong/21.mp3",
+    "usage": "voice male mahjong 21"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/22.mp3",
+    "target": "audio/voice/male/mahjong/22.mp3",
+    "usage": "voice male mahjong 22"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/23.mp3",
+    "target": "audio/voice/male/mahjong/23.mp3",
+    "usage": "voice male mahjong 23"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/24.mp3",
+    "target": "audio/voice/male/mahjong/24.mp3",
+    "usage": "voice male mahjong 24"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/25.mp3",
+    "target": "audio/voice/male/mahjong/25.mp3",
+    "usage": "voice male mahjong 25"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/26.mp3",
+    "target": "audio/voice/male/mahjong/26.mp3",
+    "usage": "voice male mahjong 26"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/27.mp3",
+    "target": "audio/voice/male/mahjong/27.mp3",
+    "usage": "voice male mahjong 27"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/28.mp3",
+    "target": "audio/voice/male/mahjong/28.mp3",
+    "usage": "voice male mahjong 28"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/29.mp3",
+    "target": "audio/voice/male/mahjong/29.mp3",
+    "usage": "voice male mahjong 29"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/30.mp3",
+    "target": "audio/voice/male/mahjong/30.mp3",
+    "usage": "voice male mahjong 30"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/31.mp3",
+    "target": "audio/voice/male/mahjong/31.mp3",
+    "usage": "voice male mahjong 31"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/32.mp3",
+    "target": "audio/voice/male/mahjong/32.mp3",
+    "usage": "voice male mahjong 32"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/33.mp3",
+    "target": "audio/voice/male/mahjong/33.mp3",
+    "usage": "voice male mahjong 33"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Mahjong/34.mp3",
+    "target": "audio/voice/male/mahjong/34.mp3",
+    "usage": "voice male mahjong 34"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Skills/Kong.mp3",
+    "target": "audio/voice/male/skills/Kong.mp3",
+    "usage": "voice male skill Kong"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Skills/Pong.mp3",
+    "target": "audio/voice/male/skills/Pong.mp3",
+    "usage": "voice male skill Pong"
+  },
+  {
+    "source": "Resources/Sounds/Mandarin/Male/Skills/SelfDrawn.mp3",
+    "target": "audio/voice/male/skills/SelfDrawn.mp3",
+    "usage": "voice male skill SelfDrawn"
+  }
+]

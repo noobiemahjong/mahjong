@@ -54,6 +54,7 @@ internal sealed class EventViewCore
     private byte _roundNo;
     private byte _bankerSeat;
     private ushort _wallCount;
+    private ushort? _lastDiscardTileId;
 
     /// <summary>当前行动座位；从未收到 RoundStarted/TurnStarted 时为 <see cref="NoCurrentSeat"/>。</summary>
     private byte _currentSeat = NoCurrentSeat;
@@ -103,6 +104,9 @@ internal sealed class EventViewCore
     /// <summary>已累积的马牌项数；马牌内容只入数据模型。</summary>
     public int HorseCount => _horses.Count;
 
+    /// <summary>最近打出的仍在牌河中的牌 id；已被鸣走或新开局时为 null。</summary>
+    public ushort? LastDiscardTileId => _lastDiscardTileId;
+
     /// <summary>清空全部累积状态。</summary>
     public void Reset()
     {
@@ -123,6 +127,7 @@ internal sealed class EventViewCore
         _roundNo = 0;
         _bankerSeat = 0;
         _wallCount = 0;
+        _lastDiscardTileId = null;
         _currentSeat = NoCurrentSeat;
         _statusLine = string.Empty;
         RoundResult = null;
@@ -177,10 +182,10 @@ internal sealed class EventViewCore
     /// <returns>状态编码。</returns>
     public byte SeatStateOf(byte seat) => _seatStates[seat];
 
-    /// <summary>该座当前未关闭的请求；没有时为 null。</summary>
+    /// <summary>该座当前未关闭的请求；没有或座号越界（如观战 255）时为 null。</summary>
     /// <param name="seat">座位 0–3。</param>
     /// <returns>请求载荷或 null。</returns>
-    public RequestOpenedPayload? OpenRequestOf(byte seat) => _openRequests[seat];
+    public RequestOpenedPayload? OpenRequestOf(byte seat) => seat < SeatCount ? _openRequests[seat] : null;
 
     /// <summary>该座副露：一项一个副露，文本是种类缩写加每张牌标签。</summary>
     /// <param name="seat">座位 0–3。</param>
@@ -203,10 +208,66 @@ internal sealed class EventViewCore
                 text.Append(' ').Append(TableViewProjection.LabelOfCardId(_content, meld.TileIds[tileIndex]));
             }
 
-            views[index] = new TileView(meld.TileIds[0], text.ToString(), false);
+            views[index] = new TileView(meld.TileIds[0], text.ToString(), false, TypeOf(meld.TileIds[0]));
         }
 
         return views;
+    }
+
+    /// <summary>该座副露分组：暗杠前三张标记牌背，其余正面倒牌。</summary>
+    public IReadOnlyList<MeldGroupView> MeldGroupsOf(byte seat)
+    {
+        List<MeldView> melds = _melds[seat];
+        if (melds.Count == 0)
+        {
+            return Array.Empty<MeldGroupView>();
+        }
+
+        var groups = new MeldGroupView[melds.Count];
+        for (int index = 0; index < melds.Count; index++)
+        {
+            MeldView meld = melds[index];
+            var tiles = new TileView[meld.TileIds.Count];
+            for (int tileIndex = 0; tileIndex < meld.TileIds.Count; tileIndex++)
+            {
+                ushort tileId = meld.TileIds[tileIndex];
+                bool isBack = meld.Kind == MeldKind.KongConcealed && tileIndex < 3;
+                tiles[tileIndex] = new TileView(
+                    tileId,
+                    TableViewProjection.LabelOfCardId(_content, tileId),
+                    IsJoker(tileId),
+                    TypeOf(tileId),
+                    IsBack: isBack);
+            }
+
+            groups[index] = new MeldGroupView(meld.Kind, tiles);
+        }
+
+        return groups;
+    }
+
+    /// <summary>本局翻出的马牌列表；命中赢家座位的马牌标记 <c>IsWinning</c>。</summary>
+    public IReadOnlyList<TileView> HorseTiles()
+    {
+        if (_horses.Count == 0)
+        {
+            return Array.Empty<TileView>();
+        }
+
+        var tiles = new TileView[_horses.Count];
+        for (int index = 0; index < _horses.Count; index++)
+        {
+            HorseView horse = _horses[index];
+            bool isWinning = RoundResult is { WinnerSeat: >= 0 } result && horse.Seat == result.WinnerSeat;
+            tiles[index] = new TileView(
+                horse.TileId,
+                TableViewProjection.LabelOfCardId(_content, horse.TileId),
+                IsJoker(horse.TileId),
+                TypeOf(horse.TileId),
+                IsWinning: isWinning);
+        }
+
+        return tiles;
     }
 
     /// <summary>该座弃牌区，下标即稠密槽位。</summary>
@@ -224,7 +285,7 @@ internal sealed class EventViewCore
         for (int index = 0; index < discards.Count; index++)
         {
             ushort tileId = discards[index];
-            views[index] = new TileView(tileId, TableViewProjection.LabelOfCardId(_content, tileId), IsJoker(tileId));
+            views[index] = new TileView(tileId, TableViewProjection.LabelOfCardId(_content, tileId), IsJoker(tileId), TypeOf(tileId));
         }
 
         return views;
@@ -244,13 +305,13 @@ internal sealed class EventViewCore
         for (int index = 0; index < hand.Count; index++)
         {
             ushort tileId = hand[index];
-            views[index] = new TileView(tileId, TableViewProjection.LabelOfCardId(_content, tileId), IsJoker(tileId));
+            views[index] = new TileView(tileId, TableViewProjection.LabelOfCardId(_content, tileId), IsJoker(tileId), TypeOf(tileId));
         }
 
         return views;
     }
 
-    /// <summary>该座已揭示的手牌（<c>0x1B Reveal</c> 写入），顺序同载荷。</summary>
+    /// <summary>该座已揭示的手牌（<c>0x1B Reveal</c> 写入），顺序同载荷；赢家末张标记胡牌。</summary>
     /// <param name="seat">座位 0–3。</param>
     /// <returns>揭示快照；未揭示返回空集合。</returns>
     public IReadOnlyList<TileView> RevealedTilesOf(byte seat)
@@ -261,11 +322,18 @@ internal sealed class EventViewCore
             return Array.Empty<TileView>();
         }
 
+        bool isWinner = RoundResult is { WinnerSeat: >= 0 } result && result.WinnerSeat == seat;
         var views = new TileView[revealed.Count];
         for (int index = 0; index < revealed.Count; index++)
         {
             ushort tileId = revealed[index];
-            views[index] = new TileView(tileId, TableViewProjection.LabelOfCardId(_content, tileId), IsJoker(tileId));
+            bool isWinningTile = isWinner && index == revealed.Count - 1;
+            views[index] = new TileView(
+                tileId,
+                TableViewProjection.LabelOfCardId(_content, tileId),
+                IsJoker(tileId),
+                TypeOf(tileId),
+                IsWinning: isWinningTile);
         }
 
         return views;
@@ -297,7 +365,8 @@ internal sealed class EventViewCore
                 tile.Id,
                 TableViewProjection.LabelOfCardId(_content, tile.Id),
                 IsJoker(tile.Id),
-                IndexOfId(accumulated, tile.Id));
+                IndexOfId(accumulated, tile.Id),
+                tile.Type);
         }
 
         return hand;
@@ -435,6 +504,7 @@ internal sealed class EventViewCore
                 List<ushort> discards = _discards[discarded.Seat];
                 int slot = discarded.Slot > discards.Count ? discards.Count : discarded.Slot;
                 discards.Insert(slot, discarded.TileId);
+                _lastDiscardTileId = discarded.TileId;
                 AddHandCount(discarded.Seat, -1);
                 _statusLine = "打 " + TableViewProjection.LabelOfCardId(_content, discarded.TileId);
                 break;
@@ -665,6 +735,11 @@ internal sealed class EventViewCore
         {
             if (RemoveFirst(discards, tileIds[index]))
             {
+                if (_lastDiscardTileId == tileIds[index])
+                {
+                    _lastDiscardTileId = null;
+                }
+
                 return;
             }
         }
@@ -723,7 +798,7 @@ internal sealed class EventViewCore
     private static byte ClampCount(int count) =>
         (byte)(count < 0 ? 0 : count > byte.MaxValue ? byte.MaxValue : count);
 
-    /// <summary>一局开始只清空牌面累积（手牌/副露/弃牌/揭示/张数/未关请求），总分与座位状态跨局保留。</summary>
+    /// <summary>一局开始只清空牌面累积（手牌/副露/弃牌/揭示/马牌/张数/未关请求），总分与座位状态跨局保留。</summary>
     private void ClearRound()
     {
         for (int seat = 0; seat < SeatCount; seat++)
@@ -735,6 +810,9 @@ internal sealed class EventViewCore
             _handCounts[seat] = 0;
             _openRequests[seat] = null;
         }
+
+        _horses.Clear();
+        _lastDiscardTileId = null;
     }
 
     /// <summary>显示名按 D-M1-12：座位 s 的玩家名是 <c>玩家{s+1}</c>。</summary>
@@ -785,10 +863,13 @@ internal sealed class EventViewCore
     /// <returns>牌种 id。</returns>
     private static ushort ToTypeId(ushort tileId) => (ushort)((tileId - 1) / 4);
 
+    /// <summary>物理牌 id 到逻辑牌种。</summary>
+    private TileType TypeOf(ushort tileId) => _content.GetTileType(ToTypeId(tileId));
+
     /// <summary>物理牌 id 到带牌种的牌对象。</summary>
     /// <param name="tileId">物理牌 id。</param>
     /// <returns>牌对象。</returns>
-    private Tile TileOf(ushort tileId) => new(tileId, _content.GetTileType(ToTypeId(tileId)));
+    private Tile TileOf(ushort tileId) => new(tileId, TypeOf(tileId));
 
     /// <summary>是否当前内容目录的鬼牌牌种。</summary>
     /// <param name="tileId">物理牌 id。</param>

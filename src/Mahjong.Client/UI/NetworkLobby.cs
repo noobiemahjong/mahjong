@@ -444,7 +444,7 @@ public partial class NetworkLobby : Control
 
             if (payload.State == LobbyStates.Playing
                 && !_matchTaken
-                && _lobby is { SelfSeat: not byte.MaxValue })
+                && _lobby is not null)
             {
                 TakeMatch();
             }

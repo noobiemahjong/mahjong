@@ -1,12 +1,17 @@
 using System;
 using System.Text;
 using Godot;
+using Mahjong.Client.Audio;
 using Mahjong.Client.Input;
 using Mahjong.Client.Network;
+using Mahjong.Client.Settings;
+using Mahjong.Client.UI;
 using Mahjong.Client.View;
+using Mahjong.Core.Content;
 using Mahjong.Core.Flow;
 using Mahjong.Core.Rules;
 using Mahjong.Session;
+using Mahjong.Session.Settings;
 using Mahjong.Session.Stream;
 
 namespace Mahjong.Client;
@@ -53,6 +58,8 @@ public partial class LanGame : Control
 
     private TableViewState? _cached;
     private byte _selfSeat;
+    private bool _isSpectator;
+    private string? _spectatorModeLabel;
     private double _tickClock;
     private long _answeredRequestId;
     private bool _roundShown;
@@ -63,20 +70,24 @@ public partial class LanGame : Control
 
     /// <summary>
     /// 取节点、取对局上下文并建立实时视图：先排空交接期的批/Sync（大厅已把连接移交过来），再订阅
-    /// <see cref="LanConnection.Closed"/>，最后按本座视角 <see cref="LiveView.Build"/> 一次。
-    /// 无对局上下文或座位不在 0–3 时打一行 stderr 后离开本场景（观战留在大厅）。
+    /// <see cref="LanConnection.Closed"/>，最后按本座视角或观战视角（255）<see cref="LiveView.Build"/> 一次。
+    /// 无对局上下文或座位既不在 0–3 也不是 255 时打一行 stderr 后离开本场景。
     /// </summary>
     public override void _Ready()
     {
         UiFont.Apply(this);
         _table = GetNode<Table>("Table");
+        _table.SettingsPressed += OnSettingsPressed;
+        _table.MenuPressed += OnBackPressed;
         _overlay = GetNode<Control>("ResultOverlay");
-        _title = GetNode<Label>("ResultOverlay/Title");
-        _body = GetNode<Label>("ResultOverlay/Body");
-        _continueButton = GetNode<Button>("ResultOverlay/ContinueButton");
-        _restartButton = GetNode<Button>("ResultOverlay/RestartButton");
-        _backButton = GetNode<Button>("ResultOverlay/BackButton");
+        _title = GetNode<Label>("%Title");
+        _body = GetNode<Label>("%Body");
+        _continueButton = GetNode<Button>("%ContinueButton");
+        _restartButton = GetNode<Button>("%RestartButton");
+        _backButton = GetNode<Button>("%BackButton");
         HideOverlay();
+
+        AudioManager.Instance?.PlayBgm(BgmKind.Room);
 
         LanMatch? match = LanMatch.Current;
         if (match is null)
@@ -86,7 +97,7 @@ public partial class LanGame : Control
             return;
         }
 
-        if (match.SelfSeat >= SeatCount)
+        if (match.SelfSeat >= SeatCount && match.SelfSeat != byte.MaxValue)
         {
             GD.PrintErr("LAN GAME FAILED: 座位 " + match.SelfSeat.ToString() + " 不进入牌桌。");
             LeaveTo(LobbyScenePath);
@@ -95,13 +106,18 @@ public partial class LanGame : Control
 
         _match = match;
         _selfSeat = match.SelfSeat;
+        _isSpectator = _selfSeat == byte.MaxValue;
         _connection = match.Connection;
+        _spectatorModeLabel = _isSpectator
+            ? (_connection.IsOmniscientSpectator ? Spectator.OmniscientBannerText : Spectator.BlindBannerText)
+            : null;
         _live = new LiveView(match.Content, OnAckRequested);
 
         // 交接期不丢帧：先排空大厅阶段已入队的批，再订阅事件；顺序反了会丢掉第一批。
         DrainConnection();
         _connection.Closed += OnConnectionClosed;
-        _cached = _live.Build(_selfSeat);
+        ClientSettings.Changed += OnSettingsChanged;
+        _cached = BuildSnapshot();
 
         GD.Print("LAN GAME READY seat=" + _selfSeat.ToString());
     }
@@ -138,6 +154,7 @@ public partial class LanGame : Control
     /// <summary>场景退出：停订阅并释放对局（关闭连接）；连接已释放时是空操作。</summary>
     public override void _ExitTree()
     {
+        ClientSettings.Changed -= OnSettingsChanged;
         if (_connection is not null)
         {
             _connection.Closed -= OnConnectionClosed;
@@ -151,7 +168,7 @@ public partial class LanGame : Control
 
     /// <summary>
     /// 第一步：排空连接队列并投影。只有出现新批/新 Sync 才重建（<see cref="LiveView.Build"/> 会按视角旋转并读本座请求），
-    /// 其余帧复用缓存；重建后把倒计时写进返回快照的 <see cref="TableViewState.StatusLine"/>。
+    /// 其余帧复用缓存；重建后把倒计时写进返回快照的 <see cref="TableViewState.StatusLine"/> 与 <see cref="TableViewState.CountdownSeconds"/>。
     /// </summary>
     /// <returns>本帧要渲染的快照。</returns>
     private TableViewState BuildFrame()
@@ -165,13 +182,40 @@ public partial class LanGame : Control
 
         if (drained || _cached is null)
         {
-            _cached = live.Build(_selfSeat);
+            _cached = BuildSnapshot();
         }
 
         ApplyAnswerGate();
         RefreshResultOverlay();
-        return _cached with { StatusLine = ComposeStatusLine(_cached.StatusLine) };
+        return _cached with
+        {
+            StatusLine = ComposeStatusLine(_cached.StatusLine),
+            CountdownSeconds = ComputeCountdownSeconds(),
+        };
     }
+
+    private TableViewState BuildSnapshot()
+    {
+        ushort[] avatars = [1, 2, 3, 4];
+        string?[] names = [null, null, null, null];
+        if (!_isSpectator && _selfSeat < SeatCount)
+        {
+            ClientSettingsData profile = ClientSettings.Current;
+            avatars[_selfSeat] = profile.AvatarId;
+            names[_selfSeat] = profile.PlayerName;
+        }
+
+        return _live!.Build(
+            _selfSeat,
+            _spectatorModeLabel,
+            ComputeCountdownSeconds(),
+            avatars,
+            names!);
+    }
+
+    private void OnSettingsChanged(ClientSettingsData _) => _cached = null;
+
+    private void OnSettingsPressed() => SettingsDialog.Open(this);
 
     /// <summary>排空连接的两个队列：批交给 <see cref="LiveView.ApplyBatch"/>（Ack 由它在应用成功后发出），Sync 交给 <see cref="LiveView.ApplySync"/>。</summary>
     /// <returns>取到过至少一批/一帧返回 true（据此决定是否重建快照）。</returns>
@@ -207,17 +251,17 @@ public partial class LanGame : Control
     /// <summary>把剩余响应时间写进状态行：剩余 tick = <c>DeadlineTick −</c> 本帧 tick 估计，向上取整到秒。</summary>
     /// <param name="baseLine">视图给出的状态行（同步中时是「同步中」）。</param>
     /// <returns>带剩余秒数的状态行；无本座请求时原样返回。</returns>
-    private string ComposeStatusLine(string baseLine)
+    private int ComputeCountdownSeconds()
     {
         if (_live?.OpenRequest is not { } request)
         {
-            return baseLine;
+            return -1;
         }
 
         int tickRate = _match?.TickRate ?? 0;
         if (tickRate <= 0)
         {
-            return baseLine;
+            return -1;
         }
 
         long remainingTicks = request.DeadlineTick - (long)_tickClock;
@@ -226,7 +270,17 @@ public partial class LanGame : Control
             remainingTicks = 0;
         }
 
-        int seconds = (int)((remainingTicks + tickRate - 1) / tickRate);
+        return (int)((remainingTicks + tickRate - 1) / tickRate);
+    }
+
+    private string ComposeStatusLine(string baseLine)
+    {
+        int seconds = ComputeCountdownSeconds();
+        if (seconds < 0)
+        {
+            return baseLine;
+        }
+
         string suffix = "  剩余 " + seconds.ToString() + "s";
         return baseLine.Length == 0 ? suffix.TrimStart() : baseLine + suffix;
     }
@@ -357,10 +411,11 @@ public partial class LanGame : Control
         }
     }
 
-    /// <summary>可发命令：连接在、没有失步、结算层未挡在前面。</summary>
+    /// <summary>可发命令：非观战、连接在、没有失步、结算层未挡在前面。</summary>
     /// <returns>可发送返回 true。</returns>
     private bool CanSend() =>
-        !_connectionLost
+        !_isSpectator
+        && !_connectionLost
         && !_overlay.Visible
         && _match is not null
         && _live is { NeedsResync: false };
@@ -418,7 +473,7 @@ public partial class LanGame : Control
         {
             byte seat = SeatOfRelative(relativeSeat);
             body.Append('\n')
-                .Append(TableViewProjection.RelativeName(relativeSeat))
+                .Append(PlayerDisplayName(relativeSeat))
                 .Append(' ')
                 .Append(FormatSigned(payload.ScoreDelta[seat]))
                 .Append("  总分 ")
@@ -440,7 +495,7 @@ public partial class LanGame : Control
         for (int relativeSeat = 0; relativeSeat < SeatCount; relativeSeat++)
         {
             byte seat = SeatOfRelative(relativeSeat);
-            body.Append(TableViewProjection.RelativeName(relativeSeat))
+            body.Append(PlayerDisplayName(relativeSeat))
                 .Append(' ')
                 .Append(FormatSigned(payload.TotalScores[seat]))
                 .Append('\n');
@@ -579,9 +634,14 @@ public partial class LanGame : Control
         _table.Modulate = Colors.White;
     }
 
-    private byte SeatOfRelative(int relativeSeat) => (byte)((_selfSeat + relativeSeat) % SeatCount);
+    private byte SeatOfRelative(int relativeSeat) =>
+        _isSpectator ? (byte)relativeSeat : (byte)((_selfSeat + relativeSeat) % SeatCount);
 
-    private string SeatName(byte seat) => TableViewProjection.RelativeName((seat - _selfSeat + SeatCount) % SeatCount);
+    private string SeatName(byte seat) =>
+        _isSpectator ? $"{seat + 1}号位" : TableViewProjection.RelativeName((seat - _selfSeat + SeatCount) % SeatCount);
+
+    private string PlayerDisplayName(int relativeSeat) =>
+        _isSpectator ? $"{relativeSeat + 1}号位" : TableViewProjection.RelativeName(relativeSeat);
 
     private int ScoreOfRelative(int relativeSeat) => _cached is null ? 0 : _cached.Players[relativeSeat].Score;
 

@@ -107,7 +107,14 @@ internal static class TableViewProjection
         byte viewerSeat,
         ushort? selectedTileId,
         string statusLine,
-        IReadOnlyList<CommandVerb> enabledActions)
+        IReadOnlyList<CommandVerb> enabledActions,
+        IReadOnlyList<ushort>? avatarIds = null,
+        IReadOnlyList<string>? playerNames = null,
+        IReadOnlyList<TileView>? horseTiles = null,
+        ushort? lastDiscardTileId = null,
+        int countdownSeconds = -1,
+        string? spectatorModeLabel = null,
+        IReadOnlyList<IReadOnlyList<TileView>>? revealedBySeat = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(content);
@@ -130,10 +137,17 @@ internal static class TableViewProjection
                 ? seat
                 : (seat - viewerSeat + GameState.PlayerCount) % GameState.PlayerCount;
             SeatState seatState = session.GetSeatState(seat);
+            ushort avatarId = avatarIds is not null && seat < avatarIds.Count ? avatarIds[seat] : (ushort)1;
+            string name = playerNames is not null && seat < playerNames.Count && !string.IsNullOrWhiteSpace(playerNames[seat])
+                ? playerNames[seat]
+                : (panorama ? SeatName(seat) : RelativeName(viewIndex));
+            IReadOnlyList<TileView> revealed = revealedBySeat is not null && seat < revealedBySeat.Count
+                ? revealedBySeat[seat]
+                : Array.Empty<TileView>();
             players[viewIndex] = new PlayerView(
                 player.Seat,
                 (byte)viewIndex,
-                panorama ? SeatName(seat) : RelativeName(viewIndex),
+                name,
                 player.Score,
                 player.IsBanker,
                 state.CurrentSeat == player.Seat,
@@ -141,9 +155,11 @@ internal static class TableViewProjection
                 ProjectMelds(player, content),
                 ProjectDiscards(player, content),
                 Array.Empty<TileView>(),
-                Array.Empty<TileView>(),
+                revealed,
                 seatState,
-                seatState == SeatState.Online);
+                seatState == SeatState.Online,
+                avatarId,
+                ProjectMeldGroups(player, content));
         }
 
         return new TableViewState(
@@ -154,7 +170,11 @@ internal static class TableViewProjection
             panorama ? Array.Empty<HandTileView>() : ProjectHand(state.Players[viewerSeat], content),
             selectedTileId,
             enabledActions,
-            statusLine);
+            statusLine,
+            horseTiles,
+            lastDiscardTileId,
+            countdownSeconds,
+            spectatorModeLabel);
     }
 
     /// <summary>全景/观战视角的座位名：按绝对座位编号，不用「你/下家/对家/上家」。</summary>
@@ -173,7 +193,12 @@ internal static class TableViewProjection
         {
             Tile tile = sorted[index];
             // 展示序下标不是槽位：槽位回填该牌在 PlayerState.Hand 里的真实下标。
-            hand[index] = new HandTileView(tile.Id, Label(tile.Type), IsJoker(tile, content), player.Hand.IndexOf(tile));
+            hand[index] = new HandTileView(
+                tile.Id,
+                Label(tile.Type),
+                IsJoker(tile, content),
+                player.Hand.IndexOf(tile),
+                tile.Type);
         }
 
         return hand;
@@ -197,10 +222,40 @@ internal static class TableViewProjection
                 text.Append(' ').Append(Label(meld.Tiles[tileIndex].Type));
             }
 
-            melds[index] = new TileView(meld.Tiles[0].Id, text.ToString(), false);
+            melds[index] = new TileView(meld.Tiles[0].Id, text.ToString(), false, meld.Tiles[0].Type);
         }
 
         return melds;
+    }
+
+    private static IReadOnlyList<MeldGroupView> ProjectMeldGroups(PlayerState player, ContentCatalog content)
+    {
+        if (player.Melds.Count == 0)
+        {
+            return Array.Empty<MeldGroupView>();
+        }
+
+        var groups = new MeldGroupView[player.Melds.Count];
+        for (int index = 0; index < player.Melds.Count; index++)
+        {
+            Meld meld = player.Melds[index];
+            var tiles = new TileView[meld.Tiles.Count];
+            for (int tileIndex = 0; tileIndex < meld.Tiles.Count; tileIndex++)
+            {
+                Tile tile = meld.Tiles[tileIndex];
+                bool isBack = meld.Kind == MeldKind.KongConcealed && tileIndex < 3;
+                tiles[tileIndex] = new TileView(
+                    tile.Id,
+                    Label(tile.Type),
+                    IsJoker(tile, content),
+                    tile.Type,
+                    IsBack: isBack);
+            }
+
+            groups[index] = new MeldGroupView(meld.Kind, tiles);
+        }
+
+        return groups;
     }
 
     private static IReadOnlyList<TileView> ProjectDiscards(PlayerState player, ContentCatalog content)
@@ -214,7 +269,7 @@ internal static class TableViewProjection
         for (int index = 0; index < player.Discards.Count; index++)
         {
             Tile tile = player.Discards.Items[index];
-            discards[index] = new TileView(tile.Id, Label(tile.Type), IsJoker(tile, content));
+            discards[index] = new TileView(tile.Id, Label(tile.Type), IsJoker(tile, content), tile.Type);
         }
 
         return discards;

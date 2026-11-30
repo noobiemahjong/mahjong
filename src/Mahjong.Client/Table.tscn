@@ -1,6 +1,56 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=19 format=3]
 
-[ext_resource type="Script" path="res://View/Table.cs" id="1_table"]
+[ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://View/Table.cs" id="2_table"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_game_room_bg.png" id="3_bg"]
+[ext_resource type="Script" path="res://UI/SafeAreaContainer.cs" id="4_safe"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_settings.png" id="5_settings"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_menu.png" id="6_menu"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_indicator_background.png" id="7_compass_bg"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_indicator_east.png" id="8_dir_east"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_indicator_south.png" id="9_dir_south"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_indicator_west.png" id="10_dir_west"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_indicator_north.png" id="11_dir_north"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_time_bg.png" id="12_time_bg"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_round_background.png" id="13_round_bg"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_num_round.png" id="14_round_badge"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_num_deck_card.png" id="15_wall_badge"]
+[ext_resource type="Texture2D" path="res://content/art/skills/ui_button_skill_pong.png" id="16_btn_pong"]
+[ext_resource type="Texture2D" path="res://content/art/skills/ui_button_skill_kong.png" id="17_btn_kong"]
+[ext_resource type="Texture2D" path="res://content/art/skills/ui_button_skill_win.png" id="18_btn_win"]
+[ext_resource type="Texture2D" path="res://content/art/skills/ui_button_skill_pass.png" id="19_btn_pass"]
+
+[sub_resource type="StyleBoxFlat" id="InfoPill_style"]
+content_margin_left = 14.0
+content_margin_top = 4.0
+content_margin_right = 14.0
+content_margin_bottom = 4.0
+bg_color = Color(0.05, 0.14, 0.11, 0.72)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.75, 0.66, 0.35, 0.65)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="SpectatorPill_style"]
+content_margin_left = 18.0
+content_margin_top = 4.0
+content_margin_right = 18.0
+content_margin_bottom = 4.0
+bg_color = Color(0.07, 0.22, 0.17, 0.88)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.92, 0.78, 0.36, 0.9)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
 
 [node name="Table" type="Control"]
 layout_mode = 3
@@ -10,497 +60,730 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-script = ExtResource("1_table")
+theme = ExtResource("1_theme")
+script = ExtResource("2_table")
 
-[node name="Info" type="Label" parent="."]
-layout_mode = 0
-offset_left = 8.0
-offset_top = 4.0
-offset_right = 1272.0
-offset_bottom = 58.0
+[node name="Background" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-text = "第 1/8 局  余牌 0  你 0"
+texture = ExtResource("3_bg")
+expand_mode = 1
+stretch_mode = 6
 
-[node name="Players" type="Control" parent="."]
-layout_mode = 0
-offset_right = 1280.0
-offset_bottom = 720.0
+[node name="SafeArea" type="MarginContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("4_safe")
+BaseLeft = 16
+BaseTop = 10
+BaseRight = 16
+BaseBottom = 10
+
+[node name="BoardRoot" type="Control" parent="SafeArea"]
+layout_mode = 2
 mouse_filter = 2
 
-[node name="Player0" type="Control" parent="Players"]
-layout_mode = 0
-offset_left = 340.0
-offset_top = 420.0
-offset_right = 940.0
-offset_bottom = 544.0
+[node name="TopBar" type="Control" parent="SafeArea/BoardRoot"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 42.0
+grow_horizontal = 2
 mouse_filter = 2
 
-[node name="Name" type="Label" parent="Players/Player0"]
+[node name="InfoPill" type="PanelContainer" parent="SafeArea/BoardRoot/TopBar"]
 layout_mode = 0
-offset_left = 8.0
-offset_right = 208.0
-offset_bottom = 28.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 18
-text = "你"
-
-[node name="Score" type="Label" parent="Players/Player0"]
-layout_mode = 0
-offset_left = 210.0
 offset_right = 400.0
-offset_bottom = 28.0
+offset_bottom = 36.0
 mouse_filter = 2
+theme_override_styles/panel = SubResource("InfoPill_style")
+
+[node name="Info" type="Label" parent="SafeArea/BoardRoot/TopBar/InfoPill"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.96, 0.9, 1)
 theme_override_font_sizes/font_size = 18
-text = "+0"
+text = "准备中"
+vertical_alignment = 1
+text_overrun_behavior = 3
 
-[node name="HandCount" type="Label" parent="Players/Player0"]
-layout_mode = 0
-offset_left = 404.0
-offset_right = 540.0
-offset_bottom = 28.0
+[node name="SpectatorBanner" type="PanelContainer" parent="SafeArea/BoardRoot/TopBar"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -124.0
+offset_top = 1.0
+offset_right = 124.0
+offset_bottom = 37.0
+grow_horizontal = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-text = "手牌 0"
+theme_override_styles/panel = SubResource("SpectatorPill_style")
 
-[node name="StateMark" type="Label" parent="Players/Player0"]
-layout_mode = 0
-offset_left = 544.0
-offset_right = 592.0
-offset_bottom = 28.0
+[node name="SpectatorLabel" type="Label" parent="SafeArea/BoardRoot/TopBar/SpectatorBanner"]
+unique_name_in_owner = true
+layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-text = ""
-
-[node name="Melds" type="HBoxContainer" parent="Players/Player0"]
-layout_mode = 0
-offset_left = 8.0
-offset_top = 30.0
-offset_right = 380.0
-offset_bottom = 64.0
-mouse_filter = 2
-theme_override_constants/separation = 4
-
-[node name="Revealed" type="HBoxContainer" parent="Players/Player0"]
-layout_mode = 0
-offset_left = 384.0
-offset_top = 30.0
-offset_right = 592.0
-offset_bottom = 64.0
-mouse_filter = 2
-theme_override_constants/separation = 4
-
-[node name="BankerMark" type="Control" parent="Players/Player0"]
-layout_mode = 0
-offset_left = 8.0
-offset_top = 66.0
-offset_right = 34.0
-offset_bottom = 92.0
-mouse_filter = 2
-
-[node name="Text" type="Label" parent="Players/Player0/BankerMark"]
-layout_mode = 0
-offset_right = 26.0
-offset_bottom = 26.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-text = "庄"
+theme_override_colors/font_color = Color(1, 0.92, 0.62, 1)
+theme_override_font_sizes/font_size = 18
+text = "观战（身份盲）"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Discards" type="Control" parent="Players/Player0"]
-layout_mode = 0
-offset_left = 44.0
-offset_top = 66.0
-offset_right = 580.0
-offset_bottom = 116.0
+[node name="TopButtons" type="HBoxContainer" parent="SafeArea/BoardRoot/TopBar"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -92.0
+offset_bottom = 40.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 2
+
+[node name="SettingsButton" type="TextureButton" parent="SafeArea/BoardRoot/TopBar/TopButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("5_settings")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="MenuButton" type="TextureButton" parent="SafeArea/BoardRoot/TopBar/TopButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("6_menu")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="CenterCompass" type="Control" parent="SafeArea/BoardRoot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.44
+anchor_right = 0.5
+anchor_bottom = 0.44
+offset_left = -196.0
+offset_top = -62.0
+offset_right = 196.0
+offset_bottom = 96.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
 
-[node name="List" type="Label" parent="Players/Player0/Discards"]
-layout_mode = 0
-offset_right = 536.0
-offset_bottom = 50.0
+[node name="TopRow" type="HBoxContainer" parent="SafeArea/BoardRoot/CenterCompass"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 112.0
+grow_horizontal = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 13
-autowrap_mode = 2
-
-[node name="Player1" type="Control" parent="Players"]
-layout_mode = 0
-offset_left = 950.0
-offset_top = 200.0
-offset_right = 1264.0
-offset_bottom = 500.0
-mouse_filter = 2
-
-[node name="Name" type="Label" parent="Players/Player1"]
-layout_mode = 0
-offset_left = 8.0
-offset_right = 190.0
-offset_bottom = 28.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 18
-text = "下家"
-
-[node name="Score" type="Label" parent="Players/Player1"]
-layout_mode = 0
-offset_left = 8.0
-offset_top = 30.0
-offset_right = 150.0
-offset_bottom = 58.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 18
-text = "+0"
-
-[node name="HandCount" type="Label" parent="Players/Player1"]
-layout_mode = 0
-offset_left = 154.0
-offset_top = 30.0
-offset_right = 306.0
-offset_bottom = 58.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-text = "手牌 0"
-
-[node name="StateMark" type="Label" parent="Players/Player1"]
-layout_mode = 0
-offset_left = 232.0
-offset_right = 306.0
-offset_bottom = 26.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-text = ""
-
-[node name="Melds" type="HBoxContainer" parent="Players/Player1"]
-layout_mode = 0
-offset_left = 8.0
-offset_top = 60.0
-offset_right = 200.0
-offset_bottom = 94.0
-mouse_filter = 2
-theme_override_constants/separation = 4
-
-[node name="Revealed" type="HBoxContainer" parent="Players/Player1"]
-layout_mode = 0
-offset_left = 204.0
-offset_top = 60.0
-offset_right = 306.0
-offset_bottom = 94.0
-mouse_filter = 2
-theme_override_constants/separation = 4
-
-[node name="BankerMark" type="Control" parent="Players/Player1"]
-layout_mode = 0
-offset_left = 200.0
-offset_right = 226.0
-offset_bottom = 26.0
-mouse_filter = 2
-
-[node name="Text" type="Label" parent="Players/Player1/BankerMark"]
-layout_mode = 0
-offset_right = 26.0
-offset_bottom = 26.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-text = "庄"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="Discards" type="Control" parent="Players/Player1"]
-layout_mode = 0
-offset_left = 8.0
-offset_top = 98.0
-offset_right = 306.0
-offset_bottom = 292.0
-mouse_filter = 2
-
-[node name="List" type="Label" parent="Players/Player1/Discards"]
-layout_mode = 0
-offset_right = 298.0
-offset_bottom = 194.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 13
-autowrap_mode = 2
-
-[node name="Player2" type="Control" parent="Players"]
-layout_mode = 0
-offset_left = 340.0
-offset_top = 64.0
-offset_right = 940.0
-offset_bottom = 188.0
-mouse_filter = 2
-
-[node name="Name" type="Label" parent="Players/Player2"]
-layout_mode = 0
-offset_left = 8.0
-offset_right = 208.0
-offset_bottom = 28.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 18
-text = "对家"
-
-[node name="Score" type="Label" parent="Players/Player2"]
-layout_mode = 0
-offset_left = 210.0
-offset_right = 400.0
-offset_bottom = 28.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 18
-text = "+0"
-
-[node name="HandCount" type="Label" parent="Players/Player2"]
-layout_mode = 0
-offset_left = 404.0
-offset_right = 540.0
-offset_bottom = 28.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-text = "手牌 0"
-
-[node name="StateMark" type="Label" parent="Players/Player2"]
-layout_mode = 0
-offset_left = 544.0
-offset_right = 592.0
-offset_bottom = 28.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-text = ""
-
-[node name="Melds" type="HBoxContainer" parent="Players/Player2"]
-layout_mode = 0
-offset_left = 8.0
-offset_top = 30.0
-offset_right = 380.0
-offset_bottom = 64.0
-mouse_filter = 2
-theme_override_constants/separation = 4
-
-[node name="Revealed" type="HBoxContainer" parent="Players/Player2"]
-layout_mode = 0
-offset_left = 384.0
-offset_top = 30.0
-offset_right = 592.0
-offset_bottom = 64.0
-mouse_filter = 2
-theme_override_constants/separation = 4
-
-[node name="BankerMark" type="Control" parent="Players/Player2"]
-layout_mode = 0
-offset_left = 8.0
-offset_top = 66.0
-offset_right = 34.0
-offset_bottom = 92.0
-mouse_filter = 2
-
-[node name="Text" type="Label" parent="Players/Player2/BankerMark"]
-layout_mode = 0
-offset_right = 26.0
-offset_bottom = 26.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-text = "庄"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="Discards" type="Control" parent="Players/Player2"]
-layout_mode = 0
-offset_left = 44.0
-offset_top = 66.0
-offset_right = 580.0
-offset_bottom = 116.0
-mouse_filter = 2
-
-[node name="List" type="Label" parent="Players/Player2/Discards"]
-layout_mode = 0
-offset_right = 536.0
-offset_bottom = 50.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 13
-autowrap_mode = 2
-
-[node name="Player3" type="Control" parent="Players"]
-layout_mode = 0
-offset_left = 16.0
-offset_top = 200.0
-offset_right = 330.0
-offset_bottom = 500.0
-mouse_filter = 2
-
-[node name="Name" type="Label" parent="Players/Player3"]
-layout_mode = 0
-offset_left = 8.0
-offset_right = 190.0
-offset_bottom = 28.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 18
-text = "上家"
-
-[node name="Score" type="Label" parent="Players/Player3"]
-layout_mode = 0
-offset_left = 8.0
-offset_top = 30.0
-offset_right = 150.0
-offset_bottom = 58.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 18
-text = "+0"
-
-[node name="HandCount" type="Label" parent="Players/Player3"]
-layout_mode = 0
-offset_left = 154.0
-offset_top = 30.0
-offset_right = 306.0
-offset_bottom = 58.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-text = "手牌 0"
-
-[node name="StateMark" type="Label" parent="Players/Player3"]
-layout_mode = 0
-offset_left = 232.0
-offset_right = 306.0
-offset_bottom = 26.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-text = ""
-
-[node name="Melds" type="HBoxContainer" parent="Players/Player3"]
-layout_mode = 0
-offset_left = 8.0
-offset_top = 60.0
-offset_right = 200.0
-offset_bottom = 94.0
-mouse_filter = 2
-theme_override_constants/separation = 4
-
-[node name="Revealed" type="HBoxContainer" parent="Players/Player3"]
-layout_mode = 0
-offset_left = 204.0
-offset_top = 60.0
-offset_right = 306.0
-offset_bottom = 94.0
-mouse_filter = 2
-theme_override_constants/separation = 4
-
-[node name="BankerMark" type="Control" parent="Players/Player3"]
-layout_mode = 0
-offset_left = 200.0
-offset_right = 226.0
-offset_bottom = 26.0
-mouse_filter = 2
-
-[node name="Text" type="Label" parent="Players/Player3/BankerMark"]
-layout_mode = 0
-offset_right = 26.0
-offset_bottom = 26.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-text = "庄"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="Discards" type="Control" parent="Players/Player3"]
-layout_mode = 0
-offset_left = 8.0
-offset_top = 98.0
-offset_right = 306.0
-offset_bottom = 292.0
-mouse_filter = 2
-
-[node name="List" type="Label" parent="Players/Player3/Discards"]
-layout_mode = 0
-offset_right = 298.0
-offset_bottom = 194.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 13
-autowrap_mode = 2
-
-[node name="Hand" type="HBoxContainer" parent="."]
-layout_mode = 0
-offset_left = 40.0
-offset_top = 552.0
-offset_right = 940.0
-offset_bottom = 626.0
-mouse_filter = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 14
 alignment = 1
 
-[node name="Actions" type="HBoxContainer" parent="."]
-layout_mode = 0
-offset_left = 340.0
-offset_top = 634.0
-offset_right = 940.0
-offset_bottom = 690.0
+[node name="CompassDisc" type="Control" parent="SafeArea/BoardRoot/CenterCompass/TopRow"]
+custom_minimum_size = Vector2(112, 112)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="CompassBg" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/TopRow/CompassDisc"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("7_compass_bg")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Dir0" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/TopRow/CompassDisc"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -44.0
+offset_top = -23.0
+offset_right = 44.0
+offset_bottom = -1.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+texture = ExtResource("8_dir_east")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Dir1" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/TopRow/CompassDisc"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -23.0
+offset_top = -44.0
+offset_right = -1.0
+offset_bottom = 44.0
+grow_horizontal = 0
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("9_dir_south")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Dir2" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/TopRow/CompassDisc"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -44.0
+offset_top = 1.0
+offset_right = 44.0
+offset_bottom = 23.0
+grow_horizontal = 2
+mouse_filter = 2
+texture = ExtResource("10_dir_west")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Dir3" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/TopRow/CompassDisc"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 1.0
+offset_top = -44.0
+offset_right = 23.0
+offset_bottom = 44.0
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("11_dir_north")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TimerBg" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/TopRow/CompassDisc"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -29.0
+offset_top = -29.0
+offset_right = 29.0
+offset_bottom = 29.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("12_time_bg")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TimerLabel" type="Label" parent="SafeArea/BoardRoot/CenterCompass/TopRow/CompassDisc/TimerBg"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_type_variation = &"TimerLabel"
+theme_override_colors/font_color = Color(0.95, 0.92, 0.65, 1)
+theme_override_font_sizes/font_size = 24
+text = "--"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RoundBox" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/TopRow"]
+custom_minimum_size = Vector2(262, 54)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("13_round_bg")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Badges" type="HBoxContainer" parent="SafeArea/BoardRoot/CenterCompass/TopRow/RoundBox"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = 8.0
+offset_right = -10.0
+offset_bottom = -10.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="RoundBadge" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/TopRow/RoundBox/Badges"]
+custom_minimum_size = Vector2(114, 30)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("14_round_badge")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="RoundNum" type="Label" parent="SafeArea/BoardRoot/CenterCompass/TopRow/RoundBox/Badges/RoundBadge"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -8.0
+offset_top = -12.0
+offset_right = 24.0
+offset_bottom = 12.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_type_variation = &"ScoreLabel"
+theme_override_colors/font_color = Color(1, 0.94, 0.68, 1)
+theme_override_font_sizes/font_size = 13
+text = "1/8"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="WallBadge" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/TopRow/RoundBox/Badges"]
+custom_minimum_size = Vector2(114, 30)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("15_wall_badge")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="WallNum" type="Label" parent="SafeArea/BoardRoot/CenterCompass/TopRow/RoundBox/Badges/WallBadge"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -8.0
+offset_top = -12.0
+offset_right = 24.0
+offset_bottom = 12.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_type_variation = &"ScoreLabel"
+theme_override_colors/font_color = Color(0.84, 0.98, 0.88, 1)
+theme_override_font_sizes/font_size = 14
+text = "0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HorseZone" type="HBoxContainer" parent="SafeArea/BoardRoot/CenterCompass"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -44.0
+grow_horizontal = 2
+grow_vertical = 0
 mouse_filter = 2
 theme_override_constants/separation = 8
 alignment = 1
 
-[node name="Discard" type="Button" parent="Actions"]
-custom_minimum_size = Vector2(104, 44)
+[node name="Players" type="Control" parent="SafeArea/BoardRoot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Player0" type="Control" parent="SafeArea/BoardRoot/Players"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -196.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="Discards" type="GridContainer" parent="SafeArea/BoardRoot/Players/Player0"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -132.0
+offset_top = -194.0
+offset_right = 132.0
+offset_bottom = -98.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/h_separation = 2
+theme_override_constants/v_separation = -6
+columns = 8
+
+[node name="Revealed" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player0"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -240.0
+offset_top = -136.0
+offset_right = 240.0
+offset_bottom = -90.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 2
+alignment = 1
+
+[node name="BottomArea" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player0"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -92.0
+offset_bottom = -2.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="InfoSlot" type="Control" parent="SafeArea/BoardRoot/Players/Player0/BottomArea"]
+custom_minimum_size = Vector2(174, 88)
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-disabled = true
+
+[node name="Melds" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player0/BottomArea"]
+layout_mode = 2
+size_flags_vertical = 8
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="Hand" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player0/BottomArea"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 8
+mouse_filter = 2
+theme_override_constants/separation = 1
+alignment = 1
+
+[node name="Player1" type="Control" parent="SafeArea/BoardRoot/Players"]
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -430.0
+offset_top = -220.0
+offset_bottom = 180.0
+grow_horizontal = 0
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="InfoSlot" type="Control" parent="SafeArea/BoardRoot/Players/Player1"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -174.0
+offset_bottom = 58.0
+grow_horizontal = 0
+mouse_filter = 2
+
+[node name="Hand" type="VBoxContainer" parent="SafeArea/BoardRoot/Players/Player1"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -50.0
+offset_top = 60.0
+offset_right = -4.0
+offset_bottom = 400.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_constants/separation = -30
+alignment = 1
+
+[node name="Melds" type="VBoxContainer" parent="SafeArea/BoardRoot/Players/Player1"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -100.0
+offset_top = 60.0
+offset_right = -54.0
+offset_bottom = 400.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="Revealed" type="VBoxContainer" parent="SafeArea/BoardRoot/Players/Player1"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -148.0
+offset_top = 60.0
+offset_right = -104.0
+offset_bottom = 400.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_constants/separation = -14
+alignment = 1
+
+[node name="Discards" type="GridContainer" parent="SafeArea/BoardRoot/Players/Player1"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -334.0
+offset_top = 74.0
+offset_right = -156.0
+offset_bottom = 330.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_constants/h_separation = 2
+theme_override_constants/v_separation = -8
+columns = 4
+
+[node name="Player2" type="Control" parent="SafeArea/BoardRoot/Players"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 42.0
+offset_bottom = 192.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="InfoSlot" type="Control" parent="SafeArea/BoardRoot/Players/Player2"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -410.0
+offset_right = -236.0
+offset_bottom = 54.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="TopRow" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player2"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -230.0
+offset_right = 230.0
+offset_bottom = 52.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="Hand" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player2/TopRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = -2
+alignment = 1
+
+[node name="Melds" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player2/TopRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="Revealed" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player2/TopRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = -2
+alignment = 1
+
+[node name="Discards" type="GridContainer" parent="SafeArea/BoardRoot/Players/Player2"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -132.0
+offset_top = 52.0
+offset_right = 132.0
+offset_bottom = 148.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/h_separation = 2
+theme_override_constants/v_separation = -6
+columns = 8
+
+[node name="Player3" type="Control" parent="SafeArea/BoardRoot/Players"]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_top = -220.0
+offset_right = 430.0
+offset_bottom = 180.0
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="InfoSlot" type="Control" parent="SafeArea/BoardRoot/Players/Player3"]
+layout_mode = 1
+offset_right = 174.0
+offset_bottom = 58.0
+mouse_filter = 2
+
+[node name="Hand" type="VBoxContainer" parent="SafeArea/BoardRoot/Players/Player3"]
+layout_mode = 1
+offset_left = 4.0
+offset_top = 60.0
+offset_right = 50.0
+offset_bottom = 400.0
+mouse_filter = 2
+theme_override_constants/separation = -30
+alignment = 1
+
+[node name="Melds" type="VBoxContainer" parent="SafeArea/BoardRoot/Players/Player3"]
+layout_mode = 1
+offset_left = 54.0
+offset_top = 60.0
+offset_right = 100.0
+offset_bottom = 400.0
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="Revealed" type="VBoxContainer" parent="SafeArea/BoardRoot/Players/Player3"]
+layout_mode = 1
+offset_left = 104.0
+offset_top = 60.0
+offset_right = 148.0
+offset_bottom = 400.0
+mouse_filter = 2
+theme_override_constants/separation = -14
+alignment = 1
+
+[node name="Discards" type="GridContainer" parent="SafeArea/BoardRoot/Players/Player3"]
+layout_mode = 1
+offset_left = 156.0
+offset_top = 74.0
+offset_right = 334.0
+offset_bottom = 330.0
+mouse_filter = 2
+theme_override_constants/h_separation = 2
+theme_override_constants/v_separation = -8
+columns = 4
+
+[node name="Actions" type="HBoxContainer" parent="SafeArea/BoardRoot"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -460.0
+offset_top = -176.0
+offset_right = -20.0
+offset_bottom = -96.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 2
+
+[node name="Discard" type="Button" parent="SafeArea/BoardRoot/Actions"]
+visible = false
+custom_minimum_size = Vector2(94, 46)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"YellowButton"
+theme_override_font_sizes/font_size = 20
 text = "出牌"
 
-[node name="Pong" type="Button" parent="Actions"]
-custom_minimum_size = Vector2(104, 44)
-layout_mode = 2
-mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-disabled = true
-text = "碰"
-
-[node name="Kong" type="Button" parent="Actions"]
-custom_minimum_size = Vector2(104, 44)
-layout_mode = 2
-mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-disabled = true
-text = "杠"
-
-[node name="Win" type="Button" parent="Actions"]
-custom_minimum_size = Vector2(104, 44)
-layout_mode = 2
-mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-disabled = true
-text = "胡"
-
-[node name="Pass" type="Button" parent="Actions"]
-custom_minimum_size = Vector2(104, 44)
-layout_mode = 2
-mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-disabled = true
-text = "过"
-
-[node name="PanoramaHands" type="VBoxContainer" parent="."]
+[node name="Pong" type="TextureButton" parent="SafeArea/BoardRoot/Actions"]
 visible = false
-layout_mode = 0
-offset_left = 340.0
-offset_top = 196.0
-offset_right = 940.0
-offset_bottom = 300.0
-mouse_filter = 2
-theme_override_constants/separation = 4
-
-[node name="Seat1" type="Label" parent="PanoramaHands"]
-visible = false
+custom_minimum_size = Vector2(76, 76)
 layout_mode = 2
+focus_mode = 0
 mouse_filter = 2
-theme_override_font_sizes/font_size = 14
-text = ""
+texture_normal = ExtResource("16_btn_pong")
+ignore_texture_size = true
+stretch_mode = 5
 
-[node name="Seat2" type="Label" parent="PanoramaHands"]
+[node name="Kong" type="TextureButton" parent="SafeArea/BoardRoot/Actions"]
 visible = false
+custom_minimum_size = Vector2(76, 76)
 layout_mode = 2
+focus_mode = 0
 mouse_filter = 2
-theme_override_font_sizes/font_size = 14
-text = ""
+texture_normal = ExtResource("17_btn_kong")
+ignore_texture_size = true
+stretch_mode = 5
 
-[node name="Seat3" type="Label" parent="PanoramaHands"]
+[node name="Win" type="TextureButton" parent="SafeArea/BoardRoot/Actions"]
 visible = false
+custom_minimum_size = Vector2(76, 76)
 layout_mode = 2
+focus_mode = 0
 mouse_filter = 2
-theme_override_font_sizes/font_size = 14
-text = ""
+texture_normal = ExtResource("18_btn_win")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="Pass" type="TextureButton" parent="SafeArea/BoardRoot/Actions"]
+visible = false
+custom_minimum_size = Vector2(76, 76)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 2
+texture_normal = ExtResource("19_btn_pass")
+ignore_texture_size = true
+stretch_mode = 5

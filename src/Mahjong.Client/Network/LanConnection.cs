@@ -22,6 +22,9 @@ public sealed class LanConnection : IAsyncDisposable
     /// <summary>交接 ring 容量：主线程接管（首次排空）前最多缓存的批数。</summary>
     public const int HandoffBatchCapacity = 16;
 
+    /// <summary>局中观战交接容量：观战中途加入会一次性收到从 seq 1 起的历史重放批，需容纳整场交接队列。</summary>
+    public const int SpectatorHandoffBatchCapacity = 4096;
+
     /// <summary>实时队列容量：主线程开始排空后最多缓存的批数。</summary>
     public const int LiveBatchCapacity = 8;
 
@@ -429,7 +432,8 @@ public sealed class LanConnection : IAsyncDisposable
         bool overflow = false;
         lock (_queueGate)
         {
-            int capacity = Volatile.Read(ref _consumerStarted) != 0 ? LiveBatchCapacity : HandoffBatchCapacity;
+            int handoffCapacity = SelfSeat == SpectatorSeat ? SpectatorHandoffBatchCapacity : HandoffBatchCapacity;
+            int capacity = Volatile.Read(ref _consumerStarted) != 0 ? LiveBatchCapacity : handoffCapacity;
             if (_batches.Count >= capacity)
             {
                 // 背压只保最后一批：中间的批已无法按序应用，交给 ApplyHistory 补齐。

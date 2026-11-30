@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
-[ext_resource type="Script" path="res://LanGame.cs" id="1_lan_game"]
-[ext_resource type="PackedScene" path="res://Table.tscn" id="2_table"]
+[ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://LanGame.cs" id="2_lan_game"]
+[ext_resource type="PackedScene" path="res://Table.tscn" id="3_table"]
 
 [node name="LanGame" type="Control"]
 layout_mode = 3
@@ -11,9 +12,10 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-script = ExtResource("1_lan_game")
+theme = ExtResource("1_theme")
+script = ExtResource("2_lan_game")
 
-[node name="Table" parent="." instance=ExtResource("2_table")]
+[node name="Table" parent="." instance=ExtResource("3_table")]
 
 [node name="ResultOverlay" type="Control" parent="."]
 visible = false
@@ -25,56 +27,86 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="Title" type="Label" parent="ResultOverlay"]
-layout_mode = 0
-offset_left = 240.0
-offset_top = 180.0
-offset_right = 1040.0
-offset_bottom = 240.0
+[node name="Dimmer" type="ColorRect" parent="ResultOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
+color = Color(0.02, 0.05, 0.04, 0.62)
+
+[node name="Card" type="PanelContainer" parent="ResultOverlay"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -280.0
+offset_top = -200.0
+offset_right = 280.0
+offset_bottom = 200.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="ResultOverlay/Card"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="Title" type="Label" parent="ResultOverlay/Card/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"TitleLabel"
 theme_override_font_sizes/font_size = 34
 text = "第 1 局结束"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Body" type="Label" parent="ResultOverlay"]
-layout_mode = 0
-offset_left = 240.0
-offset_top = 250.0
-offset_right = 1040.0
-offset_bottom = 520.0
+[node name="Body" type="Label" parent="ResultOverlay/Card/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
 mouse_filter = 2
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 20
 text = ""
 horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="ContinueButton" type="Button" parent="ResultOverlay"]
-layout_mode = 0
-offset_left = 380.0
-offset_top = 560.0
-offset_right = 540.0
-offset_bottom = 610.0
+[node name="Buttons" type="HBoxContainer" parent="ResultOverlay/Card/VBox"]
+layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 16
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="ContinueButton" type="Button" parent="ResultOverlay/Card/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(128, 48)
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"GreenBigButton"
+theme_override_font_sizes/font_size = 22
 text = "继续"
 
-[node name="RestartButton" type="Button" parent="ResultOverlay"]
+[node name="RestartButton" type="Button" parent="ResultOverlay/Card/VBox/Buttons"]
+unique_name_in_owner = true
 visible = false
-layout_mode = 0
-offset_left = 560.0
-offset_top = 560.0
-offset_right = 720.0
-offset_bottom = 610.0
+custom_minimum_size = Vector2(128, 48)
+layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 16
+theme_type_variation = &"YellowButton"
+theme_override_font_sizes/font_size = 22
 text = "重开"
 
-[node name="BackButton" type="Button" parent="ResultOverlay"]
-layout_mode = 0
-offset_left = 740.0
-offset_top = 560.0
-offset_right = 900.0
-offset_bottom = 610.0
+[node name="BackButton" type="Button" parent="ResultOverlay/Card/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(128, 48)
+layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 22
 text = "返回"

@@ -82,11 +82,12 @@ public sealed class LiveView
     /// <summary>跳号批跳过的 seq 帧数（只读计数）：与 <see cref="SkippedSeqGapCount"/> 同口径。</summary>
     public long SkippedSeqFrameCount => _skippedSeqFrameCount;
 
-    /// <summary>本座当前未关闭的请求（服务端已收窄的 <c>Allowed</c>）；没有时为 null。</summary>
-    public RequestOpenedPayload? OpenRequest => _core.OpenRequestOf(_viewerSeat);
+    /// <summary>本座当前未关闭的请求（服务端已收窄的 <c>Allowed</c>）；观战或没有时为 null。</summary>
+    public RequestOpenedPayload? OpenRequest => _viewerSeat < SeatCount ? _core.OpenRequestOf(_viewerSeat) : null;
 
-    /// <summary>本座手牌展示序快照（与 <see cref="TableViewState.Hand"/> 同源）。</summary>
-    public IReadOnlyList<HandTileView> SelfHand => _core.SelfHandOf(_viewerSeat);
+    /// <summary>本座手牌展示序快照（与 <see cref="TableViewState.Hand"/> 同源）；观战为空。</summary>
+    public IReadOnlyList<HandTileView> SelfHand =>
+        _viewerSeat < SeatCount ? _core.SelfHandOf(_viewerSeat) : Array.Empty<HandTileView>();
 
     /// <summary>最近一局的结算载荷；未结算时为 null。</summary>
     public RoundEndedPayload? RoundResult => _core.RoundResult;
@@ -222,7 +223,12 @@ public sealed class LiveView
     /// <param name="viewerSeat">视角座位 0–3，或 255 表示观战。</param>
     /// <returns>本帧的只读牌桌快照。</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="viewerSeat"/> 不在 0–3 且不等于 255。</exception>
-    public TableViewState Build(byte viewerSeat)
+    public TableViewState Build(
+        byte viewerSeat,
+        string? spectatorModeLabel = null,
+        int countdownSeconds = -1,
+        IReadOnlyList<ushort>? avatarIds = null,
+        IReadOnlyList<string>? playerNames = null)
     {
         bool isSpectator = viewerSeat == byte.MaxValue;
         if (!isSpectator && viewerSeat >= SeatCount)
@@ -239,10 +245,16 @@ public sealed class LiveView
         {
             int relativeSeat = isSpectator ? seat : (seat - viewerSeat + SeatCount) % SeatCount;
             byte seatState = _core.SeatStateOf(seat);
+            ushort avatarId = avatarIds is not null && seat < avatarIds.Count
+                ? avatarIds[seat]
+                : (ushort)(seat + 1);
+            string name = playerNames is not null && seat < playerNames.Count && !string.IsNullOrWhiteSpace(playerNames[seat])
+                ? playerNames[seat]
+                : (isSpectator ? $"{seat + 1}号位" : TableViewProjection.RelativeName(relativeSeat));
             players[relativeSeat] = new PlayerView(
                 seat,
                 (byte)relativeSeat,
-                TableViewProjection.RelativeName(relativeSeat),
+                name,
                 (short)_core.ScoreOf(seat),
                 _core.BankerSeat == seat,
                 _core.CurrentSeat == seat,
@@ -252,7 +264,9 @@ public sealed class LiveView
                 _core.HandTilesOf(seat),
                 _core.RevealedTilesOf(seat),
                 (SeatState)seatState,
-                seatState == (byte)SeatState.Online);
+                seatState == (byte)SeatState.Online,
+                avatarId,
+                _core.MeldGroupsOf(seat));
         }
 
         return new TableViewState(
@@ -263,7 +277,11 @@ public sealed class LiveView
             isSpectator ? Array.Empty<HandTileView>() : SelfHand,
             null,
             isSpectator ? NoActions : EnabledActions(),
-            NeedsResync ? ResyncStatusLine : _core.StatusLine);
+            NeedsResync ? ResyncStatusLine : _core.StatusLine,
+            _core.HorseTiles(),
+            _core.LastDiscardTileId,
+            countdownSeconds,
+            spectatorModeLabel);
     }
 
     /// <summary>本帧可用动作：取本座请求的 <c>Allowed</c> 位集（服务端已收窄）；同步中无动作。</summary>

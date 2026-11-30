@@ -85,9 +85,11 @@ public sealed class ReplayView
                 _core.MeldsOf(seat),
                 _core.DiscardsOf(seat),
                 _core.HandTilesOf(seat),
-                Array.Empty<TileView>(),
+                _core.RevealedTilesOf(seat),
                 (SeatState)seatState,
-                seatState == (byte)SeatState.Online);
+                seatState == (byte)SeatState.Online,
+                (ushort)(seat + 1),
+                _core.MeldGroupsOf(seat));
         }
 
         return new TableViewState(
@@ -98,7 +100,11 @@ public sealed class ReplayView
             _core.SelfHandOf(0),
             null,
             Array.Empty<CommandVerb>(),
-            _core.StatusLine);
+            _core.StatusLine,
+            _core.HorseTiles(),
+            _core.LastDiscardTileId,
+            -1,
+            "全景回放");
     }
 
     /// <summary>显示名按 D-M1-12：座位 s 的玩家名是 <c>玩家{s+1}</c>。</summary>

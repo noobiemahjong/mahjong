@@ -1,6 +1,25 @@
-[gd_scene format=3]
+[gd_scene load_steps=6 format=3]
 
-[ext_resource type="Script" path="res://UI/Spectator.cs" id="1_spec"]
+[ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://UI/Spectator.cs" id="2_spec"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_lobby_bg.jpg" id="3_bg"]
+[ext_resource type="Script" path="res://UI/SafeAreaContainer.cs" id="4_safe"]
+
+[sub_resource type="StyleBoxFlat" id="Card_style"]
+content_margin_left = 36.0
+content_margin_top = 28.0
+content_margin_right = 36.0
+content_margin_bottom = 28.0
+bg_color = Color(0.067, 0.133, 0.114, 0.88)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.788, 0.643, 0.361, 0.82)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
 
 [node name="Spectator" type="Control"]
 layout_mode = 3
@@ -9,22 +28,56 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-script = ExtResource("1_spec")
+theme = ExtResource("1_theme")
+script = ExtResource("2_spec")
 
-[node name="SpectatorBanner" type="Label" parent="."]
-layout_mode = 0
-offset_left = 40.0
-offset_top = 24.0
-offset_right = 640.0
-offset_bottom = 64.0
-theme_override_font_sizes/font_size = 24
+[node name="Background" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("3_bg")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="SafeArea" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("4_safe")
+
+[node name="Center" type="CenterContainer" parent="SafeArea"]
+layout_mode = 2
+
+[node name="Card" type="PanelContainer" parent="SafeArea/Center"]
+custom_minimum_size = Vector2(540, 180)
+layout_mode = 2
+theme_override_styles/panel = SubResource("Card_style")
+
+[node name="VBox" type="VBoxContainer" parent="SafeArea/Center/Card"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="SpectatorBanner" type="Label" parent="SafeArea/Center/Card/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TitleLabel"
+theme_override_colors/font_color = Color(1, 0.92, 0.62, 1)
+theme_override_font_sizes/font_size = 30
 text = "全知观战"
+horizontal_alignment = 1
 
-[node name="StatusLine" type="Label" parent="."]
-layout_mode = 0
-offset_left = 40.0
-offset_top = 80.0
-offset_right = 1240.0
-offset_bottom = 120.0
-theme_override_font_sizes/font_size = 16
+[node name="StatusLine" type="Label" parent="SafeArea/Center/Card/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.92, 0.88, 1)
+theme_override_font_sizes/font_size = 22
 text = "观战中（只读）"
+horizontal_alignment = 1
+autowrap_mode = 2

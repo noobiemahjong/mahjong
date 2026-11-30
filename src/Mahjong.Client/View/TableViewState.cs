@@ -1,10 +1,20 @@
 using Mahjong.Core.Flow;
+using Mahjong.Core.Rules;
 using Mahjong.Session;
 
 namespace Mahjong.Client.View;
 
-/// <summary>牌的可展示快照：物理牌 id、ASCII 标签与鬼牌标记；不含规则层其它字段。</summary>
-public readonly record struct TileView(ushort Id, string Label, bool IsJoker);
+/// <summary>牌的可展示快照：物理牌 id、ASCII 标签、鬼牌标记与逻辑牌种；不含规则层其它字段。</summary>
+public readonly record struct TileView(
+    ushort Id,
+    string Label,
+    bool IsJoker,
+    TileType Type = default,
+    bool IsBack = false,
+    bool IsWinning = false);
+
+/// <summary>一组副露的展示快照：种类与其中 3–4 张牌（暗杠前三张标记牌背）。</summary>
+public sealed record MeldGroupView(MeldKind Kind, IReadOnlyList<TileView> Tiles);
 
 /// <summary>
 /// 一个座位的展示快照。相对座位 0 是自己、1 下家、2 对家、3 上家；
@@ -25,10 +35,17 @@ public sealed record PlayerView(
     IReadOnlyList<TileView> HandTiles,
     IReadOnlyList<TileView> RevealedTiles,
     SeatState SeatState,
-    bool IsOnline);
+    bool IsOnline,
+    ushort AvatarId = 1,
+    IReadOnlyList<MeldGroupView>? MeldGroups = null);
 
 /// <summary>自己手牌的展示项：展示序号与手牌域真实槽位分离，提交命令必须用 <see cref="HandSlot"/>。</summary>
-public readonly record struct HandTileView(ushort Id, string Label, bool IsJoker, int HandSlot);
+public readonly record struct HandTileView(
+    ushort Id,
+    string Label,
+    bool IsJoker,
+    int HandSlot,
+    TileType Type = default);
 
 /// <summary>一帧的牌桌快照：由权威 GameState 与开放请求投影得到，视图只读它、不读会话。</summary>
 public sealed record TableViewState(
@@ -39,4 +56,8 @@ public sealed record TableViewState(
     IReadOnlyList<HandTileView> Hand,
     ushort? SelectedTileId,
     IReadOnlyList<CommandVerb> EnabledActions,
-    string StatusLine);
+    string StatusLine,
+    IReadOnlyList<TileView>? HorseTiles = null,
+    ushort? LastDiscardTileId = null,
+    int CountdownSeconds = -1,
+    string? SpectatorModeLabel = null);

@@ -21,8 +21,8 @@ public partial class Spectator : Control
     public override void _Ready()
     {
         UiFont.Apply(this);
-        _banner = GetNodeOrNull<Label>("SpectatorBanner");
-        _statusLine = GetNodeOrNull<Label>("StatusLine");
+        _banner = GetNodeOrNull<Label>("%SpectatorBanner") ?? GetNodeOrNull<Label>("SpectatorBanner");
+        _statusLine = GetNodeOrNull<Label>("%StatusLine") ?? GetNodeOrNull<Label>("StatusLine");
     }
 
     /// <summary>按档位刷新观战标注与状态文本。</summary>

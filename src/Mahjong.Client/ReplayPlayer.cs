@@ -2,7 +2,9 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using Godot;
+using Mahjong.Client.Audio;
 using Mahjong.Client.Input;
+using Mahjong.Client.UI;
 using Mahjong.Client.View;
 using Mahjong.Core.Content;
 using Mahjong.Core.Flow;
@@ -13,14 +15,17 @@ using Mahjong.Session.Stream;
 namespace Mahjong.Client;
 
 /// <summary>
-/// 回放播放器宿主：打开 <c>--replay</c> 指向的 .mjr 文件，按帧时钟推进，并把 <see cref="ReplayView"/> 累积的快照
-/// 渲染到只读 <see cref="Table"/>。拖动与选局都走「从文件头静默重放」；数据源只读，不写盘、不建会话。
-/// 控制条用原生信号，不复用点击路由；牌桌只登记、不喂指针事件，因此点击无后果。
+/// 回放播放器宿主：打开 <c>--replay</c> 或回放选择器指向的 .mjr 文件，按帧时钟推进，并把 <see cref="ReplayView"/>
+/// 累积的快照渲染到成品牌桌 <see cref="Table"/>。拖动与选局都走「从文件头静默重放」；数据源只读，不写盘、不建会话。
+/// 控制条用原生信号；牌桌只读，点击不产生上行命令。
 /// </summary>
 public partial class ReplayPlayer : Control
 {
-    /// <summary>局列表按钮数：固定 8 局赛制。</summary>
+    /// <summary>局列表最大数：固定 8 局赛制。</summary>
     private const int RoundButtonCount = 8;
+
+    /// <summary>牌桌底部预留给回放控制条的高度。</summary>
+    private const int BottomDockInset = 108;
 
     /// <summary>倍速白名单，与 <see cref="ReplayClock.SetSpeed"/> 的取值同序；下标即 <c>Speed</c> 的选项序号。</summary>
     private static readonly double[] Speeds = [0.5, 1.0, 2.0, 4.0, 8.0];
@@ -29,15 +34,14 @@ public partial class ReplayPlayer : Control
     private static readonly Color DimmedColor = new(0.5f, 0.5f, 0.5f);
 
     private readonly ClickRouter _router = new();
-    private readonly Button[] _roundButtons = new Button[RoundButtonCount];
 
     private Table _table = null!;
-    private GridContainer _roundList = null!;
     private Label _statusLine = null!;
     private Label _warning = null!;
     private Control _controls = null!;
     private Button _playPause = null!;
     private OptionButton _speed = null!;
+    private OptionButton _roundSelect = null!;
     private Button _back5 = null!;
     private Button _forward5 = null!;
     private Button _prevRound = null!;
@@ -54,9 +58,10 @@ public partial class ReplayPlayer : Control
     private bool _rejected;
     private bool _dragging;
     private bool _suppressProgressEvent;
+    private bool _suppressRoundEvent;
 
     /// <summary>
-    /// 取节点、隐藏牌桌动作条、加载内容与回放、建 8 行局列表、静默重放到首帧，最后打印一次
+    /// 取节点、隐藏牌桌动作条、切房间 BGM、加载内容与回放、建 8 局下拉、静默重放到首帧，最后打印一次
     /// <c>REPLAY READY frames=&lt;FrameCount&gt;</c>。内容加载失败以 1 退出；回放被拒播只置灰提示，不退出。
     /// </summary>
     public override void _Ready()
@@ -64,7 +69,11 @@ public partial class ReplayPlayer : Control
         UiFont.Apply(this);
 
         WireNodes();
-        GetNode<Control>("Table/Actions").Visible = false;
+        _table.SetActionsVisible(false);
+        _table.SetBottomInset(BottomDockInset);
+        _table.SettingsPressed += OnSettingsPressed;
+        _table.MenuPressed += OnExitPressed;
+        AudioManager.Instance?.PlayBgm(BgmKind.Room);
 
         _path = Startup.ReplayFilePath;
 
@@ -103,7 +112,7 @@ public partial class ReplayPlayer : Control
 
         try
         {
-            BuildRoundButtons();
+            BuildRoundOptions();
             SilentSeek(0);
 
             if (_lastPlayable < 0)
@@ -118,7 +127,7 @@ public partial class ReplayPlayer : Control
         }
         catch (Exception exception) when (IsCorruptPayload(exception))
         {
-            // 局列表/首帧重建期间的载荷损坏：按损坏处理置灰提示，不把异常抛给引擎（T-3 §6）。
+            // 局列表/首帧重建期间的载荷损坏：按损坏处理置灰提示，不把异常抛给引擎。
             ShowRejection(ReplayRejectionKind.Format, "回放文件损坏或格式不支持：" + exception.Message);
             return;
         }
@@ -130,7 +139,6 @@ public partial class ReplayPlayer : Control
     /// 每帧推进帧时钟：按 <see cref="ReplayClock.Advance"/> 的步数逐帧累积到视图，到
     /// <see cref="ReplaySource.LastPlayableFrame"/> 转暂停；暂停、拒播与拖动中直接返回。
     /// </summary>
-    /// <param name="delta">上一帧真实耗时（秒）。</param>
     public override void _Process(double delta)
     {
         if (_rejected || _dragging || _source is null || _view is null || _clock is null || !_clock.IsPlaying)
@@ -148,8 +156,6 @@ public partial class ReplayPlayer : Control
         }
     }
 
-    /// <summary>按 delta 推进时钟并把新帧累积进视图，随后重建一次牌桌；到可播放末帧转暂停。</summary>
-    /// <param name="delta">上一帧真实耗时（秒）。</param>
     private void AdvanceAndRender(double delta)
     {
         ReplaySource? source = _source;
@@ -189,45 +195,34 @@ public partial class ReplayPlayer : Control
         _table.Render(view.Build(), _router, OnTableTileClicked, OnTableActionClicked);
     }
 
-    /// <summary>载荷/语义非法导致的损坏类异常：宿主据此按损坏处理，不把异常抛给引擎。</summary>
-    /// <param name="exception">待分类异常。</param>
-    /// <returns>属于损坏类返回 true。</returns>
     private static bool IsCorruptPayload(Exception exception) =>
         exception is InvalidDataException or ArgumentException or IndexOutOfRangeException or OverflowException;
 
-    /// <summary>释放回放文件句柄；帧数据仍在内存中，场景销毁后不再使用。</summary>
     public override void _ExitTree()
     {
         _source?.Dispose();
         _source = null;
     }
 
-    /// <summary>解析固定节点并接原生信号；节点路径与场景一一对应，缺失即场景损坏。</summary>
     private void WireNodes()
     {
         _table = GetNode<Table>("Table");
-        _roundList = GetNode<GridContainer>("RoundList");
-        for (int index = 0; index < _roundButtons.Length; index++)
-        {
-            _roundButtons[index] = _roundList.GetNode<Button>($"Round{index}");
-        }
-
-        _statusLine = GetNode<Label>("StatusLine");
-        _warning = GetNode<Label>("Warning");
-        _controls = GetNode<Control>("Controls");
-        _playPause = GetNode<Button>("Controls/PlayPause");
-        _speed = GetNode<OptionButton>("Controls/Speed");
-        _back5 = GetNode<Button>("Controls/Back5");
-        _forward5 = GetNode<Button>("Controls/Forward5");
-        _prevRound = GetNode<Button>("Controls/PrevRound");
-        _nextRound = GetNode<Button>("Controls/NextRound");
-        _exit = GetNode<Button>("Controls/Exit");
-        _progress = GetNode<HSlider>("Progress");
+        _statusLine = GetNode<Label>("%StatusLine");
+        _warning = GetNode<Label>("%Warning");
+        _controls = GetNode<Control>("%Controls");
+        _playPause = GetNode<Button>("%PlayPause");
+        _speed = GetNode<OptionButton>("%Speed");
+        _roundSelect = GetNode<OptionButton>("%RoundSelect");
+        _back5 = GetNode<Button>("%Back5");
+        _forward5 = GetNode<Button>("%Forward5");
+        _prevRound = GetNode<Button>("%PrevRound");
+        _nextRound = GetNode<Button>("%NextRound");
+        _exit = GetNode<Button>("%Exit");
+        _progress = GetNode<HSlider>("%Progress");
 
         _warning.Visible = false;
         _warning.Text = string.Empty;
 
-        // 帧总数未知时不把进度条设成 0..-1：先收敛到单点，ReplaySource 打开后再给上限。
         _progress.MinValue = 0;
         _progress.MaxValue = 0;
         _progress.Step = 1;
@@ -243,6 +238,7 @@ public partial class ReplayPlayer : Control
 
         _playPause.Pressed += OnPlayPausePressed;
         _speed.ItemSelected += OnSpeedSelected;
+        _roundSelect.ItemSelected += OnRoundSelected;
         _back5.Pressed += OnBack5Pressed;
         _forward5.Pressed += OnForward5Pressed;
         _prevRound.Pressed += OnPrevRoundPressed;
@@ -253,25 +249,21 @@ public partial class ReplayPlayer : Control
         _progress.ValueChanged += OnProgressValueChanged;
     }
 
-    /// <summary>
-    /// 按 Index 建 8 行局列表：行文案 <c>第{n}局 庄{庄家+1} {赢家名/流局} {±delta}</c>，
-    /// 庄家取局首帧 <c>RoundStarted.bankerSeat</c>；点击行静默重放到该局起点并播放。
-    /// </summary>
-    private void BuildRoundButtons()
+    /// <summary>按 Index 建 8 局下拉：文案 <c>第{n}局 庄{庄家+1} {赢家名/流局} {±delta}</c>。</summary>
+    private void BuildRoundOptions()
     {
         if (_source is null)
         {
             return;
         }
 
-        for (int index = 0; index < _roundButtons.Length; index++)
+        _roundSelect.Clear();
+        for (int index = 0; index < RoundButtonCount; index++)
         {
-            Button button = _roundButtons[index];
-            button.ToggleMode = true;
-            button.Disabled = true;
             if (index >= _source.Rounds.Count)
             {
-                button.Text = $"第{index + 1}局";
+                _roundSelect.AddItem($"第{index + 1}局（无记录）", index);
+                _roundSelect.SetItemDisabled(index, true);
                 continue;
             }
 
@@ -283,16 +275,10 @@ public partial class ReplayPlayer : Control
             int delta = round.WinnerSeat >= 0 && round.WinnerSeat < round.ScoreDelta.Length
                 ? round.ScoreDelta[round.WinnerSeat]
                 : 0;
-            button.Text = $"第{round.RoundNo}局 庄{bankerSeat + 1} {winner} {FormatSigned(delta)}";
-
-            int captured = index;
-            button.Pressed += () => OnRoundButtonPressed(captured);
+            _roundSelect.AddItem($"第{round.RoundNo}局 庄{bankerSeat + 1} {winner} {FormatSigned(delta)}", index);
         }
     }
 
-    /// <summary>从局首帧的 <c>RoundStarted</c> 取庄家座位；解码失败按 0 显示，不影响播放。</summary>
-    /// <param name="frameIndex">该局局首顶层帧序号。</param>
-    /// <returns>庄家座位 0–3。</returns>
     private int ReadBankerSeat(int frameIndex)
     {
         if (_source is null)
@@ -325,11 +311,6 @@ public partial class ReplayPlayer : Control
         return 0;
     }
 
-    /// <summary>
-    /// 静默重放（唯一状态源）：<c>Reset</c> → <c>ApplyRange(SeekToFrame(target))</c> → <c>MoveTo</c> 并重算
-    /// 局高亮/进度/禁用 → 单次 <c>Table.Render</c>；不建节点、不从增量回退。结束后打印 <c>REPLAY SEEK MS</c>。
-    /// </summary>
-    /// <param name="frameIndex">目标顶层帧序号；越界按可播放范围夹取。</param>
     private void SilentSeek(int frameIndex)
     {
         if (_source is null || _view is null || _clock is null || _lastPlayable < 0)
@@ -369,7 +350,6 @@ public partial class ReplayPlayer : Control
         }
     }
 
-    /// <summary>重算局高亮、进度条与按钮禁用；边界规则逐条取 T-3 §4（首末帧、首末局、行越界）。</summary>
     private void UpdateControls()
     {
         bool playable = !_rejected && _source is not null && _lastPlayable >= 0;
@@ -382,6 +362,7 @@ public partial class ReplayPlayer : Control
         _playPause.Disabled = !playable;
         _playPause.Text = _clock?.IsPlaying == true ? "暂停" : "播放";
         _speed.Disabled = !playable;
+        _roundSelect.Disabled = !playable;
         _back5.Disabled = !playable || atStart;
         _forward5.Disabled = atEnd;
         _prevRound.Disabled = !playable || atStart || roundIndex <= 0;
@@ -394,19 +375,31 @@ public partial class ReplayPlayer : Control
         _progress.Value = playable ? Math.Min(frame, maxFrame) : 0;
         _suppressProgressEvent = false;
 
-        for (int index = 0; index < _roundButtons.Length; index++)
+        if (!_rejected)
+        {
+            _statusLine.Text = playable
+                ? $"第 {roundIndex + 1}/{Math.Max(1, roundCount)} 局  帧 {frame}/{maxFrame}"
+                : "回放没有可播放的帧";
+        }
+
+        _suppressRoundEvent = true;
+        for (int index = 0; index < _roundSelect.ItemCount; index++)
         {
             bool usable = playable
                 && _source is not null
                 && index < roundCount
                 && _source.RoundStartFrame(index) <= _lastPlayable;
-            _roundButtons[index].Disabled = !usable;
-            _roundButtons[index].ButtonPressed = usable && index == roundIndex;
+            _roundSelect.SetItemDisabled(index, !usable);
         }
+
+        if (playable && roundIndex >= 0 && roundIndex < _roundSelect.ItemCount)
+        {
+            _roundSelect.Select(roundIndex);
+        }
+
+        _suppressRoundEvent = false;
     }
 
-    /// <summary>所处局：<c>startTick ≤ FrameIndex</c> 的最大下标；无局或早于首局时为 0。</summary>
-    /// <returns>局下标 0 基。</returns>
     private int CurrentRoundIndex()
     {
         if (_source is null || _clock is null || _source.Rounds.Count == 0)
@@ -426,9 +419,6 @@ public partial class ReplayPlayer : Control
         return current;
     }
 
-    /// <summary>把帧序号夹到 <c>[0, LastPlayableFrame]</c>；无可播放帧时返回 0。</summary>
-    /// <param name="frameIndex">目标帧序号。</param>
-    /// <returns>夹取后的帧序号。</returns>
     private int ClampFrame(int frameIndex)
     {
         int limit = _lastPlayable < 0 ? 0 : _lastPlayable;
@@ -440,9 +430,11 @@ public partial class ReplayPlayer : Control
         return frameIndex > limit ? limit : frameIndex;
     }
 
-    /// <summary>播放/暂停切换；末帧按播放先静默重放回第 0 帧（CR-M1SPEC-8 的宿主侧落法）。</summary>
+    private void OnSettingsPressed() => SettingsDialog.Open(this);
+
     private void OnPlayPausePressed()
     {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
         if (_rejected || _source is null || _clock is null)
         {
             return;
@@ -465,8 +457,6 @@ public partial class ReplayPlayer : Control
         UpdateControls();
     }
 
-    /// <summary>倍速选项：下标对应 0.5/1/2/4/8，只缩放帧率。</summary>
-    /// <param name="index">选中项下标。</param>
     private void OnSpeedSelected(long index)
     {
         if (_clock is null || index < 0 || index >= Speeds.Length)
@@ -474,12 +464,24 @@ public partial class ReplayPlayer : Control
             return;
         }
 
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
         _clock.SetSpeed(Speeds[index]);
     }
 
-    /// <summary>后退 5 × TickRate 帧；暂停中保持暂停，越界夹到 0。</summary>
+    private void OnRoundSelected(long index)
+    {
+        if (_suppressRoundEvent)
+        {
+            return;
+        }
+
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        OnRoundButtonPressed((int)index);
+    }
+
     private void OnBack5Pressed()
     {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
         if (_rejected || _clock is null)
         {
             return;
@@ -488,9 +490,9 @@ public partial class ReplayPlayer : Control
         SilentSeek(_clock.FrameIndex - (5 * _clock.TickRate));
     }
 
-    /// <summary>前进 5 × TickRate 帧；越界夹到 <c>LastPlayableFrame</c>。</summary>
     private void OnForward5Pressed()
     {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
         if (_rejected || _clock is null)
         {
             return;
@@ -499,9 +501,9 @@ public partial class ReplayPlayer : Control
         SilentSeek(_clock.FrameIndex + (5 * _clock.TickRate));
     }
 
-    /// <summary>上一局：所处局下标 - 1 夹到首局，目标为该局 <c>startTick</c>。</summary>
     private void OnPrevRoundPressed()
     {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
         if (_rejected || _source is null || _clock is null)
         {
             return;
@@ -521,9 +523,9 @@ public partial class ReplayPlayer : Control
         SilentSeek(_source.RoundStartFrame(index));
     }
 
-    /// <summary>下一局：所处局下标 + 1 夹到末局，目标为该局 <c>startTick</c>。</summary>
     private void OnNextRoundPressed()
     {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
         if (_rejected || _source is null || _clock is null)
         {
             return;
@@ -544,8 +546,6 @@ public partial class ReplayPlayer : Control
         SilentSeek(_source.RoundStartFrame(index));
     }
 
-    /// <summary>点局列表第 n 行：静默重放到该局起点并开始播放。</summary>
-    /// <param name="index">局下标 0 基。</param>
     private void OnRoundButtonPressed(int index)
     {
         if (_rejected || _source is null || _clock is null)
@@ -569,14 +569,8 @@ public partial class ReplayPlayer : Control
         UpdateControls();
     }
 
-    /// <summary>开始拖动进度条：拖动期间 <see cref="_Process"/> 不推进也不刷新牌桌。</summary>
-    private void OnProgressDragStarted()
-    {
-        _dragging = true;
-    }
+    private void OnProgressDragStarted() => _dragging = true;
 
-    /// <summary>拖动中只改状态行预览（<c>跳至第 {t} 帧</c>），不重放、不推进时钟。</summary>
-    /// <param name="value">滑块当前取值。</param>
     private void OnProgressValueChanged(double value)
     {
         if (!_dragging || _suppressProgressEvent || _rejected || _view is null)
@@ -586,12 +580,11 @@ public partial class ReplayPlayer : Control
 
         int frame = ClampFrame((int)Math.Round(value));
         _view.SetStatusLine($"跳至第 {frame} 帧");
+        _statusLine.Text = $"跳至第 {frame} 帧";
         _router.BeginFrame();
         _table.Render(_view.Build(), _router, OnTableTileClicked, OnTableActionClicked);
     }
 
-    /// <summary>松手：静默重放到拖动落点；暂停中保持暂停。</summary>
-    /// <param name="valueChanged">本次拖动是否改变过取值。</param>
     private void OnProgressDragEnded(bool valueChanged)
     {
         _dragging = false;
@@ -603,9 +596,9 @@ public partial class ReplayPlayer : Control
         SilentSeek((int)Math.Round(_progress.Value));
     }
 
-    /// <summary>退出按钮：从本地回放选择器进入时返回选择器，命令行 <c>--replay</c> 时结束进程（退出码 0）。</summary>
     private void OnExitPressed()
     {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
         if (Startup.ReplayFromPicker)
         {
             Startup.ReplayFromPicker = false;
@@ -616,11 +609,6 @@ public partial class ReplayPlayer : Control
         GetTree().Quit();
     }
 
-    /// <summary>
-    /// 拒播落法：状态行给文案，牌桌与控制条置灰，除 <c>Exit</c> 外全部禁用；不退出进程。
-    /// </summary>
-    /// <param name="kind">拒播分类。</param>
-    /// <param name="message">已映射的文案。</param>
     private void ShowRejection(ReplayRejectionKind kind, string message)
     {
         _rejected = true;
@@ -631,22 +619,17 @@ public partial class ReplayPlayer : Control
 
         _playPause.Disabled = true;
         _speed.Disabled = true;
+        _roundSelect.Disabled = true;
         _back5.Disabled = true;
         _forward5.Disabled = true;
         _prevRound.Disabled = true;
         _nextRound.Disabled = true;
         _progress.Editable = false;
         _progress.SetValueNoSignal(0);
-        foreach (Button button in _roundButtons)
-        {
-            button.Disabled = true;
-            button.ButtonPressed = false;
-        }
 
         GD.Print($"REPLAY REJECTED kind={kind} message={message}");
     }
 
-    /// <summary>未完成收尾时显示 <c>未完成回放：仅播放到第 {n} 局</c>；<c>n</c> 取最后一个已结束局。</summary>
     private void ShowIncompleteWarning()
     {
         if (_source is null)
@@ -660,8 +643,6 @@ public partial class ReplayPlayer : Control
         GD.Print($"REPLAY INCOMPLETE lastPlayable={_lastPlayable} rounds={completedRounds}");
     }
 
-    /// <summary>可播放范围内最后一个 <c>RoundEnded</c> 所属局号；一个都没有时为 0。</summary>
-    /// <returns>局号 1–8，或 0。</returns>
     private int CompletedRoundNumber()
     {
         if (_source is null)
@@ -701,9 +682,6 @@ public partial class ReplayPlayer : Control
         return roundNumber;
     }
 
-    /// <summary>按 <see cref="ReplayRejectedException.Kind"/> 映射 T-3 §6 的五条文案。</summary>
-    /// <param name="exception">打开期拒播异常。</param>
-    /// <returns>显示文案。</returns>
     private string RejectionText(ReplayRejectedException exception) => exception.Kind switch
     {
         ReplayRejectionKind.Unreadable => "无法读取回放文件：" + _path,
@@ -714,20 +692,9 @@ public partial class ReplayPlayer : Control
         _ => exception.Detail,
     };
 
-    /// <summary>保证文案带规定前缀：读取器明细已含同前缀时原样返回，否则补前缀。</summary>
-    /// <param name="prefix">规定前缀。</param>
-    /// <param name="detail">读取器明细。</param>
-    /// <returns>带前缀的文案。</returns>
     private static string Prefixed(string prefix, string detail) =>
         detail.StartsWith(prefix, StringComparison.Ordinal) ? detail : prefix + detail;
 
-    /// <summary>
-    /// 版本文案取读取器消息里统一的 <c>expected=</c>/<c>actual=</c> 定位项，拼成
-    /// <c>需要 {n}，文件 {m}</c>；定位项缺失时退回完整明细，不吞掉原因。
-    /// </summary>
-    /// <param name="label">文案前缀。</param>
-    /// <param name="detail">读取器给出的明细。</param>
-    /// <returns>版本不匹配文案。</returns>
     private static string VersionMismatchText(string label, string detail)
     {
         if (TryReadDecimal(detail, "expected=", out string expected)
@@ -739,11 +706,6 @@ public partial class ReplayPlayer : Control
         return label + "：" + detail;
     }
 
-    /// <summary>在文本中取 <paramref name="key"/> 之后连续的一段十进制数字。</summary>
-    /// <param name="text">被检索的文本。</param>
-    /// <param name="key">定位键，含等号。</param>
-    /// <param name="value">取到的数字串；失败时为空串。</param>
-    /// <returns>取到至少一位数字时为 true。</returns>
     private static bool TryReadDecimal(string text, string key, out string value)
     {
         value = string.Empty;
@@ -769,23 +731,16 @@ public partial class ReplayPlayer : Control
         return true;
     }
 
-    /// <summary>倍速显示文案：<c>0.5x</c>、<c>1x</c> … <c>8x</c>。</summary>
-    /// <param name="speed">倍速。</param>
-    /// <returns>选项文案。</returns>
     private static string FormatSpeed(double speed) =>
-        speed.ToString("0.#", CultureInfo.InvariantCulture) + "x";
+        speed.ToString("0.#", CultureInfo.InvariantCulture) + "×";
 
     private static string FormatSigned(int value) =>
         value >= 0 ? "+" + value.ToString(CultureInfo.InvariantCulture) : value.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>牌桌手牌点击回调：回放只读，点击无后果。</summary>
-    /// <param name="tile">被点击的手牌。</param>
     private static void OnTableTileClicked(HandTileView tile)
     {
     }
 
-    /// <summary>牌桌动作回调：回放不给可用动作，点击无后果。</summary>
-    /// <param name="verb">被点击的动作。</param>
     private static void OnTableActionClicked(CommandVerb verb)
     {
     }

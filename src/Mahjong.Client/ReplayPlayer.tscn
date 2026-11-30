@@ -1,7 +1,25 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=6 format=3]
 
-[ext_resource type="Script" path="res://ReplayPlayer.cs" id="1_player"]
-[ext_resource type="PackedScene" path="res://Table.tscn" id="2_table"]
+[ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://ReplayPlayer.cs" id="2_player"]
+[ext_resource type="PackedScene" path="res://Table.tscn" id="3_table"]
+[ext_resource type="Script" path="res://UI/SafeAreaContainer.cs" id="4_safe"]
+
+[sub_resource type="StyleBoxFlat" id="Dock_style"]
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+bg_color = Color(0.05, 0.14, 0.11, 0.9)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.788, 0.643, 0.361, 0.85)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
 
 [node name="ReplayPlayer" type="Control"]
 layout_mode = 3
@@ -11,177 +29,156 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-script = ExtResource("1_player")
+theme = ExtResource("1_theme")
+script = ExtResource("2_player")
 
-[node name="Table" parent="." instance=ExtResource("2_table")]
+[node name="Table" parent="." instance=ExtResource("3_table")]
 
-[node name="RoundList" type="GridContainer" parent="."]
-layout_mode = 0
-offset_left = 950.0
-offset_top = 58.0
-offset_right = 1272.0
-offset_bottom = 196.0
+[node name="SafeArea" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
-columns = 2
+script = ExtResource("4_safe")
+BaseLeft = 16
+BaseTop = 10
+BaseRight = 16
+BaseBottom = 8
 
-[node name="Round0" type="Button" parent="RoundList"]
-custom_minimum_size = Vector2(150, 32)
+[node name="OverlayRoot" type="Control" parent="SafeArea"]
 layout_mode = 2
-toggle_mode = true
-theme_override_font_sizes/font_size = 13
-disabled = true
-text = ""
-
-[node name="Round1" type="Button" parent="RoundList"]
-custom_minimum_size = Vector2(150, 32)
-layout_mode = 2
-toggle_mode = true
-theme_override_font_sizes/font_size = 13
-disabled = true
-text = ""
-
-[node name="Round2" type="Button" parent="RoundList"]
-custom_minimum_size = Vector2(150, 32)
-layout_mode = 2
-toggle_mode = true
-theme_override_font_sizes/font_size = 13
-disabled = true
-text = ""
-
-[node name="Round3" type="Button" parent="RoundList"]
-custom_minimum_size = Vector2(150, 32)
-layout_mode = 2
-toggle_mode = true
-theme_override_font_sizes/font_size = 13
-disabled = true
-text = ""
-
-[node name="Round4" type="Button" parent="RoundList"]
-custom_minimum_size = Vector2(150, 32)
-layout_mode = 2
-toggle_mode = true
-theme_override_font_sizes/font_size = 13
-disabled = true
-text = ""
-
-[node name="Round5" type="Button" parent="RoundList"]
-custom_minimum_size = Vector2(150, 32)
-layout_mode = 2
-toggle_mode = true
-theme_override_font_sizes/font_size = 13
-disabled = true
-text = ""
-
-[node name="Round6" type="Button" parent="RoundList"]
-custom_minimum_size = Vector2(150, 32)
-layout_mode = 2
-toggle_mode = true
-theme_override_font_sizes/font_size = 13
-disabled = true
-text = ""
-
-[node name="Round7" type="Button" parent="RoundList"]
-custom_minimum_size = Vector2(150, 32)
-layout_mode = 2
-toggle_mode = true
-theme_override_font_sizes/font_size = 13
-disabled = true
-text = ""
-
-[node name="PanoramaBadge" type="Label" parent="."]
-layout_mode = 0
-offset_left = 12.0
-offset_top = 60.0
-offset_right = 330.0
-offset_bottom = 92.0
 mouse_filter = 2
-theme_override_font_sizes/font_size = 16
-text = "全景回放（含所有手牌）"
 
-[node name="StatusLine" type="Label" parent="."]
-layout_mode = 0
-offset_left = 950.0
-offset_top = 500.0
-offset_right = 1272.0
-offset_bottom = 630.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 14
-autowrap_mode = 2
-text = ""
-
-[node name="Warning" type="Label" parent="."]
+[node name="Warning" type="Label" parent="SafeArea/OverlayRoot"]
+unique_name_in_owner = true
 visible = false
-layout_mode = 0
-offset_left = 340.0
-offset_top = 300.0
-offset_right = 940.0
-offset_bottom = 400.0
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -280.0
+offset_top = -36.0
+offset_right = 280.0
+offset_bottom = 36.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(1, 0.85, 0.55, 1)
+theme_override_font_sizes/font_size = 20
 text = ""
 horizontal_alignment = 1
 vertical_alignment = 1
 autowrap_mode = 2
 
-[node name="Controls" type="HBoxContainer" parent="."]
-layout_mode = 0
-offset_left = 40.0
-offset_top = 634.0
-offset_right = 1240.0
-offset_bottom = 690.0
-mouse_filter = 2
+[node name="Dock" type="PanelContainer" parent="SafeArea/OverlayRoot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -98.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_styles/panel = SubResource("Dock_style")
+
+[node name="VBox" type="VBoxContainer" parent="SafeArea/OverlayRoot/Dock"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Controls" type="HBoxContainer" parent="SafeArea/OverlayRoot/Dock/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
 theme_override_constants/separation = 8
 alignment = 1
 
-[node name="PlayPause" type="Button" parent="Controls"]
-custom_minimum_size = Vector2(104, 44)
+[node name="PlayPause" type="Button" parent="SafeArea/OverlayRoot/Dock/VBox/Controls"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 42)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "暂停"
+theme_type_variation = &"GreenBigButton"
+theme_override_font_sizes/font_size = 20
+text = "播放"
 
-[node name="Speed" type="OptionButton" parent="Controls"]
-custom_minimum_size = Vector2(88, 44)
+[node name="Speed" type="OptionButton" parent="SafeArea/OverlayRoot/Dock/VBox/Controls"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 42)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "1x"
+theme_override_font_sizes/font_size = 18
+text = "1×"
 
-[node name="Back5" type="Button" parent="Controls"]
-custom_minimum_size = Vector2(88, 44)
+[node name="Back5" type="Button" parent="SafeArea/OverlayRoot/Dock/VBox/Controls"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(84, 42)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 18
 text = "-5秒"
 
-[node name="Forward5" type="Button" parent="Controls"]
-custom_minimum_size = Vector2(88, 44)
+[node name="Forward5" type="Button" parent="SafeArea/OverlayRoot/Dock/VBox/Controls"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(84, 42)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 18
 text = "+5秒"
 
-[node name="PrevRound" type="Button" parent="Controls"]
-custom_minimum_size = Vector2(88, 44)
+[node name="PrevRound" type="Button" parent="SafeArea/OverlayRoot/Dock/VBox/Controls"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 42)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 18
 text = "上一局"
 
-[node name="NextRound" type="Button" parent="Controls"]
-custom_minimum_size = Vector2(88, 44)
+[node name="RoundSelect" type="OptionButton" parent="SafeArea/OverlayRoot/Dock/VBox/Controls"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(230, 42)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+text = "第1局"
+
+[node name="NextRound" type="Button" parent="SafeArea/OverlayRoot/Dock/VBox/Controls"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
 text = "下一局"
 
-[node name="Exit" type="Button" parent="Controls"]
-custom_minimum_size = Vector2(88, 44)
+[node name="Exit" type="Button" parent="SafeArea/OverlayRoot/Dock/VBox/Controls"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 42)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "退出"
+theme_type_variation = &"YellowButton"
+theme_override_font_sizes/font_size = 18
+text = "返回"
 
-[node name="Progress" type="HSlider" parent="."]
-layout_mode = 0
-offset_left = 40.0
-offset_top = 692.0
-offset_right = 1240.0
-offset_bottom = 716.0
+[node name="ProgressRow" type="HBoxContainer" parent="SafeArea/OverlayRoot/Dock/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Progress" type="HSlider" parent="SafeArea/OverlayRoot/Dock/VBox/ProgressRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
 min_value = 0.0
 max_value = 0.0
 step = 1.0
 value = 0.0
+
+[node name="StatusLine" type="Label" parent="SafeArea/OverlayRoot/Dock/VBox/ProgressRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.92, 0.87, 1)
+theme_override_font_sizes/font_size = 16
+text = "0 / 0"
+horizontal_alignment = 2
+vertical_alignment = 1
+text_overrun_behavior = 3

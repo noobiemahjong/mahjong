@@ -1,7 +1,10 @@
 using System;
 using System.Text;
 using Godot;
+using Mahjong.Client.Audio;
 using Mahjong.Client.Input;
+using Mahjong.Client.Settings;
+using Mahjong.Client.UI;
 using Mahjong.Client.View;
 using Mahjong.Core.Content;
 using Mahjong.Core.Content.Tables;
@@ -9,6 +12,7 @@ using Mahjong.Core.Flow;
 using Mahjong.Core.Rules;
 using Mahjong.Session;
 using Mahjong.Session.Replay;
+using Mahjong.Session.Settings;
 
 namespace Mahjong.Client;
 
@@ -66,19 +70,26 @@ public partial class LocalGame : Control
     private bool _gameOver;
     private bool _localReadyPrinted;
     private string _lastAction = "发牌中";
+    private readonly List<(byte HorseSeat, ushort TileId)> _roundHorses = [];
+    private readonly List<ushort>[] _revealedIds = [[], [], [], []];
+    private sbyte _roundWinnerSeat = -1;
 
     /// <summary>取节点、加载内容与查表并启动第一局；内容失败打印原因并以 1 退出。</summary>
     public override void _Ready()
     {
         UiFont.Apply(this);
         _table = GetNode<Table>("Table");
+        _table.SettingsPressed += OnSettingsPressed;
+        _table.MenuPressed += OnMenuPressed;
         _overlay = GetNode<Control>("ResultOverlay");
-        _title = GetNode<Label>("ResultOverlay/Title");
-        _body = GetNode<Label>("ResultOverlay/Body");
-        _continueButton = GetNode<Button>("ResultOverlay/ContinueButton");
-        _restartButton = GetNode<Button>("ResultOverlay/RestartButton");
-        _backButton = GetNode<Button>("ResultOverlay/BackButton");
+        _title = GetNode<Label>("%Title");
+        _body = GetNode<Label>("%Body");
+        _continueButton = GetNode<Button>("%ContinueButton");
+        _restartButton = GetNode<Button>("%RestartButton");
+        _backButton = GetNode<Button>("%BackButton");
         HideOverlay();
+
+        AudioManager.Instance?.PlayBgm(BgmKind.Room);
 
         try
         {
@@ -120,13 +131,23 @@ public partial class LocalGame : Control
 
         PruneSelection();
         IReadOnlyList<CommandVerb> enabledActions = BuildEnabledActions();
+        ClientSettingsData profile = ClientSettings.Current;
+        ushort[] avatarIds = [profile.AvatarId, 2, 3, 4];
+        string[] playerNames = [profile.PlayerName, "电脑1", "电脑2", "电脑3"];
         _view = TableViewProjection.Project(
             _session,
             _content!,
             HumanSeat,
             _selectedTileId,
             BuildStatusLine(enabledActions),
-            enabledActions);
+            enabledActions,
+            avatarIds,
+            playerNames,
+            BuildHorseViews(),
+            _lastDiscardedCardId == 0 ? null : _lastDiscardedCardId,
+            BuildCountdownSeconds(),
+            null,
+            BuildRevealedViews());
         _clickRouter.BeginFrame();
         _table.Render(_view, _clickRouter, OnTileClicked, OnActionClicked);
         RegisterOverlayButtons();
@@ -292,6 +313,14 @@ public partial class LocalGame : Control
         GetTree().Quit();
     }
 
+    private void OnSettingsPressed() => SettingsDialog.Open(this);
+
+    private void OnMenuPressed()
+    {
+        ReleaseRecorder();
+        GetTree().ChangeSceneToFile("res://Startup.tscn");
+    }
+
     /// <summary>场景退出时释放录制器；未收尾的录制按失败收尾（flags 0），不遗留文件句柄。</summary>
     public override void _ExitTree()
     {
@@ -333,6 +362,12 @@ public partial class LocalGame : Control
         _paused = false;
         _gameOver = false;
         _lastDiscardedCardId = 0;
+        _roundHorses.Clear();
+        _roundWinnerSeat = -1;
+        foreach (List<ushort> revealed in _revealedIds)
+        {
+            revealed.Clear();
+        }
         _currentRoundNo = 1;
         _finishedRoundNo = 1;
         _lastAction = "发牌中";
@@ -368,6 +403,13 @@ public partial class LocalGame : Control
                 {
                     RoundStartedPayload payload = SessionEventPayloadReader.ReadRoundStarted(sessionEvent);
                     _currentRoundNo = payload.RoundNo;
+                    _lastDiscardedCardId = 0;
+                    _roundHorses.Clear();
+                    _roundWinnerSeat = -1;
+                    foreach (List<ushort> revealed in _revealedIds)
+                    {
+                        revealed.Clear();
+                    }
                     _lastAction = $"第 {payload.RoundNo} 局开始";
                     break;
                 }
@@ -392,6 +434,11 @@ public partial class LocalGame : Control
                 case SessionEventKind.Meld:
                 {
                     MeldPayload payload = SessionEventPayloadReader.ReadMeld(sessionEvent);
+                    if (payload.TargetSeat != Meld.NoTargetSeat && Array.IndexOf(payload.TileIds, _lastDiscardedCardId) >= 0)
+                    {
+                        _lastDiscardedCardId = 0;
+                    }
+
                     _lastAction = $"{RelativeName(payload.Seat)} {TableViewProjection.MeldAbbreviation(payload.Kind)}";
                     break;
                 }
@@ -406,12 +453,25 @@ public partial class LocalGame : Control
                 case SessionEventKind.HorseRevealed:
                 {
                     HorseRevealedPayload payload = SessionEventPayloadReader.ReadHorseRevealed(sessionEvent);
+                    _roundHorses.Add((payload.HorseSeat, payload.TileId));
                     _lastAction = $"翻马：{RelativeName(payload.HorseSeat)} {TileLabel(payload.TileId)}";
+                    break;
+                }
+
+                case SessionEventKind.Reveal:
+                {
+                    RevealPayload payload = SessionEventPayloadReader.ReadReveal(sessionEvent);
+                    if (payload.Seat < GameState.PlayerCount)
+                    {
+                        _revealedIds[payload.Seat].Clear();
+                        _revealedIds[payload.Seat].AddRange(payload.TileIds);
+                    }
                     break;
                 }
 
                 case SessionEventKind.RoundEnded:
                     roundResult = SessionEventPayloadReader.ReadRoundEnded(sessionEvent);
+                    _roundWinnerSeat = roundResult.WinnerSeat;
                     _finishedRoundNo = _currentRoundNo;
                     roundEnded = true;
                     break;
@@ -646,6 +706,93 @@ public partial class LocalGame : Control
     private string SeatName(byte seat) => RelativeName(seat);
 
     private string TileLabel(ushort cardId) => TableViewProjection.LabelOfCardId(_content!, cardId);
+
+    private TileType TileTypeOf(ushort cardId) => _content!.GetTileType((ushort)((cardId - 1) / 4));
+
+    private bool IsJokerTile(ushort cardId) =>
+        _content?.Joker.Type is { } jokerType && (ushort)((cardId - 1) / 4) == jokerType.Id;
+
+    private IReadOnlyList<TileView>? BuildHorseViews()
+    {
+        if (_roundHorses.Count == 0 || _content is null)
+        {
+            return null;
+        }
+
+        var list = new TileView[_roundHorses.Count];
+        for (int index = 0; index < _roundHorses.Count; index++)
+        {
+            (byte horseSeat, ushort tileId) = _roundHorses[index];
+            bool isWinning = _roundWinnerSeat >= 0 && horseSeat == _roundWinnerSeat;
+            list[index] = new TileView(
+                tileId,
+                TileLabel(tileId),
+                IsJokerTile(tileId),
+                TileTypeOf(tileId),
+                IsWinning: isWinning);
+        }
+
+        return list;
+    }
+
+    private IReadOnlyList<IReadOnlyList<TileView>> BuildRevealedViews()
+    {
+        var result = new IReadOnlyList<TileView>[GameState.PlayerCount];
+        for (int seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            List<ushort> ids = _revealedIds[seat];
+            if (ids.Count == 0 || _content is null)
+            {
+                result[seat] = Array.Empty<TileView>();
+                continue;
+            }
+
+            bool isWinner = _roundWinnerSeat >= 0 && seat == _roundWinnerSeat;
+            var views = new TileView[ids.Count];
+            for (int index = 0; index < ids.Count; index++)
+            {
+                ushort tileId = ids[index];
+                views[index] = new TileView(
+                    tileId,
+                    TileLabel(tileId),
+                    IsJokerTile(tileId),
+                    TileTypeOf(tileId),
+                    IsWinning: isWinner && index == ids.Count - 1);
+            }
+
+            result[seat] = views;
+        }
+
+        return result;
+    }
+
+    private int BuildCountdownSeconds()
+    {
+        if (_session is null || _paused || _gameOver || _session.ActiveRequests.Count == 0)
+        {
+            return -1;
+        }
+
+        PendingRequest? chosen = null;
+        foreach (PendingRequest req in _session.ActiveRequests)
+        {
+            if (req.Seat == HumanSeat)
+            {
+                chosen = req;
+                break;
+            }
+
+            chosen ??= req;
+        }
+
+        if (chosen is not { } request)
+        {
+            return -1;
+        }
+
+        long remaining = Math.Max(0, request.DeadlineTick - _session.Tick);
+        return (int)((remaining + SessionTickRate - 1) / SessionTickRate);
+    }
 
     private static string FormatSigned(int value) => value >= 0 ? $"+{value}" : value.ToString();
 

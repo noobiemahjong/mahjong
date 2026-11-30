@@ -1,108 +1,201 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Mahjong.Client.Audio;
 using Mahjong.Client.Input;
+using Mahjong.Client.UI;
+using Mahjong.Core.Content;
 using Mahjong.Core.Flow;
+using Mahjong.Core.Rules;
 using Mahjong.Session;
 
 namespace Mahjong.Client.View;
 
 /// <summary>
-/// 牌桌视图：把 <see cref="TableViewState"/> 落到固定节点树，并向 <see cref="ClickRouter"/> 登记可点击控件。
-/// 只做文本/可见性/布局与交互登记，不引用会话、命令或输入路由；点击只回调 (HandTileView, CommandVerb)。
+/// 成品牌桌视图：把 <see cref="TableViewState"/> 落到四朝向贴图节点树，并向 <see cref="ClickRouter"/> 登记可点击控件。
+/// 只做展示与交互登记，不引用会话、命令或输入路由；牌面点击只回调 (HandTileView, CommandVerb)。
 /// </summary>
 public partial class Table : Control
 {
-    private const int TileWidth = 46;
-    private const int TileHeight = 62;
-    private const int MeldFontSize = 14;
-    private const int DiscardFontSize = 13;
-    private const int ActionButtonWidth = 104;
+    private const int SeatCount = 4;
+    private const int DefaultBaseBottom = 10;
+    private const int DrawGapPixels = 12;
 
-    private static readonly Color TileBackground = new(0.16f, 0.2f, 0.26f);
-    private static readonly Color TileBorderColor = new(0.45f, 0.5f, 0.58f);
-    private static readonly Color SelectedBorderColor = new(1f, 0.85f, 0.2f);
-    private static readonly Color JokerBorderColor = new(1f, 0f, 0f);
+    private static readonly Vector2 SelfHandTileSize = new(48, 74);
+    private static readonly Vector2 SelfHandSelectedLift = new(0, -10);
+    private static readonly Vector2 SelfSpectatorTileSize = new(34, 52);
+    private static readonly Vector2 TopHandTileSize = new(30, 46);
+    private static readonly Vector2 SideBackTileSize = new(24, 54);
+    private static readonly Vector2 SideFlatTileSize = new(40, 38);
+    private static readonly Vector2 HorzFlatTileSize = new(30, 44);
+    private static readonly Vector2 SideMeldTileSize = new(32, 30);
+    private static readonly Vector2 HorzMeldTileSize = new(26, 38);
+    private static readonly Vector2 HorseTileSize = new(28, 42);
 
-    private readonly PlayerWidgets[] _players = new PlayerWidgets[4];
-    private readonly List<(Panel Panel, HandTileView View)> _handWidgets = [];
-    private readonly Dictionary<CommandVerb, Button> _actionButtons = [];
+    private static readonly Color ActiveNameColor = new(1f, 0.94f, 0.62f, 1f);
+    private static readonly Color NormalNameColor = new(0.96f, 0.97f, 0.94f, 1f);
+    private static readonly Color ScoreTextColor = new(1f, 0.96f, 0.80f, 1f);
+    private static readonly Color ScoreOutlineColor = new(0.06f, 0.08f, 0.05f, 0.95f);
+    private static readonly Color HorseHighlightColor = new(1f, 0.85f, 0.25f, 0.88f);
+    private static readonly Color SelectedTileModulate = new(1.14f, 1.10f, 0.90f, 1f);
 
+    /// <summary>用合法的哨兵牌种生成牌背路径（<see cref="TileArtPaths.RelativePath"/> 牌背下忽略牌种但仍校验合法性）。</summary>
+    private static readonly TileType BackPlaceholderType = new(0, SuitType.Character, 1);
+
+    private readonly TileTextureCatalog _textures = new();
+    private readonly PlayerWidgets[] _players = new PlayerWidgets[SeatCount];
+    private readonly TextureRect[] _dirLights = new TextureRect[SeatCount];
+    private readonly List<(Control Control, HandTileView View)> _handWidgets = [];
+    private readonly Dictionary<CommandVerb, BaseButton> _actionButtons = [];
+
+    private SafeAreaContainer _safeArea = null!;
     private Label _info = null!;
-    private HBoxContainer _hand = null!;
-    private VBoxContainer _panoramaHands = null!;
-    private readonly Label[] _panoramaSeats = new Label[3];
-    private TableViewState? _lastState;
+    private Control _spectatorBanner = null!;
+    private Label _spectatorLabel = null!;
+    private TextureButton _settingsButton = null!;
+    private TextureButton _menuButton = null!;
+    private Label _timerLabel = null!;
+    private Label _roundNum = null!;
+    private Label _wallNum = null!;
+    private HBoxContainer _horseZone = null!;
+    private Control _actionsRoot = null!;
 
-    /// <summary>单座位的固定子控件；路径在场景里固定，只在 _Ready 解析一次。</summary>
+    private Texture2D? _avatarBorderTex;
+    private Texture2D? _nameBgTex;
+    private Texture2D? _scoreBgTex;
+    private Texture2D? _bankerTex;
+    private Texture2D? _offlineTex;
+    private Texture2D? _jokerMarkTex;
+    private Texture2D? _discardMarkTex;
+    private Texture2D? _winningMarkTex;
+    private Texture2D? _highlightTex;
+
+    private TableViewState? _lastState;
+    private bool _forceActionsHidden;
+
+    /// <summary>顶部菜单（返回）按钮点击事件。</summary>
+    public event Action? MenuPressed;
+
+    /// <summary>顶部设置按钮点击事件。</summary>
+    public event Action? SettingsPressed;
+
     private sealed class PlayerWidgets
     {
+        public required TextureRect Avatar { get; init; }
+
         public required Label Name { get; init; }
 
         public required Label Score { get; init; }
 
-        public required HBoxContainer Melds { get; init; }
+        public required TextureRect BankerMark { get; init; }
 
-        public required Control BankerMark { get; init; }
+        public required Control OfflineMark { get; init; }
 
-        public required Label BankerText { get; init; }
+        public required TextureRect OfflineIcon { get; init; }
 
-        public required Label Discards { get; init; }
+        public required Label StateBadge { get; init; }
 
-        public required Label HandCount { get; init; }
+        public required BoxContainer Hand { get; init; }
 
-        public required HBoxContainer Revealed { get; init; }
+        public required BoxContainer Melds { get; init; }
 
-        public required Label StateMark { get; init; }
+        public required GridContainer Discards { get; init; }
+
+        public required BoxContainer Revealed { get; init; }
     }
 
     public override void _Ready()
     {
-        _info = GetNode<Label>("Info");
-        for (int relativeSeat = 0; relativeSeat < 4; relativeSeat++)
+        LoadSharedTextures();
+
+        _safeArea = GetNode<SafeAreaContainer>("%SafeArea");
+        _info = GetNode<Label>("%Info");
+        _spectatorBanner = GetNode<Control>("%SpectatorBanner");
+        _spectatorLabel = GetNode<Label>("%SpectatorLabel");
+        _settingsButton = GetNode<TextureButton>("%SettingsButton");
+        _menuButton = GetNode<TextureButton>("%MenuButton");
+        _timerLabel = GetNode<Label>("%TimerLabel");
+        _roundNum = GetNode<Label>("%RoundNum");
+        _wallNum = GetNode<Label>("%WallNum");
+        _horseZone = GetNode<HBoxContainer>("%HorseZone");
+        _actionsRoot = GetNode<Control>("%Actions");
+
+        for (int dir = 0; dir < SeatCount; dir++)
         {
-            string path = $"Players/Player{relativeSeat}";
-            _players[relativeSeat] = new PlayerWidgets
-            {
-                Name = GetNode<Label>(path + "/Name"),
-                Score = GetNode<Label>(path + "/Score"),
-                Melds = GetNode<HBoxContainer>(path + "/Melds"),
-                BankerMark = GetNode<Control>(path + "/BankerMark"),
-                BankerText = GetNode<Label>(path + "/BankerMark/Text"),
-                Discards = GetNode<Label>(path + "/Discards/List"),
-                HandCount = GetNode<Label>(path + "/HandCount"),
-                Revealed = GetNode<HBoxContainer>(path + "/Revealed"),
-                StateMark = GetNode<Label>(path + "/StateMark"),
-            };
-            _players[relativeSeat].BankerText.Text = "庄";
+            _dirLights[dir] = GetNode<TextureRect>($"%Dir{dir}");
+            _dirLights[dir].Visible = false;
         }
 
-        _hand = GetNode<HBoxContainer>("Hand");
-        _panoramaHands = GetNode<VBoxContainer>("PanoramaHands");
-        for (int index = 0; index < _panoramaSeats.Length; index++)
-        {
-            _panoramaSeats[index] = GetNode<Label>($"PanoramaHands/Seat{index + 1}");
-        }
+        _settingsButton.Pressed += OnSettingsButtonPressed;
+        _menuButton.Pressed += OnMenuButtonPressed;
 
-        _actionButtons[CommandVerb.Discard] = GetNode<Button>("Actions/Discard");
-        _actionButtons[CommandVerb.Pong] = GetNode<Button>("Actions/Pong");
-        _actionButtons[CommandVerb.Kong] = GetNode<Button>("Actions/Kong");
-        _actionButtons[CommandVerb.Win] = GetNode<Button>("Actions/Win");
-        _actionButtons[CommandVerb.Pass] = GetNode<Button>("Actions/Pass");
-        foreach (Button button in _actionButtons.Values)
+        _players[0] = BuildPlayerWidgets(
+            "SafeArea/BoardRoot/Players/Player0",
+            "BottomArea/InfoSlot",
+            "BottomArea/Hand",
+            "BottomArea/Melds",
+            "Discards",
+            "Revealed");
+        _players[1] = BuildPlayerWidgets(
+            "SafeArea/BoardRoot/Players/Player1",
+            "InfoSlot",
+            "Hand",
+            "Melds",
+            "Discards",
+            "Revealed");
+        _players[2] = BuildPlayerWidgets(
+            "SafeArea/BoardRoot/Players/Player2",
+            "InfoSlot",
+            "TopRow/Hand",
+            "TopRow/Melds",
+            "Discards",
+            "TopRow/Revealed");
+        _players[3] = BuildPlayerWidgets(
+            "SafeArea/BoardRoot/Players/Player3",
+            "InfoSlot",
+            "Hand",
+            "Melds",
+            "Discards",
+            "Revealed");
+
+        _actionButtons[CommandVerb.Discard] = _actionsRoot.GetNode<BaseButton>("Discard");
+        _actionButtons[CommandVerb.Pong] = _actionsRoot.GetNode<BaseButton>("Pong");
+        _actionButtons[CommandVerb.Kong] = _actionsRoot.GetNode<BaseButton>("Kong");
+        _actionButtons[CommandVerb.Win] = _actionsRoot.GetNode<BaseButton>("Win");
+        _actionButtons[CommandVerb.Pass] = _actionsRoot.GetNode<BaseButton>("Pass");
+        foreach (BaseButton button in _actionButtons.Values)
         {
             button.MouseFilter = MouseFilterEnum.Ignore;
+            button.Visible = false;
+        }
+    }
+
+    /// <summary>调整牌桌底部安全边距（回放播放器用，避免底栏遮挡 0 号位手牌）。</summary>
+    public void SetBottomInset(int pixels)
+    {
+        if (_safeArea is null)
+        {
+            return;
+        }
+
+        _safeArea.BaseBottom = DefaultBaseBottom + Math.Max(0, pixels);
+        _safeArea.ApplySafeArea();
+    }
+
+    /// <summary>强制隐藏或恢复操作按钮栏（回放模式用于锁定只读）。</summary>
+    public void SetActionsVisible(bool visible)
+    {
+        _forceActionsHidden = !visible;
+        if (_forceActionsHidden && _actionsRoot is not null)
+        {
+            _actionsRoot.Visible = false;
         }
     }
 
     /// <summary>
     /// 渲染一帧并重新登记交互：内容不变时只重登记，避免每帧重建节点。
-    /// 手牌 Panel 与可用的动作按钮登记到 <paramref name="router"/>；禁用的按钮不登记。
+    /// 手牌与启用的动作按钮登记到 <paramref name="router"/>；不可见或禁用控件不登记。
     /// </summary>
-    /// <param name="state">本帧投影快照。</param>
-    /// <param name="router">每帧由宿主 BeginFrame 清空过的点击路由。</param>
-    /// <param name="onTile">手牌点击回调；参数携带真实手牌槽位。</param>
-    /// <param name="onAction">动作按钮回调；只对启用中的动词登记。</param>
     public void Render(TableViewState state, ClickRouter router, Action<HandTileView> onTile, Action<CommandVerb> onAction)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -116,184 +209,686 @@ public partial class Table : Control
             _lastState = state;
         }
 
-        foreach ((Panel panel, HandTileView view) in _handWidgets)
+        foreach ((Control control, HandTileView view) in _handWidgets)
         {
             HandTileView captured = view;
-            router.Register(panel, () => onTile(captured));
+            router.Register(control, () => onTile(captured));
         }
 
-        foreach ((CommandVerb verb, Button button) in _actionButtons)
+        if (_actionsRoot.Visible)
         {
-            if (button.Disabled)
+            foreach ((CommandVerb verb, BaseButton button) in _actionButtons)
             {
-                continue;
-            }
+                if (!button.Visible || button.Disabled)
+                {
+                    continue;
+                }
 
-            CommandVerb captured = verb;
-            router.Register(button, () => onAction(captured));
+                CommandVerb captured = verb;
+                router.Register(button, () => onAction(captured));
+            }
         }
+    }
+
+    private void LoadSharedTextures()
+    {
+        _avatarBorderTex = _textures.Get("art/ui/ui_avatar_border.png");
+        _nameBgTex = _textures.Get("art/ui/ui_avatar_name_bg.png");
+        _scoreBgTex = _textures.Get("art/ui/ui_score.png");
+        _bankerTex = _textures.Get("art/ui/ui_blanker.png");
+        _offlineTex = _textures.Get("art/ui/ui_offline_flag.png");
+        _highlightTex = _textures.Get("art/ui/ui_highlight.png");
+        _jokerMarkTex = _textures.GetMark("joker");
+        _discardMarkTex = _textures.GetMark("discard");
+        _winningMarkTex = _textures.GetMark("winning");
+    }
+
+    private PlayerWidgets BuildPlayerWidgets(
+        string playerRootPath,
+        string infoSlotPath,
+        string handPath,
+        string meldsPath,
+        string discardsPath,
+        string revealedPath)
+    {
+        Control root = GetNode<Control>(playerRootPath);
+        Control infoSlot = root.GetNode<Control>(infoSlotPath);
+
+        var row = new HBoxContainer
+        {
+            MouseFilter = MouseFilterEnum.Ignore,
+            Alignment = BoxContainer.AlignmentMode.Begin,
+        };
+        row.AddThemeConstantOverride("separation", 6);
+        infoSlot.AddChild(row);
+        row.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        var avatarFrame = new Control
+        {
+            CustomMinimumSize = new Vector2(48, 48),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        row.AddChild(avatarFrame);
+
+        var avatar = new TextureRect
+        {
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Texture = _textures.GetAvatar(1),
+        };
+        avatarFrame.AddChild(avatar);
+        avatar.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        avatar.OffsetLeft = 3;
+        avatar.OffsetTop = 3;
+        avatar.OffsetRight = -3;
+        avatar.OffsetBottom = -3;
+
+        var avatarBorder = new TextureRect
+        {
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Texture = _avatarBorderTex,
+        };
+        avatarFrame.AddChild(avatarBorder);
+        avatarBorder.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        var bankerMark = new TextureRect
+        {
+            Visible = false,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Texture = _bankerTex,
+        };
+        avatarFrame.AddChild(bankerMark);
+        bankerMark.SetAnchorsPreset(LayoutPreset.TopLeft);
+        bankerMark.OffsetLeft = -4;
+        bankerMark.OffsetTop = -4;
+        bankerMark.OffsetRight = 18;
+        bankerMark.OffsetBottom = 18;
+
+        var offlineMark = new Control
+        {
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        avatarFrame.AddChild(offlineMark);
+        offlineMark.SetAnchorsPreset(LayoutPreset.BottomRight);
+        offlineMark.OffsetLeft = -34;
+        offlineMark.OffsetTop = -20;
+        offlineMark.OffsetRight = 4;
+        offlineMark.OffsetBottom = 2;
+
+        var offlineIcon = new TextureRect
+        {
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Texture = _offlineTex,
+        };
+        offlineMark.AddChild(offlineIcon);
+        offlineIcon.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        var stateBadge = new Label
+        {
+            Visible = false,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        stateBadge.AddThemeFontSizeOverride("font_size", 13);
+        stateBadge.AddThemeColorOverride("font_color", ActiveNameColor);
+        stateBadge.AddThemeColorOverride("font_outline_color", Colors.Black);
+        stateBadge.AddThemeConstantOverride("outline_size", 3);
+        var statePill = new PanelContainer
+        {
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        var pillStyle = new StyleBoxFlat
+        {
+            BgColor = new Color(0.08f, 0.16f, 0.12f, 0.88f),
+            BorderColor = new Color(0.85f, 0.72f, 0.35f, 0.85f),
+            BorderWidthLeft = 1,
+            BorderWidthTop = 1,
+            BorderWidthRight = 1,
+            BorderWidthBottom = 1,
+            CornerRadiusTopLeft = 6,
+            CornerRadiusTopRight = 6,
+            CornerRadiusBottomLeft = 6,
+            CornerRadiusBottomRight = 6,
+        };
+        statePill.AddThemeStyleboxOverride("panel", pillStyle);
+        statePill.AddChild(stateBadge);
+        offlineMark.AddChild(statePill);
+        statePill.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        var metaCol = new VBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Alignment = BoxContainer.AlignmentMode.Center,
+        };
+        metaCol.AddThemeConstantOverride("separation", 3);
+        row.AddChild(metaCol);
+
+        var nameBg = new TextureRect
+        {
+            CustomMinimumSize = new Vector2(114, 24),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.Scale,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Texture = _nameBgTex,
+        };
+        metaCol.AddChild(nameBg);
+
+        var nameLabel = new Label
+        {
+            MouseFilter = MouseFilterEnum.Ignore,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+        };
+        nameLabel.AddThemeFontSizeOverride("font_size", 15);
+        nameLabel.AddThemeColorOverride("font_color", NormalNameColor);
+        nameLabel.AddThemeColorOverride("font_outline_color", new Color(0.05f, 0.08f, 0.06f, 0.95f));
+        nameLabel.AddThemeConstantOverride("outline_size", 2);
+        nameBg.AddChild(nameLabel);
+        nameLabel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        nameLabel.OffsetLeft = 6;
+        nameLabel.OffsetRight = -4;
+
+        var scoreBg = new TextureRect
+        {
+            CustomMinimumSize = new Vector2(96, 22),
+            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.Scale,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Texture = _scoreBgTex,
+        };
+        metaCol.AddChild(scoreBg);
+
+        var scoreLabel = new Label
+        {
+            ThemeTypeVariation = "ScoreLabel",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        scoreLabel.AddThemeFontSizeOverride("font_size", 15);
+        scoreLabel.AddThemeColorOverride("font_color", ScoreTextColor);
+        scoreLabel.AddThemeColorOverride("font_outline_color", ScoreOutlineColor);
+        scoreLabel.AddThemeConstantOverride("outline_size", 3);
+        scoreBg.AddChild(scoreLabel);
+        scoreLabel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        scoreLabel.OffsetLeft = 4;
+        scoreLabel.OffsetRight = -4;
+
+        return new PlayerWidgets
+        {
+            Avatar = avatar,
+            Name = nameLabel,
+            Score = scoreLabel,
+            BankerMark = bankerMark,
+            OfflineMark = offlineMark,
+            OfflineIcon = offlineIcon,
+            StateBadge = stateBadge,
+            Hand = root.GetNode<BoxContainer>(handPath),
+            Melds = root.GetNode<BoxContainer>(meldsPath),
+            Discards = root.GetNode<GridContainer>(discardsPath),
+            Revealed = root.GetNode<BoxContainer>(revealedPath),
+        };
     }
 
     private void Apply(TableViewState state)
     {
-        PlayerView self = state.Players[0];
-        _info.Text = $"第 {state.RoundNo}/8 局  余牌 {state.WallCount}  {self.Name} {self.Score}\n{state.StatusLine}";
+        _info.Text = string.IsNullOrWhiteSpace(state.StatusLine)
+            ? $"第 {Math.Max(1, (int)state.RoundNo)}/8 局  余牌 {state.WallCount}"
+            : state.StatusLine;
 
-        for (int relativeSeat = 0; relativeSeat < 4; relativeSeat++)
+        bool hasBanner = !string.IsNullOrWhiteSpace(state.SpectatorModeLabel);
+        _spectatorBanner.Visible = hasBanner;
+        if (hasBanner)
+        {
+            _spectatorLabel.Text = state.SpectatorModeLabel;
+        }
+
+        _roundNum.Text = $"{Math.Max(1, (int)state.RoundNo)}/8";
+        _wallNum.Text = state.WallCount.ToString();
+        _timerLabel.Text = state.CountdownSeconds >= 0 ? state.CountdownSeconds.ToString("D2") : "--";
+
+        for (int dir = 0; dir < SeatCount; dir++)
+        {
+            _dirLights[dir].Visible = false;
+        }
+
+        for (int relativeSeat = 0; relativeSeat < Math.Min(SeatCount, state.Players.Count); relativeSeat++)
         {
             PlayerView player = state.Players[relativeSeat];
             PlayerWidgets widgets = _players[relativeSeat];
-            widgets.Name.Text = (player.IsCurrent ? "> " : "  ") + player.Name;
+
+            if (player.IsCurrent)
+            {
+                _dirLights[relativeSeat].Visible = true;
+            }
+
+            widgets.Avatar.Texture = _textures.GetAvatar(player.AvatarId);
+            widgets.Name.Text = player.Name;
+            widgets.Name.AddThemeColorOverride("font_color", player.IsCurrent ? ActiveNameColor : NormalNameColor);
             widgets.Score.Text = FormatSigned(player.Score);
             widgets.BankerMark.Visible = player.IsBanker;
-            widgets.HandCount.Text = "手牌 " + player.HandCount;
-            widgets.StateMark.Text = StateMarkOf(player);
-            ApplyTileLabels(widgets.Melds, player.Melds);
-            ApplyTileLabels(widgets.Revealed, player.RevealedTiles);
-            widgets.Discards.Text = JoinLabels(player.Discards);
+
+            ApplyOfflineState(widgets, player);
+            ApplyMelds((byte)relativeSeat, widgets.Melds, player);
+            ApplyDiscards((byte)relativeSeat, widgets.Discards, player.Discards, state.LastDiscardTileId);
+            ApplyRevealed((byte)relativeSeat, widgets.Revealed, player.RevealedTiles);
+
+            if (relativeSeat == 0)
+            {
+                ApplySeatZeroHand(state, player, widgets.Hand);
+            }
+            else
+            {
+                ApplyOtherSeatHand((byte)relativeSeat, player, widgets.Hand);
+            }
         }
 
-        ApplyHand(state);
-        ApplyPanorama(state);
-        ApplyActions(state.EnabledActions, state.SelectedTileId is not null);
+        ApplyHorses(state.HorseTiles);
+        ApplyActions(state);
     }
 
-    /// <summary>
-    /// 全景手牌：座位 1–3 的真牌面落到 PanoramaHands 三行，空即隐藏。
-    /// 本地投影的 HandTiles 恒空，整块保持隐藏。
-    /// </summary>
-    /// <param name="state">本帧投影快照。</param>
-    private void ApplyPanorama(TableViewState state)
+    private static void ApplyOfflineState(PlayerWidgets widgets, PlayerView player)
     {
-        bool visible = state.Players.Count > 1 && state.Players[1].HandTiles.Count > 0;
-        _panoramaHands.Visible = visible;
-        for (int index = 0; index < _panoramaSeats.Length; index++)
+        if (player.SeatState == SeatState.Online && player.IsOnline)
         {
-            Label label = _panoramaSeats[index];
-            label.Visible = visible;
-            if (!visible)
+            widgets.OfflineMark.Visible = false;
+            return;
+        }
+
+        widgets.OfflineMark.Visible = true;
+        if (player.SeatState == SeatState.Grace || player.SeatState == SeatState.Bot)
+        {
+            widgets.OfflineIcon.Visible = false;
+            widgets.StateBadge.GetParent<Control>().Visible = true;
+            widgets.StateBadge.Visible = true;
+            widgets.StateBadge.Text = player.SeatState == SeatState.Grace ? "宽" : "托";
+        }
+        else
+        {
+            widgets.OfflineIcon.Visible = true;
+            widgets.StateBadge.GetParent<Control>().Visible = false;
+            widgets.StateBadge.Visible = false;
+        }
+    }
+
+    private void ApplySeatZeroHand(TableViewState state, PlayerView player0, BoxContainer container)
+    {
+        ClearChildren(container);
+        _handWidgets.Clear();
+
+        if (state.ViewerSeat == byte.MaxValue)
+        {
+            // 观战视角：全知显示 0 号位正面倒牌，身份盲显示 0 号位牌背。
+            if (player0.HandTiles.Count > 0)
             {
-                continue;
+                bool hasDrawGap = player0.HandTiles.Count >= 2 && player0.HandTiles.Count % 3 == 2;
+                for (int index = 0; index < player0.HandTiles.Count; index++)
+                {
+                    if (hasDrawGap && index == player0.HandTiles.Count - 1)
+                    {
+                        container.AddChild(CreateHorizontalSpacer(DrawGapPixels));
+                    }
+
+                    TileView tile = player0.HandTiles[index];
+                    container.AddChild(CreateTileNode(0, TileSpritePose.Flat, tile.Type, SelfSpectatorTileSize, tile.IsJoker));
+                }
+            }
+            else
+            {
+                for (int index = 0; index < player0.HandCount; index++)
+                {
+                    container.AddChild(CreateTileNode(0, TileSpritePose.BackStanding, BackPlaceholderType, SelfSpectatorTileSize));
+                }
             }
 
-            PlayerView player = state.Players[index + 1];
-            label.Text = $"{player.Name} 手牌：{JoinLabels(player.HandTiles)}";
+            return;
+        }
+
+        bool drawGap = state.Hand.Count >= 2 && state.Hand.Count % 3 == 2;
+        for (int index = 0; index < state.Hand.Count; index++)
+        {
+            if (drawGap && index == state.Hand.Count - 1)
+            {
+                container.AddChild(CreateHorizontalSpacer(DrawGapPixels));
+            }
+
+            HandTileView tile = state.Hand[index];
+            bool selected = state.SelectedTileId == tile.Id;
+            Control slot = CreateInteractiveSelfTile(tile, selected);
+            container.AddChild(slot);
+            _handWidgets.Add((slot, tile));
         }
     }
 
-    private void ApplyHand(TableViewState state)
+    private void ApplyOtherSeatHand(byte relativeSeat, PlayerView player, BoxContainer container)
     {
-        foreach (Node child in _hand.GetChildren())
+        ClearChildren(container);
+
+        bool vertical = relativeSeat is 1 or 3;
+        bool hasFaceUp = player.HandTiles.Count > 0;
+        if (vertical)
         {
-            _hand.RemoveChild(child);
-            child.QueueFree();
+            container.AddThemeConstantOverride("separation", hasFaceUp ? -14 : -30);
         }
 
-        _handWidgets.Clear();
-        foreach (HandTileView tile in state.Hand)
+        if (hasFaceUp)
         {
-            Panel panel = CreateTilePanel(tile, state.SelectedTileId == tile.Id);
-            _hand.AddChild(panel);
-            _handWidgets.Add((panel, tile));
+            Vector2 size = vertical ? SideFlatTileSize : TopHandTileSize;
+            for (int index = 0; index < player.HandTiles.Count; index++)
+            {
+                TileView tile = player.HandTiles[index];
+                container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.Flat, tile.Type, size, tile.IsJoker));
+            }
+        }
+        else
+        {
+            Vector2 size = vertical ? SideBackTileSize : TopHandTileSize;
+            for (int index = 0; index < player.HandCount; index++)
+            {
+                container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.BackStanding, BackPlaceholderType, size));
+            }
         }
     }
 
-    private static Panel CreateTilePanel(HandTileView tile, bool selected)
+    private void ApplyMelds(byte relativeSeat, BoxContainer container, PlayerView player)
     {
-        var panel = new Panel
-        {
-            CustomMinimumSize = new Vector2(TileWidth, TileHeight),
-            MouseFilter = MouseFilterEnum.Ignore,
-        };
-        var style = new StyleBoxFlat { BgColor = TileBackground };
-        int borderWidth = tile.IsJoker || selected ? 2 : 1;
-        style.BorderWidthLeft = borderWidth;
-        style.BorderWidthTop = borderWidth;
-        style.BorderWidthRight = borderWidth;
-        style.BorderWidthBottom = borderWidth;
-        style.BorderColor = tile.IsJoker ? JokerBorderColor : selected ? SelectedBorderColor : TileBorderColor;
-        panel.AddThemeStyleboxOverride("panel", style);
+        ClearChildren(container);
 
-        var label = new Label
+        bool vertical = relativeSeat is 1 or 3;
+        Vector2 tileSize = vertical ? SideMeldTileSize : HorzMeldTileSize;
+        if (player.MeldGroups is { Count: > 0 } groups)
         {
-            Text = tile.Label,
-            MouseFilter = MouseFilterEnum.Ignore,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        panel.AddChild(label);
-        label.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        return panel;
+            foreach (MeldGroupView group in groups)
+            {
+                BoxContainer groupBox = vertical
+                    ? new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore }
+                    : new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+                groupBox.AddThemeConstantOverride("separation", vertical ? -10 : -2);
+                foreach (TileView tile in group.Tiles)
+                {
+                    TileSpritePose pose = tile.IsBack ? TileSpritePose.BackFlat : TileSpritePose.Flat;
+                    TileType type = tile.IsBack ? BackPlaceholderType : tile.Type;
+                    groupBox.AddChild(CreateTileNode(relativeSeat, pose, type, tileSize, tile.IsJoker && !tile.IsBack));
+                }
+
+                container.AddChild(groupBox);
+            }
+
+            return;
+        }
+
+        foreach (TileView tile in player.Melds)
+        {
+            container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.Flat, tile.Type, tileSize, tile.IsJoker));
+        }
     }
 
-    private void ApplyActions(IReadOnlyList<CommandVerb> enabledActions, bool hasSelection)
+    private void ApplyDiscards(
+        byte relativeSeat,
+        GridContainer grid,
+        IReadOnlyList<TileView> discards,
+        ushort? lastDiscardTileId)
     {
-        foreach ((CommandVerb verb, Button button) in _actionButtons)
+        ClearChildren(grid);
+        bool vertical = relativeSeat is 1 or 3;
+        Vector2 tileSize = vertical ? SideFlatTileSize : HorzFlatTileSize;
+
+        for (int index = 0; index < discards.Count; index++)
         {
-            bool enabled = Contains(enabledActions, verb);
+            TileView tile = discards[index];
+            bool isLast = lastDiscardTileId is { } lastId && tile.Id == lastId;
+            Control node = CreateTileNode(
+                relativeSeat,
+                TileSpritePose.Flat,
+                tile.Type,
+                tileSize,
+                tile.IsJoker,
+                showDiscardMarker: isLast);
+            grid.AddChild(node);
+        }
+    }
+
+    private void ApplyRevealed(byte relativeSeat, BoxContainer container, IReadOnlyList<TileView> revealed)
+    {
+        ClearChildren(container);
+        container.Visible = revealed.Count > 0;
+        if (revealed.Count == 0)
+        {
+            return;
+        }
+
+        bool vertical = relativeSeat is 1 or 3;
+        Vector2 tileSize = vertical ? SideFlatTileSize : HorzFlatTileSize;
+        foreach (TileView tile in revealed)
+        {
+            container.AddChild(CreateTileNode(
+                relativeSeat,
+                TileSpritePose.Flat,
+                tile.Type,
+                tileSize,
+                tile.IsJoker,
+                showWinningMarker: tile.IsWinning));
+        }
+    }
+
+    private void ApplyHorses(IReadOnlyList<TileView>? horseTiles)
+    {
+        ClearChildren(_horseZone);
+        if (horseTiles is null || horseTiles.Count == 0)
+        {
+            _horseZone.Visible = false;
+            return;
+        }
+
+        _horseZone.Visible = true;
+        foreach (TileView horse in horseTiles)
+        {
+            Control tileNode = CreateTileNode(
+                0,
+                TileSpritePose.Flat,
+                horse.Type,
+                HorseTileSize,
+                horse.IsJoker,
+                showHorseHighlight: horse.IsWinning);
+            _horseZone.AddChild(tileNode);
+        }
+    }
+
+    private void ApplyActions(TableViewState state)
+    {
+        if (_forceActionsHidden || state.ViewerSeat == byte.MaxValue)
+        {
+            _actionsRoot.Visible = false;
+            foreach (BaseButton button in _actionButtons.Values)
+            {
+                button.Visible = false;
+                button.Disabled = true;
+            }
+
+            return;
+        }
+
+        bool anyVisible = false;
+        foreach ((CommandVerb verb, BaseButton button) in _actionButtons)
+        {
+            bool enabled = Contains(state.EnabledActions, verb);
             if (verb == CommandVerb.Discard)
             {
-                enabled &= hasSelection;
+                enabled &= state.SelectedTileId is not null;
             }
 
+            button.Visible = enabled;
             button.Disabled = !enabled;
+            anyVisible |= enabled;
         }
+
+        _actionsRoot.Visible = anyVisible;
     }
 
-    /// <summary>
-    /// 一排牌的展示：副露与已揭示手牌共用同一套标签节点，内容变化时整排重建。
-    /// </summary>
-    /// <param name="container">该座位的牌行容器。</param>
-    /// <param name="tiles">要展示的牌；空集合清空该行。</param>
-    private static void ApplyTileLabels(HBoxContainer container, IReadOnlyList<TileView> tiles)
+    private Control CreateInteractiveSelfTile(HandTileView tile, bool selected)
+    {
+        var slot = new Control
+        {
+            CustomMinimumSize = SelfHandTileSize,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+
+        Control visual = CreateTileNode(
+            0,
+            TileSpritePose.Standing,
+            tile.Type,
+            SelfHandTileSize,
+            tile.IsJoker);
+        visual.Size = SelfHandTileSize;
+        visual.Position = selected ? SelfHandSelectedLift : Vector2.Zero;
+        if (selected)
+        {
+            visual.Modulate = SelectedTileModulate;
+        }
+
+        slot.AddChild(visual);
+        return slot;
+    }
+
+    private Control CreateTileNode(
+        byte relativeSeat,
+        TileSpritePose pose,
+        TileType type,
+        Vector2 size,
+        bool isJoker = false,
+        bool showDiscardMarker = false,
+        bool showWinningMarker = false,
+        bool showHorseHighlight = false)
+    {
+        var holder = new Control
+        {
+            CustomMinimumSize = size,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+
+        if (showHorseHighlight && _highlightTex is not null)
+        {
+            var glow = new TextureRect
+            {
+                Texture = _highlightTex,
+                Modulate = HorseHighlightColor,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.Scale,
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            holder.AddChild(glow);
+            glow.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            glow.OffsetLeft = -4;
+            glow.OffsetTop = -4;
+            glow.OffsetRight = 4;
+            glow.OffsetBottom = 4;
+        }
+
+        var sprite = new TextureRect
+        {
+            Texture = _textures.GetTile(relativeSeat, pose, type),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        holder.AddChild(sprite);
+        sprite.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        if (isJoker && _jokerMarkTex is not null)
+        {
+            float markSize = MathF.Max(14f, MathF.Min(size.X, size.Y) * 0.42f);
+            var joker = new TextureRect
+            {
+                Texture = _jokerMarkTex,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            holder.AddChild(joker);
+            joker.SetAnchorsPreset(LayoutPreset.TopLeft);
+            joker.OffsetLeft = 1;
+            joker.OffsetTop = 1;
+            joker.OffsetRight = 1 + markSize;
+            joker.OffsetBottom = 1 + markSize;
+        }
+
+        if (showWinningMarker && _winningMarkTex is not null)
+        {
+            float markSize = MathF.Max(14f, MathF.Min(size.X, size.Y) * 0.42f);
+            var winMark = new TextureRect
+            {
+                Texture = _winningMarkTex,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            holder.AddChild(winMark);
+            winMark.SetAnchorsPreset(LayoutPreset.BottomRight);
+            winMark.OffsetLeft = -markSize - 1;
+            winMark.OffsetTop = -markSize - 1;
+            winMark.OffsetRight = -1;
+            winMark.OffsetBottom = -1;
+        }
+
+        if (showDiscardMarker && _discardMarkTex is not null)
+        {
+            var pin = new TextureRect
+            {
+                Texture = _discardMarkTex,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                MouseFilter = MouseFilterEnum.Ignore,
+                ZIndex = 2,
+            };
+            holder.AddChild(pin);
+            pin.SetAnchorsPreset(LayoutPreset.CenterTop);
+            pin.OffsetLeft = -10;
+            pin.OffsetTop = -18;
+            pin.OffsetRight = 10;
+            pin.OffsetBottom = 4;
+        }
+
+        return holder;
+    }
+
+    private static Control CreateHorizontalSpacer(int width) => new()
+    {
+        CustomMinimumSize = new Vector2(width, 1),
+        MouseFilter = MouseFilterEnum.Ignore,
+    };
+
+    private static void ClearChildren(Node container)
     {
         foreach (Node child in container.GetChildren())
         {
             container.RemoveChild(child);
             child.QueueFree();
         }
-
-        foreach (TileView tile in tiles)
-        {
-            var label = new Label
-            {
-                Text = tile.Label,
-                MouseFilter = MouseFilterEnum.Ignore,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            label.AddThemeFontSizeOverride("font_size", MeldFontSize);
-            container.AddChild(label);
-        }
     }
 
-    /// <summary>
-    /// 座位状态标记：在线空串、宽限「宽」、托管「托」、离线「离」；
-    /// 状态位说是在线但连接标记为离线时按「离」显示，不让两处判据分叉。
-    /// </summary>
-    /// <param name="player">该座位的展示快照。</param>
-    /// <returns>状态标记文本。</returns>
-    private static string StateMarkOf(PlayerView player) => player.SeatState switch
+    private void OnSettingsButtonPressed()
     {
-        SeatState.Online when player.IsOnline => string.Empty,
-        SeatState.Grace => "宽",
-        SeatState.Bot => "托",
-        _ => "离",
-    };
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        SettingsPressed?.Invoke();
+    }
 
-    private static string JoinLabels(IReadOnlyList<TileView> tiles)
+    private void OnMenuButtonPressed()
     {
-        if (tiles.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        var text = new System.Text.StringBuilder(tiles[0].Label);
-        for (int index = 1; index < tiles.Count; index++)
-        {
-            text.Append(' ').Append(tiles[index].Label);
-        }
-
-        return text.ToString();
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        MenuPressed?.Invoke();
     }
 
     private static bool Contains(IReadOnlyList<CommandVerb> verbs, CommandVerb verb)
@@ -311,7 +906,7 @@ public partial class Table : Control
 
     private static string FormatSigned(int value) => value >= 0 ? $"+{value}" : value.ToString();
 
-    /// <summary>只比较渲染相关字段；StatusLine/选中变化也触发重建。</summary>
+    /// <summary>只比较渲染相关字段；任何视觉字段变化都触发重绘。</summary>
     private static bool SameContent(TableViewState? current, TableViewState next)
     {
         if (current is null)
@@ -323,9 +918,13 @@ public partial class Table : Control
             || current.ViewerSeat != next.ViewerSeat
             || current.WallCount != next.WallCount
             || current.SelectedTileId != next.SelectedTileId
+            || current.LastDiscardTileId != next.LastDiscardTileId
+            || current.CountdownSeconds != next.CountdownSeconds
+            || !string.Equals(current.SpectatorModeLabel, next.SpectatorModeLabel, StringComparison.Ordinal)
             || !string.Equals(current.StatusLine, next.StatusLine, StringComparison.Ordinal)
             || current.Players.Count != next.Players.Count
             || current.Hand.Count != next.Hand.Count
+            || !SameOptionalTiles(current.HorseTiles, next.HorseTiles)
             || !SameActions(current.EnabledActions, next.EnabledActions))
         {
             return false;
@@ -360,10 +959,51 @@ public partial class Table : Control
         && current.HandCount == next.HandCount
         && current.SeatState == next.SeatState
         && current.IsOnline == next.IsOnline
+        && current.AvatarId == next.AvatarId
         && SameTiles(current.Melds, next.Melds)
+        && SameMeldGroups(current.MeldGroups, next.MeldGroups)
         && SameTiles(current.Discards, next.Discards)
         && SameTiles(current.HandTiles, next.HandTiles)
         && SameTiles(current.RevealedTiles, next.RevealedTiles);
+
+    private static bool SameMeldGroups(IReadOnlyList<MeldGroupView>? current, IReadOnlyList<MeldGroupView>? next)
+    {
+        if (ReferenceEquals(current, next))
+        {
+            return true;
+        }
+
+        if (current is null || next is null || current.Count != next.Count)
+        {
+            return false;
+        }
+
+        for (int index = 0; index < current.Count; index++)
+        {
+            if (current[index].Kind != next[index].Kind
+                || !SameTiles(current[index].Tiles, next[index].Tiles))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool SameOptionalTiles(IReadOnlyList<TileView>? current, IReadOnlyList<TileView>? next)
+    {
+        if (ReferenceEquals(current, next))
+        {
+            return true;
+        }
+
+        if (current is null || next is null)
+        {
+            return false;
+        }
+
+        return SameTiles(current, next);
+    }
 
     private static bool SameTiles(IReadOnlyList<TileView> current, IReadOnlyList<TileView> next)
     {

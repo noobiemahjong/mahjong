@@ -712,18 +712,7 @@ public partial class Table : Control
         {
             foreach (MeldGroupView group in groups)
             {
-                BoxContainer groupBox = vertical
-                    ? new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore }
-                    : new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-                groupBox.AddThemeConstantOverride("separation", vertical ? -14 : -1);
-                foreach (TileView tile in group.Tiles)
-                {
-                    TileSpritePose pose = tile.IsBack ? TileSpritePose.BackFlat : TileSpritePose.Flat;
-                    TileType type = tile.IsBack ? BackPlaceholderType : tile.Type;
-                    groupBox.AddChild(CreateTileNode(relativeSeat, pose, type, tileSize, tile.IsJoker && !tile.IsBack));
-                }
-
-                container.AddChild(groupBox);
+                container.AddChild(BuildMeldGroupNode(relativeSeat, group, vertical, tileSize));
             }
 
             return;
@@ -733,6 +722,63 @@ public partial class Table : Control
         {
             container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.Flat, tile.Type, tileSize, tile.IsJoker));
         }
+    }
+
+    private Control BuildMeldGroupNode(byte relativeSeat, MeldGroupView group, bool vertical, Vector2 tileSize)
+    {
+        int separation = vertical ? -14 : -1;
+        if (group.Kind is MeldKind.KongExposed or MeldKind.KongSupplement && group.Tiles.Count == 4)
+        {
+            Vector2 wrapperSize = vertical
+                ? new Vector2(tileSize.X, tileSize.Y * 3 + separation * 2)
+                : new Vector2(tileSize.X * 3 + separation * 2, tileSize.Y);
+            var wrapper = new Control
+            {
+                CustomMinimumSize = wrapperSize,
+                MouseFilter = MouseFilterEnum.Ignore,
+                ClipContents = false,
+            };
+
+            BoxContainer baseBox = vertical
+                ? new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore }
+                : new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+            baseBox.AddThemeConstantOverride("separation", separation);
+            baseBox.Position = Vector2.Zero;
+            baseBox.Size = wrapperSize;
+            for (int index = 0; index < 3; index++)
+            {
+                baseBox.AddChild(CreateMeldTileNode(relativeSeat, group.Tiles[index], tileSize));
+            }
+
+            wrapper.AddChild(baseBox);
+
+            Control topTile = CreateMeldTileNode(relativeSeat, group.Tiles[3], tileSize);
+            topTile.Size = tileSize;
+            float lift = relativeSeat == 0 ? 12f : 9f;
+            topTile.Position = vertical
+                ? new Vector2(0f, (wrapperSize.Y - tileSize.Y) * 0.5f - lift)
+                : new Vector2((wrapperSize.X - tileSize.X) * 0.5f, -lift);
+            wrapper.AddChild(topTile);
+            return wrapper;
+        }
+
+        BoxContainer groupBox = vertical
+            ? new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore }
+            : new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        groupBox.AddThemeConstantOverride("separation", separation);
+        foreach (TileView tile in group.Tiles)
+        {
+            groupBox.AddChild(CreateMeldTileNode(relativeSeat, tile, tileSize));
+        }
+
+        return groupBox;
+    }
+
+    private Control CreateMeldTileNode(byte relativeSeat, TileView tile, Vector2 tileSize)
+    {
+        TileSpritePose pose = tile.IsBack ? TileSpritePose.BackFlat : TileSpritePose.Flat;
+        TileType type = tile.IsBack ? BackPlaceholderType : tile.Type;
+        return CreateTileNode(relativeSeat, pose, type, tileSize, tile.IsJoker && !tile.IsBack);
     }
 
     private void ApplyDiscards(

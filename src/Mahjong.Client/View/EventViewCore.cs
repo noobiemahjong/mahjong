@@ -224,7 +224,7 @@ internal sealed class EventViewCore
         return views;
     }
 
-    /// <summary>该座副露分组：暗杠前三张标记牌背，其余正面倒牌。</summary>
+    /// <summary>该座副露分组：暗杠第 2、3 张标记牌背，第 1、4 张及明牌副露正面倒牌。</summary>
     public IReadOnlyList<MeldGroupView> MeldGroupsOf(byte seat)
     {
         List<MeldView> melds = _melds[seat];
@@ -241,7 +241,7 @@ internal sealed class EventViewCore
             for (int tileIndex = 0; tileIndex < meld.TileIds.Count; tileIndex++)
             {
                 ushort tileId = meld.TileIds[tileIndex];
-                bool isBack = meld.Kind == MeldKind.KongConcealed && tileIndex < 3;
+                bool isBack = meld.Kind == MeldKind.KongConcealed && tileIndex is 1 or 2;
                 tiles[tileIndex] = new TileView(
                     tileId,
                     TableViewProjection.LabelOfCardId(_content, tileId),

@@ -302,7 +302,7 @@ internal static class TableViewProjection
             for (int tileIndex = 0; tileIndex < meld.Tiles.Count; tileIndex++)
             {
                 Tile tile = meld.Tiles[tileIndex];
-                bool isBack = meld.Kind == MeldKind.KongConcealed && tileIndex < 3;
+                bool isBack = meld.Kind == MeldKind.KongConcealed && tileIndex is 1 or 2;
                 tiles[tileIndex] = new TileView(
                     tile.Id,
                     Label(tile.Type),

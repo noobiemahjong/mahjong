@@ -79,6 +79,7 @@
 .agents/notes/implemented/process/2026-11-30-m25-ui-porting-milestone.md	8192
 .agents/notes/implemented/process/2026-11-30-m2t5-closeout.md	8192
 .agents/notes/implemented/testing/2026-10-29-perf-baseline-method.md	8192
+.agents/notes/proposed/architecture/2026-12-01-sgs-isomorphic-flow-refactor.md	8192
 .agents/notes/rejected/process/2026-10-28-rejected-v1-design-space.md	8192
 AGENTS.md	6144
 CLAUDE.md	4096
@@ -147,6 +148,14 @@ docs/milestones/M2.5/T-4-牌桌四朝向与观战回放.md	16384
 docs/milestones/M2.5/T-5-对局动效层.md	16384
 docs/milestones/M2.5/T-6-局间确认与结算面板.md	16384
 docs/milestones/M2.5/T-7-验收与AOT收口.md	16384
+docs/milestones/M2.6-同构架构重构.md	16384
+docs/milestones/M2.6/T-1-未知牌模型与揭示语义.md	14336
+docs/milestones/M2.6/T-2-同构同步原语与驱动接缝.md	14336
+docs/milestones/M2.6/T-3-同构GameSession核心流程.md	14336
+docs/milestones/M2.6/T-4-单机接入与协议重构.md	14336
+docs/milestones/M2.6/T-5-局域网客机镜像与UI统一.md	14336
+docs/milestones/M2.6/T-6-同构回放格式与播放器重接.md	14336
+docs/milestones/M2.6/T-7-旧流清理文档对齐与AOT收口.md	14336
 docs/milestones/M3-公网服务器.md	12288
 docs/milestones/M3-实施规格.md	16384
 docs/milestones/M4-实施规格.md	16384

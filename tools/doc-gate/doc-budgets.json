@@ -326,6 +326,10 @@
       "limitBytes": 8192
     },
     {
+      "path": ".agents/notes/proposed/architecture/2026-12-01-sgs-isomorphic-flow-refactor.md",
+      "limitBytes": 8192
+    },
+    {
       "path": ".agents/notes/rejected/process/2026-10-28-rejected-v1-design-space.md",
       "limitBytes": 8192
     },
@@ -596,6 +600,38 @@
     {
       "path": "docs/milestones/M2.5/T-7-验收与AOT收口.md",
       "limitBytes": 16384
+    },
+    {
+      "path": "docs/milestones/M2.6-同构架构重构.md",
+      "limitBytes": 16384
+    },
+    {
+      "path": "docs/milestones/M2.6/T-1-未知牌模型与揭示语义.md",
+      "limitBytes": 14336
+    },
+    {
+      "path": "docs/milestones/M2.6/T-2-同构同步原语与驱动接缝.md",
+      "limitBytes": 14336
+    },
+    {
+      "path": "docs/milestones/M2.6/T-3-同构GameSession核心流程.md",
+      "limitBytes": 14336
+    },
+    {
+      "path": "docs/milestones/M2.6/T-4-单机接入与协议重构.md",
+      "limitBytes": 14336
+    },
+    {
+      "path": "docs/milestones/M2.6/T-5-局域网客机镜像与UI统一.md",
+      "limitBytes": 14336
+    },
+    {
+      "path": "docs/milestones/M2.6/T-6-同构回放格式与播放器重接.md",
+      "limitBytes": 14336
+    },
+    {
+      "path": "docs/milestones/M2.6/T-7-旧流清理文档对齐与AOT收口.md",
+      "limitBytes": 14336
     },
     {
       "path": "docs/milestones/M3-公网服务器.md",

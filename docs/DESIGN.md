@@ -41,11 +41,13 @@
 | D22 | 规则完整化 | **新增 M0.3（M0.2 与 M1 之间）**：全部规则变体一次做完，M1 金标不复用 M0.2 旧规则 | 规则/里程碑 |
 | D23 | 牌墙与发牌 | **单牌墙**：正常摸头、杠补墙尾、无预留区；每人 13 张，庄家首回合摸第 14；中马从墙头翻 | 规则/流程 |
 | D24 | 听牌提示 | 己方出牌回合标记可听牌的打法、弹框列出听牌与剩余张数；仅客户端推导，观战/回放无 | 表现层/规则 |
+| D25 | 同构镜像与零 Ask | 单机/联机/观战/回放共用同构 `GameSession`；无 `RequestOpen`/`RequestClosed` 下发；响应窗口恒开窗 + 服务端隐式自动 Pass；流仅承载四类同步原语（`SyncValue`/`CardReveal`/`ActionAnswer`/`SeatControl`），回放 Trailer 存 `ComputePublicView(255)` | 全项目 |
 
 > 本表只保留结论；每条决策的 why、放弃的方案与后果见 [.agents/notes/](../.agents/notes/README.md)。
 
-D1–D24 的推论：
+D1–D25 的推论：
 
+- D25 决定了客户端与服务端同步走到同一 `DecisionId` 决策点，不再存在 `RequestOpen`/`RequestClosed` 与客户端事件记账本 `EventViewCore`；牌面身份唯一由 `CardReveal` 承载，牌墙不下发未摸牌序；规格见 [M2.6 同构架构重构](milestones/M2.6-同构架构重构.md) 与 [提案 Note](../.agents/notes/proposed/architecture/2026-12-01-sgs-isomorphic-flow-refactor.md)。
 - D24 决定了听牌提示只在客户端由己方可见信息推导：Core 提供纯函数，协议与服务端不新增帧，观战/回放不出现；规格见 [M2.5 T-4b](milestones/M2.5/T-4b-听牌提示.md)。
 
 - D1 决定了**权威端需要录制一份不受座位过滤的事件流**；它只在服务端存在，赛后落盘，绝不下发给在线客户端。
@@ -294,29 +296,28 @@ tick T+150  若 A 一直未应答 → RequestClosed(Timeout) → Flow 自动打�
 
 注意：每个 tick 内事件的先后顺序由 Flow 串行产生，**同一个 tick 的事件打包为一个原子批次**，客户端整批应用，避免“半个 tick”的可视状态。
 
-### 5.3 请求模型
+### 5.3 决策与请求模型（D25：同构决策点 + 零 Ask）
 
 ```
-PendingRequest {
-  requestId, seat, kind, allowedVerbs,
-  deadlineTick, payloadRef, visibility(seat)
+DecisionContext {
+  decisionId, activeSeat, kind,
+  startTick, deadlineTick, targetTile
 }
 ```
 
-- 发出：Flow 调用 `Request(seat, ...)`，返回 requestId，Action `WaitRequest` 阻塞；
-- 应答：客户端发 `Command{requestId, verb, payload, clientSeq}`；服务端校验座位/请求/合法性；
-- 关闭：`RequestClosed{requestId, result}` 入流（仅目标座位可见），Action 恢复；
-- 超时：到达 deadlineTick 时自动关闭，结果为 `Timeout`，由 Flow 决定“自动打最后一张/过”；
-- 幂等：同一 requestId 的重复应答只取第一次，后续丢弃并记日志。
+- 进入：权威与镜像 Flow 同步走到同一 `DecisionId`，各自交给本座 `IPlayerProxy`（服务端不下发 `RequestOpen` / `RequestClosed` Ask 包）；
+- 应答：本座真人客户端本地通过校验器算出可用动作，玩家操作后发 `Command{decisionId, clientSeq, verb, slot, cardId}`；服务端校验座位、决策号与动作合法性；
+- 裁决：权威端收集应答或到达 `deadlineTick`（由权威按确定性规则自动出牌/过）后，先按需下发 `CardReveal`（牌面身份唯一载体），再向全员广播唯一 `ActionAnswer{decisionId, seat, verb, slot, authorityTick}`；
+- 幂等：同一 `(seat, decisionId)` 的重复应答只取第一次，后续丢弃并记日志。
 
-**RequestGroup（碰/杠竞速；无点炮/荣和）：**
+**并发响应点（碰/杠与抢杠竞速；无点炮/荣和）：**
 
-- 同时向最多 3 个候选座位发问，deadline 相同；窗口按候选顺序给每座分配连续 requestId；
+- 流程与流结构上**恒开窗**（无 `HasResponseWindow` 开关）：每次弃牌或补杠后，两端无条件进入并发响应点；
+- **服务端隐式自动 Pass**：权威端用 `CardAndSkillVerifier` 检查三座，对无合法响应的座位内部直接记为 `Pass`、不等其网络包（全桌无人可响应时当拍 0 额外 RTT 直接产出 `ActionAnswer(Pass)`）；无合法动作的客户端不弹 UI 也不必上发 `Pass`；
 - 胜者按固定仲裁键判定：**优先级（杠 > 碰）→ 到达批次 arrivalSeq（逻辑 tick）→ 座位号升序**；杠在任何 tick 都压过碰，跨 tick 先到先得只在同优先级内成立；
-- 仲裁结果写入流：每个候选一条 `RequestClosed{outcome}`（胜者 answered、提交了竞争技能但落败者 cancelled、显式 Pass 者 answered、未应答者 timeout），客户端不参与仲裁；
-- 显式「过」是应答（`CommandVerb.Pass`），不是「不提交」；迟到判据是 arrivalSeq > deadlineTick，窗口不读墙钟，也不实现 `IRequestRegistry`（注册表/超时挂接由 T-5 会话适配）。
+- 仲裁结果仅以一条权威 `ActionAnswer` 写入流，客户端不参与仲裁；显式「过」是应答（`CommandVerb.Pass`），迟到判据是 `arrivalSeq > deadlineTick`。
 
-仲裁键、窗口接缝与放弃的方案见 [技能与响应窗口 Note](../.agents/notes/implemented/architecture/2026-10-30-skill-and-response-window.md)，口径权威见 [M0.2 T-2](milestones/M0.2/T-2-技能与响应.md) §2。
+仲裁键、窗口接缝与放弃的方案见 [技能与响应窗口 Note](../.agents/notes/implemented/architecture/2026-10-30-skill-and-response-window.md)，同构决策模型与取舍见 [M2.6 提案 Note](../.agents/notes/proposed/architecture/2026-12-01-sgs-isomorphic-flow-refactor.md)，口径权威见 [M0.2 T-2](milestones/M0.2/T-2-技能与响应.md) §2 与 [M2.6 T-2](milestones/M2.6/T-2-同构同步原语与驱动接缝.md)。
 
 ### 5.4 随机与确定性
 
@@ -391,13 +392,11 @@ PendingRequest {
 | 包 | 说明 |
 | --- | --- |
 | Welcome | selfSeat、房间设置、版本三元组、tick 率 |
-| Batch | 本 tick 的事件/同步/揭示/状态变更（原子） |
-| SyncValue | 权威值：庄家、鬼牌、座位在线状态、托管标记、其他随机结果 |
-| Reveal | 单个或多个 TileRef 的身份揭示 |
-| RequestOpen | 请求（仅目标座位可见），含 deadlineTick 与 allowedVerbs |
-| RequestClosed | 请求结算（目标座位） |
-| UIState | detached / attached（追帧用） |
-| GameEnded | 结束原因与最终结果、回放文件标识 |
+| SyncBatch | 本 tick 原子批次，内含四类同步原语：`SyncValue`、`CardReveal`、`ActionAnswer`、`SeatControl` |
+| SyncValue | 权威标量（闭集 `SyncTag`，如首局庄家） |
+| CardReveal | 单个槽位物理牌身份揭示（牌面身份唯一载体，按可见性定向或全员下发） |
+| ActionAnswer | 某 `DecisionId` 的唯一权威裁决（`decisionId, seat, verb, slot, authorityTick`，不带 `tileId`） |
+| SeatControl | 座位在线/宽限/托管/离线状态，或重连追帧 `UiDetached` / `UiAttached` |
 | Pong | 心跳应答 |
 
 **客户端 → 服务端**
@@ -405,12 +404,12 @@ PendingRequest {
 | 包 | 说明 |
 | --- | --- |
 | Hello | 版本三元组、playerToken、昵称/头像 |
-| Command | requestId、verb、payload、clientSeq（本座位） |
+| Command | decisionId、clientSeq、verb、slot、cardId（本座位） |
 | Resume | playerToken、lastAckSeq |
 | Ack | 已应用 seq |
 | Ping | 心跳 |
 
-> 注意：**没有 Ask 包**。问题由客户端镜像自己“问出来”（跑同一套 Flow），服务端只下发答案——这是 SGS 的关键设计，能省掉一半流量并保证两端流程一致。
+> 注意：**没有 Ask 包**（无 `RequestOpen` / `RequestClosed`）。问题由客户端镜像自己“问出来”（跑同一套 Flow），服务端只下发揭示与权威答案——这是 SGS 的关键设计，能省掉一半流量并保证两端流程一致。
 
 ### 6.4 可见性过滤规则
 

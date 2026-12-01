@@ -614,7 +614,11 @@
       "limitBytes": 14336
     },
     {
-      "path": "docs/milestones/M2.6/T-3-同构GameSession核心流程.md",
+      "path": "docs/milestones/M2.6/T-3a-同构权威流程与测试适配.md",
+      "limitBytes": 14336
+    },
+    {
+      "path": "docs/milestones/M2.6/T-3b-镜像模式与多端对拍.md",
       "limitBytes": 14336
     },
     {
@@ -622,11 +626,11 @@
       "limitBytes": 14336
     },
     {
-      "path": "docs/milestones/M2.6/T-5-局域网客机镜像与UI统一.md",
+      "path": "docs/milestones/M2.6/T-5-同构回放格式与播放器重接.md",
       "limitBytes": 14336
     },
     {
-      "path": "docs/milestones/M2.6/T-6-同构回放格式与播放器重接.md",
+      "path": "docs/milestones/M2.6/T-6-局域网客机镜像与UI统一.md",
       "limitBytes": 14336
     },
     {

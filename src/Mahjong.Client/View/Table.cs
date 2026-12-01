@@ -549,6 +549,11 @@ public partial class Table : Control
                     TileView tile = player0.HandTiles[index];
                     container.AddChild(CreateTileNode(0, TileSpritePose.Flat, tile.Type, SelfSpectatorTileSize, tile.IsJoker));
                 }
+
+                if (!hasDrawGap && player0.HandTiles.Count > 0)
+                {
+                    AppendDrawSlotPlaceholder(container, vertical: false, horzSpacer, SelfSpectatorTileSize);
+                }
             }
             else
             {
@@ -561,6 +566,11 @@ public partial class Table : Control
                     }
 
                     container.AddChild(CreateTileNode(0, TileSpritePose.BackStanding, BackPlaceholderType, SelfSpectatorTileSize));
+                }
+
+                if (!hasDrawGap && player0.HandCount > 0)
+                {
+                    AppendDrawSlotPlaceholder(container, vertical: false, horzSpacer, SelfSpectatorTileSize);
                 }
             }
 
@@ -580,6 +590,11 @@ public partial class Table : Control
             Control slot = CreateInteractiveSelfTile(tile, selected);
             container.AddChild(slot);
             _handWidgets.Add((slot, tile));
+        }
+
+        if (!drawGap && state.Hand.Count > 0)
+        {
+            AppendDrawSlotPlaceholder(container, vertical: false, horzSpacer, SelfHandTileSize);
         }
     }
 
@@ -612,6 +627,11 @@ public partial class Table : Control
                 TileView tile = player.HandTiles[index];
                 container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.Flat, tile.Type, size, tile.IsJoker));
             }
+
+            if (!drawGap && player.HandTiles.Count > 0)
+            {
+                AppendDrawSlotPlaceholder(container, vertical, spacerExtent, size);
+            }
         }
         else
         {
@@ -625,6 +645,11 @@ public partial class Table : Control
                 }
 
                 container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.BackStanding, BackPlaceholderType, size));
+            }
+
+            if (!drawGap && player.HandCount > 0)
+            {
+                AppendDrawSlotPlaceholder(container, vertical, spacerExtent, size);
             }
         }
     }
@@ -978,6 +1003,16 @@ public partial class Table : Control
 
     private static bool HasTailDrawGap(IReadOnlyList<HandTileView> tiles, ushort? lastDrawnTileId) =>
         lastDrawnTileId is { } drawnId && tiles.Count >= 2 && tiles[^1].Id == drawnId;
+
+    private static void AppendDrawSlotPlaceholder(BoxContainer container, bool vertical, int spacerExtent, Vector2 tileSize)
+    {
+        container.AddChild(vertical ? CreateVerticalSpacer(spacerExtent) : CreateHorizontalSpacer(spacerExtent));
+        container.AddChild(new Control
+        {
+            CustomMinimumSize = tileSize,
+            MouseFilter = MouseFilterEnum.Ignore,
+        });
+    }
 
     private static Control CreateHorizontalSpacer(int width) => new()
     {

@@ -680,7 +680,9 @@ public partial class LocalGame : Control
 
         if (Contains(enabledActions, CommandVerb.Win))
         {
-            return "赢牌可用 - 胡或过";
+            return Contains(enabledActions, CommandVerb.Kong)
+                ? "赢牌可用 - 胡/杠/过"
+                : "赢牌可用 - 胡或过";
         }
 
         if (Contains(enabledActions, CommandVerb.Pong) || Contains(enabledActions, CommandVerb.Kong))

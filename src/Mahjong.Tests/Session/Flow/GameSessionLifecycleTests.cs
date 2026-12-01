@@ -185,7 +185,8 @@ public sealed class GameSessionLifecycleTests
         Assert.Equal(banker, opened.Seat);
         if (opened.Kind == RequestKind.Win)
         {
-            Assert.Equal(AllowedVerbs.Win | AllowedVerbs.Pass, opened.Allowed);
+            Assert.True(opened.Allowed.HasFlag(AllowedVerbs.Win | AllowedVerbs.Pass));
+            Assert.Equal(AllowedVerbs.None, opened.Allowed & ~(AllowedVerbs.Win | AllowedVerbs.Kong | AllowedVerbs.Pass));
         }
         else
         {

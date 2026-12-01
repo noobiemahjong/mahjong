@@ -49,49 +49,76 @@ public sealed partial class GameSession
             {
                 PlayerState player = _state.Players[seat];
 
-                // A. 自己回合：可自摸先开 Win 请求，否则开 Discard 请求（自己回合可带杠位）。
+                // A. 自己回合：可自摸先开 Win 请求（可自杠时一并带上 Kong 位），否则开 Discard 请求（自己回合可带杠位）。
                 if (hasDrawn)
                 {
+                    bool canSelfKong = CanSelfKong(player);
+                    bool offeredSelfKongInWin = false;
+                    bool executeSelfKong = false;
+
                     if (CanWin(player))
                     {
+                        AllowedVerbs winAllowed = AllowedVerbs.Win | AllowedVerbs.Pass;
+                        if (canSelfKong)
+                        {
+                            winAllowed |= AllowedVerbs.Kong;
+                            offeredSelfKongInWin = true;
+                        }
+
                         long winRequestId = _requests.OpenSingle(
                             seat,
                             RequestKind.Win,
-                            AllowedVerbs.Win | AllowedVerbs.Pass,
+                            winAllowed,
                             _scheduler.Tick,
                             _scheduler.Tick + _config.TurnTimeoutTicks).RequestId;
                         yield return WaitForSettlement(winRequestId);
                         RequestOutcome winOutcome = _requests.TakeOutcome(winRequestId);
                         if (winOutcome.Kind == RequestOutcomeKind.Answered
-                            && winOutcome.Payload is GameCommand winCommand
-                            && winCommand.Verb == CommandVerb.Win)
+                            && winOutcome.Payload is GameCommand winCommand)
                         {
-                            // 局末转移按「赢家座位 ≠ 本局庄家」判定，不按结算返回值反推（D-07）。
-                            byte nextBanker = CompleteSelfDrawnWin(roundNo, bankerSeat, seat, dealerStreak);
-                            dealerStreak = seat == bankerSeat ? (byte)(dealerStreak + 1) : (byte)1;
-                            bankerSeat = nextBanker;
-                            roundFinished = true;
-                            break;
+                            if (winCommand.Verb == CommandVerb.Win)
+                            {
+                                // 局末转移按「赢家座位 ≠ 本局庄家」判定，不按结算返回值反推（D-07）。
+                                byte nextBanker = CompleteSelfDrawnWin(roundNo, bankerSeat, seat, dealerStreak);
+                                dealerStreak = seat == bankerSeat ? (byte)(dealerStreak + 1) : (byte)1;
+                                bankerSeat = nextBanker;
+                                roundFinished = true;
+                                break;
+                            }
+
+                            if (winCommand.Verb == CommandVerb.Kong)
+                            {
+                                executeSelfKong = true;
+                            }
                         }
                     }
 
-                    AllowedVerbs allowed = AllowedVerbs.Discard;
-                    if (CanSelfKong(player))
+                    RequestOutcome? discardOutcome = null;
+                    if (!executeSelfKong)
                     {
-                        allowed |= AllowedVerbs.Kong;
+                        AllowedVerbs allowed = AllowedVerbs.Discard;
+                        if (canSelfKong && !offeredSelfKongInWin)
+                        {
+                            allowed |= AllowedVerbs.Kong;
+                        }
+
+                        long discardRequestId = _requests.OpenSingle(
+                            seat,
+                            RequestKind.Discard,
+                            allowed,
+                            _scheduler.Tick,
+                            _scheduler.Tick + _config.TurnTimeoutTicks).RequestId;
+                        yield return WaitForSettlement(discardRequestId);
+                        discardOutcome = _requests.TakeOutcome(discardRequestId);
+                        if (discardOutcome.Value.Kind == RequestOutcomeKind.Answered
+                            && discardOutcome.Value.Payload is GameCommand kongCommand
+                            && kongCommand.Verb == CommandVerb.Kong)
+                        {
+                            executeSelfKong = true;
+                        }
                     }
 
-                    long discardRequestId = _requests.OpenSingle(
-                        seat,
-                        RequestKind.Discard,
-                        allowed,
-                        _scheduler.Tick,
-                        _scheduler.Tick + _config.TurnTimeoutTicks).RequestId;
-                    yield return WaitForSettlement(discardRequestId);
-                    RequestOutcome discardOutcome = _requests.TakeOutcome(discardRequestId);
-                    if (discardOutcome.Kind == RequestOutcomeKind.Answered
-                        && discardOutcome.Payload is GameCommand kongCommand
-                        && kongCommand.Verb == CommandVerb.Kong)
+                    if (executeSelfKong)
                     {
                         SelfKongCommitResult kongResult = new();
                         IEnumerator<ActionState> kong = CommitSelfKong(seat, roundNo, bankerSeat, dealerStreak, kongResult);
@@ -113,7 +140,7 @@ public sealed partial class GameSession
                         continue;
                     }
 
-                    DiscardTile(seat, player, ResolveDiscardSlot(player, discardOutcome));
+                    DiscardTile(seat, player, ResolveDiscardSlot(player, discardOutcome!.Value));
                     hasDrawn = false;
                 }
                 else

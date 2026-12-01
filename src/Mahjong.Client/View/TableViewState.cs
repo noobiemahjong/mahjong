@@ -62,4 +62,28 @@ public sealed record TableViewState(
     IReadOnlyList<TileView>? HorseTiles = null,
     ushort? LastDiscardTileId = null,
     int CountdownSeconds = -1,
-    string? SpectatorModeLabel = null);
+    string? SpectatorModeLabel = null,
+    TenpaiHint? Tenpai = null);
+
+/// <summary>听牌提示阶段：打出前（14 张折算）与打出后等待（13 张折算）。</summary>
+public enum TenpaiPhase
+{
+    /// <summary>轮到己方出牌：<see cref="TenpaiHint.DiscardHints"/> 有值。</summary>
+    Discarding,
+
+    /// <summary>己方已出牌处于听牌：<see cref="TenpaiHint.Waits"/> 有值。</summary>
+    Waiting,
+}
+
+/// <summary>一种听牌：牌种、当前剩余张数与是否鬼牌牌种。</summary>
+public readonly record struct TenpaiWait(TileType Type, int Remaining, bool IsJoker);
+
+/// <summary>
+/// 己方听牌提示快照；无听牌时 <see cref="TableViewState.Tenpai"/> 为 null。
+/// <see cref="Signature"/> 由阶段、各听牌牌种与剩余张数折算，供牌桌重绘差分。
+/// </summary>
+public sealed record TenpaiHint(
+    TenpaiPhase Phase,
+    IReadOnlyDictionary<ushort, IReadOnlyList<TenpaiWait>> DiscardHints,
+    IReadOnlyList<TenpaiWait> Waits,
+    int Signature);

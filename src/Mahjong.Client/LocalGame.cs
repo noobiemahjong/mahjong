@@ -59,6 +59,7 @@ public partial class LocalGame : Control
     private Button _backButton = null!;
     private TableViewState? _view;
 
+    private TenpaiHintBuilder? _tenpaiBuilder;
     private double _accumulator;
     private byte _currentRoundNo = 1;
     private byte _finishedRoundNo = 1;
@@ -96,7 +97,9 @@ public partial class LocalGame : Control
             _content = ContentCatalog.Load(contentDirectory);
             _tables = TableCatalog.Load(Path.Combine(contentDirectory, "tables"));
             // 响应窗口的 Allowed 对全体候选恒置 Kong，按钮启用前要用 Core 的权威校验器收窄。
-            _verifier = new CardAndSkillVerifier(new WinChecker(_tables), _content.Joker.Type ?? default);
+            WinChecker winChecker = new(_tables);
+            _verifier = new CardAndSkillVerifier(winChecker, _content.Joker.Type ?? default);
+            _tenpaiBuilder = new TenpaiHintBuilder(winChecker);
         }
         catch (Exception exception)
         {
@@ -148,7 +151,9 @@ public partial class LocalGame : Control
             null,
             BuildRevealedViews(),
             _lastDrawnTileIds,
-            _hasDrawnTile);
+            _hasDrawnTile,
+            _tenpaiBuilder,
+            !_paused && !_gameOver);
         _clickRouter.BeginFrame();
         _table.Render(_view, _clickRouter, OnTileClicked, OnActionClicked);
         RegisterOverlayButtons();

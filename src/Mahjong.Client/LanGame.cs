@@ -8,6 +8,7 @@ using Mahjong.Client.Settings;
 using Mahjong.Client.UI;
 using Mahjong.Client.View;
 using Mahjong.Core.Content;
+using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Flow;
 using Mahjong.Core.Rules;
 using Mahjong.Session;
@@ -112,7 +113,7 @@ public partial class LanGame : Control
         _spectatorModeLabel = _isSpectator
             ? (_connection.IsOmniscientSpectator ? Spectator.OmniscientBannerText : Spectator.BlindBannerText)
             : null;
-        _live = new LiveView(match.Content, OnAckRequested);
+        _live = new LiveView(match.Content, OnAckRequested, _isSpectator ? null : LoadTenpaiBuilder());
 
         // 交接期不丢帧：先排空大厅阶段已入队的批，再订阅事件；顺序反了会丢掉第一批。
         DrainConnection();
@@ -222,6 +223,21 @@ public partial class LanGame : Control
         }
 
         _selectedTileId = null;
+    }
+
+    /// <summary>加载查表并创建听牌构建器；失败只打印原因，牌桌照常运行但不显示听牌提示。</summary>
+    private static TenpaiHintBuilder? LoadTenpaiBuilder()
+    {
+        try
+        {
+            string tablesDirectory = Path.Combine(ClientContentPaths.Resolve(), "tables");
+            return new TenpaiHintBuilder(new WinChecker(TableCatalog.Load(tablesDirectory)));
+        }
+        catch (Exception exception)
+        {
+            GD.PrintErr("LAN GAME: 听牌提示不可用: " + exception.GetType().Name + ": " + exception.Message);
+            return null;
+        }
     }
 
     private TableViewState BuildSnapshot()

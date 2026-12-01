@@ -143,6 +143,50 @@ public sealed class WinChecker : IWinChecker
         return oddTypeCount <= jokerCount;
     }
 
+    /// <inheritdoc />
+    public IReadOnlyList<TileType> GetSevenPairsWinningTypes(IReadOnlyList<Tile> hand, TileType joker)
+    {
+        ArgumentNullException.ThrowIfNull(hand);
+
+        if (hand.Count != WinningHandSize - 1)
+        {
+            return Array.Empty<TileType>();
+        }
+
+        Span<byte> rankCounts = stackalloc byte[TileTypeCount];
+        if (!TryCountHand(hand, joker, rankCounts, out int jokerCount))
+        {
+            return Array.Empty<TileType>();
+        }
+
+        int oddTypeCount = 0;
+        for (int typeId = 0; typeId < TileTypeCount; typeId++)
+        {
+            oddTypeCount += rankCounts[typeId] & 1;
+        }
+
+        bool jokerActive = IsJokerActive(joker);
+        List<TileType> winningTypes = [];
+        for (int typeId = 0; typeId < TileTypeCount; typeId++)
+        {
+            bool extraIsJoker = jokerActive && typeId == joker.Id;
+            int existingCopies = extraIsJoker ? jokerCount : rankCounts[typeId];
+            if (existingCopies >= MaxCopiesPerType)
+            {
+                continue;
+            }
+
+            // 加入一张后：鬼牌多 1 张，或该牌种奇偶翻转。
+            int odd = extraIsJoker ? oddTypeCount : oddTypeCount + ((rankCounts[typeId] & 1) == 0 ? 1 : -1);
+            int jokers = extraIsJoker ? jokerCount + 1 : jokerCount;
+            if (odd <= jokers)
+            {
+                winningTypes.Add(CreateTileType(typeId));
+            }
+        }
+
+        return winningTypes;
+    }
     /// <summary>
     /// 按花色查表并做跨花色回溯：每个有实体牌的花色选一行，累加所需鬼牌并记录是否含将，
     /// 终态用剩余鬼牌补面子或将。

@@ -2,6 +2,7 @@ using Godot;
 using Mahjong.Core.Content;
 using Mahjong.Core.Flow;
 using Mahjong.Core.Protocol;
+using Mahjong.Core.Rules;
 using Mahjong.Session;
 using Mahjong.Session.Stream;
 
@@ -34,6 +35,8 @@ public sealed class LiveView
 
     private readonly EventViewCore _core;
     private readonly Action<long> _sendAck;
+    private readonly TenpaiHintBuilder? _tenpaiBuilder;
+    private readonly ContentCatalog _content;
 
     /// <summary>最近一次 <see cref="Build"/> 的视角座位；请求与手牌都按它过滤。</summary>
     private byte _viewerSeat;
@@ -55,13 +58,15 @@ public sealed class LiveView
     /// 空批与丢弃批不调用（跳号批照常调用）；本类不持有连接。
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="content"/> 或 <paramref name="sendAck"/> 为 null。</exception>
-    public LiveView(ContentCatalog content, Action<long> sendAck)
+    public LiveView(ContentCatalog content, Action<long> sendAck, TenpaiHintBuilder? tenpaiBuilder = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(sendAck);
 
         _core = new EventViewCore(content);
         _sendAck = sendAck;
+        _content = content;
+        _tenpaiBuilder = tenpaiBuilder;
     }
 
     /// <summary>
@@ -283,7 +288,70 @@ public sealed class LiveView
             _core.HorseTiles(),
             _core.LastDiscardTileId,
             countdownSeconds,
-            spectatorModeLabel);
+            spectatorModeLabel,
+            isSpectator ? null : BuildTenpai());
+    }
+
+    /// <summary>
+    /// 联机路径的听牌提示：镜像视图里的己方手牌/副露与全部副露、弃牌；只对己方且局中生效。
+    /// 暗杠组内 4 张的 <c>Type</c> 都是真牌种，按 Type 计数，不看 <c>IsBack</c>。
+    /// </summary>
+    private TenpaiHint? BuildTenpai()
+    {
+        if (_tenpaiBuilder is null || NeedsResync || RoundResult is not null || GameResult is not null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<HandTileView> selfHand = SelfHand;
+        var hand = new List<Tile>(selfHand.Count);
+        int[] visible = new int[VisibleTileCounter.TileTypeCount];
+        foreach (HandTileView tile in selfHand)
+        {
+            hand.Add(new Tile(tile.Id, tile.Type));
+            VisibleTileCounter.Add(visible, tile.Type.Id);
+        }
+
+        var selfMelds = new List<Meld>();
+        for (byte seat = 0; seat < SeatCount; seat++)
+        {
+            foreach (MeldGroupView group in _core.MeldGroupsOf(seat))
+            {
+                foreach (TileView tile in group.Tiles)
+                {
+                    VisibleTileCounter.Add(visible, tile.Type.Id);
+                }
+
+                if (seat != _viewerSeat)
+                {
+                    continue;
+                }
+
+                var tiles = new List<Tile>(group.Tiles.Count);
+                foreach (TileView tile in group.Tiles)
+                {
+                    tiles.Add(new Tile(tile.Id, tile.Type));
+                }
+
+                try
+                {
+                    selfMelds.Add(new Meld(group.Kind, tiles, group.Kind != MeldKind.KongConcealed, Meld.NoTargetSeat));
+                }
+                catch (ArgumentException)
+                {
+                    return null;
+                }
+            }
+
+            foreach (TileView tile in _core.DiscardsOf(seat))
+            {
+                VisibleTileCounter.Add(visible, tile.Type.Id);
+            }
+        }
+
+        bool discardTurn = OpenRequest is { } request
+            && TableViewProjection.IsAllowed(request.Allowed, CommandVerb.Discard);
+        return _tenpaiBuilder.Build(hand, selfMelds, visible, _content.Joker.Type ?? default, discardTurn, inRound: true);
     }
 
     /// <summary>本帧可用动作：取本座请求的 <c>Allowed</c> 位集（服务端已收窄）；同步中无动作。</summary>

@@ -50,4 +50,13 @@ public interface IWinChecker
     /// <returns>成胡返回 true；张数不是 14、同牌种超过 4 张或无法配对返回 false。</returns>
     /// <exception cref="ArgumentNullException"><paramref name="hand"/> 为 null。</exception>
     bool IsSevenPairs(IReadOnlyList<Tile> hand, TileType joker);
-}
+
+    /// <summary>
+    /// 返回向 <paramref name="hand"/> 加入一张后能构成七对的牌种，按 <see cref="TileType.Id"/> 升序排列。
+    /// 与 <see cref="IsSevenPairs"/> 同口径：手牌必须恰好 13 张；鬼牌只补位，鬼牌牌种自身也是候选；同牌种已有 4 张的牌种不入集合。
+    /// </summary>
+    /// <param name="hand">手牌；只读，不会被修改。</param>
+    /// <param name="joker">当前局的鬼牌牌种；无鬼牌时传 <c>default(TileType)</c>。</param>
+    /// <returns>张数不是 13 或输入非法时返回空集合；否则元素按 Id 升序且不重复。</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="hand"/> 为 null。</exception>
+    IReadOnlyList<TileType> GetSevenPairsWinningTypes(IReadOnlyList<Tile> hand, TileType joker);}

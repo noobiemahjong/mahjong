@@ -112,6 +112,10 @@ internal sealed class StubWinChecker : IWinChecker
         TileType joker) => throw new NotSupportedException("轮次驱动只调用 IsWin/IsSevenPairs。");
 
     /// <inheritdoc />
+    public IReadOnlyList<TileType> GetSevenPairsWinningTypes(IReadOnlyList<Tile> hand, TileType joker) =>
+        throw new NotSupportedException("轮次驱动不调用 GetSevenPairsWinningTypes。");
+
+    /// <inheritdoc />
     public bool IsSevenPairs(IReadOnlyList<Tile> hand, TileType joker)
     {
         Calls.Add("IsSevenPairs");
@@ -136,6 +140,10 @@ internal sealed class ThrowingWinChecker : IWinChecker
         IReadOnlyList<Tile> hand,
         IReadOnlyList<Meld> melds,
         TileType joker) =>
+        throw new InvalidOperationException("The win checker must not be called for this command.");
+
+    /// <inheritdoc />
+    public IReadOnlyList<TileType> GetSevenPairsWinningTypes(IReadOnlyList<Tile> hand, TileType joker) =>
         throw new InvalidOperationException("The win checker must not be called for this command.");
 
     /// <inheritdoc />

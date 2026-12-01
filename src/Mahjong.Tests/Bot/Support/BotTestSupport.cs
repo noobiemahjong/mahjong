@@ -169,6 +169,10 @@ internal sealed class ProgrammableWinChecker : IWinChecker
         TileType joker) => throw new NotSupportedException("Bot 策略不调用 GetWinningTypes。");
 
     /// <inheritdoc />
+    public IReadOnlyList<TileType> GetSevenPairsWinningTypes(IReadOnlyList<Tile> hand, TileType joker) =>
+        throw new NotSupportedException("Bot 策略不调用 GetSevenPairsWinningTypes。");
+
+    /// <inheritdoc />
     public bool IsSevenPairs(IReadOnlyList<Tile> hand, TileType joker)
     {
         Calls.Add("IsSevenPairs");

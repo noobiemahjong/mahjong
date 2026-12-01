@@ -78,6 +78,24 @@ public partial class Table : Control
     private TableViewState? _lastState;
     private bool _forceActionsHidden;
 
+    private const int TenpaiColumns = 7;
+    private const float TenpaiFadeSeconds = 0.3f;
+    private static readonly Vector2 TenpaiCellSize = new(40, 62);
+    private static readonly Vector2 TenpaiSignSize = new(28, 38);
+    private static readonly Color TenpaiGreyModulate = new(0.52f, 0.52f, 0.52f, 1f);
+    private static readonly Color TenpaiPanelFill = new(0.05f, 0.16f, 0.10f, 0.92f);
+    private static readonly Color TenpaiPanelBorder = new(0.95f, 0.78f, 0.30f, 0.95f);
+
+    private PanelContainer _tenpaiPanel = null!;
+    private VBoxContainer _tenpaiBody = null!;
+    private TextureButton _tipsButton = null!;
+    private Font? _numFont;
+    private Tween? _tipsTween;
+    private TenpaiHint? _tenpaiState;
+    private bool _tipsOpen;
+    private bool _tipsShown;
+    private bool _tipsInteractive;
+
     /// <summary>顶部菜单（返回）按钮点击事件。</summary>
     public event Action? MenuPressed;
 
@@ -171,7 +189,71 @@ public partial class Table : Control
             button.MouseFilter = MouseFilterEnum.Ignore;
             button.Visible = false;
         }
+
+        BuildTenpaiNodes();
     }
+
+    /// <summary>创建 <c>TenpaiPanel</c> 与 <c>TipsButton</c>：都挂在 BoardRoot 下，不拦截输入，点击由 ClickRouter 命中。</summary>
+    private void BuildTenpaiNodes()
+    {
+        Control boardRoot = GetNode<Control>("SafeArea/BoardRoot");
+        _numFont = ResourceLoader.Exists("res://content/fonts/num.ttf")
+            ? ResourceLoader.Load<Font>("res://content/fonts/num.ttf")
+            : null;
+
+        _tenpaiPanel = new PanelContainer
+        {
+            Name = "TenpaiPanel",
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore,
+            ZIndex = 5,
+        };
+        var style = new StyleBoxFlat
+        {
+            BgColor = TenpaiPanelFill,
+            BorderColor = TenpaiPanelBorder,
+            CornerRadiusTopLeft = 12,
+            CornerRadiusTopRight = 12,
+            CornerRadiusBottomLeft = 12,
+            CornerRadiusBottomRight = 12,
+            ContentMarginLeft = 14,
+            ContentMarginRight = 14,
+            ContentMarginTop = 8,
+            ContentMarginBottom = 10,
+        };
+        style.SetBorderWidthAll(2);
+        _tenpaiPanel.AddThemeStyleboxOverride("panel", style);
+        _tenpaiBody = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        _tenpaiBody.AddThemeConstantOverride("separation", 4);
+        _tenpaiPanel.AddChild(_tenpaiBody);
+        boardRoot.AddChild(_tenpaiPanel);
+        _tenpaiPanel.SetAnchorsPreset(LayoutPreset.CenterBottom);
+        _tenpaiPanel.GrowHorizontal = GrowDirection.Both;
+        _tenpaiPanel.GrowVertical = GrowDirection.Begin;
+        _tenpaiPanel.OffsetBottom = -134;
+        _tenpaiPanel.OffsetTop = -134;
+
+        Texture2D? tipsTexture = _textures.Get("art/ui/ui_btn_tips.png");
+        _tipsButton = new TextureButton
+        {
+            Name = "TipsButton",
+            TextureNormal = tipsTexture,
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore,
+            IgnoreTextureSize = true,
+            StretchMode = TextureButton.StretchModeEnum.KeepAspectCentered,
+            ZIndex = 4,
+        };
+        boardRoot.AddChild(_tipsButton);
+        _tipsButton.SetAnchorsPreset(LayoutPreset.CenterLeft);
+        _tipsButton.GrowVertical = GrowDirection.Both;
+        _tipsButton.OffsetLeft = TipsRestX;
+        _tipsButton.OffsetRight = TipsRestX + 64;
+        _tipsButton.OffsetTop = 90;
+        _tipsButton.OffsetBottom = 90 + 66;
+    }
+
+    private const float TipsRestX = 6f;
 
     /// <summary>调整牌桌底部安全边距（回放播放器用，避免底栏遮挡 0 号位手牌）。</summary>
     public void SetBottomInset(int pixels)
@@ -218,6 +300,11 @@ public partial class Table : Control
         {
             HandTileView captured = view;
             router.Register(control, () => onTile(captured));
+        }
+
+        if (_tipsInteractive && _tipsButton.Visible)
+        {
+            router.Register(_tipsButton, OnTipsPressed);
         }
 
         if (_actionsRoot.Visible)
@@ -501,6 +588,7 @@ public partial class Table : Control
 
         ApplyHorses(state.HorseTiles);
         ApplyActions(state);
+        ApplyTenpai(state);
     }
 
     private static void ApplyOfflineState(PlayerWidgets widgets, PlayerView player)
@@ -588,6 +676,11 @@ public partial class Table : Control
             HandTileView tile = state.Hand[index];
             bool selected = state.SelectedTileId == tile.Id;
             Control slot = CreateInteractiveSelfTile(tile, selected);
+            if (state.Tenpai is { Phase: TenpaiPhase.Discarding } tenpai && tenpai.DiscardHints.ContainsKey(tile.Type.Id))
+            {
+                AddTenpaiSign(slot);
+            }
+
             container.AddChild(slot);
             _handWidgets.Add((slot, tile));
         }
@@ -948,6 +1041,269 @@ public partial class Table : Control
         _actionsRoot.Visible = anyVisible;
     }
 
+    /// <summary>在牌上缘居中叠听牌标记，0.5s 往返上下浮动；Tween 绑定在标记节点上，节点释放时终止。</summary>
+    private void AddTenpaiSign(Control slot)
+    {
+        var sign = new TextureRect
+        {
+            Texture = _textures.GetMark("hand"),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            MouseFilter = MouseFilterEnum.Ignore,
+            ZIndex = 3,
+            Size = TenpaiSignSize,
+            Position = new Vector2((SelfHandTileSize.X - TenpaiSignSize.X) / 2f, -TenpaiSignSize.Y - 2f),
+        };
+        slot.AddChild(sign);
+
+        float baseY = sign.Position.Y;
+        Tween tween = sign.CreateTween().SetLoops();
+        tween.TweenProperty(sign, "position:y", baseY - 6f, 0.25).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
+        tween.TweenProperty(sign, "position:y", baseY, 0.25).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
+        sign.TreeExiting += tween.Kill;
+    }
+
+    /// <summary>按状态刷新胡牌助手弹框与灯泡按钮；显隐规则见听牌提示实施规格 §5。</summary>
+    private void ApplyTenpai(TableViewState state)
+    {
+        TenpaiHint? hint = state.ViewerSeat == byte.MaxValue ? null : state.Tenpai;
+        _tenpaiState = hint;
+
+        bool tipsWanted = hint is { Phase: TenpaiPhase.Waiting };
+        if (!tipsWanted)
+        {
+            _tipsOpen = false;
+        }
+
+        SetTipsButtonShown(tipsWanted);
+
+        IReadOnlyList<TenpaiWait>? shown = null;
+        if (hint is { Phase: TenpaiPhase.Discarding } discarding
+            && state.SelectedTileId is { } selectedId
+            && FindHandType(state, selectedId) is { } selectedType
+            && discarding.DiscardHints.TryGetValue(selectedType.Id, out IReadOnlyList<TenpaiWait>? hints))
+        {
+            shown = hints;
+        }
+        else if (hint is { Phase: TenpaiPhase.Waiting } waiting && _tipsOpen)
+        {
+            shown = waiting.Waits;
+        }
+
+        if (shown is null)
+        {
+            _tenpaiPanel.Visible = false;
+            return;
+        }
+
+        RebuildTenpaiPanel(shown);
+        _tenpaiPanel.Visible = true;
+        _tenpaiPanel.ResetSize();
+        _tenpaiPanel.OffsetBottom = -134;
+        _tenpaiPanel.OffsetTop = -134;
+    }
+
+    private static TileType? FindHandType(TableViewState state, ushort tileId)
+    {
+        for (int index = 0; index < state.Hand.Count; index++)
+        {
+            if (state.Hand[index].Id == tileId)
+            {
+                return state.Hand[index].Type;
+            }
+        }
+
+        return null;
+    }
+
+    private void OnTipsPressed()
+    {
+        if (!_tipsInteractive || _tenpaiState is not { Phase: TenpaiPhase.Waiting } || _lastState is null)
+        {
+            return;
+        }
+
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        _tipsOpen = !_tipsOpen;
+        ApplyTenpai(_lastState);
+    }
+
+    /// <summary>灯泡按钮出现：0.3s 淡入并从左侧滑入；消失：0.3s 淡出。动画期间不接收点击。</summary>
+    private void SetTipsButtonShown(bool shown)
+    {
+        if (shown == _tipsShown)
+        {
+            return;
+        }
+
+        _tipsShown = shown;
+        _tipsInteractive = false;
+        _tipsTween?.Kill();
+        _tipsTween = _tipsButton.CreateTween();
+        if (shown)
+        {
+            _tipsButton.Visible = true;
+            _tipsButton.Modulate = new Color(1f, 1f, 1f, 0f);
+            _tipsButton.OffsetLeft = -80f;
+            _tipsButton.OffsetRight = -80f + 64f;
+            _tipsTween.SetParallel();
+            _tipsTween.TweenProperty(_tipsButton, "modulate:a", 1f, TenpaiFadeSeconds);
+            _tipsTween.TweenProperty(_tipsButton, "offset_left", TipsRestX, TenpaiFadeSeconds).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+            _tipsTween.TweenProperty(_tipsButton, "offset_right", TipsRestX + 64f, TenpaiFadeSeconds).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+            _tipsTween.Chain().TweenCallback(Callable.From(() => _tipsInteractive = _tipsShown));
+        }
+        else
+        {
+            _tipsTween.TweenProperty(_tipsButton, "modulate:a", 0f, TenpaiFadeSeconds);
+            _tipsTween.TweenCallback(Callable.From(() =>
+            {
+                if (!_tipsShown)
+                {
+                    _tipsButton.Visible = false;
+                }
+            }));
+        }
+    }
+
+    /// <summary>每次显示前清空重建：标题、网格（每行最多 7 张）与汇总文案；覆盖 34 牌种时只显示「任意牌」。</summary>
+    private void RebuildTenpaiPanel(IReadOnlyList<TenpaiWait> waits)
+    {
+        ClearChildren(_tenpaiBody);
+
+        var title = new Label
+        {
+            Text = "胡牌助手",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        title.AddThemeFontSizeOverride("font_size", 20);
+        title.AddThemeColorOverride("font_color", ActiveNameColor);
+        _tenpaiBody.AddChild(title);
+
+        bool any = waits.Count >= 34;
+        var grid = new GridContainer
+        {
+            Columns = any ? 1 : TenpaiColumns,
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        grid.AddThemeConstantOverride("h_separation", 10);
+        grid.AddThemeConstantOverride("v_separation", 10);
+        var gridMargin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+        gridMargin.AddThemeConstantOverride("margin_top", 8);
+        gridMargin.AddThemeConstantOverride("margin_right", 8);
+        gridMargin.AddThemeConstantOverride("margin_left", 2);
+        gridMargin.AddThemeConstantOverride("margin_bottom", 2);
+        gridMargin.AddChild(grid);
+        _tenpaiBody.AddChild(gridMargin);
+
+        int kinds = waits.Count;
+        int total = 0;
+        foreach (TenpaiWait wait in waits)
+        {
+            total += wait.Remaining;
+        }
+
+        if (any)
+        {
+            var cell = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
+            cell.AddChild(new TextureRect
+            {
+                Texture = _textures.GetMark("any"),
+                CustomMinimumSize = new Vector2(46, 67),
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                MouseFilter = MouseFilterEnum.Ignore,
+            });
+            grid.AddChild(cell);
+        }
+        else
+        {
+            foreach (TenpaiWait wait in waits)
+            {
+                grid.AddChild(CreateTenpaiCell(wait));
+            }
+        }
+
+        var summary = new Label
+        {
+            Text = any ? "任意牌" : $"共听{kinds}种{total}张牌",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        summary.AddThemeFontSizeOverride("font_size", 18);
+        summary.AddThemeColorOverride("font_color", ScoreTextColor);
+        _tenpaiBody.AddChild(summary);
+    }
+
+    private Control CreateTenpaiCell(TenpaiWait wait)
+    {
+        var cell = new Control { CustomMinimumSize = TenpaiCellSize, MouseFilter = MouseFilterEnum.Ignore };
+        if (wait.Remaining == 0)
+        {
+            cell.Modulate = TenpaiGreyModulate;
+        }
+
+        var face = new TextureRect
+        {
+            Texture = _textures.GetTile(0, TileSpritePose.Standing, wait.Type),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        cell.AddChild(face);
+        face.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        if (wait.IsJoker && _jokerMarkTex is not null)
+        {
+            var joker = new TextureRect
+            {
+                Texture = _jokerMarkTex,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                MouseFilter = MouseFilterEnum.Ignore,
+                Position = new Vector2(1, 1),
+                Size = new Vector2(16, 16),
+            };
+            cell.AddChild(joker);
+        }
+
+        var badge = new Panel
+        {
+            MouseFilter = MouseFilterEnum.Ignore,
+            Position = new Vector2(TenpaiCellSize.X - 16, -6),
+            Size = new Vector2(22, 22),
+        };
+        var badgeStyle = new StyleBoxFlat
+        {
+            BgColor = new Color(0.78f, 0.12f, 0.12f, 1f),
+            BorderColor = new Color(1f, 0.96f, 0.80f, 1f),
+            CornerRadiusTopLeft = 11,
+            CornerRadiusTopRight = 11,
+            CornerRadiusBottomLeft = 11,
+            CornerRadiusBottomRight = 11,
+        };
+        badgeStyle.SetBorderWidthAll(1);
+        badge.AddThemeStyleboxOverride("panel", badgeStyle);
+        var number = new Label
+        {
+            Text = wait.Remaining.ToString(),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        if (_numFont is not null)
+        {
+            number.AddThemeFontOverride("font", _numFont);
+        }
+
+        number.AddThemeFontSizeOverride("font_size", 16);
+        badge.AddChild(number);
+        number.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        cell.AddChild(badge);
+        return cell;
+    }
+
     private Control CreateInteractiveSelfTile(HandTileView tile, bool selected)
     {
         return CreateTileNode(
@@ -1177,6 +1533,7 @@ public partial class Table : Control
             || current.ViewerSeat != next.ViewerSeat
             || current.WallCount != next.WallCount
             || current.SelectedTileId != next.SelectedTileId
+            || current.Tenpai?.Signature != next.Tenpai?.Signature
             || current.LastDiscardTileId != next.LastDiscardTileId
             || !string.Equals(current.SpectatorModeLabel, next.SpectatorModeLabel, StringComparison.Ordinal)
             || current.Players.Count != next.Players.Count

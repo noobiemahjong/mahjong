@@ -116,7 +116,9 @@ internal static class TableViewProjection
         string? spectatorModeLabel = null,
         IReadOnlyList<IReadOnlyList<TileView>>? revealedBySeat = null,
         IReadOnlyList<ushort?>? lastDrawnBySeat = null,
-        IReadOnlyList<bool>? hasDrawnBySeat = null)
+        IReadOnlyList<bool>? hasDrawnBySeat = null,
+        TenpaiHintBuilder? tenpaiBuilder = null,
+        bool tenpaiInRound = true)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(content);
@@ -187,7 +189,60 @@ internal static class TableViewProjection
             horseTiles,
             lastDiscardTileId,
             countdownSeconds,
-            spectatorModeLabel);
+            spectatorModeLabel,
+            panorama || tenpaiBuilder is null
+                ? null
+                : BuildTenpai(tenpaiBuilder, state, viewerSeat, content, enabledActions, tenpaiInRound));
+    }
+
+    /// <summary>
+    /// 单机路径的听牌提示：己方手牌/副露取权威状态，可见张数 = 己方手牌 + 四家全部副露 + 四家弃牌；
+    /// 出牌回合与 <c>HasEnabled(CommandVerb.Discard)</c> 同源。
+    /// </summary>
+    private static TenpaiHint? BuildTenpai(
+        TenpaiHintBuilder builder,
+        GameState state,
+        byte viewerSeat,
+        ContentCatalog content,
+        IReadOnlyList<CommandVerb> enabledActions,
+        bool inRound)
+    {
+        PlayerState self = state.Players[viewerSeat];
+        int[] visible = new int[VisibleTileCounter.TileTypeCount];
+        foreach (Tile tile in self.Hand.Items)
+        {
+            VisibleTileCounter.Add(visible, tile.Type.Id);
+        }
+
+        foreach (PlayerState player in state.Players)
+        {
+            foreach (Meld meld in player.Melds)
+            {
+                foreach (Tile tile in meld.Tiles)
+                {
+                    VisibleTileCounter.Add(visible, tile.Type.Id);
+                }
+            }
+
+            foreach (Tile tile in player.Discards.Items)
+            {
+                VisibleTileCounter.Add(visible, tile.Type.Id);
+            }
+        }
+
+        bool discardTurn = false;
+        for (int index = 0; index < enabledActions.Count; index++)
+        {
+            discardTurn |= enabledActions[index] == CommandVerb.Discard;
+        }
+
+        return builder.Build(
+            self.Hand.Items,
+            self.Melds,
+            visible,
+            content.Joker.Type ?? default,
+            discardTurn,
+            inRound);
     }
 
     /// <summary>全景/观战视角的座位名：按绝对座位编号，不用「你/下家/对家/上家」。</summary>

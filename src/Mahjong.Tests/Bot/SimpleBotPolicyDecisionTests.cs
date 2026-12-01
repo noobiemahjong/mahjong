@@ -564,6 +564,10 @@ public sealed class SimpleBotPolicyDecisionTests
             throw new InvalidOperationException("The policy must not call its wins dependency.");
 
         /// <inheritdoc />
+        public IReadOnlyList<TileType> GetSevenPairsWinningTypes(IReadOnlyList<Tile> hand, TileType joker) =>
+            throw new InvalidOperationException("The policy must not call its wins dependency.");
+
+        /// <inheritdoc />
         public bool IsSevenPairs(IReadOnlyList<Tile> hand, TileType joker) =>
             throw new InvalidOperationException("The policy must not call its wins dependency.");
     }

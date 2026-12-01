@@ -3,7 +3,7 @@
 状态：见任务表
 依赖：[T-4](T-4-牌桌四朝向与观战回放.md)
 对应 master：[M2.5](../M2.5-UI成品化.md)
-验收：L1（`dotnet build Mahjong.sln -warnaserror`、`dotnet test Mahjong.sln` 0 失败）+ Godot MCP 单机/联机运行态截图（1280×720 / 2400×1080 / 3200×2136）；C1–C10 全过。决策理由见 [Note](../../../.agents/notes/proposed/feature/2026-12-01-m25t4b-tenpai-hint.md)。
+验收：L1（`dotnet build Mahjong.sln -warnaserror`、`dotnet test Mahjong.sln` 0 失败）+ Godot MCP 单机/联机运行态截图（1280×720 / 2400×1080 / 3200×2136）；C1–C10 全过。决策理由见 [Note](../../../.agents/notes/implemented/feature/2026-12-01-m25t4b-tenpai-hint.md)。
 
 ## 1 玩家看到什么
 
@@ -164,4 +164,6 @@ L1 新增测试（`src/Mahjong.Tests/Rules/`）：`TenpaiAnalyzerTests`、`Seven
 
 ## 实施记录
 
-开工时补；完成后链接 Agent Note。
+核心规则层完成 `IWinChecker.GetSevenPairsWinningTypes`、`WinChecker.GetSevenPairsWinningTypes`、`TenpaiAnalyzer`、`VisibleTileCounter` 及 4 处 `IWinChecker` 测试替身补齐，并新增 `TenpaiAnalyzerTests`、`SevenPairsWaitsTests`、`VisibleTileCounterTests`（含 `GameState` 碰/明杠/补杠/暗杠计数测试）；客户端完成 `TenpaiHintBuilder`、`TableViewState` 扩展、`TableViewProjection`/`LiveView` 接线及 `LocalGame`/`LanGame` 装配，并在 `Table.cs` 实现立牌浮动听牌标记、`TenpaiPanel`（`StyleBoxFlat`、`num.ttf` 余量徽标、鬼牌角标、7 列网格、34 牌种「任意牌」分支）与 `TipsButton`（0.3s 滑入淡入/淡出），决策记录见 [Agent Note](../../../.agents/notes/implemented/feature/2026-12-01-m25t4b-tenpai-hint.md)。
+
+验证结果：`dotnet build Mahjong.sln -warnaserror` 0 警告 0 错误；`dotnet test Mahjong.sln --no-build` 1692 通过、0 失败、0 跳过；`pwsh -File tools/doc-gate/doc-gate.ps1 -Fail` 通过。Godot MCP 运行态在 `LocalGame` 与 `LanGame`（经主界面创建局域网房开局）实测打出听牌标记、点击出牌后关闭弹框、灯泡滑入及开关弹框，并在 `1280×720`（16:9）、`1600×720`（对应 `2400×1080` 的 20:9 `canvas_items` 逻辑画布）与 `1280×854`（对应 `3200×2136` 的 3:2 `canvas_items` 逻辑画布）截取两类证据图（`Discarding` 标记+弹框、`Waiting` 灯泡+弹框），核验无裁切无遮挡；另打开真实 `.mjr` 回放于 `ReplayPlayer` 确认零听牌元素（C9）。变异条目 `ML-277`..`ML-282` 已登记进 [变异台账](../../reference/mutation-ledger.md)（已登记、未跑）。

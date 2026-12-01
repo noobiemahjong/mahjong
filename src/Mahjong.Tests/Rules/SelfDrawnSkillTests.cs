@@ -255,6 +255,9 @@ public sealed class SelfDrawnSkillTests
             IReadOnlyList<Meld> melds,
             TileType joker) => throw new NotSupportedException("技能只调用 IsWin/IsSevenPairs。");
 
+        public IReadOnlyList<TileType> GetSevenPairsWinningTypes(IReadOnlyList<Tile> hand, TileType joker) =>
+            throw new NotSupportedException("技能只调用 IsWin/IsSevenPairs。");
+
         public bool IsSevenPairs(IReadOnlyList<Tile> hand, TileType joker)
         {
             SevenPairsCalls++;

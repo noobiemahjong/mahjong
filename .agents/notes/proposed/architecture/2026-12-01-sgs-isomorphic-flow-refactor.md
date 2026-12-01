@@ -1,34 +1,33 @@
 # Agent Note: 统一同构镜像基线（D25）——非阻塞协程、零 Ask 与服务端隐式自动 Pass
 
-Status: proposed — 拟按 M2.6 分八个子任务（T-1..T-7，含 T-3a/T-3b）重构，将单机、服务端、局域网客机、观战与回放统一到同一套 GameSession 流程，取代 EventViewCore 与 RequestOpened，并同步修正 DESIGN.md 基线。
+Status: proposed — 拟按 M2.6 分八个子任务（T-1..T-7，含 T-3a/T-3b）重构，将单机、服务端、局域网客机、观战与回放统一到同一套 GameSession 流程，取代 EventViewCore 与 RequestOpened，并同批统一 DESIGN.md 基线。
 
 ## Problem
 
-既有基线 [docs/DESIGN.md](../../../../docs/DESIGN.md) 自身存在内部矛盾：§3.1、§6.3 末尾与 §7.1 要求参考 `E:\learn\sgs` 跑同构 Flow 且「没有 Ask 包」，而 §5.3 与 §6.3 包清单又定义了 `RequestOpen` / `RequestClosed`。此前的 [2026-10-28-local-view-vs-mirror.md](../../implemented/architecture/2026-10-28-local-view-vs-mirror.md) 与 [2026-11-15-m2t2c-client-mirror-and-input.md](../../implemented/architecture/2026-11-15-m2t2c-client-mirror-and-input.md) 顺着 Ask 与事件流那一半落地，演变成「服务端下发 15 种结果事件 + `RequestOpened`，客户端用 `EventViewCore` / `LiveView` 记账，回放用 `ReplayView` 记账」的双份状态机。这既不符合本项目的学习与同构目标，也让后续 M2.5 动效与规则扩展持续承担双端维护成本。
+既有基线 [docs/DESIGN.md](../../../../docs/DESIGN.md) 自身存在内部矛盾：§3.1、§6.3 末尾与 §7.1 要求参考 `E:\learn\sgs` 跑同构 Flow 且「没有 Ask 包」，而 §5.2、§5.3、§6.3、§10.2 与附录 C 又定义了 `RequestOpen` / `RequestClosed` 与 15 种状态事件。此前的 [2026-10-28-local-view-vs-mirror.md](../../implemented/architecture/2026-10-28-local-view-vs-mirror.md) 与 [2026-11-15-m2t2c-client-mirror-and-input.md](../../implemented/architecture/2026-11-15-m2t2c-client-mirror-and-input.md) 顺着 Ask 与事件流落地，演变成双份状态机，既违背本项目的学习与同构目标，也让后续 M2.5 动效与规则扩展持续承担双端维护成本。
 
 ## Decision
 
-新增 [docs/DESIGN.md](../../../../docs/DESIGN.md) 决策 **D25** 并消除 §5.3/§6.3 矛盾，按 [M2.6 同构架构重构](../../../../docs/milestones/M2.6-同构架构重构.md) 分阶段落实以下架构：
+在 [docs/DESIGN.md](../../../../docs/DESIGN.md) 新增决策 **D25** 并彻底统一 §5.2/§5.3/§5.4/§6.3/§6.4/§10.2 与附录 C，按 [M2.6 同构架构重构](../../../../docs/milestones/M2.6-同构架构重构.md) 分阶段落实以下设计：
 
-1. **保留 `ActionScheduler` 非阻塞协程取代 SGS 阻塞线程**：不引入 `Thread.Sleep`/`Semaphore`/`Thread.Abort`（.NET 10 已移除且不适配移动端/AOT），继续用单线程 `yield return ActionState.WaitUntil(...)` 推进同构 `GameSession`。
-2. **未知牌占位 + 幂等就地揭示**：`TileZone` 放行多张 `Tile.Unknown`（`Id = 0`），`Remove(Tile)` 与 `IndexOf(Tile)` 对未知牌直接抛 `ArgumentException`（强制按槽位 `RemoveAt`）；`RevealAt(slot, tile)` 对同 `tile.Id` 幂等放行、对不同真牌抛错；`GameState` 新增 `DealUnknown(bankerSeat)`。
-3. **单一事实载体与闭集同步原语**：线上与回放流收敛为四类原语——`SyncValue`（闭集 `SyncTag`，首版仅 `Banker`）、`CardReveal`（牌面身份唯一载体，先于对应决策执行发布）、`ActionAnswer`（仅含 `decisionId, seat, verb, slot, authorityTick`，不重复携带 `tileId`）、`SeatControl`（座位托管状态与 `UiDetached`/`UiAttached`）。
-4. **恒开窗 + 服务端隐式自动 Pass**：自己回合合并为单一 `AskTurnAction(seat)`；弃牌与抢杠响应窗口在流程和流结构上**恒开窗**（无 `HasResponseWindow` 广播，协议层零显式泄漏），但服务端在进入响应点同拍即用 `CardAndSkillVerifier` 对无合法响应的座位内部记为 `Pass`（无人可响应时 0 额外 RTT 当拍直出 `ActionAnswer(Pass)`），无合法动作的客户端不弹 UI 也不上发 `Pass`，兼顾同构干净度与公网低延迟。
-5. **明确权威/镜像唯一允许的三处不对称**：仅 RNG 消费、超时自动决策与响应窗口仲裁在 `if (IsAuthority)` 内执行；Mirror 模式强制 `IRandomSource == null`、不按本地时钟触发超时、只由同步批内 tick 驱动。`IPlayerProxy` 按每座一个独立实例装配。
-6. **不发整墙牌序，回放 Trailer 存 `ComputePublicView(255)`**：牌墙仅在摸牌/翻马时按正常流程揭示，不向 255 流硬编码 136 张整墙揭示；`StateHash.ComputePublicView(state, viewerSeat)` 对非本座手牌仅编码 `Hand.Count`，保证权威、客机与回放逐决策点可对账。
-7. **顺序优化与既有测试复用**：T-3 拆分为 T-3a（权威核心 + 薄适配器复用既有规则回归测试）与 T-3b（镜像模式 + 七端内存对拍、`DecisionTrace` 与 200 种子随机对拍）；先做无网络的同构回放（T-5）验证镜像与追帧，再做局域网客机（T-6）直接复用追帧逻辑；T-7 清理旧流、对齐文档与 AOT 收口。
+1. **保留 `ActionScheduler` 非阻塞协程 + 服务端 tick 计时器**：SGS 的阻塞等待依赖 `Semaphore.WaitOne(timeout)` 与 `Thread.Abort`（.NET 10 已移除且不利于 Godot/AOT）；本仓改用单线程 `yield return ActionState.WaitUntil(...)` 协程，超时判定完全由服务端逻辑 tick 计时器驱动。
+2. **独立未知牌种哨兵与幂等就地揭示**：定义 `TileType.Unknown`（`Id = 0xFFFF`）与 `Tile.Unknown => new(UnknownId, TileType.Unknown)`，从根源避免 `default(TileType).Id == 0` 撞合法 1 万；`TileZone` 放行多张未知牌，`Remove(Tile)`/`IndexOf(Tile)` 对未知牌抛 `ArgumentException`，`RevealAt` 对同 ID 幂等；本座手牌出现未知牌直接断言 Desync。
+3. **成对 `ISyncChannel` API、显式补杠槽位与每流独立连续 `Seq`**：将渠道接口统一为成对签名（`TrySyncValue`/`TrySyncReveal`/`TrySyncAnswer`），权威发布返回真值、镜像消费返回本地可见值，模式分支沉入通道层；补杠通过 `ActionAnswer.Slot` 显式传槽位给 `KongSkill`，杜绝非本座镜像选错副露；6 条视角流各自维护连续 `Seq`（1, 2, 3...），彻底消除“跳号猜过滤”。
+4. **恒开窗 + 服务端隐式自动 Pass + 双端候选集对拍**：自己回合合并为单一 `AskTurnAction`；弃牌与抢杠响应窗口在流程上恒开窗，权威端对无合法动作座位同拍内部置 `Pass`（无人可响应时 0 额外 RTT 直出 `ActionAnswer(Pass)`），无合法动作客户端不弹 UI 也不发 `Pass`；T-3b 在每个响应点对拍「权威候选集 == 各镜像本地合法集」以封死双端校验器分歧风险。
+5. **明确权威/镜像三处不对称与表现层时钟边界**：仅 RNG、超时自动决策与响应仲裁归权威端；Mirror 强制 `IRandomSource == null` 且绝不本地触发超时。UI 倒计时使用 `批头 AuthorityTick + 本地单调时钟增量`，逻辑层禁读。
+6. **不发整墙牌序与任务顺序优化**：牌墙不下发未摸牌序，回放 Trailer 存 `StateHash.ComputePublicView(255)`；任务按 `T-3a → T-3b → T-4（单机 + 同构回放）→ T-5（协议 + 宿主 + 同批迁移 25 个宿主测试）→ T-6（局域网客机）→ T-7（收口）` 推进，保证每个任务结束 L1 全绿。
 
 ## Alternatives considered
 
-- **维持现有事件 apply 架构**：省去重构工作量，但保留 `EventViewCore` 双份状态机与 `RequestOpened`，违背同构镜像目标。
-- **纯 SGS 恒开窗（服务端等待三家客户端上发 `Pass`）**：协议无显式泄漏，但公网下每张普通弃牌均多 1 个 `max(RTT)` 延迟，且无关座位的弱网/断线宽限期会拖慢全场每一张牌。
-- **广播 `HasResponseWindow` 条件开窗**：虽免去多余等待，但向全员显式泄露“有人持有对子/可抢杠”且增加一个分支同步点。
-- **在 255 流发牌时额外揭示整条 136 张牌墙以复算 `StateHash.Compute`**：为了校验未摸牌墙硬编码额外流程，破坏“牌墙仅在摸牌/翻马时揭示”的自然语义；改由 Trailer 存 `ComputePublicView(255)` 更干净。
-- **用 `LegacyEventBridge` 反向合成旧事件实现单类过渡**：M2.6 期间旧 `GameSession` 冻结不变，不会发生双份逻辑并行演进漂移；专门编写再删除几百行反向桥接得不偿失，冻结旧类 + 拆分 T-3a/T-3b 更简洁。
+- **维持现有事件 apply 架构**：省去重构成本，但保留 `EventViewCore` 双份状态机与 `RequestOpened`，违背同构目标。
+- **条件开窗（广播 `HasResponseWindow`）**：免去无效等待，但显式泄露“有人持有对子/可抢杠”且增加条件同步分支。
+- **定向私有窗口提示 `YouMayRespond(decisionId)`（仅发给候选座位）**：零显式泄漏、零多余 RTT，但实质仍是私有 Ask 包且引入第五类原语；本项目在确定性共享 `CardAndSkillVerifier` + T-3b 双端候选集对拍兜底下，恒开窗隐式自动 Pass 更纯粹。
+- **在 255 流发牌时额外揭示整条 136 张牌墙以复算 `StateHash.Compute`**：为未摸牌墙硬编码额外流程，改由 Trailer 存 `ComputePublicView(255)` 更自然。
+- **用 `LegacyEventBridge` 反向合成旧事件实现单类过渡**：M2.6 期间旧 `GameSession` 冻结不动，不存在双份并行演进漂移；冻结旧类 + T-3a 薄适配既有测试更简洁。
 
 ## Consequences
 
-- **版本三元组递增**：流程语义与协议帧均变化，`ProtocolVersion`、`RulesVersion` 与 `.mjr` 文件格式版本同步递增，旧客户端与旧录像由版本门控明确拒绝。
-- **基线同步修正**：本提案已同批在 [docs/DESIGN.md](../../../../docs/DESIGN.md) 登记 D25 并修正 §5.3/§6.3，避免 T-7 收口时基线与实现冲突。
+- **版本三元组递增**：`ProtocolVersion`、`RulesVersion` 与 `.mjr` 版本号在 T-4/T-5 同步递增，旧客户端与旧录像由版本门控明确拒绝。
+- **T-5 至 T-6 过渡窗**：T-5 切换 `TcpSessionHost` 至新协议并同批迁移 25 个宿主/重连/观战测试后，至 T-6 完成 `LanGame` 接入前，GUI 局域网客机暂不可玩（显式接受项，T-6 立即恢复）。
 - **时序侧信道边界**：服务端隐式自动 Pass 消除了协议显式泄漏，但真有人可碰并思考后再点过仍会产生客观停顿（与商业麻将一致），属于已接受的物理边界。
-- **排期与收口**：M2.5 T-5..T-7 与 M3 阻塞至 M2.6 收口；T-7 收口时将本 Note 迁至 `implemented/architecture/`，为旧架构 Note 补交叉链接，并刷新 `architecture.md`、`subsystems/` 与 `specs/`。
+- **排期与收口**：M2.5 T-5..T-7 与 M3 阻塞至 M2.6 收口；T-7 仅对 `docs/DESIGN.md` 做终检，将本 Note 迁至 `implemented/architecture/`，为旧架构 Note 补交叉链接，并刷新 `architecture.md`、`subsystems/` 与 `specs/`。

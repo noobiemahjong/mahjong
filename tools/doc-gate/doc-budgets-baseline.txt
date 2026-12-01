@@ -153,8 +153,8 @@ docs/milestones/M2.6/T-1-未知牌模型与揭示语义.md	14336
 docs/milestones/M2.6/T-2-同构同步原语与驱动接缝.md	14336
 docs/milestones/M2.6/T-3a-同构权威流程与测试适配.md	14336
 docs/milestones/M2.6/T-3b-镜像模式与多端对拍.md	14336
-docs/milestones/M2.6/T-4-单机接入与协议重构.md	14336
-docs/milestones/M2.6/T-5-同构回放格式与播放器重接.md	14336
+docs/milestones/M2.6/T-4-单机接入与同构回放.md	14336
+docs/milestones/M2.6/T-5-协议与宿主重构及测试迁移.md	14336
 docs/milestones/M2.6/T-6-局域网客机镜像与UI统一.md	14336
 docs/milestones/M2.6/T-7-旧流清理文档对齐与AOT收口.md	14336
 docs/milestones/M3-公网服务器.md	12288

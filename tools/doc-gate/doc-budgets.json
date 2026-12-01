@@ -622,11 +622,11 @@
       "limitBytes": 14336
     },
     {
-      "path": "docs/milestones/M2.6/T-4-单机接入与协议重构.md",
+      "path": "docs/milestones/M2.6/T-4-单机接入与同构回放.md",
       "limitBytes": 14336
     },
     {
-      "path": "docs/milestones/M2.6/T-5-同构回放格式与播放器重接.md",
+      "path": "docs/milestones/M2.6/T-5-协议与宿主重构及测试迁移.md",
       "limitBytes": 14336
     },
     {

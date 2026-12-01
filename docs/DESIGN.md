@@ -282,19 +282,19 @@ VisibilityPolicy:
 - 时间只用 tick 表示；表现层自己把 tick 换算成毫秒做倒计时。
 - 命令在 tick 边界成批应用，不允许“tick 中途插入外部命令”。
 
-一个回合（简化时序，tick = 100ms）：
+一个回合（简化时序，tick = 100ms，D25 同构决策点）：
 
 ```
-tick T      Flow: TurnStarted(A) → RequestOpen(A, {出牌, 技能}, deadline = T+150)
-tick T      A 的镜像收到 RequestOpen → 解冻手牌、开始倒计时
-tick T+3    Command(A, Discard{slot=7}) 到达 → 本 tick 校验 → Discard 事件入流
-tick T+3    Flow: GroupOpen(候选 B/C/D, 抢碰/杠, deadline = T+18)
-tick T+4    Command(B, Pong) 到达 → 校验通过 → 各候选收到 RequestClosed(B 胜 / 其余 cancel)
-tick T+4    Flow: Meld(B) → RequestOpen(B, 强制出牌) → ...
-tick T+150  若 A 一直未应答 → RequestClosed(Timeout) → Flow 自动打出最后一张
+tick T      权威与镜像同步进入 AskTurnAction(decisionId=k, seat=A, deadline=T+150)
+tick T      A 的本地 Proxy 校验可用动作 → 解冻手牌、以批头 tick + 本地单调时钟显示倒计时
+tick T+3    Command(decisionId=k, Discard{slot=7}) 到达 → 权威校验 → 写 CardReveal(slot=7) + ActionAnswer(k, A, Discard, slot=7)
+tick T+3    权威与镜像消费答案执行 Discard → 同步进入并发响应点 AskDiscardResponse(decisionId=k+1)（恒开窗，无候选座由服务端隐式自动 Pass）
+tick T+4    Command(decisionId=k+1, Pong) 到达 → 权威校验仲裁 → 写 CardReveal(B 手牌 2 张) + ActionAnswer(k+1, B, Pong)
+tick T+4    权威与镜像同步执行 Meld(B) → 同步进入 B 的强制出牌 AskTurnAction(decisionId=k+2)
+tick T+150  若 A 未应答 → 权威超时自动选第一张合法牌 → 写 CardReveal + ActionAnswer(k, A, Discard, autoSlot)
 ```
 
-注意：每个 tick 内事件的先后顺序由 Flow 串行产生，**同一个 tick 的事件打包为一个原子批次**，客户端整批应用，避免“半个 tick”的可视状态。
+注意：每个 tick 内同步原语的先后顺序由 Flow 串行产生，**同一个 tick 的原语打包为一个原子 `SyncBatch`**，客户端整批应用，避免“半个 tick”的可视状态。
 
 ### 5.3 决策与请求模型（D25：同构决策点 + 零 Ask）
 
@@ -322,9 +322,9 @@ DecisionContext {
 ### 5.4 随机与确定性
 
 - 只有服务端持有 RNG（PCG32，种子由时间/会话 id 派生）；
-- **随机结果一律通过 `SyncValue` 进入流**：庄家、鬼牌、洗牌后第一次摸到的牌（其实由 Draw 事件天然给出）、Bot 的随机决策、超时的自动选择；
+- 随机标量通过闭集 `SyncValue` 进入流（v1 仅首局庄家 `Banker`）；鬼牌由 `content/rules.json` 固定牌种指定（D19），不经 `SyncValue` 下发；Bot 决策与超时自动选择作为普通 `ActionAnswer` 入流；
 - 客户端**不拥有 RNG**，也不接收 seed（在线期间）；
-- 洗牌顺序对客户端不可见、也不需要：牌身份通过 Reveal/Draw 事件逐个给出；
+- 洗牌顺序对客户端不可见、也不需要：牌身份通过 `CardReveal` 逐个按可见性给出；
 - 因此“客户端自己重跑”不会产生随机分歧。
 
 ### 5.5 Bot
@@ -413,17 +413,16 @@ DecisionContext {
 
 ### 6.4 可见性过滤规则
 
-| 事件 | 玩家 P | 观战（身份盲） | 全景 |
+| 同步原语 | 玩家 P | 观战（身份盲） | 全景 |
 | --- | --- | --- | --- |
-| 自己摸牌 | 含 tileId | 无此事件 | 含 |
-| 他人摸牌 | 仅数量变化 | 仅数量变化 | 含 tileId |
-| 弃牌 | 含 tileId | 含 | 含 |
-| 副露 | 含 | 含 | 含 |
-| 胡牌/流局亮手 | 按规则揭示 | 按规则揭示 | 含 |
-| 其他座位手牌内容 | 永不 | 永不 | 含 |
-| 请求/答案 | 只下发给相关座位；答案广播给全员（不含私密 payload） | 同玩家 | 含 |
+| `SyncValue`（首局庄家） | 全可见 | 全可见 | 全可见 |
+| `CardReveal`（自己发牌/摸牌/杠补） | 含 tileId | 不下发（保持 `Tile.Unknown`） | 含 tileId |
+| `CardReveal`（他人发牌/摸牌/杠补） | 不下发（保持 `Tile.Unknown`） | 不下发（保持 `Tile.Unknown`） | 含 tileId |
+| `CardReveal`（弃牌/副露材料/翻马/摊牌） | 含 tileId | 含 tileId | 含 tileId |
+| `ActionAnswer`（全决策点权威裁决，不含 `tileId`） | 全员公开 | 全员公开 | 全员公开 |
+| `SeatControl`（托管状态 / 追帧开关） | 托管公开；追帧定向 | 托管公开；追帧定向 | 托管记录；追帧不入录像 |
 
-过滤在**流产出侧**完成（不是客户端过滤），避免“发出去再隐藏”的作弊面。
+过滤在**流产出侧**完成（每条视角流独立维护连续 `Seq`），避免“发出去再隐藏”的作弊面。
 
 ### 6.5 版本三元组
 
@@ -559,11 +558,11 @@ UIState(detached)
 
 [客户端重连]     Hello{token, 版本} → 校验版本与座位保留
                  → Welcome{selfSeat, settings}
-                 → UIState(detached)
+                 → SeatControl(UiDetached)
                  → 从 seq=1 重放本人流（v1 全量）
-                 → 重放期间产生的实时事件追加在尾部
-                 → UIState(attached) + 当前 PendingRequest（若有）
-                 → 恢复交互
+                 → 重放期间产生的实时 SyncBatch 追加在尾部
+                 → SeatControl(UiAttached)
+                 → 镜像停在当前活跃 DecisionId，恢复交互
 
 [超时未归]       Bot 持续托管整局（D6），直到玩家回来或本场结束
 ```
@@ -571,9 +570,9 @@ UIState(detached)
 ### 10.2 关键规则
 
 1. **身份**：`playerToken` 是加入时服务端下发的随机 token（不是昵称），重连凭 token 认座。
-2. **幂等**：客户端命令带 `clientSeq`；服务端对同一 requestId 只接受一次应答；重连后客户端以最新 `lastAckSeq` 继续。
-3. **重放边界**：重放的历史流必须止于“当前已知的最后一个 seq”，之后的事件走实时；服务端在同一个发送队列里串行拼接，避免交错。
-4. **待决请求**：重放结束后必须补发 `RequestOpen`（如果当前正等待该座位），否则玩家会看到“卡住”。
+2. **幂等**：客户端命令带 `clientSeq` 与 `decisionId`；服务端对同一 `(seat, decisionId)` 只接受一次应答；重连后客户端以最新 `lastAckSeq` 继续。
+3. **重放边界**：重放的历史流必须止于“当前已知的最后一个 seq”，之后的记录走实时；服务端在同一个发送队列里串行拼接，避免交错。
+4. **待决决策点**：重放结束后不补发 `RequestOpen`（D25 无 Ask 包）；客户端镜像跑完历史流并收到 `SeatControl(UiAttached)` 后自然停在当前活跃 `DecisionId`，由本地 `IPlayerProxy` 直接恢复交互与倒计时。
 5. **托管交接（D5）**：玩家回来时若 Bot 正在等待该座位的请求，立即取消 Bot 应答、把请求交还玩家，deadline 重置为完整时长（避免“刚回来就超时”）。
 6. **整理局托管（D6）**：宽限期满后 Bot 一直打到本场结束；期间任何时刻玩家重连都立即交还，不因为“已经过了几局”拒绝。
 7. **边界情况**：
@@ -829,25 +828,16 @@ D1–D23 已全部拍板。剩下的是“实现后才有数据”或“以后�
 | protobuf-net / Json.NET | 手写 codec / 源生成 JSON | 不引入 |
 | VContainer / UniTask / Netcode | 全部移除 | 不使用 |
 
-## 附录 C：协议事件类型（v1 初版）
+## 附录 C：协议同步原语（D25 同构版）
 
-事件字段以 [M0.2 T-5 §1.1](milestones/M0.2/T-5-本地会话.md) 与 [M0.3 T-1 §4](milestones/M0.3/T-1-规则表与数值定稿.md#4-事件协议回放字段总表) 为权威；本表只列可见性。
+字段与二进制编码以 [M2.6 T-2](milestones/M2.6/T-2-同构同步原语与驱动接缝.md) 与 [M2.6 T-5](milestones/M2.6/T-5-协议与宿主重构及测试迁移.md) 为权威（历史 M0.2/M0.3 事件表留档于 [M0.2 T-5](milestones/M0.2/T-5-本地会话.md) 与 [M0.3 T-1](milestones/M0.3/T-1-规则表与数值定稿.md#4-事件协议回放字段总表)）；本表只列可见性。
 
-| 事件 | 可见性 | 说明 |
+| 原语 | 可见性 | 说明 |
 | --- | --- | --- |
-| RoundStarted | 公开 | 局号、庄家、连庄次数、牌墙数量 |
-| TurnStarted | 公开 | 当前座位、deadline tick |
-| Drew | 本人/公开(数量) | 摸牌；本人含 tileId，他人仅数量 |
-| Discarded | 公开 | 座位、slot、tileId |
-| Meld | 公开 | 碰/杠类型、牌、来源座位 |
-| RequestOpened | 目标座位 | 请求类型、deadline、allowed verbs |
-| RequestClosed | 目标座位 | 结果（应答/超时/取消） |
-| RoundEnded | 公开 | winnerSeat（-1=流局）、分数变化 |
-| GameEnded | 公开 | 最终分数、名次、回放标识 |
-| SeatStateChanged | 公开 | Online/Grace/Bot/Offline |
-| HorseRevealed | 公开 | 马牌 horseSeat/tileId（M0.3） |
-| SyncValue | 按需 | 庄家、鬼牌、其他权威值 |
-| UIState | 单连接 | 追帧开关 |
+| `SyncValue` | 公开 | 闭集 `SyncTag` 权威标量（v1 仅首局庄家 `Banker`） |
+| `CardReveal` | 私有手牌定向 / 其余公开 | 牌面身份唯一载体（发牌、摸牌、弃牌、副露材料、翻马、摊牌） |
+| `ActionAnswer` | 公开 | 决策点唯一裁决（`decisionId, seat, verb, slot, authorityTick`，不含 `tileId`） |
+| `SeatControl` | 托管公开 / 追帧定向 | `Online/Grace/Bot/Offline` 状态，或重连/观战追帧 `UiDetached`/`UiAttached` |
 
 > **无点炮/荣和**：弃牌不能直接胡；胡只有自摸（含七对）与抢杠（仅补杠牌），抢杠不进入弃牌响应窗口。
 

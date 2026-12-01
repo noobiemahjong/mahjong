@@ -673,23 +673,13 @@ mouse_filter = 2
 theme_override_constants/separation = 18
 alignment = 1
 
-[node name="Pass" type="TextureButton" parent="SafeArea/BoardRoot/Actions"]
+[node name="Win" type="TextureButton" parent="SafeArea/BoardRoot/Actions"]
 visible = false
 custom_minimum_size = Vector2(76, 76)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 2
-texture_normal = ExtResource("17_btn_pass")
-ignore_texture_size = true
-stretch_mode = 5
-
-[node name="Pong" type="TextureButton" parent="SafeArea/BoardRoot/Actions"]
-visible = false
-custom_minimum_size = Vector2(76, 76)
-layout_mode = 2
-focus_mode = 0
-mouse_filter = 2
-texture_normal = ExtResource("14_btn_pong")
+texture_normal = ExtResource("16_btn_win")
 ignore_texture_size = true
 stretch_mode = 5
 
@@ -703,12 +693,23 @@ texture_normal = ExtResource("15_btn_kong")
 ignore_texture_size = true
 stretch_mode = 5
 
-[node name="Win" type="TextureButton" parent="SafeArea/BoardRoot/Actions"]
+[node name="Pong" type="TextureButton" parent="SafeArea/BoardRoot/Actions"]
 visible = false
 custom_minimum_size = Vector2(76, 76)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 2
-texture_normal = ExtResource("16_btn_win")
+texture_normal = ExtResource("14_btn_pong")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="Pass" type="TextureButton" parent="SafeArea/BoardRoot/Actions"]
+visible = false
+custom_minimum_size = Vector2(60, 60)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+mouse_filter = 2
+texture_normal = ExtResource("17_btn_pass")
 ignore_texture_size = true
 stretch_mode = 5

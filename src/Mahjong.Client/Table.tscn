@@ -1,4 +1,4 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene load_steps=20 format=3]
 
 [ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://View/Table.cs" id="2_table"]
@@ -17,6 +17,7 @@
 [ext_resource type="Texture2D" path="res://content/art/skills/ui_button_skill_kong.png" id="15_btn_kong"]
 [ext_resource type="Texture2D" path="res://content/art/skills/ui_button_skill_win.png" id="16_btn_win"]
 [ext_resource type="Texture2D" path="res://content/art/skills/ui_button_skill_pass.png" id="17_btn_pass"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_dragon.png" id="18_dragon"]
 
 [sub_resource type="StyleBoxFlat" id="SpectatorPill_style"]
 content_margin_left = 18.0
@@ -75,6 +76,25 @@ BaseBottom = 10
 [node name="BoardRoot" type="Control" parent="SafeArea"]
 layout_mode = 2
 mouse_filter = 2
+
+[node name="TableEmblem" type="TextureRect" parent="SafeArea/BoardRoot"]
+modulate = Color(0.2, 0.6, 0.42, 0.42)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.45
+anchor_right = 0.5
+anchor_bottom = 0.45
+offset_left = -200.0
+offset_top = -200.0
+offset_right = 200.0
+offset_bottom = 200.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("18_dragon")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="TopBar" type="Control" parent="SafeArea/BoardRoot"]
 layout_mode = 1

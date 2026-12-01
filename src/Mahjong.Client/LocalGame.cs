@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Text;
 using Godot;
 using Mahjong.Client.Audio;
@@ -23,9 +24,6 @@ namespace Mahjong.Client;
 /// </summary>
 public partial class LocalGame : Control
 {
-    /// <summary>固定基准种子；每次重开用 BaseSeed + restartCount，保证可复现且每局不同。</summary>
-    private const ulong BaseSeed = 20261031UL;
-
     /// <summary>逻辑 tick 频率；验收口径 10Hz。</summary>
     private const int SessionTickRate = 10;
 
@@ -61,7 +59,6 @@ public partial class LocalGame : Control
     private Button _backButton = null!;
     private TableViewState? _view;
 
-    private int _restartCount;
     private double _accumulator;
     private byte _currentRoundNo = 1;
     private byte _finishedRoundNo = 1;
@@ -304,11 +301,7 @@ public partial class LocalGame : Control
         _accumulator = 0;
     }
 
-    private void OnRestartPressed()
-    {
-        _restartCount++;
-        StartSession();
-    }
+    private void OnRestartPressed() => StartSession();
 
     /// <summary>返回上级入口：先按失败收尾并释放录制器，再退出进程。</summary>
     private void OnBackPressed()
@@ -348,7 +341,7 @@ public partial class LocalGame : Control
         // 重开替换会话前先结束旧录制：旧文件补写失败 Trailer，新录制器不继承旧文件句柄。
         ReleaseRecorder();
 
-        ulong seed = BaseSeed + (ulong)_restartCount;
+        ulong seed = GenerateSessionSeed();
         ReplayRecorder? recorder = Startup.CreateRecorder(_content, SinglePlayerConfig, seed, out string replayId);
         _recorder = recorder;
         _session = LocalSessionFactory.CreateSinglePlayer(
@@ -382,6 +375,14 @@ public partial class LocalGame : Control
 
         // Start 只产座位状态事件；排空以免首步之前缓冲增长。
         ConsumeEvents();
+    }
+
+    private static ulong GenerateSessionSeed()
+    {
+        Span<byte> buffer = stackalloc byte[sizeof(ulong)];
+        System.Security.Cryptography.RandomNumberGenerator.Fill(buffer);
+        ulong seed = BinaryPrimitives.ReadUInt64LittleEndian(buffer);
+        return seed == 0 ? 1UL : seed;
     }
 
     private void ConsumeEvents()

@@ -603,6 +603,7 @@ public partial class Table : Control
         ClearChildren(container);
 
         bool vertical = relativeSeat is 1 or 3;
+        bool drawAtHead = relativeSeat is 1 or 2;
         bool hasFaceUp = player.HandTiles.Count > 0;
         int separation = vertical
             ? (hasFaceUp ? SideFlatSeparation : SideBackSeparation)
@@ -616,19 +617,43 @@ public partial class Table : Control
         if (hasFaceUp)
         {
             Vector2 size = vertical ? SideFlatTileSize : TopHandTileSize;
-            bool drawGap = HasTailDrawGap(player.HandTiles, player.LastDrawnTileId);
-            for (int index = 0; index < player.HandTiles.Count; index++)
+            IReadOnlyList<TileView> tiles = player.HandTiles;
+            bool drawGap = HasTailDrawGap(tiles, player.LastDrawnTileId);
+            if (drawAtHead && tiles.Count > 0)
             {
-                if (drawGap && index == player.HandTiles.Count - 1)
+                if (drawGap)
                 {
-                    container.AddChild(vertical ? CreateVerticalSpacer(spacerExtent) : CreateHorizontalSpacer(spacerExtent));
+                    TileView drawn = tiles[^1];
+                    container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.Flat, drawn.Type, size, drawn.IsJoker));
+                    container.AddChild(CreateGapSpacer(vertical, spacerExtent));
+                }
+                else
+                {
+                    PrependDrawSlotPlaceholder(container, vertical, spacerExtent, size);
                 }
 
-                TileView tile = player.HandTiles[index];
+                int mainCount = drawGap ? tiles.Count - 1 : tiles.Count;
+                for (int index = 0; index < mainCount; index++)
+                {
+                    TileView tile = tiles[index];
+                    container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.Flat, tile.Type, size, tile.IsJoker));
+                }
+
+                return;
+            }
+
+            for (int index = 0; index < tiles.Count; index++)
+            {
+                if (drawGap && index == tiles.Count - 1)
+                {
+                    container.AddChild(CreateGapSpacer(vertical, spacerExtent));
+                }
+
+                TileView tile = tiles[index];
                 container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.Flat, tile.Type, size, tile.IsJoker));
             }
 
-            if (!drawGap && player.HandTiles.Count > 0)
+            if (!drawGap && tiles.Count > 0)
             {
                 AppendDrawSlotPlaceholder(container, vertical, spacerExtent, size);
             }
@@ -637,11 +662,32 @@ public partial class Table : Control
         {
             Vector2 size = vertical ? SideBackTileSize : TopHandTileSize;
             bool drawGap = player.HasDrawnTile && player.HandCount >= 2;
+            if (drawAtHead && player.HandCount > 0)
+            {
+                if (drawGap)
+                {
+                    container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.BackStanding, BackPlaceholderType, size));
+                    container.AddChild(CreateGapSpacer(vertical, spacerExtent));
+                }
+                else
+                {
+                    PrependDrawSlotPlaceholder(container, vertical, spacerExtent, size);
+                }
+
+                int mainCount = drawGap ? player.HandCount - 1 : player.HandCount;
+                for (int index = 0; index < mainCount; index++)
+                {
+                    container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.BackStanding, BackPlaceholderType, size));
+                }
+
+                return;
+            }
+
             for (int index = 0; index < player.HandCount; index++)
             {
                 if (drawGap && index == player.HandCount - 1)
                 {
-                    container.AddChild(vertical ? CreateVerticalSpacer(spacerExtent) : CreateHorizontalSpacer(spacerExtent));
+                    container.AddChild(CreateGapSpacer(vertical, spacerExtent));
                 }
 
                 container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.BackStanding, BackPlaceholderType, size));
@@ -1004,15 +1050,26 @@ public partial class Table : Control
     private static bool HasTailDrawGap(IReadOnlyList<HandTileView> tiles, ushort? lastDrawnTileId) =>
         lastDrawnTileId is { } drawnId && tiles.Count >= 2 && tiles[^1].Id == drawnId;
 
+    private static void PrependDrawSlotPlaceholder(BoxContainer container, bool vertical, int spacerExtent, Vector2 tileSize)
+    {
+        container.AddChild(CreatePlaceholderSlot(tileSize));
+        container.AddChild(CreateGapSpacer(vertical, spacerExtent));
+    }
+
     private static void AppendDrawSlotPlaceholder(BoxContainer container, bool vertical, int spacerExtent, Vector2 tileSize)
     {
-        container.AddChild(vertical ? CreateVerticalSpacer(spacerExtent) : CreateHorizontalSpacer(spacerExtent));
-        container.AddChild(new Control
-        {
-            CustomMinimumSize = tileSize,
-            MouseFilter = MouseFilterEnum.Ignore,
-        });
+        container.AddChild(CreateGapSpacer(vertical, spacerExtent));
+        container.AddChild(CreatePlaceholderSlot(tileSize));
     }
+
+    private static Control CreateGapSpacer(bool vertical, int extent) =>
+        vertical ? CreateVerticalSpacer(extent) : CreateHorizontalSpacer(extent);
+
+    private static Control CreatePlaceholderSlot(Vector2 tileSize) => new()
+    {
+        CustomMinimumSize = tileSize,
+        MouseFilter = MouseFilterEnum.Ignore,
+    };
 
     private static Control CreateHorizontalSpacer(int width) => new()
     {

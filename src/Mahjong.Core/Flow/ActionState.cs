@@ -23,6 +23,9 @@ public enum ActionStatus : byte
 
     /// <summary>以结果终止整棵动作树。</summary>
     Complete = 6,
+
+    /// <summary>在当前动作内压入线性子协程步骤，完成后回到当前协程继续执行。</summary>
+    Run = 7,
 }
 
 /// <summary>
@@ -37,7 +40,8 @@ public readonly struct ActionState
         Func<bool>? predicate,
         long requestId,
         int depth,
-        object? result)
+        object? result,
+        IEnumerator<ActionState>? subRoutine = null)
     {
         Status = status;
         Ticks = ticks;
@@ -45,6 +49,7 @@ public readonly struct ActionState
         RequestId = requestId;
         Depth = depth;
         Result = result;
+        SubRoutine = subRoutine;
     }
 
     /// <summary>状态种类。</summary>
@@ -64,6 +69,9 @@ public readonly struct ActionState
 
     /// <summary>动作树的结果，仅 <see cref="ActionStatus.Complete"/> 有意义。</summary>
     public object? Result { get; }
+
+    /// <summary>待压入当前动作栈的线性子协程，仅 <see cref="ActionStatus.Run"/> 有意义。</summary>
+    public IEnumerator<ActionState>? SubRoutine { get; }
 
     /// <summary>继续执行。</summary>
     public static ActionState Continue { get; } = new(ActionStatus.Continue, 0, null, 0, 0, null);
@@ -115,4 +123,13 @@ public readonly struct ActionState
     /// <param name="result">写入 <see cref="ActionScheduler.Result"/> 的结果。</param>
     public static ActionState Complete(object? result = null) =>
         new(ActionStatus.Complete, 0, null, 0, 0, result);
+
+    /// <summary>在当前动作内压入线性子协程步骤（不新建 <see cref="GameAction"/> 节点，不改变树深度）。</summary>
+    /// <param name="routine">要执行的子协程。</param>
+    /// <exception cref="ArgumentNullException"><paramref name="routine"/> 为 null。</exception>
+    public static ActionState Run(IEnumerator<ActionState> routine)
+    {
+        ArgumentNullException.ThrowIfNull(routine);
+        return new(ActionStatus.Run, 0, null, 0, 0, null, routine);
+    }
 }

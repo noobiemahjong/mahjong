@@ -142,6 +142,34 @@ public sealed class ActionStateTests
     }
 
     [Fact]
+    public void Run_CarriesSubRoutineAndLeavesOtherFieldsDefault()
+    {
+        using IEnumerator<ActionState> routine = Empty();
+        ActionState state = ActionState.Run(routine);
+
+        Assert.Equal(ActionStatus.Run, state.Status);
+        Assert.Same(routine, state.SubRoutine);
+        Assert.Equal(0, state.Ticks);
+        Assert.Null(state.Predicate);
+        Assert.Equal(0L, state.RequestId);
+        Assert.Equal(0, state.Depth);
+        Assert.Null(state.Result);
+
+        static IEnumerator<ActionState> Empty()
+        {
+            yield break;
+        }
+    }
+
+    [Fact]
+    public void Run_RejectsNullRoutine()
+    {
+        ArgumentNullException exception = Assert.Throws<ArgumentNullException>(() => ActionState.Run(null!));
+
+        Assert.Equal("routine", exception.ParamName);
+    }
+
+    [Fact]
     public void ActionStatus_LiteralValuesArePinned()
     {
         Assert.Equal(0, (int)ActionStatus.Continue);
@@ -151,6 +179,7 @@ public sealed class ActionStateTests
         Assert.Equal(4, (int)ActionStatus.AbortParents);
         Assert.Equal(5, (int)ActionStatus.AbortSiblings);
         Assert.Equal(6, (int)ActionStatus.Complete);
+        Assert.Equal(7, (int)ActionStatus.Run);
         Assert.Equal(typeof(byte), Enum.GetUnderlyingType(typeof(ActionStatus)));
     }
 

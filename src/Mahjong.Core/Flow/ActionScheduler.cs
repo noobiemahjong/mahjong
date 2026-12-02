@@ -149,17 +149,20 @@ public sealed class ActionScheduler
 
             steps++;
 
-            if (!current.Routine.MoveNext())
+            if (!current.MoveNextActive(out ActionState state))
             {
                 // 协程体自然结束：标记完成，下一轮循环收回到父动作。
                 current.Completed = true;
                 continue;
             }
 
-            ActionState state = current.Routine.Current;
             switch (state.Status)
             {
                 case ActionStatus.Continue:
+                    continue;
+
+                case ActionStatus.Run:
+                    current.PushSubRoutine(state.SubRoutine!);
                     continue;
 
                 case ActionStatus.WaitTicks:

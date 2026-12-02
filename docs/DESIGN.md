@@ -258,6 +258,7 @@ VisibilityPolicy:
 | WaitTicks(n) | 等待 n 个逻辑 tick | tick 推进 |
 | WaitUntil(predicate) | 每 tick 评估一次条件 | 条件为真 |
 | WaitRequest(requestId) | 等待某个 PendingRequest 结算 | 应答/超时/取消 |
+| Run(routine) | 在当前动作内压入线性子协程步骤（不新建节点、不改树深度） | 立即 |
 | AbortParents(depth) / AbortSiblings | 立即中断祖先/兄弟动作 | 立即 |
 | **Complete(result)** | 以结果终止当前动作树（替代异常） | 立即 |
 

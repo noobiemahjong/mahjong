@@ -9,6 +9,7 @@ public sealed class GameAction
 {
     private readonly List<GameAction> _children = [];
 
+    private Stack<IEnumerator<ActionState>>? _subRoutines;
     private GameAction? _parent;
     private long _creationOrder;
     private long _nextChildOrder;
@@ -138,7 +139,47 @@ public sealed class GameAction
     /// <summary>把 <see cref="CreationOrder"/> 重置为 0（该动作成为新的根时）。</summary>
     internal void ResetCreationOrderAsRoot() => _creationOrder = 0;
 
-    /// <summary>对协程 Dispose 至多一次；重复调用无副作用。</summary>
+    /// <summary>压入一个线性子协程到当前动作栈顶；由 <see cref="ActionScheduler"/> 在收到 <see cref="ActionStatus.Run"/> 时调用。</summary>
+    internal void PushSubRoutine(IEnumerator<ActionState> routine)
+    {
+        _subRoutines ??= new Stack<IEnumerator<ActionState>>();
+        _subRoutines.Push(routine);
+    }
+
+    /// <summary>
+    /// 推进当前活跃协程一步：优先推进子协程栈顶，栈顶自然结束时自动弹出并 <see cref="IDisposable.Dispose"/>，
+    /// 再回到外层继续推进；全部结束时返回 <c>false</c>。
+    /// </summary>
+    internal bool MoveNextActive(out ActionState state)
+    {
+        while (true)
+        {
+            if (_subRoutines is { Count: > 0 })
+            {
+                IEnumerator<ActionState> top = _subRoutines.Peek();
+                if (top.MoveNext())
+                {
+                    state = top.Current;
+                    return true;
+                }
+
+                _subRoutines.Pop();
+                top.Dispose();
+                continue;
+            }
+
+            if (Routine.MoveNext())
+            {
+                state = Routine.Current;
+                return true;
+            }
+
+            state = default;
+            return false;
+        }
+    }
+
+    /// <summary>对子协程栈（自顶向下）与根协程各 Dispose 至多一次；重复调用无副作用。</summary>
     internal void DisposeRoutineOnce()
     {
         if (_routineDisposed)
@@ -147,6 +188,14 @@ public sealed class GameAction
         }
 
         _routineDisposed = true;
+        if (_subRoutines is not null)
+        {
+            while (_subRoutines.Count > 0)
+            {
+                _subRoutines.Pop().Dispose();
+            }
+        }
+
         Routine.Dispose();
     }
 }

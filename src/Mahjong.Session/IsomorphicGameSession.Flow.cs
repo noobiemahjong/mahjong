@@ -6,11 +6,16 @@ namespace Mahjong.Session;
 
 /// <summary>
 /// 同构会话流程（D25）：单根动作协程推进 8 局，所有随机标量、牌面揭示与决策裁决均经成对
-/// <see cref="ISyncChannel"/> API 同步；自己回合为单一 <see cref="DecisionKind.TurnAction"/>，
-/// 弃牌与抢杠响应点恒开窗且对无候选座位由权威隐式自动 Pass（全桌无候选 0 延迟）。
+/// <see cref="ISyncChannel"/> API 同步；线性子步骤经 <see cref="ActionState.Run"/> 复用；
+/// 自己回合为单一 <see cref="DecisionKind.TurnAction"/>，弃牌与抢杠响应点恒开窗且无候选 0 延迟隐式自动 Pass。
 /// </summary>
 public sealed partial class IsomorphicGameSession
 {
+    private long _syncedValue;
+    private Tile _syncedTile;
+    private ActionAnswerPayload _syncedAnswer;
+    private byte _settledNextBanker;
+
     private IEnumerator<ActionState> RunGameLoop()
     {
         byte bankerSeat = 0;
@@ -21,64 +26,29 @@ public sealed partial class IsomorphicGameSession
             if (roundNo == 1)
             {
                 long authorityBanker = _rng.NextUInt() % GameState.PlayerCount;
-                long syncedBanker = 0;
-                while (!_channel.TrySyncValue(SyncTag.Banker, authorityBanker, out syncedBanker))
+                if (SyncValue(SyncTag.Banker, authorityBanker) is ActionState waitBanker)
                 {
-                    yield return ActionState.WaitUntil(() => true);
+                    yield return waitBanker;
                 }
 
-                bankerSeat = (byte)syncedBanker;
+                bankerSeat = (byte)_syncedValue;
             }
 
             bool roundFinished = false;
             _state.RoundNo = roundNo;
             _state.Deal(_rng, bankerSeat);
-
             _presentation.OnRoundStarted(roundNo, bankerSeat, (ushort)_state.Wall.Count, dealerStreak);
 
             // 发牌私有揭示：四座各自 13 张，仅对目标座位与全景流可见。
             for (byte seatIndex = 0; seatIndex < GameState.PlayerCount; seatIndex++)
             {
-                PlayerState dealtPlayer = _state.Players[seatIndex];
-                for (int slot = 0; slot < dealtPlayer.Hand.Count; slot++)
-                {
-                    Tile tile = dealtPlayer.Hand[slot];
-                    while (!_channel.TrySyncReveal(
-                        ZoneKind.Hand,
-                        seatIndex,
-                        slot,
-                        tile,
-                        RevealReason.Deal,
-                        privateViewerSeat: seatIndex,
-                        out _))
-                    {
-                        yield return ActionState.WaitUntil(() => true);
-                    }
-                }
-
-                _presentation.OnDealt(seatIndex, dealtPlayer.Hand.Items);
+                yield return ActionState.Run(RevealAllHandSlots(seatIndex, RevealReason.Deal, privateViewerSeat: seatIndex));
+                _presentation.OnDealt(seatIndex, _state.Players[seatIndex].Hand.Items);
             }
 
             byte seat = bankerSeat;
             _presentation.OnTurnStarted(seat, _scheduler.Tick + _config.TurnTimeoutTicks);
-
-            Tile firstDrawn = _state.DrawFromWall(seat);
-            _lastDrawSource = DrawSource.Normal;
-            int firstDrawnSlot = _state.Players[seat].Hand.Count - 1;
-            Tile resolvedFirst = default;
-            while (!_channel.TrySyncReveal(
-                ZoneKind.Hand,
-                seat,
-                firstDrawnSlot,
-                firstDrawn,
-                RevealReason.Draw,
-                privateViewerSeat: seat,
-                out resolvedFirst))
-            {
-                yield return ActionState.WaitUntil(() => true);
-            }
-
-            _presentation.OnDrew(seat, resolvedFirst, (ushort)_state.Wall.Count);
+            yield return ActionState.Run(DrawAndReveal(seat, fromTail: false, RevealReason.Draw, DrawSource.Normal));
             bool hasDrawn = true;
 
             while (!roundFinished)
@@ -86,26 +56,15 @@ public sealed partial class IsomorphicGameSession
                 PlayerState player = _state.Players[seat];
 
                 // A. 单一回合决策点 AskTurnAction(seat)
-                ActionAnswerBox turnAnswerBox = new();
-                IEnumerator<ActionState> askTurn = AskTurnAction(seat, allowWinAndKong: hasDrawn, turnAnswerBox);
-                while (askTurn.MoveNext())
-                {
-                    yield return askTurn.Current;
-                }
+                yield return ActionState.Run(AskTurnAction(seat, allowWinAndKong: hasDrawn));
+                ActionAnswerPayload turnAnswer = _syncedAnswer;
 
-                ActionAnswerPayload turnAnswer = turnAnswerBox.Value;
                 if (turnAnswer.Verb == CommandVerb.Win)
                 {
-                    // 赢家暗手牌公开揭示 → 五步结算（含中马公开揭示）
-                    IEnumerator<ActionState> revealWinner = RevealPlayerHandPublic(seat, RevealReason.Showdown);
-                    while (revealWinner.MoveNext())
-                    {
-                        yield return revealWinner.Current;
-                    }
-
-                    byte nextBanker = CompleteSelfDrawnWin(roundNo, bankerSeat, seat, dealerStreak);
+                    yield return ActionState.Run(RevealAllHandSlots(seat, RevealReason.Showdown, privateViewerSeat: null));
+                    yield return ActionState.Run(CompleteSelfDrawnWin(roundNo, bankerSeat, seat, dealerStreak));
                     dealerStreak = seat == bankerSeat ? (byte)(dealerStreak + 1) : (byte)1;
-                    bankerSeat = nextBanker;
+                    bankerSeat = _settledNextBanker;
                     roundFinished = true;
                     break;
                 }
@@ -113,18 +72,7 @@ public sealed partial class IsomorphicGameSession
                 if (turnAnswer.Verb == CommandVerb.Kong)
                 {
                     SelfKongOutcome kongOutcome = new();
-                    IEnumerator<ActionState> kongRoutine = ExecuteSelfKong(
-                        seat,
-                        turnAnswer.Slot,
-                        roundNo,
-                        bankerSeat,
-                        dealerStreak,
-                        kongOutcome);
-                    while (kongRoutine.MoveNext())
-                    {
-                        yield return kongRoutine.Current;
-                    }
-
+                    yield return ActionState.Run(ExecuteSelfKong(seat, turnAnswer.Slot, roundNo, bankerSeat, dealerStreak, kongOutcome));
                     if (kongOutcome.RobbingKongWon)
                     {
                         dealerStreak = kongOutcome.WinnerSeat == bankerSeat ? (byte)(dealerStreak + 1) : (byte)1;
@@ -139,48 +87,26 @@ public sealed partial class IsomorphicGameSession
 
                 // Discard：先公开揭示手牌槽位，再执行出牌
                 int discardSlot = turnAnswer.Slot;
-                Tile discardTile = player.Hand[discardSlot];
-                Tile resolvedDiscard = default;
-                while (!_channel.TrySyncReveal(
-                    ZoneKind.Hand,
-                    seat,
-                    discardSlot,
-                    discardTile,
-                    RevealReason.Discard,
-                    privateViewerSeat: null,
-                    out resolvedDiscard))
+                if (SyncReveal(ZoneKind.Hand, seat, discardSlot, player.Hand[discardSlot], RevealReason.Discard, privateViewerSeat: null) is ActionState waitDiscard)
                 {
-                    yield return ActionState.WaitUntil(() => true);
+                    yield return waitDiscard;
                 }
 
+                Tile resolvedDiscard = _syncedTile;
                 _state.Discard(seat, discardSlot);
                 _lastDrawSource = DrawSource.Normal;
                 _presentation.OnDiscarded(seat, player.Discards.Count - 1, resolvedDiscard);
                 hasDrawn = false;
 
                 // B. 弃牌响应点：恒开窗 + 服务端隐式自动 Pass（无候选时 0 延迟产出 Pass）
-                ActionAnswerBox responseBox = new();
-                IEnumerator<ActionState> askResponse = AskDiscardResponse(seat, resolvedDiscard, responseBox);
-                while (askResponse.MoveNext())
-                {
-                    yield return askResponse.Current;
-                }
+                yield return ActionState.Run(AskDiscardResponse(seat, resolvedDiscard));
+                ActionAnswerPayload responseAnswer = _syncedAnswer;
 
-                ActionAnswerPayload responseAnswer = responseBox.Value;
                 if (responseAnswer.Verb is CommandVerb.Pong or CommandVerb.Kong)
                 {
                     byte responderSeat = responseAnswer.Seat;
                     SkillId skill = responseAnswer.Verb == CommandVerb.Kong ? SkillId.Kong : SkillId.Pong;
-                    IEnumerator<ActionState> commitResponse = CommitResponseSkill(
-                        responderSeat,
-                        skill,
-                        resolvedDiscard,
-                        seat);
-                    while (commitResponse.MoveNext())
-                    {
-                        yield return commitResponse.Current;
-                    }
-
+                    yield return ActionState.Run(CommitResponseSkill(responderSeat, skill, resolvedDiscard, seat));
                     seat = responderSeat;
                     hasDrawn = skill == SkillId.Kong;
                     continue;
@@ -192,11 +118,7 @@ public sealed partial class IsomorphicGameSession
                 {
                     for (byte revealSeat = 0; revealSeat < GameState.PlayerCount; revealSeat++)
                     {
-                        IEnumerator<ActionState> revealAll = RevealPlayerHandPublic(revealSeat, RevealReason.Showdown);
-                        while (revealAll.MoveNext())
-                        {
-                            yield return revealAll.Current;
-                        }
+                        yield return ActionState.Run(RevealAllHandSlots(revealSeat, RevealReason.Showdown, privateViewerSeat: null));
                     }
 
                     CompleteDrawRound(roundNo, bankerSeat);
@@ -207,24 +129,7 @@ public sealed partial class IsomorphicGameSession
                 _state.CurrentSeat = nextSeat;
                 seat = nextSeat;
                 _presentation.OnTurnStarted(seat, _scheduler.Tick + _config.TurnTimeoutTicks);
-
-                Tile nextDrawn = _state.DrawFromWall(seat);
-                _lastDrawSource = DrawSource.Normal;
-                int nextDrawnSlot = _state.Players[seat].Hand.Count - 1;
-                Tile resolvedNextDrawn = default;
-                while (!_channel.TrySyncReveal(
-                    ZoneKind.Hand,
-                    seat,
-                    nextDrawnSlot,
-                    nextDrawn,
-                    RevealReason.Draw,
-                    privateViewerSeat: seat,
-                    out resolvedNextDrawn))
-                {
-                    yield return ActionState.WaitUntil(() => true);
-                }
-
-                _presentation.OnDrew(seat, resolvedNextDrawn, (ushort)_state.Wall.Count);
+                yield return ActionState.Run(DrawAndReveal(seat, fromTail: false, RevealReason.Draw, DrawSource.Normal));
                 hasDrawn = true;
             }
         }
@@ -236,11 +141,96 @@ public sealed partial class IsomorphicGameSession
         yield return ActionState.Complete();
     }
 
+    // ------------------------------------------------------------------ 同步原语快速路径（权威零分配，镜像按需挂起）
+
+    private ActionState? SyncValue(SyncTag tag, long authorityValue)
+    {
+        if (_channel.TrySyncValue(tag, authorityValue, out _syncedValue))
+        {
+            return null;
+        }
+
+        return ActionState.WaitUntil(() => _channel.TrySyncValue(tag, authorityValue, out _syncedValue));
+    }
+
+    private ActionState? SyncReveal(
+        ZoneKind zone,
+        byte seat,
+        int slot,
+        Tile authorityTile,
+        RevealReason reason,
+        byte? privateViewerSeat)
+    {
+        if (_channel.TrySyncReveal(zone, seat, slot, authorityTile, reason, privateViewerSeat, out _syncedTile))
+        {
+            return null;
+        }
+
+        return ActionState.WaitUntil(() =>
+            _channel.TrySyncReveal(zone, seat, slot, authorityTile, reason, privateViewerSeat, out _syncedTile));
+    }
+
+    private ActionState? SyncAnswer(long decisionId, ActionAnswerPayload? authorityAnswer)
+    {
+        if (_channel.TrySyncAnswer(decisionId, authorityAnswer, out _syncedAnswer))
+        {
+            return null;
+        }
+
+        return ActionState.WaitUntil(() => _channel.TrySyncAnswer(decisionId, authorityAnswer, out _syncedAnswer));
+    }
+
+    // ------------------------------------------------------------------ 高频业务子步骤
+
+    /// <summary>摸牌（墙头或墙尾）→ 私有揭示 → 通知表现层。</summary>
+    private IEnumerator<ActionState> DrawAndReveal(byte seat, bool fromTail, RevealReason reason, DrawSource drawSource)
+    {
+        Tile drawn = fromTail ? _state.DrawFromTail(seat) : _state.DrawFromWall(seat);
+        _lastDrawSource = drawSource;
+        int drawnSlot = _state.Players[seat].Hand.Count - 1;
+
+        if (SyncReveal(ZoneKind.Hand, seat, drawnSlot, drawn, reason, privateViewerSeat: seat) is ActionState wait)
+        {
+            yield return wait;
+        }
+
+        _presentation.OnDrew(seat, _syncedTile, (ushort)_state.Wall.Count);
+    }
+
+    /// <summary>按槽位顺序揭示指定座位的全部手牌（发牌私有揭示或胡牌/流局公开摊牌）。</summary>
+    private IEnumerator<ActionState> RevealAllHandSlots(byte seat, RevealReason reason, byte? privateViewerSeat)
+    {
+        PlayerState player = _state.Players[seat];
+        for (int slot = 0; slot < player.Hand.Count; slot++)
+        {
+            if (SyncReveal(ZoneKind.Hand, seat, slot, player.Hand[slot], reason, privateViewerSeat) is ActionState wait)
+            {
+                yield return wait;
+            }
+        }
+    }
+
+    /// <summary>按给定槽位列表公开揭示手牌材料（暗杠、碰、明杠）。</summary>
+    private IEnumerator<ActionState> RevealHandSlots(byte seat, int[] slots, RevealReason reason)
+    {
+        PlayerState player = _state.Players[seat];
+        for (int index = 0; index < slots.Length; index++)
+        {
+            int handSlot = slots[index];
+            if (SyncReveal(ZoneKind.Hand, seat, handSlot, player.Hand[handSlot], reason, privateViewerSeat: null) is ActionState wait)
+            {
+                yield return wait;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ 决策点子步骤
+
     /// <summary>
     /// 单一回合决策点：合并自摸/七对、暗杠/补杠与出牌为 <see cref="DecisionKind.TurnAction"/>。
     /// 到达 <c>deadlineTick</c> 时按手牌槽位升序选第一张合法牌自动出牌。
     /// </summary>
-    private IEnumerator<ActionState> AskTurnAction(byte seat, bool allowWinAndKong, ActionAnswerBox output)
+    private IEnumerator<ActionState> AskTurnAction(byte seat, bool allowWinAndKong)
     {
         long decisionId = ++_decisionId;
         long startTick = _scheduler.Tick;
@@ -254,8 +244,8 @@ public sealed partial class IsomorphicGameSession
 
         _activeProxies[seat].BeginDecision(in context, _state, _verifier);
 
-        ActionAnswerPayload? decided = null;
-        while (decided is null)
+        ActionAnswerPayload decided;
+        while (true)
         {
             if (_activeProxies[seat].TryPollSubmission(decisionId, out GameCommand cmd)
                 && TryValidateTurnCommand(seat, allowWinAndKong, cmd, out CommandVerb verb, out ushort slot))
@@ -271,26 +261,23 @@ public sealed partial class IsomorphicGameSession
                 break;
             }
 
-            yield return ActionState.WaitUntil(() => true);
+            yield return ActionState.WaitTicks(1);
         }
 
         _activeDecision = null;
         _activeProxies[seat].EndDecision(decisionId);
 
-        ActionAnswerPayload resolved = default;
-        while (!_channel.TrySyncAnswer(decisionId, decided, out resolved))
+        if (SyncAnswer(decisionId, decided) is ActionState waitAnswer)
         {
-            yield return ActionState.WaitUntil(() => true);
+            yield return waitAnswer;
         }
-
-        output.Value = resolved;
     }
 
     /// <summary>
     /// 弃牌并发响应点（恒开窗 + 服务端隐式自动 Pass）：无候选时当拍 0 额外 tick 直出 Pass；
     /// 有候选时等待候选提交或超时，按「杠 &gt; 碰 → arrivalSeq → 座位升序」裁决。
     /// </summary>
-    private IEnumerator<ActionState> AskDiscardResponse(byte discarderSeat, Tile discard, ActionAnswerBox output)
+    private IEnumerator<ActionState> AskDiscardResponse(byte discarderSeat, Tile discard)
     {
         long decisionId = ++_decisionId;
         long startTick = _scheduler.Tick;
@@ -322,7 +309,6 @@ public sealed partial class IsomorphicGameSession
         ActionAnswerPayload decided;
         if (waitingCount == 0)
         {
-            // 三座均无合法动作：内部隐式自动 Pass，当拍 0 额外 tick 直出 Pass。
             decided = new ActionAnswerPayload(decisionId, Meld.NoTargetSeat, CommandVerb.Pass, 0, _scheduler.Tick);
         }
         else
@@ -368,7 +354,7 @@ public sealed partial class IsomorphicGameSession
                     break;
                 }
 
-                yield return ActionState.WaitUntil(() => true);
+                yield return ActionState.WaitTicks(1);
             }
 
             _activeDecision = null;
@@ -383,20 +369,17 @@ public sealed partial class IsomorphicGameSession
             decided = ArbitrateDiscardResponse(decisionId, waiting, answered, verbs, arrivalTicks, _scheduler.Tick);
         }
 
-        ActionAnswerPayload resolved = default;
-        while (!_channel.TrySyncAnswer(decisionId, decided, out resolved))
+        if (SyncAnswer(decisionId, decided) is ActionState waitAnswer)
         {
-            yield return ActionState.WaitUntil(() => true);
+            yield return waitAnswer;
         }
-
-        output.Value = resolved;
     }
 
     /// <summary>
     /// 补杠抢杠并发响应点（恒开窗 + 服务端隐式自动 Pass）：无候选时当拍 0 额外 tick 直出 Pass；
     /// 有候选时等待候选提交或超时，已提交 Win 中座位号最小者胜出。
     /// </summary>
-    private IEnumerator<ActionState> AskRobbingKongResponse(byte kongSeat, Tile fourthTile, ActionAnswerBox output)
+    private IEnumerator<ActionState> AskRobbingKongResponse(byte kongSeat, Tile fourthTile)
     {
         long decisionId = ++_decisionId;
         long startTick = _scheduler.Tick;
@@ -466,7 +449,7 @@ public sealed partial class IsomorphicGameSession
                     break;
                 }
 
-                yield return ActionState.WaitUntil(() => true);
+                yield return ActionState.WaitTicks(1);
             }
 
             _activeDecision = null;
@@ -493,14 +476,13 @@ public sealed partial class IsomorphicGameSession
                 : new ActionAnswerPayload(decisionId, Meld.NoTargetSeat, CommandVerb.Pass, 0, _scheduler.Tick);
         }
 
-        ActionAnswerPayload resolved = default;
-        while (!_channel.TrySyncAnswer(decisionId, decided, out resolved))
+        if (SyncAnswer(decisionId, decided) is ActionState waitAnswer)
         {
-            yield return ActionState.WaitUntil(() => true);
+            yield return waitAnswer;
         }
-
-        output.Value = resolved;
     }
+
+    // ------------------------------------------------------------------ 副露与结算子步骤
 
     /// <summary>
     /// 执行自己回合的杠（补杠或暗杠）：
@@ -521,42 +503,24 @@ public sealed partial class IsomorphicGameSession
 
         if (IsSupplementKongSlot(player, slot))
         {
-            Tile fourthTile = player.Hand[slot];
-            Tile resolvedFourth = default;
-            while (!_channel.TrySyncReveal(
-                ZoneKind.Hand,
-                seat,
-                slot,
-                fourthTile,
-                RevealReason.MeldMaterial,
-                privateViewerSeat: null,
-                out resolvedFourth))
+            if (SyncReveal(ZoneKind.Hand, seat, slot, player.Hand[slot], RevealReason.MeldMaterial, privateViewerSeat: null) is ActionState waitFourth)
             {
-                yield return ActionState.WaitUntil(() => true);
+                yield return waitFourth;
             }
+
+            Tile resolvedFourth = _syncedTile;
 
             if (_robbingKong)
             {
-                ActionAnswerBox robbingBox = new();
-                IEnumerator<ActionState> askRob = AskRobbingKongResponse(seat, resolvedFourth, robbingBox);
-                while (askRob.MoveNext())
-                {
-                    yield return askRob.Current;
-                }
-
-                ActionAnswerPayload robAnswer = robbingBox.Value;
+                yield return ActionState.Run(AskRobbingKongResponse(seat, resolvedFourth));
+                ActionAnswerPayload robAnswer = _syncedAnswer;
                 if (robAnswer.Verb == CommandVerb.Win)
                 {
                     byte winnerSeat = robAnswer.Seat;
-                    IEnumerator<ActionState> revealWinner = RevealPlayerHandPublic(winnerSeat, RevealReason.Showdown);
-                    while (revealWinner.MoveNext())
-                    {
-                        yield return revealWinner.Current;
-                    }
-
+                    yield return ActionState.Run(RevealAllHandSlots(winnerSeat, RevealReason.Showdown, privateViewerSeat: null));
                     outcome.RobbingKongWon = true;
                     outcome.WinnerSeat = winnerSeat;
-                    CompleteRobbingKongWin(roundNo, bankerSeat, winnerSeat, seat, resolvedFourth, slot, dealerStreak);
+                    yield return ActionState.Run(CompleteRobbingKongWin(roundNo, bankerSeat, winnerSeat, seat, resolvedFourth, slot, dealerStreak));
                     yield break;
                 }
             }
@@ -569,22 +533,13 @@ public sealed partial class IsomorphicGameSession
             _scores.ApplyKong(seat, MeldKind.KongSupplement);
 
             int supplementSlot = player.Hand.Count - 1;
-            Tile supplement = player.Hand[supplementSlot];
             _lastDrawSource = DrawSource.KongSupplement;
-            Tile resolvedSupplement = default;
-            while (!_channel.TrySyncReveal(
-                ZoneKind.Hand,
-                seat,
-                supplementSlot,
-                supplement,
-                RevealReason.KongDraw,
-                privateViewerSeat: seat,
-                out resolvedSupplement))
+            if (SyncReveal(ZoneKind.Hand, seat, supplementSlot, player.Hand[supplementSlot], RevealReason.KongDraw, privateViewerSeat: seat) is ActionState waitDraw)
             {
-                yield return ActionState.WaitUntil(() => true);
+                yield return waitDraw;
             }
 
-            _presentation.OnDrew(seat, resolvedSupplement, (ushort)_state.Wall.Count);
+            _presentation.OnDrew(seat, _syncedTile, (ushort)_state.Wall.Count);
             yield break;
         }
 
@@ -592,46 +547,14 @@ public sealed partial class IsomorphicGameSession
         int[] concealedSlots = FindConcealedKongSlots(player, slot)
             ?? throw new InvalidOperationException($"座位 {seat} 在槽位 {slot} 无法构成暗杠或补杠。");
 
-        for (int index = 0; index < concealedSlots.Length; index++)
-        {
-            int handSlot = concealedSlots[index];
-            Tile material = player.Hand[handSlot];
-            while (!_channel.TrySyncReveal(
-                ZoneKind.Hand,
-                seat,
-                handSlot,
-                material,
-                RevealReason.MeldMaterial,
-                privateViewerSeat: null,
-                out _))
-            {
-                yield return ActionState.WaitUntil(() => true);
-            }
-        }
+        yield return ActionState.Run(RevealHandSlots(seat, concealedSlots, RevealReason.MeldMaterial));
 
         Meld concealedMeld = _state.DeclareMeld(seat, MeldKind.KongConcealed, concealedSlots, Meld.NoTargetSeat, null);
-        Tile concealedSupplement = _state.DrawFromTail(seat);
         _state.CurrentSeat = seat;
-
         _presentation.OnMeld(seat, MeldKind.KongConcealed, concealedMeld.Tiles, Meld.NoTargetSeat);
         _scores.ApplyKong(seat, MeldKind.KongConcealed);
 
-        int drawSlot = player.Hand.Count - 1;
-        _lastDrawSource = DrawSource.KongConcealed;
-        Tile resolvedConcealedDraw = default;
-        while (!_channel.TrySyncReveal(
-            ZoneKind.Hand,
-            seat,
-            drawSlot,
-            concealedSupplement,
-            RevealReason.KongDraw,
-            privateViewerSeat: seat,
-            out resolvedConcealedDraw))
-        {
-            yield return ActionState.WaitUntil(() => true);
-        }
-
-        _presentation.OnDrew(seat, resolvedConcealedDraw, (ushort)_state.Wall.Count);
+        yield return ActionState.Run(DrawAndReveal(seat, fromTail: true, RevealReason.KongDraw, DrawSource.KongConcealed));
     }
 
     /// <summary>响应窗口胜者提交碰或明杠：先公开揭示参与副露的手牌材料，再执行 Commit。</summary>
@@ -646,22 +569,7 @@ public sealed partial class IsomorphicGameSession
         int[] materialSlots = FindHandSlotsOfType(player, discard.Type.Id, required)
             ?? throw new InvalidOperationException($"响应窗口胜者座位 {winnerSeat} 缺少 {required} 张匹配手牌。");
 
-        for (int index = 0; index < materialSlots.Length; index++)
-        {
-            int handSlot = materialSlots[index];
-            Tile material = player.Hand[handSlot];
-            while (!_channel.TrySyncReveal(
-                ZoneKind.Hand,
-                winnerSeat,
-                handSlot,
-                material,
-                RevealReason.MeldMaterial,
-                privateViewerSeat: null,
-                out _))
-            {
-                yield return ActionState.WaitUntil(() => true);
-            }
-        }
+        yield return ActionState.Run(RevealHandSlots(winnerSeat, materialSlots, RevealReason.MeldMaterial));
 
         int meldsBefore = player.Melds.Count;
         var context = new SkillContext(_state, player, targetCard: discard, targetSeat: discarderSeat);
@@ -685,22 +593,13 @@ public sealed partial class IsomorphicGameSession
         {
             _scores.ApplyKong(winnerSeat, kind, discarderSeat);
             int supplementSlot = player.Hand.Count - 1;
-            Tile supplement = player.Hand[supplementSlot];
             _lastDrawSource = DrawSource.KongExposed;
-            Tile resolvedSupplement = default;
-            while (!_channel.TrySyncReveal(
-                ZoneKind.Hand,
-                winnerSeat,
-                supplementSlot,
-                supplement,
-                RevealReason.KongDraw,
-                privateViewerSeat: winnerSeat,
-                out resolvedSupplement))
+            if (SyncReveal(ZoneKind.Hand, winnerSeat, supplementSlot, player.Hand[supplementSlot], RevealReason.KongDraw, privateViewerSeat: winnerSeat) is ActionState waitDraw)
             {
-                yield return ActionState.WaitUntil(() => true);
+                yield return waitDraw;
             }
 
-            _presentation.OnDrew(winnerSeat, resolvedSupplement, (ushort)_state.Wall.Count);
+            _presentation.OnDrew(winnerSeat, _syncedTile, (ushort)_state.Wall.Count);
         }
         else
         {
@@ -708,28 +607,7 @@ public sealed partial class IsomorphicGameSession
         }
     }
 
-    /// <summary>公开揭示指定座位的全部手牌（胡牌摊牌或流局摊牌）。</summary>
-    private IEnumerator<ActionState> RevealPlayerHandPublic(byte seat, RevealReason reason)
-    {
-        PlayerState player = _state.Players[seat];
-        for (int slot = 0; slot < player.Hand.Count; slot++)
-        {
-            Tile tile = player.Hand[slot];
-            while (!_channel.TrySyncReveal(
-                ZoneKind.Hand,
-                seat,
-                slot,
-                tile,
-                reason,
-                privateViewerSeat: null,
-                out _))
-            {
-                yield return ActionState.WaitUntil(() => true);
-            }
-        }
-    }
-
-    private byte CompleteSelfDrawnWin(byte roundNo, byte bankerSeat, byte winnerSeat, byte dealerStreak)
+    private IEnumerator<ActionState> CompleteSelfDrawnWin(byte roundNo, byte bankerSeat, byte winnerSeat, byte dealerStreak)
     {
         PlayerState winner = _state.Players[winnerSeat];
         bool sevenPairs = _wins.IsSevenPairs(winner.Hand.Items, _joker);
@@ -768,10 +646,10 @@ public sealed partial class IsomorphicGameSession
             _scores.ApplySelfDrawn(winnerSeat, hasJoker, sevenPairs: false, kongUpFlower);
         }
 
-        return SettleWinTail(roundNo, bankerSeat, winnerSeat, dealerStreak);
+        yield return ActionState.Run(SettleWinTail(roundNo, bankerSeat, winnerSeat, dealerStreak));
     }
 
-    private byte CompleteRobbingKongWin(
+    private IEnumerator<ActionState> CompleteRobbingKongWin(
         byte roundNo,
         byte bankerSeat,
         byte winnerSeat,
@@ -795,10 +673,10 @@ public sealed partial class IsomorphicGameSession
         int basePer = BaseScorePer(hasJoker, sevenPairs);
         _scores.ApplyRobbingKong(winnerSeat, robbedSeat, basePer, sevenPairs);
 
-        return SettleWinTail(roundNo, bankerSeat, winnerSeat, dealerStreak);
+        yield return ActionState.Run(SettleWinTail(roundNo, bankerSeat, winnerSeat, dealerStreak));
     }
 
-    private byte SettleWinTail(byte roundNo, byte bankerSeat, byte winnerSeat, byte dealerStreak)
+    private IEnumerator<ActionState> SettleWinTail(byte roundNo, byte bankerSeat, byte winnerSeat, byte dealerStreak)
     {
         if (winnerSeat != bankerSeat && _followingBanker > 0)
         {
@@ -817,14 +695,12 @@ public sealed partial class IsomorphicGameSession
         if (_horseBonus > 0 && _state.TryRevealHorse(out Tile horse))
         {
             int horseSlot = _state.Revealed.Count - 1;
-            _channel.TrySyncReveal(
-                ZoneKind.Revealed,
-                ZoneId.PublicSeat,
-                horseSlot,
-                horse,
-                RevealReason.Horse,
-                privateViewerSeat: null,
-                out Tile resolvedHorse);
+            if (SyncReveal(ZoneKind.Revealed, ZoneId.PublicSeat, horseSlot, horse, RevealReason.Horse, privateViewerSeat: null) is ActionState waitHorse)
+            {
+                yield return waitHorse;
+            }
+
+            Tile resolvedHorse = _syncedTile;
             byte horseSeat = (byte)(resolvedHorse.Id % GameState.PlayerCount);
             _presentation.OnHorseRevealed(horseSeat, resolvedHorse);
             if (horseSeat == winnerSeat)
@@ -842,7 +718,7 @@ public sealed partial class IsomorphicGameSession
 
         _presentation.OnTilesRevealed(winnerSeat, _state.Players[winnerSeat].Hand.Items);
         _presentation.OnRoundEnded(result);
-        return result.WinnerSeat;
+        _settledNextBanker = result.WinnerSeat;
     }
 
     private void CompleteDrawRound(byte roundNo, byte bankerSeat)
@@ -866,6 +742,8 @@ public sealed partial class IsomorphicGameSession
 
         _presentation.OnRoundEnded(result);
     }
+
+    // ------------------------------------------------------------------ 校验与仲裁
 
     private bool TryValidateTurnCommand(
         byte seat,
@@ -991,9 +869,7 @@ public sealed partial class IsomorphicGameSession
         return false;
     }
 
-    /// <summary>
-    /// 弃牌响应仲裁：优先级（杠 &gt; 碰）→ 到达批次 arrivalTick 升序 → 座位号升序。
-    /// </summary>
+    /// <summary>弃牌响应仲裁：优先级（杠 &gt; 碰）→ 到达批次 arrivalTick 升序 → 座位号升序。</summary>
     private static ActionAnswerPayload ArbitrateDiscardResponse(
         long decisionId,
         bool[] waiting,
@@ -1042,13 +918,6 @@ public sealed partial class IsomorphicGameSession
             : new ActionAnswerPayload(decisionId, Meld.NoTargetSeat, CommandVerb.Pass, 0, authorityTick);
     }
 
-    /// <summary>
-    /// 解析自己回合杠的手牌槽位：
-    /// 1. 若显式提供 <paramref name="requestedCardId"/>，按物理牌 id 定位槽位；
-    /// 2. 否则若 <paramref name="requestedSlot"/> 指向合法补杠或暗杠牌，直接采用该显式槽位；
-    /// 3. 若显式指定了非零 <paramref name="requestedSlot"/> 但该槽位不可杠，拒绝（不静默替换）；
-    /// 4. 当未显式指定（slot==0 且 cardId==0）时，按「补杠（手牌升序）→ 暗杠（手牌升序）」解析。
-    /// </summary>
     private bool TryResolveSelfKongSlot(PlayerState player, int requestedSlot, ushort requestedCardId, out int resolvedSlot)
     {
         resolvedSlot = -1;
@@ -1093,7 +962,6 @@ public sealed partial class IsomorphicGameSession
             return false;
         }
 
-        // 未显式指定槽位（slot == 0）：先按槽位升序找补杠，再按槽位升序找暗杠。
         for (int slot = 0; slot < player.Hand.Count; slot++)
         {
             if (IsSupplementKongSlot(player, slot))
@@ -1335,11 +1203,6 @@ public sealed partial class IsomorphicGameSession
     }
 
     private bool IsJoker(Tile tile) => _jokerActive && tile.Type.Id == _joker.Id;
-
-    private sealed class ActionAnswerBox
-    {
-        public ActionAnswerPayload Value { get; set; }
-    }
 
     private sealed class SelfKongOutcome
     {

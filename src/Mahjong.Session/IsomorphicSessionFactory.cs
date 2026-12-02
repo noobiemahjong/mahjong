@@ -1,0 +1,166 @@
+using Mahjong.Core.Content;
+using Mahjong.Core.Content.Tables;
+using Mahjong.Core.Rules;
+using Mahjong.Session.Sync;
+
+namespace Mahjong.Session;
+
+/// <summary>
+/// 同构权威会话的组装根：将内容目录、查表、随机种子、六流中枢与四座 <see cref="IPlayerProxy"/>
+/// 装配成未启动的 <see cref="IsomorphicGameSession"/>。
+/// </summary>
+public static class IsomorphicSessionFactory
+{
+    /// <summary>
+    /// 创建同构权威会话；不调用 <see cref="IsomorphicGameSession.Start"/>。
+    /// 若未提供 <paramref name="proxies"/>，按 <paramref name="config"/> 自动为真人座装配
+    /// <see cref="LocalUiPlayerProxy"/>、为 Bot 座装配 <see cref="BotPlayerProxy"/>。
+    /// </summary>
+    public static IsomorphicGameSession CreateAuthority(
+        SessionConfig config,
+        ContentCatalog content,
+        TableCatalog tables,
+        ulong seed,
+        IReadOnlyList<IPlayerProxy>? proxies = null,
+        IPresentationSink? presentation = null,
+        string replayId = "")
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(tables);
+
+        var wins = new WinChecker(tables);
+        var rng = new Pcg32(seed);
+        var hub = new SyncStreamHub();
+        var channel = new AuthoritySyncChannel(hub);
+
+        IsomorphicGameSession? session = null;
+        IReadOnlyList<IPlayerProxy> resolvedProxies = proxies
+            ?? BuildDefaultProxies(config, content, wins, () => session is null ? 0 : session.CurrentStepTick);
+
+        session = new IsomorphicGameSession(
+            config,
+            content,
+            wins,
+            rng,
+            channel,
+            resolvedProxies,
+            presentation,
+            hub,
+            replayId);
+        return session;
+    }
+
+    /// <summary>创建单人同构权威会话（0 座真人，1–3 座 Bot）；不启动。</summary>
+    public static IsomorphicGameSession CreateSinglePlayer(
+        ContentCatalog content,
+        TableCatalog tables,
+        ulong seed,
+        int tickRate = 10,
+        IPlayerProxy? humanProxy = null,
+        IPresentationSink? presentation = null,
+        string replayId = "")
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(tables);
+
+        SessionConfig config = new(HumanSeat: 0, BotCount: 3, TickRate: tickRate);
+        if (humanProxy is null)
+        {
+            return CreateAuthority(config, content, tables, seed, proxies: null, presentation, replayId);
+        }
+
+        if (humanProxy.Seat != 0)
+        {
+            throw new ArgumentException("单人模式的真人代理必须绑定 0 号座位。", nameof(humanProxy));
+        }
+
+        var wins = new WinChecker(tables);
+        TileType joker = ResolveJoker(content);
+        var verifier = new CardAndSkillVerifier(wins, joker);
+        var rng = new Pcg32(seed);
+        var hub = new SyncStreamHub();
+        var channel = new AuthoritySyncChannel(hub);
+
+        IsomorphicGameSession? session = null;
+        Func<long> tickProvider = () => session is null ? 0 : session.CurrentStepTick;
+        IPlayerProxy[] proxies =
+        [
+            humanProxy,
+            new BotPlayerProxy(1, wins, verifier, tickRate, tickProvider, joker),
+            new BotPlayerProxy(2, wins, verifier, tickRate, tickProvider, joker),
+            new BotPlayerProxy(3, wins, verifier, tickRate, tickProvider, joker),
+        ];
+
+        session = new IsomorphicGameSession(
+            config,
+            content,
+            wins,
+            rng,
+            channel,
+            proxies,
+            presentation,
+            hub,
+            replayId);
+        return session;
+    }
+
+    /// <summary>创建四 Bot 同构权威会话；不启动。</summary>
+    public static IsomorphicGameSession CreateFourBots(
+        ContentCatalog content,
+        TableCatalog tables,
+        ulong seed,
+        int tickRate = 10,
+        IPresentationSink? presentation = null,
+        string replayId = "") =>
+        CreateAuthority(new SessionConfig(HumanSeat: null, BotCount: 4, TickRate: tickRate), content, tables, seed, proxies: null, presentation, replayId);
+
+    private static IPlayerProxy[] BuildDefaultProxies(
+        SessionConfig config,
+        ContentCatalog content,
+        IWinChecker wins,
+        Func<long> tickProvider)
+    {
+        TileType joker = ResolveJoker(content);
+        var verifier = new CardAndSkillVerifier(wins, joker);
+        bool[] humanSeats = ResolveHumanSeats(config);
+        IPlayerProxy[] proxies = new IPlayerProxy[GameState.PlayerCount];
+        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            proxies[seat] = humanSeats[seat]
+                ? new LocalUiPlayerProxy(seat, wins, joker)
+                : new BotPlayerProxy(seat, wins, verifier, config.TickRate, tickProvider, joker);
+        }
+
+        return proxies;
+    }
+
+    private static bool[] ResolveHumanSeats(SessionConfig config)
+    {
+        bool[] humanSeats = new bool[GameState.PlayerCount];
+        if (config.HumanSeats is null)
+        {
+            if (config.HumanSeat is byte single && single < GameState.PlayerCount)
+            {
+                humanSeats[single] = true;
+            }
+
+            return humanSeats;
+        }
+
+        foreach (byte seat in config.HumanSeats)
+        {
+            if (seat < GameState.PlayerCount)
+            {
+                humanSeats[seat] = true;
+            }
+        }
+
+        return humanSeats;
+    }
+
+    private static TileType ResolveJoker(ContentCatalog content) =>
+        content.Joker.Mode == JokerMode.FixedType && content.Joker.Type.HasValue
+            ? content.Joker.Type.GetValueOrDefault()
+            : default;
+}

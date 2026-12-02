@@ -203,6 +203,45 @@ public sealed class MirrorSyncChannel : ISyncChannel
     }
 
     /// <inheritdoc />
+    public bool TrySyncRevealWithSlot(
+        ZoneKind zone,
+        byte seat,
+        int authoritySlot,
+        Tile authorityTile,
+        RevealReason reason,
+        out int resolvedSlot,
+        out Tile resolvedTile)
+    {
+        if (_records.Count == 0)
+        {
+            resolvedSlot = -1;
+            resolvedTile = Tile.Unknown;
+            return false;
+        }
+
+        SyncRecord head = _records.Peek();
+        if (head.Kind != SyncKind.CardReveal)
+        {
+            throw new SyncStreamMismatchException(
+                $"期望同步原语 {SyncKind.CardReveal}(Zone={zone}, Seat={seat}, Reason={reason})，实际队头为 {head.Kind}（Seq={head.Seq}）。");
+        }
+
+        CardRevealPayload reveal = head.CardReveal;
+        if (reveal.Zone != zone || reveal.Seat != seat || reveal.Reason != reason)
+        {
+            throw new SyncStreamMismatchException(
+                $"CardReveal 队头不匹配：期望 (Zone={zone}, Seat={seat}, Reason={reason})，实际 (Zone={reveal.Zone}, Seat={reveal.Seat}, Reason={reveal.Reason})（Seq={head.Seq}）。");
+        }
+
+        Tile resolved = ResolveTile(reveal.TileId, head.Seq);
+        _records.Dequeue();
+        AdvanceAppliedState(head.Seq, authorityTick: null);
+        resolvedSlot = reveal.Slot;
+        resolvedTile = resolved;
+        return true;
+    }
+
+    /// <inheritdoc />
     public bool TrySyncAnswer(long decisionId, in ActionAnswerPayload? authorityAnswer, out ActionAnswerPayload resolvedAnswer)
     {
         if (_records.Count == 0)

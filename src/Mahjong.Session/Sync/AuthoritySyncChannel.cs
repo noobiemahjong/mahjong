@@ -91,6 +91,21 @@ public sealed class AuthoritySyncChannel : ISyncChannel
     }
 
     /// <inheritdoc />
+    public bool TrySyncRevealWithSlot(
+        ZoneKind zone,
+        byte seat,
+        int authoritySlot,
+        Tile authorityTile,
+        RevealReason reason,
+        out int resolvedSlot,
+        out Tile resolvedTile)
+    {
+        TrySyncReveal(zone, seat, authoritySlot, authorityTile, reason, privateViewerSeat: null, out resolvedTile);
+        resolvedSlot = authoritySlot;
+        return true;
+    }
+
+    /// <inheritdoc />
     public bool TrySyncAnswer(long decisionId, in ActionAnswerPayload? authorityAnswer, out ActionAnswerPayload resolvedAnswer)
     {
         if (authorityAnswer is not ActionAnswerPayload answer)

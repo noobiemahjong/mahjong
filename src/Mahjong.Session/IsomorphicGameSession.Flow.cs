@@ -12,9 +12,13 @@ namespace Mahjong.Session;
 public sealed partial class IsomorphicGameSession
 {
     private long _syncedValue;
+    private int _syncedSlot;
     private Tile _syncedTile;
     private ActionAnswerPayload _syncedAnswer;
     private byte _settledNextBanker;
+
+    /// <summary>权威端取调度器逻辑 tick；镜像端取同步通道最近消费的权威逻辑 tick，绝不依赖本地步数。</summary>
+    private long LogicalTick => _channel.IsAuthority ? _scheduler.Tick : _channel.CurrentAuthorityTick;
 
     private IEnumerator<ActionState> RunGameLoop()
     {
@@ -25,13 +29,15 @@ public sealed partial class IsomorphicGameSession
         {
             if (roundNo == 1)
             {
-                long authorityBanker = _rng.NextUInt() % GameState.PlayerCount;
+                long authorityBanker = _channel.IsAuthority
+                    ? _rng!.NextUInt() % GameState.PlayerCount
+                    : 0;
                 yield return SyncValue(SyncTag.Banker, authorityBanker);
                 bankerSeat = (byte)_syncedValue;
             }
 
             _state.RoundNo = roundNo;
-            _state.Deal(_rng, bankerSeat);
+            DealRound(bankerSeat);
             _presentation.OnRoundStarted(roundNo, bankerSeat, (ushort)_state.Wall.Count, dealerStreak);
 
             // 发牌私有揭示：四座各自 13 张，仅对目标座位与全景流可见。
@@ -42,7 +48,7 @@ public sealed partial class IsomorphicGameSession
             }
 
             byte seat = bankerSeat;
-            _presentation.OnTurnStarted(seat, _scheduler.Tick + _config.TurnTimeoutTicks);
+            _presentation.OnTurnStarted(seat, LogicalTick + _config.TurnTimeoutTicks);
             yield return ActionState.Run(DrawAndReveal(seat, fromTail: false, RevealReason.Draw, DrawSource.Normal));
             bool hasDrawn = true;
 
@@ -116,20 +122,37 @@ public sealed partial class IsomorphicGameSession
 
                 _state.CurrentSeat = nextSeat;
                 seat = nextSeat;
-                _presentation.OnTurnStarted(seat, _scheduler.Tick + _config.TurnTimeoutTicks);
+                _presentation.OnTurnStarted(seat, LogicalTick + _config.TurnTimeoutTicks);
                 yield return ActionState.Run(DrawAndReveal(seat, fromTail: false, RevealReason.Draw, DrawSource.Normal));
                 hasDrawn = true;
             }
         }
 
         short[] totals = CopyScores(_scores.TotalScores);
-        MarkAllSeatsOffline();
+        if (_channel.IsAuthority)
+        {
+            MarkAllSeatsOffline();
+        }
+
         _presentation.OnGameEnded(totals, RoundRanking.Rank(totals), _replayId);
         _gameOver = true;
         yield return ActionState.Complete();
     }
 
     // ------------------------------------------------------------------ 同步原语（就绪时同拍继续，未就绪自动挂起）
+
+    /// <summary>允许不对称点 ①（RNG 与洗牌）：权威端洗牌发真牌，镜像端发未知占位牌。</summary>
+    private void DealRound(byte bankerSeat)
+    {
+        if (_channel.IsAuthority)
+        {
+            _state.Deal(_rng!, bankerSeat);
+        }
+        else
+        {
+            _state.DealUnknown(bankerSeat);
+        }
+    }
 
     private ActionState SyncValue(SyncTag tag, long authorityValue) =>
         ActionState.WaitUntil(() => _channel.TrySyncValue(tag, authorityValue, out _syncedValue));
@@ -142,10 +165,56 @@ public sealed partial class IsomorphicGameSession
         RevealReason reason,
         byte? privateViewerSeat) =>
         ActionState.WaitUntil(() =>
-            _channel.TrySyncReveal(zone, seat, slot, authorityTile, reason, privateViewerSeat, out _syncedTile));
+        {
+            if (!_channel.TrySyncReveal(zone, seat, slot, authorityTile, reason, privateViewerSeat, out _syncedTile))
+            {
+                return false;
+            }
+
+            if (!_syncedTile.IsUnknown)
+            {
+                ResolveZone(zone, seat).RevealAt(slot, _syncedTile);
+            }
+
+            return true;
+        });
+
+    private ActionState SyncRevealWithSlot(
+        ZoneKind zone,
+        byte seat,
+        int authoritySlot,
+        Tile authorityTile,
+        RevealReason reason) =>
+        ActionState.WaitUntil(() =>
+        {
+            if (!_channel.TrySyncRevealWithSlot(zone, seat, authoritySlot, authorityTile, reason, out _syncedSlot, out _syncedTile))
+            {
+                return false;
+            }
+
+            ResolveZone(zone, seat).RevealAt(_syncedSlot, _syncedTile);
+            return true;
+        });
 
     private ActionState SyncAnswer(long decisionId, ActionAnswerPayload? authorityAnswer) =>
         ActionState.WaitUntil(() => _channel.TrySyncAnswer(decisionId, authorityAnswer, out _syncedAnswer));
+
+    private void RecordDecisionTrace(long decisionId, DecisionKind kind) =>
+        _traceRecorder?.Record(new DecisionTraceEntry(
+            decisionId,
+            kind,
+            _syncedAnswer.Verb,
+            _syncedAnswer.Seat,
+            _state.RoundNo));
+
+    private TileZone ResolveZone(ZoneKind zone, byte seat) => zone switch
+    {
+        ZoneKind.Hand => _state.Players[seat].Hand,
+        ZoneKind.Discard => _state.Players[seat].Discards,
+        ZoneKind.Revealed => _state.Revealed,
+        ZoneKind.Wall => _state.Wall,
+        _ => throw new ArgumentOutOfRangeException(nameof(zone), zone, "不支持揭示目标牌区。"),
+    };
 
     // ------------------------------------------------------------------ 高频业务子步骤
 
@@ -170,27 +239,16 @@ public sealed partial class IsomorphicGameSession
         }
     }
 
-    /// <summary>按给定槽位列表公开揭示手牌材料（暗杠、碰、明杠）。</summary>
-    private IEnumerator<ActionState> RevealHandSlots(byte seat, int[] slots, RevealReason reason)
-    {
-        PlayerState player = _state.Players[seat];
-        for (int index = 0; index < slots.Length; index++)
-        {
-            int handSlot = slots[index];
-            yield return SyncReveal(ZoneKind.Hand, seat, handSlot, player.Hand[handSlot], reason, privateViewerSeat: null);
-        }
-    }
-
     // ------------------------------------------------------------------ 决策点子步骤
 
     /// <summary>
     /// 单一回合决策点：合并自摸/七对、暗杠/补杠与出牌为 <see cref="DecisionKind.TurnAction"/>。
-    /// 到达 <c>deadlineTick</c> 时按手牌槽位升序选第一张合法牌自动出牌。
+    /// 权威端在 <c>deadlineTick</c> 按手牌槽位升序自动出牌；镜像端绝不本地超时，仅消费权威答案。
     /// </summary>
     private IEnumerator<ActionState> AskTurnAction(byte seat, bool allowWinAndKong)
     {
         long decisionId = ++_decisionId;
-        long startTick = _scheduler.Tick;
+        long startTick = LogicalTick;
         long deadlineTick = startTick + _config.TurnTimeoutTicks;
         DecisionContext context = new(decisionId, DecisionKind.TurnAction, startTick, deadlineTick, TargetTile: null);
 
@@ -201,241 +259,294 @@ public sealed partial class IsomorphicGameSession
 
         _activeProxies[seat].BeginDecision(in context, _state, _verifier);
 
-        ActionAnswerPayload decided;
-        while (true)
+        ActionAnswerPayload? authorityAnswer = null;
+        if (_channel.IsAuthority)
         {
-            if (_activeProxies[seat].TryPollSubmission(decisionId, out GameCommand cmd)
-                && TryValidateTurnCommand(seat, allowWinAndKong, cmd, out CommandVerb verb, out ushort slot))
+            while (true)
             {
-                decided = new ActionAnswerPayload(decisionId, seat, verb, slot, _scheduler.Tick);
-                break;
-            }
+                if (_activeProxies[seat].TryPollSubmission(decisionId, out GameCommand cmd)
+                    && TryValidateTurnCommand(seat, allowWinAndKong, cmd, out CommandVerb verb, out ushort slot))
+                {
+                    authorityAnswer = new ActionAnswerPayload(decisionId, seat, verb, slot, _scheduler.Tick);
+                    break;
+                }
 
-            if (_scheduler.Tick >= active.Context.DeadlineTick)
-            {
-                int autoSlot = FindAutoDiscardSlot(_state.Players[seat]);
-                decided = new ActionAnswerPayload(decisionId, seat, CommandVerb.Discard, (ushort)autoSlot, _scheduler.Tick);
-                break;
-            }
+                if (_scheduler.Tick >= active.Context.DeadlineTick)
+                {
+                    int autoSlot = FindAutoDiscardSlot(_state.Players[seat]);
+                    authorityAnswer = new ActionAnswerPayload(decisionId, seat, CommandVerb.Discard, (ushort)autoSlot, _scheduler.Tick);
+                    break;
+                }
 
-            yield return ActionState.WaitTicks(1);
+                yield return ActionState.WaitTicks(1);
+            }
         }
 
+        yield return SyncAnswer(decisionId, authorityAnswer);
         _activeDecision = null;
         _activeProxies[seat].EndDecision(decisionId);
-        yield return SyncAnswer(decisionId, decided);
+        RecordDecisionTrace(decisionId, DecisionKind.TurnAction);
     }
 
     /// <summary>
-    /// 弃牌并发响应点（恒开窗 + 服务端隐式自动 Pass）：无候选时当拍 0 额外 tick 直出 Pass；
-    /// 有候选时等待候选提交或超时，按「杠 &gt; 碰 → arrivalSeq → 座位升序」裁决。
+    /// 弃牌并发响应点（恒开窗 + 服务端隐式自动 Pass）：
+    /// 权威端无候选时当拍 0 额外 tick 直出 Pass，有候选时轮询并按「杠 &gt; 碰 → arrivalSeq → 座位升序」裁决；
+    /// 镜像端仅通知本座代理本地预校验并等待权威答案，绝不本地超时。
     /// </summary>
     private IEnumerator<ActionState> AskDiscardResponse(byte discarderSeat, Tile discard)
     {
         long decisionId = ++_decisionId;
-        long startTick = _scheduler.Tick;
+        long startTick = LogicalTick;
         long deadlineTick = startTick + _config.ResponseTimeoutTicks;
         DecisionContext context = new(decisionId, DecisionKind.DiscardResponse, startTick, deadlineTick, discard);
 
-        bool[] canPong = new bool[GameState.PlayerCount];
-        bool[] canKong = new bool[GameState.PlayerCount];
-        bool[] waiting = new bool[GameState.PlayerCount];
-        int waitingCount = 0;
+        bool[] notifiedSeats = new bool[GameState.PlayerCount];
+        ActionAnswerPayload? authorityAnswer = null;
 
-        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        if (_channel.IsAuthority)
         {
-            if (seat == discarderSeat)
-            {
-                continue;
-            }
-
-            PlayerState candidate = _state.Players[seat];
-            canPong[seat] = _verifier.Verify(_state, candidate, SkillId.Pong, card: null, targetCard: discard);
-            canKong[seat] = _verifier.Verify(_state, candidate, SkillId.Kong, card: null, targetCard: discard);
-            if (canPong[seat] || canKong[seat])
-            {
-                waiting[seat] = true;
-                waitingCount++;
-            }
-        }
-
-        ActionAnswerPayload decided;
-        if (waitingCount == 0)
-        {
-            decided = new ActionAnswerPayload(decisionId, Meld.NoTargetSeat, CommandVerb.Pass, 0, _scheduler.Tick);
-        }
-        else
-        {
-            ActiveDecisionState active = new(context, waiting);
-            _activeDecision = active;
+            bool[] canPong = new bool[GameState.PlayerCount];
+            bool[] canKong = new bool[GameState.PlayerCount];
+            int waitingCount = 0;
 
             for (byte seat = 0; seat < GameState.PlayerCount; seat++)
             {
-                if (waiting[seat])
+                if (seat == discarderSeat)
+                {
+                    continue;
+                }
+
+                PlayerState candidate = _state.Players[seat];
+                canPong[seat] = _verifier.Verify(_state, candidate, SkillId.Pong, card: null, targetCard: discard);
+                canKong[seat] = _verifier.Verify(_state, candidate, SkillId.Kong, card: null, targetCard: discard);
+                if (canPong[seat] || canKong[seat])
+                {
+                    notifiedSeats[seat] = true;
+                    waitingCount++;
+                }
+            }
+
+            if (waitingCount == 0)
+            {
+                authorityAnswer = new ActionAnswerPayload(decisionId, Meld.NoTargetSeat, CommandVerb.Pass, 0, _scheduler.Tick);
+            }
+            else
+            {
+                ActiveDecisionState active = new(context, notifiedSeats);
+                _activeDecision = active;
+
+                for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+                {
+                    if (notifiedSeats[seat])
+                    {
+                        _activeProxies[seat].BeginDecision(in context, _state, _verifier);
+                    }
+                }
+
+                bool[] answered = new bool[GameState.PlayerCount];
+                CommandVerb[] verbs = new CommandVerb[GameState.PlayerCount];
+                long[] arrivalTicks = new long[GameState.PlayerCount];
+                int answeredCount = 0;
+
+                while (true)
+                {
+                    for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+                    {
+                        if (!notifiedSeats[seat] || answered[seat])
+                        {
+                            continue;
+                        }
+
+                        if (_activeProxies[seat].TryPollSubmission(decisionId, out GameCommand cmd)
+                            && TryValidateDiscardResponseCommand(seat, canPong[seat], canKong[seat], cmd, out CommandVerb verb))
+                        {
+                            answered[seat] = true;
+                            active.MarkAnswered(seat);
+                            verbs[seat] = verb;
+                            arrivalTicks[seat] = _scheduler.Tick;
+                            answeredCount++;
+                        }
+                    }
+
+                    if (answeredCount == waitingCount || _scheduler.Tick >= active.Context.DeadlineTick)
+                    {
+                        break;
+                    }
+
+                    yield return ActionState.WaitTicks(1);
+                }
+
+                authorityAnswer = ArbitrateDiscardResponse(decisionId, notifiedSeats, answered, verbs, arrivalTicks, _scheduler.Tick);
+            }
+        }
+        else
+        {
+            for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+            {
+                if (seat != discarderSeat)
+                {
+                    notifiedSeats[seat] = true;
+                }
+            }
+
+            _activeDecision = new ActiveDecisionState(context, notifiedSeats);
+            for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+            {
+                if (notifiedSeats[seat])
                 {
                     _activeProxies[seat].BeginDecision(in context, _state, _verifier);
                 }
             }
-
-            bool[] answered = new bool[GameState.PlayerCount];
-            CommandVerb[] verbs = new CommandVerb[GameState.PlayerCount];
-            long[] arrivalTicks = new long[GameState.PlayerCount];
-            int answeredCount = 0;
-
-            while (true)
-            {
-                for (byte seat = 0; seat < GameState.PlayerCount; seat++)
-                {
-                    if (!waiting[seat] || answered[seat])
-                    {
-                        continue;
-                    }
-
-                    if (_activeProxies[seat].TryPollSubmission(decisionId, out GameCommand cmd)
-                        && TryValidateDiscardResponseCommand(seat, canPong[seat], canKong[seat], cmd, out CommandVerb verb))
-                    {
-                        answered[seat] = true;
-                        active.MarkAnswered(seat);
-                        verbs[seat] = verb;
-                        arrivalTicks[seat] = _scheduler.Tick;
-                        answeredCount++;
-                    }
-                }
-
-                if (answeredCount == waitingCount || _scheduler.Tick >= active.Context.DeadlineTick)
-                {
-                    break;
-                }
-
-                yield return ActionState.WaitTicks(1);
-            }
-
-            _activeDecision = null;
-            for (byte seat = 0; seat < GameState.PlayerCount; seat++)
-            {
-                if (waiting[seat])
-                {
-                    _activeProxies[seat].EndDecision(decisionId);
-                }
-            }
-
-            decided = ArbitrateDiscardResponse(decisionId, waiting, answered, verbs, arrivalTicks, _scheduler.Tick);
         }
 
-        yield return SyncAnswer(decisionId, decided);
+        yield return SyncAnswer(decisionId, authorityAnswer);
+        _activeDecision = null;
+        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            if (notifiedSeats[seat])
+            {
+                _activeProxies[seat].EndDecision(decisionId);
+            }
+        }
+
+        RecordDecisionTrace(decisionId, DecisionKind.DiscardResponse);
     }
 
     /// <summary>
-    /// 补杠抢杠并发响应点（恒开窗 + 服务端隐式自动 Pass）：无候选时当拍 0 额外 tick 直出 Pass；
-    /// 有候选时等待候选提交或超时，已提交 Win 中座位号最小者胜出。
+    /// 补杠抢杠并发响应点（恒开窗 + 服务端隐式自动 Pass）：
+    /// 权威端无候选时当拍 0 额外 tick 直出 Pass，有候选时等待提交或超时，已提交 Win 中座位号最小者胜出；
+    /// 镜像端仅通知本座代理并等待权威答案，绝不本地超时。
     /// </summary>
     private IEnumerator<ActionState> AskRobbingKongResponse(byte kongSeat, Tile fourthTile)
     {
         long decisionId = ++_decisionId;
-        long startTick = _scheduler.Tick;
+        long startTick = LogicalTick;
         long deadlineTick = startTick + _config.ResponseTimeoutTicks;
         DecisionContext context = new(decisionId, DecisionKind.RobbingKongResponse, startTick, deadlineTick, fourthTile);
 
-        bool[] waiting = new bool[GameState.PlayerCount];
-        int waitingCount = 0;
+        bool[] notifiedSeats = new bool[GameState.PlayerCount];
+        ActionAnswerPayload? authorityAnswer = null;
 
-        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        if (_channel.IsAuthority)
         {
-            if (seat == kongSeat)
+            int waitingCount = 0;
+            for (byte seat = 0; seat < GameState.PlayerCount; seat++)
             {
-                continue;
+                if (seat == kongSeat)
+                {
+                    continue;
+                }
+
+                if (CanRobbingKongWin(_state.Players[seat], fourthTile))
+                {
+                    notifiedSeats[seat] = true;
+                    waitingCount++;
+                }
             }
 
-            if (CanRobbingKongWin(_state.Players[seat], fourthTile))
+            if (waitingCount == 0)
             {
-                waiting[seat] = true;
-                waitingCount++;
+                authorityAnswer = new ActionAnswerPayload(decisionId, Meld.NoTargetSeat, CommandVerb.Pass, 0, _scheduler.Tick);
             }
-        }
+            else
+            {
+                ActiveDecisionState active = new(context, notifiedSeats);
+                _activeDecision = active;
 
-        ActionAnswerPayload decided;
-        if (waitingCount == 0)
-        {
-            decided = new ActionAnswerPayload(decisionId, Meld.NoTargetSeat, CommandVerb.Pass, 0, _scheduler.Tick);
+                for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+                {
+                    if (notifiedSeats[seat])
+                    {
+                        _activeProxies[seat].BeginDecision(in context, _state, _verifier);
+                    }
+                }
+
+                bool[] answered = new bool[GameState.PlayerCount];
+                CommandVerb[] verbs = new CommandVerb[GameState.PlayerCount];
+                int answeredCount = 0;
+
+                while (true)
+                {
+                    for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+                    {
+                        if (!notifiedSeats[seat] || answered[seat])
+                        {
+                            continue;
+                        }
+
+                        if (_activeProxies[seat].TryPollSubmission(decisionId, out GameCommand cmd)
+                            && TryValidateRobbingKongCommand(seat, cmd, out CommandVerb verb))
+                        {
+                            answered[seat] = true;
+                            active.MarkAnswered(seat);
+                            verbs[seat] = verb;
+                            answeredCount++;
+                        }
+                    }
+
+                    if (answeredCount == waitingCount || _scheduler.Tick >= active.Context.DeadlineTick)
+                    {
+                        break;
+                    }
+
+                    yield return ActionState.WaitTicks(1);
+                }
+
+                byte winnerSeat = Meld.NoTargetSeat;
+                for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+                {
+                    if (notifiedSeats[seat] && answered[seat] && verbs[seat] == CommandVerb.Win)
+                    {
+                        winnerSeat = seat;
+                        break;
+                    }
+                }
+
+                authorityAnswer = winnerSeat != Meld.NoTargetSeat
+                    ? new ActionAnswerPayload(decisionId, winnerSeat, CommandVerb.Win, 0, _scheduler.Tick)
+                    : new ActionAnswerPayload(decisionId, Meld.NoTargetSeat, CommandVerb.Pass, 0, _scheduler.Tick);
+            }
         }
         else
         {
-            ActiveDecisionState active = new(context, waiting);
-            _activeDecision = active;
-
             for (byte seat = 0; seat < GameState.PlayerCount; seat++)
             {
-                if (waiting[seat])
+                if (seat != kongSeat)
+                {
+                    notifiedSeats[seat] = true;
+                }
+            }
+
+            _activeDecision = new ActiveDecisionState(context, notifiedSeats);
+            for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+            {
+                if (notifiedSeats[seat])
                 {
                     _activeProxies[seat].BeginDecision(in context, _state, _verifier);
                 }
             }
-
-            bool[] answered = new bool[GameState.PlayerCount];
-            CommandVerb[] verbs = new CommandVerb[GameState.PlayerCount];
-            int answeredCount = 0;
-
-            while (true)
-            {
-                for (byte seat = 0; seat < GameState.PlayerCount; seat++)
-                {
-                    if (!waiting[seat] || answered[seat])
-                    {
-                        continue;
-                    }
-
-                    if (_activeProxies[seat].TryPollSubmission(decisionId, out GameCommand cmd)
-                        && TryValidateRobbingKongCommand(seat, cmd, out CommandVerb verb))
-                    {
-                        answered[seat] = true;
-                        active.MarkAnswered(seat);
-                        verbs[seat] = verb;
-                        answeredCount++;
-                    }
-                }
-
-                if (answeredCount == waitingCount || _scheduler.Tick >= active.Context.DeadlineTick)
-                {
-                    break;
-                }
-
-                yield return ActionState.WaitTicks(1);
-            }
-
-            _activeDecision = null;
-            for (byte seat = 0; seat < GameState.PlayerCount; seat++)
-            {
-                if (waiting[seat])
-                {
-                    _activeProxies[seat].EndDecision(decisionId);
-                }
-            }
-
-            byte winnerSeat = Meld.NoTargetSeat;
-            for (byte seat = 0; seat < GameState.PlayerCount; seat++)
-            {
-                if (waiting[seat] && answered[seat] && verbs[seat] == CommandVerb.Win)
-                {
-                    winnerSeat = seat;
-                    break;
-                }
-            }
-
-            decided = winnerSeat != Meld.NoTargetSeat
-                ? new ActionAnswerPayload(decisionId, winnerSeat, CommandVerb.Win, 0, _scheduler.Tick)
-                : new ActionAnswerPayload(decisionId, Meld.NoTargetSeat, CommandVerb.Pass, 0, _scheduler.Tick);
         }
 
-        yield return SyncAnswer(decisionId, decided);
+        yield return SyncAnswer(decisionId, authorityAnswer);
+        _activeDecision = null;
+        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            if (notifiedSeats[seat])
+            {
+                _activeProxies[seat].EndDecision(decisionId);
+            }
+        }
+
+        RecordDecisionTrace(decisionId, DecisionKind.RobbingKongResponse);
     }
 
     // ------------------------------------------------------------------ 副露与结算子步骤
 
     /// <summary>
     /// 执行自己回合的杠（补杠或暗杠）：
-    /// 补杠先按显式 <paramref name="answerSlot"/> 公开揭示第 4 张牌并进入抢杠响应点，
-    /// 未被抢杠时调 <see cref="KongSkill.CommitSupplementAt"/> 显式升级对应碰并私密揭示补牌；
-    /// 暗杠先公开揭示 4 张手牌再声明暗杠并私密揭示补牌。
+    /// 先按 <paramref name="answerSlot"/> 公开揭示锚点槽位，使全部镜像基于公开副露区分补杠与暗杠；
+    /// 补杠进入抢杠响应点后调 <see cref="KongSkill.CommitSupplementAt"/> 显式升级对应碰并私密揭示补牌；
+    /// 暗杠通过 <see cref="SyncRevealWithSlot"/> 公开揭示其余 3 张手牌后声明暗杠并私密揭示补牌。
     /// </summary>
     private IEnumerator<ActionState> ExecuteSelfKong(
         byte seat,
@@ -448,14 +559,14 @@ public sealed partial class IsomorphicGameSession
         PlayerState player = _state.Players[seat];
         int slot = answerSlot;
 
+        yield return SyncReveal(ZoneKind.Hand, seat, slot, player.Hand[slot], RevealReason.MeldMaterial, privateViewerSeat: null);
+        Tile resolvedAnchor = _syncedTile;
+
         if (IsSupplementKongSlot(player, slot))
         {
-            yield return SyncReveal(ZoneKind.Hand, seat, slot, player.Hand[slot], RevealReason.MeldMaterial, privateViewerSeat: null);
-            Tile resolvedFourth = _syncedTile;
-
             if (_robbingKong)
             {
-                yield return ActionState.Run(AskRobbingKongResponse(seat, resolvedFourth));
+                yield return ActionState.Run(AskRobbingKongResponse(seat, resolvedAnchor));
                 ActionAnswerPayload robAnswer = _syncedAnswer;
                 if (robAnswer.Verb == CommandVerb.Win)
                 {
@@ -463,7 +574,7 @@ public sealed partial class IsomorphicGameSession
                     yield return ActionState.Run(RevealAllHandSlots(winnerSeat, RevealReason.Showdown, privateViewerSeat: null));
                     outcome.RobbingKongWon = true;
                     outcome.WinnerSeat = winnerSeat;
-                    yield return ActionState.Run(CompleteRobbingKongWin(roundNo, bankerSeat, winnerSeat, seat, resolvedFourth, slot, dealerStreak));
+                    yield return ActionState.Run(CompleteRobbingKongWin(roundNo, bankerSeat, winnerSeat, seat, resolvedAnchor, slot, dealerStreak));
                     yield break;
                 }
             }
@@ -482,12 +593,34 @@ public sealed partial class IsomorphicGameSession
             yield break;
         }
 
-        // 暗杠：定位 4 张同牌种手牌槽位，先公开揭示再声明暗杠并私密揭示补牌
-        int[] concealedSlots = FindConcealedKongSlots(player, slot)
-            ?? throw new InvalidOperationException($"座位 {seat} 在槽位 {slot} 无法构成暗杠或补杠。");
+        // 暗杠：锚点槽位已揭示，公开揭示其余 3 张同牌种手牌槽位，再声明暗杠并私密揭示补牌。
+        int[]? remainingAuthoritySlots = null;
+        if (_channel.IsAuthority)
+        {
+            int[] fullSlots = FindConcealedKongSlots(player, slot)
+                ?? throw new InvalidOperationException($"座位 {seat} 在槽位 {slot} 无法构成暗杠或补杠。");
+            remainingAuthoritySlots = new int[3];
+            int pos = 0;
+            for (int index = 0; index < fullSlots.Length; index++)
+            {
+                if (fullSlots[index] != slot)
+                {
+                    remainingAuthoritySlots[pos++] = fullSlots[index];
+                }
+            }
+        }
 
-        yield return ActionState.Run(RevealHandSlots(seat, concealedSlots, RevealReason.MeldMaterial));
+        int[] concealedSlots = new int[4];
+        concealedSlots[0] = slot;
+        for (int index = 0; index < 3; index++)
+        {
+            int authoritySlot = remainingAuthoritySlots is not null ? remainingAuthoritySlots[index] : 0;
+            Tile authorityTile = remainingAuthoritySlots is not null ? player.Hand[authoritySlot] : Tile.Unknown;
+            yield return SyncRevealWithSlot(ZoneKind.Hand, seat, authoritySlot, authorityTile, RevealReason.MeldMaterial);
+            concealedSlots[index + 1] = _syncedSlot;
+        }
 
+        Array.Sort(concealedSlots);
         Meld concealedMeld = _state.DeclareMeld(seat, MeldKind.KongConcealed, concealedSlots, Meld.NoTargetSeat, null);
         _state.CurrentSeat = seat;
         _presentation.OnMeld(seat, MeldKind.KongConcealed, concealedMeld.Tiles, Meld.NoTargetSeat);
@@ -496,7 +629,7 @@ public sealed partial class IsomorphicGameSession
         yield return ActionState.Run(DrawAndReveal(seat, fromTail: true, RevealReason.KongDraw, DrawSource.KongConcealed));
     }
 
-    /// <summary>响应窗口胜者提交碰或明杠：先公开揭示参与副露的手牌材料，再执行 Commit。</summary>
+    /// <summary>响应窗口胜者提交碰或明杠：先通过 <see cref="SyncRevealWithSlot"/> 公开揭示参与副露的手牌材料，再执行 Commit。</summary>
     private IEnumerator<ActionState> CommitResponseSkill(
         byte winnerSeat,
         SkillId skill,
@@ -505,10 +638,17 @@ public sealed partial class IsomorphicGameSession
     {
         PlayerState player = _state.Players[winnerSeat];
         int required = skill == SkillId.Kong ? 3 : 2;
-        int[] materialSlots = FindHandSlotsOfType(player, discard.Type.Id, required)
-            ?? throw new InvalidOperationException($"响应窗口胜者座位 {winnerSeat} 缺少 {required} 张匹配手牌。");
+        int[]? authoritySlots = _channel.IsAuthority
+            ? FindHandSlotsOfType(player, discard.Type.Id, required)
+                ?? throw new InvalidOperationException($"响应窗口胜者座位 {winnerSeat} 缺少 {required} 张匹配手牌。")
+            : null;
 
-        yield return ActionState.Run(RevealHandSlots(winnerSeat, materialSlots, RevealReason.MeldMaterial));
+        for (int index = 0; index < required; index++)
+        {
+            int authoritySlot = authoritySlots is not null ? authoritySlots[index] : 0;
+            Tile authorityTile = authoritySlots is not null ? player.Hand[authoritySlot] : Tile.Unknown;
+            yield return SyncRevealWithSlot(ZoneKind.Hand, winnerSeat, authoritySlot, authorityTile, RevealReason.MeldMaterial);
+        }
 
         int meldsBefore = player.Melds.Count;
         var context = new SkillContext(_state, player, targetCard: discard, targetSeat: discarderSeat);
@@ -864,9 +1004,15 @@ public sealed partial class IsomorphicGameSession
             {
                 if (hand[slot].Id == requestedCardId)
                 {
-                    if (IsSupplementKongSlot(player, slot) || FindConcealedKongSlots(player, slot) is not null)
+                    if (IsSupplementKongSlot(player, slot))
                     {
                         resolvedSlot = slot;
+                        return true;
+                    }
+
+                    if (FindConcealedKongSlots(player, slot) is int[] concealedByCard)
+                    {
+                        resolvedSlot = concealedByCard[0];
                         return true;
                     }
 
@@ -882,9 +1028,15 @@ public sealed partial class IsomorphicGameSession
             return false;
         }
 
-        if (IsSupplementKongSlot(player, requestedSlot) || FindConcealedKongSlots(player, requestedSlot) is not null)
+        if (IsSupplementKongSlot(player, requestedSlot))
         {
             resolvedSlot = requestedSlot;
+            return true;
+        }
+
+        if (FindConcealedKongSlots(player, requestedSlot) is int[] concealedBySlot)
+        {
+            resolvedSlot = concealedBySlot[0];
             return true;
         }
 
@@ -904,9 +1056,9 @@ public sealed partial class IsomorphicGameSession
 
         for (int slot = 0; slot < player.Hand.Count; slot++)
         {
-            if (FindConcealedKongSlots(player, slot) is not null)
+            if (FindConcealedKongSlots(player, slot) is int[] concealedScan)
             {
-                resolvedSlot = slot;
+                resolvedSlot = concealedScan[0];
                 return true;
             }
         }

@@ -23,7 +23,8 @@ public static class IsomorphicSessionFactory
         ulong seed,
         IReadOnlyList<IPlayerProxy>? proxies = null,
         IPresentationSink? presentation = null,
-        string replayId = "")
+        string replayId = "",
+        IDecisionTraceRecorder? traceRecorder = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(content);
@@ -47,8 +48,46 @@ public static class IsomorphicSessionFactory
             resolvedProxies,
             presentation,
             hub,
-            replayId);
+            replayId,
+            traceRecorder);
         return session;
+    }
+
+    /// <summary>
+    /// 创建同构镜像会话（不持有随机源，不启动）：按 <paramref name="channel"/> 视角装配四座代理
+    /// （座位视角为本座装配 <see cref="LocalUiPlayerProxy"/>、他座装配 <see cref="SpectatorNullProxy"/>；
+    /// 观战与全景视角四座全为 <see cref="SpectatorNullProxy"/>）。
+    /// </summary>
+    public static IsomorphicGameSession CreateMirror(
+        SessionConfig config,
+        ContentCatalog content,
+        TableCatalog tables,
+        MirrorSyncChannel channel,
+        IReadOnlyList<IPlayerProxy>? proxies = null,
+        IPresentationSink? presentation = null,
+        string replayId = "",
+        IDecisionTraceRecorder? traceRecorder = null)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(tables);
+        ArgumentNullException.ThrowIfNull(channel);
+
+        var wins = new WinChecker(tables);
+        IReadOnlyList<IPlayerProxy> resolvedProxies = proxies
+            ?? BuildMirrorProxies(channel.Viewer, content, wins);
+
+        return new IsomorphicGameSession(
+            config,
+            content,
+            wins,
+            rng: null,
+            channel,
+            resolvedProxies,
+            presentation,
+            streamHub: null,
+            replayId,
+            traceRecorder);
     }
 
     /// <summary>创建单人同构权威会话（0 座真人，1–3 座 Bot）；不启动。</summary>
@@ -59,7 +98,8 @@ public static class IsomorphicSessionFactory
         int tickRate = 10,
         IPlayerProxy? humanProxy = null,
         IPresentationSink? presentation = null,
-        string replayId = "")
+        string replayId = "",
+        IDecisionTraceRecorder? traceRecorder = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(tables);
@@ -67,7 +107,7 @@ public static class IsomorphicSessionFactory
         SessionConfig config = new(HumanSeat: 0, BotCount: 3, TickRate: tickRate);
         if (humanProxy is null)
         {
-            return CreateAuthority(config, content, tables, seed, proxies: null, presentation, replayId);
+            return CreateAuthority(config, content, tables, seed, proxies: null, presentation, replayId, traceRecorder);
         }
 
         if (humanProxy.Seat != 0)
@@ -101,7 +141,8 @@ public static class IsomorphicSessionFactory
             proxies,
             presentation,
             hub,
-            replayId);
+            replayId,
+            traceRecorder);
         return session;
     }
 
@@ -112,8 +153,34 @@ public static class IsomorphicSessionFactory
         ulong seed,
         int tickRate = 10,
         IPresentationSink? presentation = null,
-        string replayId = "") =>
-        CreateAuthority(new SessionConfig(HumanSeat: null, BotCount: 4, TickRate: tickRate), content, tables, seed, proxies: null, presentation, replayId);
+        string replayId = "",
+        IDecisionTraceRecorder? traceRecorder = null) =>
+        CreateAuthority(
+            new SessionConfig(HumanSeat: null, BotCount: 4, TickRate: tickRate),
+            content,
+            tables,
+            seed,
+            proxies: null,
+            presentation,
+            replayId,
+            traceRecorder);
+
+    private static IPlayerProxy[] BuildMirrorProxies(
+        SyncStreamViewer viewer,
+        ContentCatalog content,
+        IWinChecker wins)
+    {
+        TileType joker = ResolveJoker(content);
+        IPlayerProxy[] proxies = new IPlayerProxy[GameState.PlayerCount];
+        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            proxies[seat] = viewer.Kind == SyncStreamViewerKind.Seat && viewer.Seat == seat
+                ? new LocalUiPlayerProxy(seat, wins, joker)
+                : new SpectatorNullProxy(seat);
+        }
+
+        return proxies;
+    }
 
     private static IPlayerProxy[] BuildDefaultProxies(
         SessionConfig config,

@@ -42,6 +42,21 @@ public interface ISyncChannel
         out Tile resolvedTile);
 
     /// <summary>
+    /// 同步槽位由流承载的公开物理牌揭示（如碰/明杠/暗杠副露材料）：
+    /// 权威端发布 <paramref name="authoritySlot"/> 与 <paramref name="authorityTile"/> 至全部六条流并返回真值；
+    /// 镜像端严格校验队头 <c>Kind == CardReveal &amp;&amp; Zone == zone &amp;&amp; Seat == seat &amp;&amp; Reason == reason</c>，
+    /// 消费后带出流内槽位 <paramref name="resolvedSlot"/> 与真牌 <paramref name="resolvedTile"/>（未到达返回 <c>false</c>，不符抛 <see cref="SyncStreamMismatchException"/>）。
+    /// </summary>
+    bool TrySyncRevealWithSlot(
+        ZoneKind zone,
+        byte seat,
+        int authoritySlot,
+        Tile authorityTile,
+        RevealReason reason,
+        out int resolvedSlot,
+        out Tile resolvedTile);
+
+    /// <summary>
     /// 同步决策点权威裁决：权威端发布 <paramref name="authorityAnswer"/> 并返回 <c>true</c>；
     /// 镜像端非阻塞消费匹配 <paramref name="decisionId"/> 的权威答案，未到达返回 <c>false</c>，不匹配抛 <see cref="SyncStreamMismatchException"/>。
     /// </summary>

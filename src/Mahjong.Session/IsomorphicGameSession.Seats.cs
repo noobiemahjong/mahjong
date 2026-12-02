@@ -128,6 +128,39 @@ public sealed partial class IsomorphicGameSession
         MarkSeatTerminalOfflineCore(seat);
     }
 
+    private void DrainMirrorSeatControls()
+    {
+        while (_channel.TryDequeueSeatControl(out SeatControlPayload control))
+        {
+            switch (control.ControlKind)
+            {
+                case SeatControlKind.UiAttachMode:
+                    if (_presentation is DetachablePresentationSink detachable)
+                    {
+                        detachable.ApplyUiAttachMode((UiAttachMode)control.Value);
+                    }
+
+                    break;
+
+                case SeatControlKind.SeatState:
+                {
+                    RequireSeat(control.Seat);
+                    SeatState state = (SeatState)control.Value;
+                    _seatStates[control.Seat] = new SeatStatus(
+                        control.Seat,
+                        state,
+                        BotDriven: state == SeatState.Bot,
+                        GraceDeadlineTick: 0);
+                    _presentation.OnSeatStateChanged(control.Seat, state);
+                    break;
+                }
+
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(control), control.ControlKind, "未定义的 SeatControlKind。");
+            }
+        }
+    }
+
     private void ScanGraceDeadlines(long tick)
     {
         for (byte seat = 0; seat < GameState.PlayerCount; seat++)
@@ -159,13 +192,13 @@ public sealed partial class IsomorphicGameSession
         if (_activeDecision is ActiveDecisionState active && active.IsPendingForSeat(seat))
         {
             _activeProxies[seat].EndDecision(active.Context.DecisionId);
-            _activeProxies[seat] = _fallbackBots[seat];
+            _activeProxies[seat] = _fallbackBots[seat]!;
             DecisionContext context = active.Context with { StartTick = takeoverTick };
             _activeProxies[seat].BeginDecision(in context, _state, _verifier);
         }
         else
         {
-            _activeProxies[seat] = _fallbackBots[seat];
+            _activeProxies[seat] = _fallbackBots[seat]!;
         }
 
         UpdateSeat(seat, SeatState.Bot, botDriven: true, graceDeadlineTick: 0);

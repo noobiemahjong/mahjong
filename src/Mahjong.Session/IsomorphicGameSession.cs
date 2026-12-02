@@ -18,10 +18,11 @@ public sealed partial class IsomorphicGameSession
 {
     private readonly SessionConfig _config;
     private readonly IWinChecker _wins;
-    private readonly IRandomSource _rng;
+    private readonly IRandomSource? _rng;
     private readonly ISyncChannel _channel;
     private readonly SyncStreamHub? _streamHub;
     private readonly IPresentationSink _presentation;
+    private readonly IDecisionTraceRecorder? _traceRecorder;
     private readonly TileType _joker;
     private readonly bool _jokerActive;
     private readonly IReadOnlyList<int> _dealerStreakBonus;
@@ -39,7 +40,7 @@ public sealed partial class IsomorphicGameSession
     private readonly ActionScheduler _scheduler;
     private readonly IPlayerProxy[] _originalProxies = new IPlayerProxy[GameState.PlayerCount];
     private readonly IPlayerProxy[] _activeProxies = new IPlayerProxy[GameState.PlayerCount];
-    private readonly BotPlayerProxy[] _fallbackBots = new BotPlayerProxy[GameState.PlayerCount];
+    private readonly BotPlayerProxy?[] _fallbackBots = new BotPlayerProxy?[GameState.PlayerCount];
     private readonly List<RoundResult> _roundResults = [];
     private readonly string _replayId;
 
@@ -52,27 +53,30 @@ public sealed partial class IsomorphicGameSession
     private ActiveDecisionState? _activeDecision;
 
     /// <summary>
-    /// 构造同构权威会话：校验配置、通道与四座代理，装配规则校验器与托管 Bot 代理；不启动。
+    /// 构造同构会话（权威或镜像）：校验配置、通道、随机源硬约束与四座代理，装配规则校验器；不启动。
+    /// 权威模式要求 <paramref name="rng"/> 非空；镜像模式强制要求 <paramref name="rng"/> 为 <c>null</c>。
     /// </summary>
     /// <param name="config">会话配置。</param>
     /// <param name="content">只读内容目录（取鬼牌与规则变体）。</param>
     /// <param name="wins">只读胡牌判定器。</param>
-    /// <param name="rng">权威随机源（仅用于首局起庄与洗牌）。</param>
-    /// <param name="channel">同步通道（T-3a 仅支持权威通道）。</param>
+    /// <param name="rng">权威随机源（权威模式必填，镜像模式必须为 <c>null</c>）。</param>
+    /// <param name="channel">同步通道（权威或镜像）。</param>
     /// <param name="proxies">长度为 4 的逐座玩家代理，下标必须与 <see cref="IPlayerProxy.Seat"/> 一致。</param>
     /// <param name="presentation">可选纯表现输出接收器；为 null 时使用 <see cref="NullPresentationSink.Instance"/>。</param>
     /// <param name="streamHub">可选六流同步中枢引用（供外部通过 <see cref="StreamHub"/> 读取同步流）。</param>
     /// <param name="replayId">回放标识；不录制时为空串。</param>
+    /// <param name="traceRecorder">可选决策轨迹记录器；生产默认 <c>null</c> 零分配。</param>
     public IsomorphicGameSession(
         SessionConfig config,
         ContentCatalog content,
         IWinChecker wins,
-        IRandomSource rng,
+        IRandomSource? rng,
         ISyncChannel channel,
         IReadOnlyList<IPlayerProxy> proxies,
         IPresentationSink? presentation = null,
         SyncStreamHub? streamHub = null,
-        string replayId = "")
+        string replayId = "",
+        IDecisionTraceRecorder? traceRecorder = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(content);
@@ -81,12 +85,14 @@ public sealed partial class IsomorphicGameSession
         ArgumentNullException.ThrowIfNull(proxies);
         ArgumentNullException.ThrowIfNull(replayId);
 
-        if (!channel.IsAuthority)
+        if (channel.IsAuthority)
         {
-            throw new NotSupportedException("镜像模式通道将在 M2.6 T-3b 实现，当前仅支持权威通道。");
+            ArgumentNullException.ThrowIfNull(rng);
         }
-
-        ArgumentNullException.ThrowIfNull(rng);
+        else if (rng is not null)
+        {
+            throw new ArgumentException("镜像模式禁止传入随机源，rng 必须为 null。", nameof(rng));
+        }
 
         bool[] humanSeats = ValidateConfig(config);
         ValidateProxies(proxies);
@@ -101,6 +107,7 @@ public sealed partial class IsomorphicGameSession
         _channel = channel;
         _streamHub = streamHub;
         _presentation = presentation ?? NullPresentationSink.Instance;
+        _traceRecorder = traceRecorder;
         _replayId = replayId;
 
         _joker = content.Joker.Mode == JokerMode.FixedType && content.Joker.Type.HasValue
@@ -123,13 +130,16 @@ public sealed partial class IsomorphicGameSession
         {
             _originalProxies[seat] = proxies[seat];
             _activeProxies[seat] = proxies[seat];
-            _fallbackBots[seat] = new BotPlayerProxy(
-                seat,
-                _wins,
-                _verifier,
-                _config.TickRate,
-                () => _currentStepTick,
-                _joker);
+            if (channel.IsAuthority)
+            {
+                _fallbackBots[seat] = new BotPlayerProxy(
+                    seat,
+                    _wins,
+                    _verifier,
+                    _config.TickRate,
+                    () => _currentStepTick,
+                    _joker);
+            }
         }
 
         RoundResults = _roundResults.AsReadOnly();
@@ -193,11 +203,14 @@ public sealed partial class IsomorphicGameSession
         }
 
         _started = true;
-        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        if (_channel.IsAuthority)
         {
-            SeatState state = _seatStates[seat].State;
-            _channel.PublishSeatState(seat, state);
-            _presentation.OnSeatStateChanged(seat, state);
+            for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+            {
+                SeatState state = _seatStates[seat].State;
+                _channel.PublishSeatState(seat, state);
+                _presentation.OnSeatStateChanged(seat, state);
+            }
         }
 
         GameAction loop = _scheduler.CreateAction("IsomorphicGameLoop", RunGameLoop(), priority: 10, interruptible: false);
@@ -205,7 +218,8 @@ public sealed partial class IsomorphicGameSession
     }
 
     /// <summary>
-    /// 推进一个逻辑 tick：更新权威通道 tick，扫描断线宽限到期，再推进同构协程。
+    /// 推进一个逻辑 tick：权威端更新逻辑 tick 并扫描断线宽限；镜像端排空 <see cref="SyncKind.SeatControl"/>
+    /// 且绝不按本地时钟或 Step 次数触发超时，再推进同一份同构协程。
     /// </summary>
     /// <param name="tick">严格递增的逻辑 tick。</param>
     public void Step(long tick)
@@ -222,19 +236,32 @@ public sealed partial class IsomorphicGameSession
 
         _currentStepTick = tick;
 
-        if (_gameOver)
+        if (_channel.IsAuthority)
         {
-            _tick = tick;
-            return;
+            if (_gameOver)
+            {
+                _tick = tick;
+                return;
+            }
+
+            if (_channel is AuthoritySyncChannel authorityChannel)
+            {
+                authorityChannel.SetAuthorityTick(tick);
+            }
+
+            ScanGraceDeadlines(tick);
+            _scheduler.Step(tick);
+        }
+        else
+        {
+            DrainMirrorSeatControls();
+            if (!_gameOver)
+            {
+                _scheduler.Step(tick);
+                DrainMirrorSeatControls();
+            }
         }
 
-        if (_channel is AuthoritySyncChannel authorityChannel)
-        {
-            authorityChannel.SetAuthorityTick(tick);
-        }
-
-        ScanGraceDeadlines(tick);
-        _scheduler.Step(tick);
         _tick = tick;
     }
 

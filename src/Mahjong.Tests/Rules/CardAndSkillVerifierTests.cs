@@ -316,6 +316,28 @@ public sealed class CardAndSkillVerifierTests
         Assert.Equal(hashBefore, SkillTestData.Hash(state));
     }
 
+    [Fact]
+    public void Verify_OwnHandContainsUnknownTile_ThrowsInvalidOperationExceptionForDesync()
+    {
+        // 本座手牌意外含 Tile.Unknown 视为流同步错位（Desync），必须 fail-fast 抛异常而非静默返回 false。
+        GameState state = DiscardBoard(out Tile validCard);
+        state.Players[0].Hand.RemoveAt(0);
+        state.Players[0].Hand.Append(Tile.Unknown);
+        SkillTestData.FillDiscards(state, 1, SkillTestData.T(5, 3));
+        SkillTestData.FillWall(state, SkillTestData.T(33, 0));
+
+        Assert.Throws<InvalidOperationException>(
+            () => _verifier.Verify(state, state.Players[0], null, validCard, null));
+        Assert.Throws<InvalidOperationException>(
+            () => _verifier.Verify(state, state.Players[0], SkillId.Pong, null, state.Players[1].Discards[0]));
+        Assert.Throws<InvalidOperationException>(
+            () => _verifier.Verify(state, state.Players[0], SkillId.Kong, null, null));
+        Assert.Throws<InvalidOperationException>(
+            () => _verifier.Verify(state, state.Players[0], SkillId.SelfDrawn, null, null));
+        Assert.Throws<InvalidOperationException>(
+            () => _verifier.Verify(state, state.Players[0], SkillId.SelfDrawnWith7Pairs, null, null));
+    }
+
     private bool VerifyExposedKong(int handCount)
     {
         GameState state = SkillTestData.NewState();

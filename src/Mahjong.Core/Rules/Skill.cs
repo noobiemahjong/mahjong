@@ -60,7 +60,7 @@ public abstract class Skill
         for (int slot = 0; slot < hand.Count; slot++)
         {
             Tile tile = hand[slot];
-            if (tile.Type.Id == typeId && !IsJoker(tile))
+            if (!tile.IsUnknown && tile.Type.Id == typeId && !IsJoker(tile))
             {
                 count++;
             }
@@ -89,7 +89,7 @@ public abstract class Skill
         for (int slot = 0; slot < hand.Count; slot++)
         {
             Tile tile = hand[slot];
-            if (tile.Type.Id != typeId || IsJoker(tile))
+            if (tile.IsUnknown || tile.Type.Id != typeId || IsJoker(tile))
             {
                 continue;
             }

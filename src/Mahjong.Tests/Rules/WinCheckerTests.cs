@@ -315,6 +315,25 @@ public sealed class WinCheckerTests
         Assert.Equal(expected, actual);
     }
 
+    [Fact]
+    public void HandContainingUnknownTile_ThrowsInvalidOperationExceptionForDesync()
+    {
+        List<Tile> fourteenWithUnknown = WinCheckerTestData.Hand(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 17);
+        fourteenWithUnknown.Add(Tile.Unknown);
+
+        List<Tile> thirteenWithUnknown = WinCheckerTestData.Hand(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9);
+        thirteenWithUnknown.Add(Tile.Unknown);
+
+        Assert.Throws<InvalidOperationException>(
+            () => _checker.IsWin(fourteenWithUnknown, Array.Empty<Meld>(), WinCheckerTestData.Joker));
+        Assert.Throws<InvalidOperationException>(
+            () => _checker.IsSevenPairs(fourteenWithUnknown, WinCheckerTestData.Joker));
+        Assert.Throws<InvalidOperationException>(
+            () => _checker.GetWinningTypes(thirteenWithUnknown, Array.Empty<Meld>(), WinCheckerTestData.Joker));
+        Assert.Throws<InvalidOperationException>(
+            () => _checker.GetSevenPairsWinningTypes(thirteenWithUnknown, WinCheckerTestData.Joker));
+    }
+
     private void AssertWinningTypesAgreeWithIsWin(List<Tile> hand, List<Meld> melds)
     {
         Assert.Equal(13, hand.Count + (3 * melds.Count));

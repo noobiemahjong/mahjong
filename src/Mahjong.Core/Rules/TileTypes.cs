@@ -25,6 +25,12 @@ public enum SuitType : byte
 /// </summary>
 public readonly struct TileType : IEquatable<TileType>
 {
+    /// <summary>未知牌种的哨兵 id（0xFFFF），不与合法牌种 0–33 冲突。</summary>
+    public const ushort UnknownId = ushort.MaxValue;
+
+    /// <summary>未知牌种哨兵，绝不使用 <c>default(TileType)</c>（其 Id=0 为合法 1 万）。</summary>
+    public static TileType Unknown => new(UnknownId, 0, 0);
+
     /// <summary>构造牌种。</summary>
     /// <param name="id">牌种 id，取值 0–33，对应 content/tiles.json。</param>
     /// <param name="suit">花色。</param>
@@ -70,8 +76,11 @@ public readonly struct TileType : IEquatable<TileType>
 /// </summary>
 public readonly struct Tile : IEquatable<Tile>
 {
-    /// <summary>未知牌的 id；模型内的牌不使用该值。</summary>
+    /// <summary>未知牌的 id；模型内的真实牌不使用该值。</summary>
     public const ushort UnknownId = 0;
+
+    /// <summary>未知物理牌占位哨兵，携带 <see cref="TileType.Unknown"/> 牌种。</summary>
+    public static Tile Unknown => new(UnknownId, TileType.Unknown);
 
     /// <summary>构造物理牌。</summary>
     /// <param name="id">物理牌 id，1–136；0 仅表示未知。</param>
@@ -82,11 +91,14 @@ public readonly struct Tile : IEquatable<Tile>
         Type = type;
     }
 
-    /// <summary>物理牌 id，1–136；同一 id 在全局至多出现一次。</summary>
+    /// <summary>物理牌 id，1–136；0 表示未知占位；同一真实 id 在全局至多出现一次。</summary>
     public ushort Id { get; }
 
     /// <summary>所属牌种。</summary>
     public TileType Type { get; }
+
+    /// <summary>是否为未知占位牌（<see cref="Id"/> 等于 <see cref="UnknownId"/>）。</summary>
+    public bool IsUnknown => Id == UnknownId;
 
     /// <summary>只比较 <see cref="Id"/>。</summary>
     /// <param name="other">要比较的牌。</param>

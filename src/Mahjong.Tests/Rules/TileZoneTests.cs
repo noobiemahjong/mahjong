@@ -6,8 +6,8 @@ using Xunit;
 namespace Mahjong.Tests.Rules;
 
 /// <summary>
-/// TileZone 契约：只允许尾部追加；槽位越界与重复物理牌 id 抛 InvalidOperationException；
-/// Remove/IndexOf 按 Id 匹配且不存在时不抛；Items 是缓存的实时只读视图，不改顺序。
+/// TileZone 契约：只允许尾部追加；槽位越界与重复真实牌 id 抛 InvalidOperationException；
+/// Remove/IndexOf 对真实牌按 Id 匹配且不存在时不抛，对未知牌抛 ArgumentException；Items 是缓存的实时只读视图，不改顺序。
 /// </summary>
 public sealed class TileZoneTests
 {
@@ -154,6 +154,18 @@ public sealed class TileZoneTests
         Assert.Equal(2, zone.IndexOf(RulesTestData.Physical(33, 3)));
         Assert.Equal(-1, zone.IndexOf(RulesTestData.Physical(9, 0)));
         Assert.Equal(-1, new TileZone(HandZone).IndexOf(RulesTestData.Physical(0, 0)));
+    }
+
+    [Fact]
+    public void RemoveAndIndexOf_ThrowArgumentExceptionForUnknownTile()
+    {
+        var zone = new TileZone(HandZone);
+        zone.Append(Tile.Unknown);
+        zone.Append(RulesTestData.Physical(0, 0));
+
+        Assert.Throws<ArgumentException>(() => zone.Remove(Tile.Unknown));
+        Assert.Throws<ArgumentException>(() => zone.IndexOf(Tile.Unknown));
+        Assert.Equal(2, zone.Count);
     }
 
     [Fact]

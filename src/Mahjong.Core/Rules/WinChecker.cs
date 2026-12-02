@@ -43,6 +43,7 @@ public sealed class WinChecker : IWinChecker
     {
         ArgumentNullException.ThrowIfNull(hand);
         ArgumentNullException.ThrowIfNull(melds);
+        ThrowIfHandContainsUnknown(hand);
 
         if (hand.Count + ((long)TilesPerMeld * melds.Count) != WinningHandSize)
         {
@@ -63,6 +64,7 @@ public sealed class WinChecker : IWinChecker
     {
         ArgumentNullException.ThrowIfNull(hand);
         ArgumentNullException.ThrowIfNull(melds);
+        ThrowIfHandContainsUnknown(hand);
 
         // 加入一张后折算张数必须正好 14；其他张数没有命中可能，直接返回空列表。
         if (hand.Count + ((long)TilesPerMeld * melds.Count) != WinningHandSize - 1)
@@ -120,6 +122,7 @@ public sealed class WinChecker : IWinChecker
     public bool IsSevenPairs(IReadOnlyList<Tile> hand, TileType joker)
     {
         ArgumentNullException.ThrowIfNull(hand);
+        ThrowIfHandContainsUnknown(hand);
 
         if (hand.Count != WinningHandSize)
         {
@@ -147,6 +150,7 @@ public sealed class WinChecker : IWinChecker
     public IReadOnlyList<TileType> GetSevenPairsWinningTypes(IReadOnlyList<Tile> hand, TileType joker)
     {
         ArgumentNullException.ThrowIfNull(hand);
+        ThrowIfHandContainsUnknown(hand);
 
         if (hand.Count != WinningHandSize - 1)
         {
@@ -279,6 +283,19 @@ public sealed class WinChecker : IWinChecker
         }
 
         return false;
+    }
+
+    /// <summary>本座手牌含未知占位牌视为流同步错位（Desync），立即抛异常 fail-fast。</summary>
+    private static void ThrowIfHandContainsUnknown(IReadOnlyList<Tile> hand)
+    {
+        for (int index = 0; index < hand.Count; index++)
+        {
+            if (hand[index].IsUnknown)
+            {
+                throw new InvalidOperationException(
+                    $"Desync detected: hand contains an unknown tile at slot {index}.");
+            }
+        }
     }
 
     /// <summary>

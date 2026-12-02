@@ -49,6 +49,64 @@ public sealed class KongSkill : Skill
         context.State.CurrentSeat = seat;
     }
 
+    /// <summary>
+    /// 按显式手牌槽位提交补杠，不依赖 <see cref="SkillContext.DrawnTile"/> 猜测：
+    /// 先完整校验局面与目标槽位（墙非空、玩家同引用、槽位合法、非未知牌、非鬼牌、存在同牌种的碰），
+    /// 再声明补杠、从牌墙末尾补 1 张、把当前座位交给杠家。失败抛 <see cref="InvalidOperationException"/> 且局面不变。
+    /// </summary>
+    /// <param name="state">当前局面。</param>
+    /// <param name="source">补杠者，必须是 <paramref name="state"/> 内对应座位的同一实例。</param>
+    /// <param name="handSlot">要补进既有碰的手牌槽位。</param>
+    /// <exception cref="ArgumentNullException"><paramref name="state"/> 或 <paramref name="source"/> 为 null。</exception>
+    /// <exception cref="InvalidOperationException">前置条件不满足；失败时局面不变。</exception>
+    public void CommitSupplementAt(GameState state, PlayerState source, int handSlot)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(source);
+
+        if (!ReferenceEquals(state.Players[source.Seat], source))
+        {
+            throw new InvalidOperationException(
+                "KongSupplement cannot be committed: source player does not belong to the given game state.");
+        }
+
+        if (state.IsWallEmpty)
+        {
+            throw new InvalidOperationException(
+                "KongSupplement cannot be committed: the wall is empty.");
+        }
+
+        if ((uint)handSlot >= (uint)source.Hand.Count)
+        {
+            throw new InvalidOperationException(
+                $"KongSupplement cannot be committed: hand slot {handSlot} is out of range 0-{source.Hand.Count - 1}.");
+        }
+
+        Tile tile = source.Hand[handSlot];
+        if (tile.IsUnknown)
+        {
+            throw new InvalidOperationException(
+                $"KongSupplement cannot be committed: hand slot {handSlot} holds an unknown tile.");
+        }
+
+        if (IsJoker(tile))
+        {
+            throw new InvalidOperationException(
+                $"KongSupplement cannot be committed: hand slot {handSlot} holds a joker tile.");
+        }
+
+        if (FindPong(source, tile.Type.Id) is null)
+        {
+            throw new InvalidOperationException(
+                $"KongSupplement cannot be committed: seat {source.Seat} has no Pong matching tile type id {tile.Type.Id}.");
+        }
+
+        byte seat = source.Seat;
+        state.DeclareMeld(seat, MeldKind.KongSupplement, [handSlot], Meld.NoTargetSeat, null);
+        state.DrawFromTail(seat);
+        state.CurrentSeat = seat;
+    }
+
     /// <summary>按固定顺序判定杠的形态并给出执行计划；墙空返回 false。</summary>
     private bool TryResolve(SkillContext context, out KongPlan plan)
     {
@@ -119,7 +177,7 @@ public sealed class KongSkill : Skill
         for (int slot = 0; slot < hand.Count; slot++)
         {
             Tile tile = hand[slot];
-            if (IsJoker(tile))
+            if (tile.IsUnknown || IsJoker(tile))
             {
                 continue;
             }
@@ -163,12 +221,13 @@ public sealed class KongSkill : Skill
         IReadOnlyList<Tile> hand = source.Hand.Items;
         for (int slot = 0; slot < hand.Count; slot++)
         {
-            if (IsJoker(hand[slot]))
+            Tile tile = hand[slot];
+            if (tile.IsUnknown || IsJoker(tile))
             {
                 continue;
             }
 
-            if (TryCreateSupplementPlan(source, hand[slot].Type.Id, out plan))
+            if (TryCreateSupplementPlan(source, tile.Type.Id, out plan))
             {
                 return true;
             }

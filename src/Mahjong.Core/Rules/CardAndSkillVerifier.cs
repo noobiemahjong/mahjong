@@ -47,6 +47,8 @@ public sealed class CardAndSkillVerifier : ICardAndSkillVerifier
             return false;
         }
 
+        ThrowIfHandContainsUnknown(player);
+
         // 未知 id 的牌不是真实牌，按“没有提供”处理。
         Tile? drawnTile = card is Tile cardValue && cardValue.Id != Tile.UnknownId ? cardValue : null;
 
@@ -165,4 +167,18 @@ public sealed class CardAndSkillVerifier : ICardAndSkillVerifier
 
     /// <summary>该物理牌是否是当前鬼牌。</summary>
     private bool IsJoker(Tile tile) => IsJokerActive && tile.Type.Id == _joker.Id;
+
+    /// <summary>本座手牌含未知占位牌视为流同步错位（Desync），立即抛异常 fail-fast。</summary>
+    private static void ThrowIfHandContainsUnknown(PlayerState player)
+    {
+        IReadOnlyList<Tile> hand = player.Hand.Items;
+        for (int slot = 0; slot < hand.Count; slot++)
+        {
+            if (hand[slot].IsUnknown)
+            {
+                throw new InvalidOperationException(
+                    $"Desync detected: seat {player.Seat} hand contains an unknown tile at slot {slot}.");
+            }
+        }
+    }
 }

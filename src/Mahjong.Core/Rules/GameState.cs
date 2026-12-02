@@ -156,6 +156,79 @@ public sealed class GameState
         CurrentSeat = bankerSeat;
     }
 
+    /// <summary>
+    /// 未知牌发牌（镜像模式使用）：重置牌墙、公共揭示区、四家手牌/副露/弃牌与庄家标记（不动分数与局号），
+    /// 向牌墙填入 136 张 <see cref="Tile.Unknown"/>，再按 (庄家,+1,+2,+3) mod 4 每座发 13 张，设庄家与当前座位。
+    /// 产出的手牌数（13）、牌墙余牌（84）、庄家与 <see cref="CurrentSeat"/> 与 <see cref="Deal"/> 完全一致。
+    /// </summary>
+    /// <param name="bankerSeat">庄家座位 0–3。</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="bankerSeat"/> 不在 0–3；失败时状态不变。</exception>
+    public void DealUnknown(byte bankerSeat)
+    {
+        if (bankerSeat >= PlayerCount)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(bankerSeat),
+                bankerSeat,
+                $"Seat must be within 0-{PlayerCount - 1}.");
+        }
+
+        Wall.Clear();
+        Revealed.Clear();
+        foreach (PlayerState player in Players)
+        {
+            player.Hand.Clear();
+            player.Melds.Clear();
+            player.Discards.Clear();
+            player.IsBanker = false;
+        }
+
+        for (int index = 0; index < TotalTiles; index++)
+        {
+            Wall.Append(Tile.Unknown);
+        }
+
+        for (int offset = 0; offset < PlayerCount; offset++)
+        {
+            byte seat = (byte)((bankerSeat + offset) % PlayerCount);
+            for (int count = 0; count < InitialHandSize; count++)
+            {
+                DrawFromWall(seat);
+            }
+        }
+
+        Players[bankerSeat].IsBanker = true;
+        CurrentSeat = bankerSeat;
+    }
+
+    /// <summary>就地揭示牌墙头部（槽位 0）的真实牌；遵循 <see cref="TileZone.RevealAt"/> 幂等与原子语义。</summary>
+    /// <param name="tile">要揭示的真实牌。</param>
+    /// <exception cref="ArgumentException"><paramref name="tile"/> 为未知牌。</exception>
+    /// <exception cref="InvalidOperationException">牌墙为空、槽位已揭示为不同牌或牌墙已存在同 id 真实牌。</exception>
+    public void RevealWallHead(Tile tile) => Wall.RevealAt(0, tile);
+
+    /// <summary>就地揭示牌墙尾部（槽位 <c>Wall.Count - 1</c>）的真实牌；遵循 <see cref="TileZone.RevealAt"/> 幂等与原子语义。</summary>
+    /// <param name="tile">要揭示的真实牌。</param>
+    /// <exception cref="ArgumentException"><paramref name="tile"/> 为未知牌。</exception>
+    /// <exception cref="InvalidOperationException">牌墙为空、槽位已揭示为不同牌或牌墙已存在同 id 真实牌。</exception>
+    public void RevealWallTail(Tile tile) => Wall.RevealAt(Wall.Count - 1, tile);
+
+    /// <summary>就地揭示指定座位手牌槽位的真实牌；遵循 <see cref="TileZone.RevealAt"/> 幂等与原子语义。</summary>
+    /// <param name="seat">座位 0–3。</param>
+    /// <param name="slot">0 起的手牌槽位。</param>
+    /// <param name="tile">要揭示的真实牌。</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="seat"/> 不在 0–3。</exception>
+    /// <exception cref="ArgumentException"><paramref name="tile"/> 为未知牌。</exception>
+    /// <exception cref="InvalidOperationException">槽位越界、已揭示为不同牌或同区已存在同 id 真实牌。</exception>
+    public void RevealHandSlot(byte seat, int slot, Tile tile) => GetPlayer(seat).Hand.RevealAt(slot, tile);
+
+    /// <summary>就地揭示公共揭示区指定槽位的真实牌；遵循 <see cref="TileZone.RevealAt"/> 幂等与原子语义。</summary>
+    /// <param name="slot">0 起的揭示区槽位。</param>
+    /// <param name="tile">要揭示的真实牌。</param>
+    /// <exception cref="ArgumentException"><paramref name="tile"/> 为未知牌。</exception>
+    /// <exception cref="InvalidOperationException">槽位越界、已揭示为不同牌或同区已存在同 id 真实牌。</exception>
+    public void RevealRevealedSlot(int slot, Tile tile) => Revealed.RevealAt(slot, tile);
+
     /// <summary>从牌墙头部摸一张牌并追加到该座位手牌。</summary>
     /// <param name="seat">座位 0–3。</param>
     /// <returns>摸到的牌。</returns>

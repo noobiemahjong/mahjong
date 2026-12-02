@@ -170,6 +170,11 @@ public sealed class ActionScheduler
                     return;
 
                 case ActionStatus.WaitUntil:
+                    if (state.Predicate!.Invoke())
+                    {
+                        continue;
+                    }
+
                     current.BlockOnPredicate(state.Predicate);
                     return;
 

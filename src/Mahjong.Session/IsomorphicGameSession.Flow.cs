@@ -129,12 +129,10 @@ public sealed partial class IsomorphicGameSession
         yield return ActionState.Complete();
     }
 
-    // ------------------------------------------------------------------ 同步原语（权威零分配直过，镜像按需挂起）
+    // ------------------------------------------------------------------ 同步原语（就绪时同拍继续，未就绪自动挂起）
 
     private ActionState SyncValue(SyncTag tag, long authorityValue) =>
-        _channel.TrySyncValue(tag, authorityValue, out _syncedValue)
-            ? ActionState.Continue
-            : ActionState.WaitUntil(() => _channel.TrySyncValue(tag, authorityValue, out _syncedValue));
+        ActionState.WaitUntil(() => _channel.TrySyncValue(tag, authorityValue, out _syncedValue));
 
     private ActionState SyncReveal(
         ZoneKind zone,
@@ -143,15 +141,11 @@ public sealed partial class IsomorphicGameSession
         Tile authorityTile,
         RevealReason reason,
         byte? privateViewerSeat) =>
-        _channel.TrySyncReveal(zone, seat, slot, authorityTile, reason, privateViewerSeat, out _syncedTile)
-            ? ActionState.Continue
-            : ActionState.WaitUntil(() =>
-                _channel.TrySyncReveal(zone, seat, slot, authorityTile, reason, privateViewerSeat, out _syncedTile));
+        ActionState.WaitUntil(() =>
+            _channel.TrySyncReveal(zone, seat, slot, authorityTile, reason, privateViewerSeat, out _syncedTile));
 
     private ActionState SyncAnswer(long decisionId, ActionAnswerPayload? authorityAnswer) =>
-        _channel.TrySyncAnswer(decisionId, authorityAnswer, out _syncedAnswer)
-            ? ActionState.Continue
-            : ActionState.WaitUntil(() => _channel.TrySyncAnswer(decisionId, authorityAnswer, out _syncedAnswer));
+        ActionState.WaitUntil(() => _channel.TrySyncAnswer(decisionId, authorityAnswer, out _syncedAnswer));
 
     // ------------------------------------------------------------------ 高频业务子步骤
 

@@ -96,7 +96,7 @@ public sealed class ActionSchedulerNestedWaitTests
         scheduler.Start(parentAction);
         scheduler.Step(0);
 
-        // 谓词挂在子 C 上而不是父上：C 阻塞、父不阻塞；谓词在存储时不求值。
+        // 谓词挂在子 C 上而不是父上：C 当拍首次求值为 false 后阻塞，父不阻塞。
         Assert.Equal(1, parentProbe.MoveNextCount);
         Assert.Equal(1, childProbe.MoveNextCount);
         Assert.True(child!.IsBlocked);
@@ -104,24 +104,24 @@ public sealed class ActionSchedulerNestedWaitTests
         Assert.Same(predicate, child.Predicate);
         Assert.False(parentAction.IsBlocked);
         Assert.Equal(ActionStatus.Continue, parentAction.BlockedStatus);
-        Assert.Equal(0, predicateCalls);
+        Assert.Equal(1, predicateCalls);
 
         // 只有 C 的解除判断调用谓词；父仍停在 1 次 MoveNext。
         scheduler.Step(1);
-        Assert.Equal(1, predicateCalls);
+        Assert.Equal(2, predicateCalls);
         Assert.Equal(1, childProbe.MoveNextCount);
         Assert.Equal(1, parentProbe.MoveNextCount);
         Assert.False(parentAction.Completed);
 
         scheduler.Step(2);
-        Assert.Equal(2, predicateCalls);
+        Assert.Equal(3, predicateCalls);
         Assert.Equal(1, childProbe.MoveNextCount);
         Assert.False(parentAction.Completed);
 
         ready = true;
         scheduler.Step(3);
 
-        Assert.Equal(3, predicateCalls);
+        Assert.Equal(4, predicateCalls);
         Assert.Equal(3, childProbe.MoveNextCount);
         Assert.Equal(2, parentProbe.MoveNextCount);
         Assert.True(child.Completed);

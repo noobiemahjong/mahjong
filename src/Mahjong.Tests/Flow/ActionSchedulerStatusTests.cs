@@ -119,28 +119,50 @@ public sealed class ActionSchedulerStatusTests
 
         scheduler.Start(action);
         scheduler.Step(0);
-        Assert.Equal(0, firstPredicateCalls);
+        Assert.Equal(1, firstPredicateCalls);
         Assert.Equal(1, probe.MoveNextCount);
 
         scheduler.Step(1);
-        Assert.Equal(1, firstPredicateCalls);
+        Assert.Equal(2, firstPredicateCalls);
         Assert.Equal(1, probe.MoveNextCount);
 
         firstReady = true;
         scheduler.Step(2);
-        Assert.Equal(2, firstPredicateCalls);
-        Assert.Equal(0, secondPredicateCalls);
+        Assert.Equal(3, firstPredicateCalls);
+        Assert.Equal(1, secondPredicateCalls);
         Assert.Equal(2, probe.MoveNextCount);
 
         scheduler.Step(3);
-        Assert.Equal(2, firstPredicateCalls);
-        Assert.Equal(1, secondPredicateCalls);
+        Assert.Equal(3, firstPredicateCalls);
+        Assert.Equal(2, secondPredicateCalls);
         Assert.Equal(2, probe.MoveNextCount);
 
         secondReady = true;
         scheduler.Step(4);
-        Assert.Equal(2, secondPredicateCalls);
+        Assert.Equal(3, secondPredicateCalls);
         Assert.Equal(4, probe.MoveNextCount);
+        Assert.True(action.Completed);
+    }
+
+    [Fact]
+    public void WaitUntil_PredicateAlreadyTrue_ContinuesImmediatelyInSameTick()
+    {
+        ActionScheduler scheduler = FlowTestData.CreateScheduler();
+        int calls = 0;
+        var probe = new ScriptProbe("action");
+        GameAction action = scheduler.CreateAction("action", probe.Build(
+            ActionState.WaitUntil(() =>
+            {
+                calls++;
+                return true;
+            }),
+            ActionState.Continue));
+
+        scheduler.Start(action);
+        scheduler.Step(0);
+
+        Assert.Equal(1, calls);
+        Assert.Equal(3, probe.MoveNextCount);
         Assert.True(action.Completed);
     }
 

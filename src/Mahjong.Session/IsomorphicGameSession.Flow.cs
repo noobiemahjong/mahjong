@@ -34,7 +34,6 @@ public sealed partial class IsomorphicGameSession
                 bankerSeat = (byte)_syncedValue;
             }
 
-            bool roundFinished = false;
             _state.RoundNo = roundNo;
             _state.Deal(_rng, bankerSeat);
             _presentation.OnRoundStarted(roundNo, bankerSeat, (ushort)_state.Wall.Count, dealerStreak);
@@ -51,7 +50,7 @@ public sealed partial class IsomorphicGameSession
             yield return ActionState.Run(DrawAndReveal(seat, fromTail: false, RevealReason.Draw, DrawSource.Normal));
             bool hasDrawn = true;
 
-            while (!roundFinished)
+            while (true)
             {
                 PlayerState player = _state.Players[seat];
 
@@ -65,7 +64,6 @@ public sealed partial class IsomorphicGameSession
                     yield return ActionState.Run(CompleteSelfDrawnWin(roundNo, bankerSeat, seat, dealerStreak));
                     dealerStreak = seat == bankerSeat ? (byte)(dealerStreak + 1) : (byte)1;
                     bankerSeat = _settledNextBanker;
-                    roundFinished = true;
                     break;
                 }
 
@@ -77,7 +75,6 @@ public sealed partial class IsomorphicGameSession
                     {
                         dealerStreak = kongOutcome.WinnerSeat == bankerSeat ? (byte)(dealerStreak + 1) : (byte)1;
                         bankerSeat = kongOutcome.WinnerSeat;
-                        roundFinished = true;
                         break;
                     }
 
@@ -122,7 +119,6 @@ public sealed partial class IsomorphicGameSession
                     }
 
                     CompleteDrawRound(roundNo, bankerSeat);
-                    roundFinished = true;
                     break;
                 }
 

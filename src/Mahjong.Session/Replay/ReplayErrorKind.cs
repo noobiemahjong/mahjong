@@ -11,8 +11,8 @@ public enum ReplayErrorKind
     /// <summary>前四字节不是 MJR1。</summary>
     Magic,
 
-    /// <summary>formatVersion 不等于 <see cref="ReplayFormat.Version"/>。</summary>
-    FormatVersion,
+    /// <summary>formatVersion 不等于 <see cref="ReplayFormat.Version"/>（含旧事件流 v1 文件，不做迁移）。</summary>
+    UnsupportedVersion,
 
     /// <summary>protocolVersion 不等于当前协议版本。</summary>
     ProtocolVersion,

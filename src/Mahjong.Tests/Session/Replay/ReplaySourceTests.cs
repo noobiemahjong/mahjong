@@ -2,8 +2,9 @@ using System.Buffers.Binary;
 using System.Globalization;
 using Mahjong.Core.Content;
 using Mahjong.Core.Protocol;
+using Mahjong.Session;
 using Mahjong.Session.Replay;
-using Mahjong.Session.Stream;
+using Mahjong.Session.Sync;
 using Mahjong.Tests.Session.Support;
 using Mahjong.Tests.Support;
 using Xunit;
@@ -50,28 +51,27 @@ public sealed class ReplaySourceTests
 
         using ReplaySource source = ReplaySource.Open(path, RealContent.Value);
 
-        (int FrameIndex, StreamEventKind Kind)[] expected =
+        (int FrameIndex, SyncKind Kind)[] expected =
         [
-            (0, StreamEventKind.SeatStateChanged),
-            (0, StreamEventKind.RoundStarted),
-            (1, StreamEventKind.TurnStarted),
-            (1, StreamEventKind.Drew),
-            (1, StreamEventKind.Discarded),
-            (2, StreamEventKind.RoundEnded),
-            (3, StreamEventKind.RoundStarted),
-            (4, StreamEventKind.RoundEnded),
-            (5, StreamEventKind.GameEnded),
+            (0, SyncKind.SeatControl),
+            (0, SyncKind.SyncValue),
+            (1, SyncKind.CardReveal),
+            (1, SyncKind.CardReveal),
+            (1, SyncKind.ActionAnswer),
+            (2, SyncKind.CardReveal),
+            (3, SyncKind.CardReveal),
+            (4, SyncKind.CardReveal),
+            (5, SyncKind.SeatControl),
         ];
 
         Assert.Equal(expected.Length, source.Frames.Count);
         for (int index = 0; index < expected.Length; index++)
         {
             Assert.Equal(expected[index].FrameIndex, source.Frames[index].FrameIndex);
-            Assert.Equal(expected[index].Kind, source.Frames[index].Kind);
+            Assert.Equal(expected[index].Kind, source.Frames[index].Record.Kind);
         }
 
-        // Drew 第 3 项 payload：座位 0、牌 id 21（int32 小端）、摸后牌墙 83（u16 小端）。
-        Assert.Equal(new byte[] { 0, 21, 0, 0, 0, 83, 0 }, source.Frames[3].Payload.ToArray());
+        Assert.Equal((ushort)22, source.Frames[3].Record.CardReveal.TileId);
     }
 
     [Fact]
@@ -230,7 +230,7 @@ public sealed class ReplaySourceTests
         using ReplayTempDirectory temp = new();
         string path = WriteCompletedReplay(temp, "bad-format-version.mjr");
         byte[] bytes = File.ReadAllBytes(path);
-        bytes[4] = 2;
+        bytes[4] = 1;
         bytes[5] = 0;
         File.WriteAllBytes(path, bytes);
         byte[] before = File.ReadAllBytes(path);
@@ -239,7 +239,7 @@ public sealed class ReplaySourceTests
             Assert.Throws<ReplayRejectedException>(() => ReplaySource.Open(path, RealContent.Value));
 
         Assert.Equal(ReplayRejectionKind.Format, exception.Kind);
-        Assert.Contains("FormatVersion", exception.Detail);
+        Assert.Contains("UnsupportedVersion", exception.Detail);
         Assert.Equal(before, File.ReadAllBytes(path));
     }
 
@@ -372,8 +372,10 @@ public sealed class ReplaySourceTests
         string path = temp.PathOf("start-tick-beyond-int.mjr");
         using (ReplayWriter writer = ReplayWriter.Create(path, HeaderWith(RealContent.Value.ContentHash)))
         {
-            writer.Append(ReplayTestData.Frame(1, 0, StreamEventKind.RoundStarted, ReplayTestData.RoundStartedPayload()));
-            writer.Append(ReplayTestData.Frame(2, 1, StreamEventKind.RoundEnded, ReplayTestData.RoundEndedPayload(0, 10, -5, -3, -2)));
+            writer.MarkRoundStarted(1, 0);
+            writer.Append(0, ReplayTestData.SyncBanker(1, 0, 0));
+            writer.Append(1, ReplayTestData.SyncReveal(2, Mahjong.Core.Rules.ZoneKind.Hand, 0, 0, 1, Mahjong.Session.Sync.RevealReason.Showdown));
+            writer.MarkRoundEnded(ReplayTestData.MakeRoundResult(1, 0, 10, -5, -3, -2));
             writer.Close([new ReplayRound(1, beyondIntRange, 0, [0, 0, 0, 0])], ReplayTestData.FinalStateHash);
         }
 
@@ -461,7 +463,7 @@ public sealed class ReplaySourceTests
 
     /// <summary>
     /// 造一份正常收尾的两局回放：tick 0–5 各成一层顶层帧，共 6 帧；
-    /// 局 1 局首帧 0、局 2 局首帧 3；展开后共 9 个子帧。
+    /// 局 1 局首帧 0、局 2 局首帧 3；展开后共 9 条同步记录。
     /// </summary>
     private static string WriteCompletedReplay(ReplayTempDirectory temp, string name = "two-round.mjr")
     {
@@ -469,41 +471,51 @@ public sealed class ReplaySourceTests
         using ReplayWriter writer = ReplayWriter.Create(path, HeaderWith(RealContent.Value.ContentHash));
         long seq = 1;
 
-        writer.Append(ReplayTestData.Frame(seq++, 0, StreamEventKind.SeatStateChanged, ReplayTestData.SeatStateChangedPayload(0, 1)));
-        writer.Append(ReplayTestData.Frame(seq++, 0, StreamEventKind.RoundStarted, ReplayTestData.RoundStartedPayload(1)));
+        writer.MarkRoundStarted(1, 0);
+        writer.Append(0, ReplayTestData.SyncSeatState(seq++, 0, SeatState.Online));
+        writer.Append(0, ReplayTestData.SyncBanker(seq++, 0, 0));
 
-        writer.Append(ReplayTestData.Frame(seq++, 1, StreamEventKind.TurnStarted, ReplayTestData.TurnStartedPayload(0, 600)));
-        writer.Append(ReplayTestData.Frame(seq++, 1, StreamEventKind.Drew, ReplayTestData.DrewPayload(0, 21, 83)));
-        writer.Append(ReplayTestData.Frame(seq++, 1, StreamEventKind.Discarded, ReplayTestData.DiscardedPayload(0, 0, 21)));
+        writer.Append(1, ReplayTestData.SyncReveal(seq++, Mahjong.Core.Rules.ZoneKind.Hand, 0, 0, 21, Mahjong.Session.Sync.RevealReason.Deal));
+        writer.Append(1, ReplayTestData.SyncReveal(seq++, Mahjong.Core.Rules.ZoneKind.Hand, 0, 13, 22, Mahjong.Session.Sync.RevealReason.Draw));
+        writer.Append(1, ReplayTestData.SyncAnswer(seq++, 1, 0, Mahjong.Core.Flow.CommandVerb.Discard, 0, 1));
 
-        writer.Append(ReplayTestData.Frame(seq++, 2, StreamEventKind.RoundEnded, ReplayTestData.RoundEndedPayload(0, 10, -5, -3, -2)));
-        writer.Append(ReplayTestData.Frame(seq++, 3, StreamEventKind.RoundStarted, ReplayTestData.RoundStartedPayload(2, 1)));
-        writer.Append(ReplayTestData.Frame(seq++, 4, StreamEventKind.RoundEnded, ReplayTestData.RoundEndedPayload(-1, 0, 0, 0, 0)));
-        writer.Append(ReplayTestData.Frame(seq, 5, StreamEventKind.GameEnded, ReplayTestData.GameEndedPayload(ReplayTestData.ReplayId, 10, -5, -3, -2)));
+        writer.Append(2, ReplayTestData.SyncReveal(seq++, Mahjong.Core.Rules.ZoneKind.Hand, 0, 0, 21, Mahjong.Session.Sync.RevealReason.Showdown));
+        writer.MarkRoundEnded(ReplayTestData.MakeRoundResult(1, 0, 10, -5, -3, -2));
+
+        writer.MarkRoundStarted(2, 3);
+        writer.Append(3, ReplayTestData.SyncReveal(seq++, Mahjong.Core.Rules.ZoneKind.Hand, 0, 0, 23, Mahjong.Session.Sync.RevealReason.Deal));
+        writer.Append(4, ReplayTestData.SyncReveal(seq++, Mahjong.Core.Rules.ZoneKind.Hand, 0, 0, 23, Mahjong.Session.Sync.RevealReason.Showdown));
+        writer.MarkRoundEnded(ReplayTestData.MakeRoundResult(2, -1, 0, 0, 0, 0));
+
+        writer.Append(5, ReplayTestData.SyncSeatState(seq, 0, SeatState.Offline));
 
         writer.Close(ReplayTestData.FinalStateHash);
         return path;
     }
 
-    /// <summary>造一份未完成收尾的单局回放：tick 0/1/2 各一层顶层帧，最后一层只有 RoundStarted。</summary>
+    /// <summary>造一份未完成收尾的两局回放：第 1 局已完成（帧 0–1），第 2 局仅开局（帧 2）。</summary>
     private static string WriteAbortedReplayWithRoundEnded(ReplayTempDirectory temp)
     {
         string path = temp.PathOf("aborted-round-end.mjr");
         using ReplayWriter writer = ReplayWriter.Create(path, HeaderWith(RealContent.Value.ContentHash));
-        writer.Append(ReplayTestData.Frame(1, 0, StreamEventKind.RoundStarted, ReplayTestData.RoundStartedPayload(1)));
-        writer.Append(ReplayTestData.Frame(2, 1, StreamEventKind.RoundEnded, ReplayTestData.RoundEndedPayload(0, 10, -5, -3, -2)));
-        writer.Append(ReplayTestData.Frame(3, 2, StreamEventKind.RoundStarted, ReplayTestData.RoundStartedPayload(2, 1)));
+        writer.MarkRoundStarted(1, 0);
+        writer.Append(0, ReplayTestData.SyncBanker(1, 0, 0));
+        writer.Append(1, ReplayTestData.SyncReveal(2, Mahjong.Core.Rules.ZoneKind.Hand, 0, 0, 21, Mahjong.Session.Sync.RevealReason.Showdown));
+        writer.MarkRoundEnded(ReplayTestData.MakeRoundResult(1, 0, 10, -5, -3, -2));
+        writer.MarkRoundStarted(2, 2);
+        writer.Append(2, ReplayTestData.SyncReveal(3, Mahjong.Core.Rules.ZoneKind.Hand, 0, 0, 22, Mahjong.Session.Sync.RevealReason.Deal));
         writer.Abort("测试注入的未完成收尾。");
         return path;
     }
 
-    /// <summary>造一份未完成收尾、且没有任何 RoundEnded 的回放：两层顶层帧。</summary>
+    /// <summary>造一份未完成收尾、且没有任何局结束的回放：两层顶层帧。</summary>
     private static string WriteAbortedReplayWithoutRoundEnded(ReplayTempDirectory temp)
     {
         string path = temp.PathOf("aborted-no-round-end.mjr");
         using ReplayWriter writer = ReplayWriter.Create(path, HeaderWith(RealContent.Value.ContentHash));
-        writer.Append(ReplayTestData.Frame(1, 0, StreamEventKind.RoundStarted, ReplayTestData.RoundStartedPayload(1)));
-        writer.Append(ReplayTestData.Frame(2, 1, StreamEventKind.TurnStarted, ReplayTestData.TurnStartedPayload(0, 600)));
+        writer.MarkRoundStarted(1, 0);
+        writer.Append(0, ReplayTestData.SyncBanker(1, 0, 0));
+        writer.Append(1, ReplayTestData.SyncReveal(2, Mahjong.Core.Rules.ZoneKind.Hand, 0, 0, 21, Mahjong.Session.Sync.RevealReason.Deal));
         writer.Abort("测试注入的未完成收尾。");
         return path;
     }
@@ -514,8 +526,10 @@ public sealed class ReplaySourceTests
         string path = temp.PathOf(name);
         using (ReplayWriter writer = ReplayWriter.Create(path, header))
         {
-            writer.Append(ReplayTestData.Frame(1, 0, StreamEventKind.RoundStarted, ReplayTestData.RoundStartedPayload()));
-            writer.Append(ReplayTestData.Frame(2, 1, StreamEventKind.RoundEnded, ReplayTestData.RoundEndedPayload(0, 10, -5, -3, -2)));
+            writer.MarkRoundStarted(1, 0);
+            writer.Append(0, ReplayTestData.SyncBanker(1, 0, 0));
+            writer.Append(1, ReplayTestData.SyncReveal(2, Mahjong.Core.Rules.ZoneKind.Hand, 0, 0, 21, Mahjong.Session.Sync.RevealReason.Showdown));
+            writer.MarkRoundEnded(ReplayTestData.MakeRoundResult(1, 0, 10, -5, -3, -2));
             writer.Close(ReplayTestData.FinalStateHash);
         }
 

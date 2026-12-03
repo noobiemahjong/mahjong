@@ -38,6 +38,7 @@ public sealed partial class IsomorphicGameSession
 
             _state.RoundNo = roundNo;
             DealRound(bankerSeat);
+            _recorder?.OnRoundStarted(roundNo, LogicalTick);
             _presentation.OnRoundStarted(roundNo, bankerSeat, (ushort)_state.Wall.Count, dealerStreak);
 
             // 发牌私有揭示：四座各自 13 张，仅对目标座位与全景流可见。
@@ -135,6 +136,11 @@ public sealed partial class IsomorphicGameSession
         }
 
         _presentation.OnGameEnded(totals, RoundRanking.Rank(totals), _replayId);
+        if (_channel.IsAuthority && _recorder is not null)
+        {
+            _recorder.Complete(StateHash.ComputePublicView(_state, SyncStreamViewer.PanoramaSeat));
+        }
+
         _gameOver = true;
         yield return ActionState.Complete();
     }
@@ -788,6 +794,7 @@ public sealed partial class IsomorphicGameSession
         _roundResults.Add(result);
 
         _presentation.OnTilesRevealed(winnerSeat, _state.Players[winnerSeat].Hand.Items);
+        _recorder?.OnRoundEnded(result);
         _presentation.OnRoundEnded(result);
         _settledNextBanker = result.WinnerSeat;
     }
@@ -811,6 +818,7 @@ public sealed partial class IsomorphicGameSession
             _presentation.OnTilesRevealed(seat, _state.Players[seat].Hand.Items);
         }
 
+        _recorder?.OnRoundEnded(result);
         _presentation.OnRoundEnded(result);
     }
 

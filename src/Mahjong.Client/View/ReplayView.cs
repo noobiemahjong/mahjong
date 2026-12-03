@@ -1,116 +1,362 @@
+using System.Globalization;
 using Mahjong.Core.Content;
+using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Flow;
+using Mahjong.Core.Rules;
 using Mahjong.Session;
 using Mahjong.Session.Replay;
+using Mahjong.Session.Sync;
 
 namespace Mahjong.Client.View;
 
 /// <summary>
-/// 回放视图：按回放帧中的会话事件累积显示状态，再投影成 <see cref="TableViewState"/>。
-/// 逐事件应用与累积状态在 <see cref="EventViewCore"/> 内，本类只负责回放侧的投影口径：
-/// 观察者固定座位 0、四家都给真手牌、手牌张数取累积牌面（<see cref="EventViewCore.HandOf"/>）、
-/// <see cref="PlayerView.RevealedTiles"/> 恒空。重置后重放同一段帧序列得到同一快照。
-/// 同一段帧序列重置后重放两次得到同一快照；座位 0 之外只经 <see cref="PlayerView.HandTiles"/> 暴露。
-/// 马牌表只累积、不参与渲染，快照不暴露；座位状态表经 <see cref="PlayerView.SeatState"/> 暴露。
+/// 同构全景回放视图（D25）：彻底移除第二份手牌/副露/弃牌账本，
+/// 直接实例化全景（255）镜像模式 <see cref="IsomorphicGameSession"/>（<see cref="MirrorSyncChannel"/> +
+/// 4 个 <see cref="SpectatorNullProxy"/>），统一经 <see cref="TableViewProjection.Project(IsomorphicGameSession, ContentCatalog, byte, ushort?, string, IReadOnlyList{CommandVerb}, IReadOnlyList{ushort}?, IReadOnlyList{string}?, IReadOnlyList{TileView}?, ushort?, int, string?, IReadOnlyList{IReadOnlyList{TileView}}?, IReadOnlyList{ushort?}?, IReadOnlyList{bool}?, TenpaiHintBuilder?, bool)"/>
+/// 渲染，并通过 <see cref="MirrorCatchupRunner"/> 完成零表现回调的静默选局与双向拖动追帧。
 /// </summary>
 public sealed class ReplayView
 {
-    /// <summary>固定四座。</summary>
-    private const int SeatCount = 4;
+    private readonly ContentCatalog _content;
+    private readonly TableCatalog _tables;
+    private readonly SessionConfig _config;
+    private readonly ushort[] _avatarIds;
+    private readonly string[] _playerNames;
 
-    private readonly EventViewCore _core;
+    private MirrorSyncChannel _channel = null!;
+    private PresentationTracker _tracker = null!;
+    private DetachablePresentationSink _presentation = null!;
+    private IsomorphicGameSession _mirror = null!;
+    private MirrorCatchupRunner _catchup = null!;
 
-    /// <summary>创建回放视图。</summary>
-    /// <param name="content">内容目录：牌面标签、鬼牌判定与手牌展示序都取它。</param>
-    /// <exception cref="ArgumentNullException"><paramref name="content"/> 为 null。</exception>
-    public ReplayView(ContentCatalog content)
+    /// <summary>创建全景回放视图并初始化未推进的镜像会话。</summary>
+    public ReplayView(ContentCatalog content, TableCatalog tables, ReplayHeader header)
     {
-        _core = new EventViewCore(content);
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(tables);
+        ArgumentNullException.ThrowIfNull(header);
+
+        _content = content;
+        _tables = tables;
+        _config = BuildConfig(header);
+        _avatarIds = new ushort[GameState.PlayerCount];
+        _playerNames = new string[GameState.PlayerCount];
+        for (int seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            if (seat < header.Seats.Count)
+            {
+                _avatarIds[seat] = header.Seats[seat].AvatarId == 0
+                    ? (ushort)(seat + 1)
+                    : header.Seats[seat].AvatarId;
+                _playerNames[seat] = string.IsNullOrWhiteSpace(header.Seats[seat].Name)
+                    ? PlayerName((byte)seat)
+                    : header.Seats[seat].Name;
+            }
+            else
+            {
+                _avatarIds[seat] = (ushort)(seat + 1);
+                _playerNames[seat] = PlayerName((byte)seat);
+            }
+        }
+
+        Reset();
     }
 
-    /// <summary>打开/重放期间被按损坏跳过的事件数；宿主可据此提示数据异常。</summary>
-    public int SkippedFrameCount => _core.SkippedFrameCount;
+    /// <summary>当前全景镜像会话实例。</summary>
+    public IsomorphicGameSession Session => _mirror;
 
-    /// <summary>清空全部累积状态；静默重放从文件头开始前调用。</summary>
-    public void Reset() => _core.Reset();
+    /// <summary>当前全景镜像局面状态。</summary>
+    public GameState State => _mirror.State;
 
-    /// <summary>按文件顺序逐帧累积；已累积的帧不会被回退，回退由调用方 <see cref="Reset"/> 后重新喂入实现。</summary>
-    /// <param name="frames">从文件头到目标帧的帧序列，顺序同回放 Body。</param>
-    /// <remarks>
-    /// 结构合法但语义非法的帧不抛异常，只跳过：座号不在 0–3 的事件整条跳过；
-    /// <c>Deal</c> / <c>HandSync</c> 逐项丢弃牌 id 不在 1–136 的牌，余项仍替换手牌；
-    /// <c>Drew</c> 的牌 id 非法时不加牌，但仍更新余牌与状态行（与 <c>TileId = -1</c> 的既有降级一致）；
-    /// <c>Discarded</c> 的牌 id 非法时整条跳过（不撤手牌、不落位、不改状态行，状态行需要合法牌面标签）；
-    /// <c>Meld</c> 的座号或目标座越界、牌 id 含非法项或牌 id 为空时整条跳过，不做部分应用。
-    /// 载荷非法按损坏处理：只跳过该事件、不抛给宿主；逐事件规则见 <see cref="EventViewCore.Apply"/>。
-    /// </remarks>
-    /// <exception cref="ArgumentNullException"><paramref name="frames"/> 为 null。</exception>
-    public void ApplyRange(IReadOnlyList<ReplayFrame> frames)
+    /// <summary>当前镜像会话是否已终局。</summary>
+    public bool IsGameOver => _mirror.IsGameOver;
+
+    /// <summary>重置镜像会话与追帧器，回到初始状态。</summary>
+    public void Reset()
     {
-        ArgumentNullException.ThrowIfNull(frames);
+        _channel = new MirrorSyncChannel(SyncStreamViewer.Panorama);
+        _tracker = new PresentationTracker(_content);
+        _presentation = new DetachablePresentationSink(_tracker, initiallyDetached: false);
+        _mirror = IsomorphicSessionFactory.CreateMirror(
+            _config,
+            _content,
+            _tables,
+            _channel,
+            presentation: _presentation);
+        _mirror.Start();
+        _catchup = new MirrorCatchupRunner(_mirror, _channel, _presentation);
+    }
 
+    /// <summary>正常逐帧播放：将单帧同步记录入队并驱动镜像消化完毕。</summary>
+    public void ApplyFrame(IReadOnlyList<ReplayFrame> frameRecords)
+    {
+        ArgumentNullException.ThrowIfNull(frameRecords);
+        EnqueueFrames(frameRecords);
+        DrainMirrorAttached();
+    }
+
+    /// <summary>
+    /// 静默选局/双向拖动追帧：重置镜像会话，将从头到目标帧的全部同步记录入队，
+    /// 经 <see cref="MirrorCatchupRunner"/> 在 <see cref="UiAttachMode.Detached"/> 态快进消化至排空再恢复。
+    /// </summary>
+    public void SeekSilent(IReadOnlyList<ReplayFrame> prefixRecords)
+    {
+        ArgumentNullException.ThrowIfNull(prefixRecords);
+        Reset();
+        EnqueueFrames(prefixRecords);
+        _catchup.RunToCompletion();
+    }
+
+    /// <summary>复算当前全景终态哈希并与 Trailer 32 字节摘要逐字节比对。</summary>
+    public bool VerifyFinalPublicStateHash(ReadOnlySpan<byte> expectedHash32)
+    {
+        if (expectedHash32.Length != ReplayFormat.ContentHashSize)
+        {
+            return false;
+        }
+
+        string actualHex = StateHash.ComputePublicView(_mirror.State, SyncStreamViewer.PanoramaSeat);
+        byte[] actualBytes = Convert.FromHexString(actualHex);
+        return actualBytes.AsSpan().SequenceEqual(expectedHash32);
+    }
+
+    /// <summary>只改状态行文案（用于拖动进度条预览），不动镜像状态。</summary>
+    public void SetStatusLine(string statusLine)
+    {
+        ArgumentNullException.ThrowIfNull(statusLine);
+        _tracker.SetStatusLine(statusLine);
+    }
+
+    /// <summary>统一经 <see cref="TableViewProjection.Project(IsomorphicGameSession, ContentCatalog, byte, ushort?, string, IReadOnlyList{CommandVerb}, IReadOnlyList{ushort}?, IReadOnlyList{string}?, IReadOnlyList{TileView}?, ushort?, int, string?, IReadOnlyList{IReadOnlyList{TileView}}?, IReadOnlyList{ushort?}?, IReadOnlyList{bool}?, TenpaiHintBuilder?, bool)"/> 投影全景牌桌快照。</summary>
+    public TableViewState Build() =>
+        TableViewProjection.Project(
+            _mirror,
+            _content,
+            TableViewProjection.PanoramaSeat,
+            selectedTileId: null,
+            _tracker.StatusLine,
+            Array.Empty<CommandVerb>(),
+            _avatarIds,
+            _playerNames,
+            _tracker.BuildHorseViews(),
+            _tracker.LastDiscardTileId == 0 ? null : _tracker.LastDiscardTileId,
+            countdownSeconds: -1,
+            spectatorModeLabel: "全景回放",
+            revealedBySeat: null,
+            _tracker.LastDrawnTileIds,
+            _tracker.HasDrawnTile);
+
+    private void EnqueueFrames(IReadOnlyList<ReplayFrame> frames)
+    {
+        long maxTick = _channel.CurrentAuthorityTick;
         for (int index = 0; index < frames.Count; index++)
         {
-            _core.Apply(frames[index].Kind, frames[index].Payload);
+            ReplayFrame frame = frames[index];
+            _channel.Enqueue(frame.Record);
+            if (frame.AuthorityTick > maxTick)
+            {
+                maxTick = frame.AuthorityTick;
+            }
         }
-    }
 
-    /// <summary>
-    /// 只改状态行文案，供宿主写拖动预览（<c>跳至第 {t} 帧</c>）；不动累积状态。
-    /// 下一次 <see cref="Reset"/> 或事件转移会覆盖它，状态行因此只有本类一个来源。
-    /// </summary>
-    /// <param name="statusLine">预览文案。</param>
-    /// <exception cref="ArgumentNullException"><paramref name="statusLine"/> 为 null。</exception>
-    public void SetStatusLine(string statusLine) => _core.SetStatusLine(statusLine);
-
-    /// <summary>
-    /// 投影当前累积为牌桌快照：观察者固定座位 0，四家都给真手牌，无选中、无可用动作。
-    /// </summary>
-    /// <returns>本帧的只读牌桌快照。</returns>
-    public TableViewState Build()
-    {
-        var players = new PlayerView[SeatCount];
-        for (byte seat = 0; seat < SeatCount; seat++)
+        if (maxTick > _channel.CurrentAuthorityTick)
         {
-            // 观察者固定座位 0，相对座位与座位号同值。
-            byte seatState = _core.SeatStateOf(seat);
-            players[seat] = new PlayerView(
-                seat,
-                seat,
-                PlayerName(seat),
-                (short)_core.ScoreOf(seat),
-                _core.BankerSeat == seat,
-                _core.CurrentSeat == seat,
-                _core.HandOf(seat).Count,
-                _core.MeldsOf(seat),
-                _core.DiscardsOf(seat),
-                _core.HandTilesOf(seat),
-                _core.RevealedTilesOf(seat),
-                (SeatState)seatState,
-                seatState == (byte)SeatState.Online,
-                (ushort)(seat + 1),
-                _core.MeldGroupsOf(seat),
-                _core.LastDrawnTileIdOf(seat),
-                _core.HasDrawnTileOf(seat));
+            _channel.EnqueueBatch(Array.Empty<SyncRecord>(), maxTick);
         }
-
-        return new TableViewState(
-            _core.RoundNo,
-            0,
-            _core.WallCount,
-            players,
-            _core.SelfHandOf(0),
-            null,
-            Array.Empty<CommandVerb>(),
-            _core.StatusLine,
-            _core.HorseTiles(),
-            _core.LastDiscardTileId,
-            -1,
-            "全景回放");
     }
 
-    /// <summary>显示名按 D-M1-12：座位 s 的玩家名是 <c>玩家{s+1}</c>。</summary>
-    /// <param name="seat">座位 0–3。</param>
-    /// <returns>玩家名。</returns>
-    private static string PlayerName(byte seat) => "玩家" + (seat + 1);
+    private void DrainMirrorAttached()
+    {
+        const int maxSteps = 4096;
+        for (int step = 0; step < maxSteps; step++)
+        {
+            if (_mirror.IsGameOver || (_channel.PendingCount == 0 && _channel.PendingSeatControlCount == 0))
+            {
+                return;
+            }
+
+            long appliedBefore = _channel.LastAppliedSeq;
+            int pendingBefore = _channel.PendingCount;
+            int controlsBefore = _channel.PendingSeatControlCount;
+
+            _mirror.Step(_mirror.Tick + 1);
+
+            bool progressed = _channel.LastAppliedSeq != appliedBefore
+                || _channel.PendingCount != pendingBefore
+                || _channel.PendingSeatControlCount != controlsBefore;
+            if (!progressed)
+            {
+                return;
+            }
+        }
+    }
+
+    private static SessionConfig BuildConfig(ReplayHeader header)
+    {
+        SessionConfig defaults = new(HumanSeat: null, BotCount: GameState.PlayerCount, TickRate: header.TickRate);
+        int turnTimeout = defaults.TurnTimeoutTicks;
+        int responseTimeout = defaults.ResponseTimeoutTicks;
+        foreach (ReplaySettingsEntry entry in header.Settings)
+        {
+            if (string.Equals(entry.Key, ReplayFormat.TurnTimeoutKey, StringComparison.Ordinal)
+                && int.TryParse(entry.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedTurn)
+                && parsedTurn >= 1)
+            {
+                turnTimeout = parsedTurn;
+            }
+            else if (string.Equals(entry.Key, ReplayFormat.ResponseTimeoutKey, StringComparison.Ordinal)
+                && int.TryParse(entry.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedResponse)
+                && parsedResponse >= 1)
+            {
+                responseTimeout = parsedResponse;
+            }
+        }
+
+        return new SessionConfig(
+            HumanSeat: null,
+            BotCount: GameState.PlayerCount,
+            TickRate: header.TickRate,
+            TurnTimeoutTicks: turnTimeout,
+            ResponseTimeoutTicks: responseTimeout);
+    }
+
+    private static string PlayerName(byte seat) => "玩家" + (seat + 1).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>纯表现装饰跟踪器：仅记录状态行、马牌、最后摸牌/弃牌高亮，绝不维护手牌/副露/弃牌/分数账本。</summary>
+    private sealed class PresentationTracker : IPresentationSink
+    {
+        private readonly ContentCatalog _content;
+        private readonly List<(byte HorseSeat, ushort TileId)> _horses = [];
+        private sbyte _roundWinnerSeat = -1;
+
+        internal PresentationTracker(ContentCatalog content)
+        {
+            _content = content;
+        }
+
+        internal string StatusLine { get; private set; } = "全景回放";
+
+        internal ushort LastDiscardTileId { get; private set; }
+
+        internal ushort?[] LastDrawnTileIds { get; } = new ushort?[GameState.PlayerCount];
+
+        internal bool[] HasDrawnTile { get; } = new bool[GameState.PlayerCount];
+
+        internal void SetStatusLine(string statusLine) => StatusLine = statusLine;
+
+        internal IReadOnlyList<TileView>? BuildHorseViews()
+        {
+            if (_horses.Count == 0)
+            {
+                return null;
+            }
+
+            var views = new TileView[_horses.Count];
+            for (int index = 0; index < _horses.Count; index++)
+            {
+                (byte horseSeat, ushort tileId) = _horses[index];
+                TileType type = _content.GetTileType((ushort)((tileId - 1) / 4));
+                bool isJoker = _content.Joker.Type is { } jt && jt.Id == type.Id;
+                views[index] = new TileView(
+                    tileId,
+                    TableViewProjection.Label(type),
+                    isJoker,
+                    type,
+                    IsWinning: _roundWinnerSeat >= 0 && horseSeat == _roundWinnerSeat);
+            }
+
+            return views;
+        }
+
+        public void OnRoundStarted(byte roundNo, byte bankerSeat, ushort wallCount, byte dealerStreak)
+        {
+            _horses.Clear();
+            _roundWinnerSeat = -1;
+            LastDiscardTileId = 0;
+            Array.Clear(LastDrawnTileIds);
+            Array.Clear(HasDrawnTile);
+            StatusLine = $"第 {roundNo} 局开始";
+        }
+
+        public void OnDealt(byte seat, IReadOnlyList<Tile> tiles)
+        {
+        }
+
+        public void OnTurnStarted(byte seat, long deadlineTick) =>
+            StatusLine = $"{PlayerName(seat)} 的回合";
+
+        public void OnDrew(byte seat, Tile tile, ushort wallCount)
+        {
+            if (seat < GameState.PlayerCount)
+            {
+                LastDrawnTileIds[seat] = tile.IsUnknown ? null : tile.Id;
+                HasDrawnTile[seat] = true;
+            }
+
+            StatusLine = $"{PlayerName(seat)} 摸牌";
+        }
+
+        public void OnDiscarded(byte seat, int slot, Tile tile)
+        {
+            if (seat < GameState.PlayerCount)
+            {
+                LastDrawnTileIds[seat] = null;
+                HasDrawnTile[seat] = false;
+            }
+
+            LastDiscardTileId = tile.IsUnknown ? (ushort)0 : tile.Id;
+            StatusLine = $"{PlayerName(seat)} 打出 {TableViewProjection.LabelOfCardId(_content, tile.Id)}";
+        }
+
+        public void OnMeld(byte seat, MeldKind kind, IReadOnlyList<Tile> tiles, byte targetSeat)
+        {
+            if (seat < GameState.PlayerCount)
+            {
+                LastDrawnTileIds[seat] = null;
+                HasDrawnTile[seat] = false;
+            }
+
+            if (targetSeat != Meld.NoTargetSeat)
+            {
+                for (int index = 0; index < tiles.Count; index++)
+                {
+                    if (tiles[index].Id == LastDiscardTileId)
+                    {
+                        LastDiscardTileId = 0;
+                        break;
+                    }
+                }
+            }
+
+            StatusLine = $"{PlayerName(seat)} {TableViewProjection.MeldAbbreviation(kind)}";
+        }
+
+        public void OnHorseRevealed(byte horseSeat, Tile tile)
+        {
+            if (!tile.IsUnknown)
+            {
+                _horses.Add((horseSeat, tile.Id));
+                StatusLine = $"翻马：{PlayerName(horseSeat)} {TableViewProjection.LabelOfCardId(_content, tile.Id)}";
+            }
+        }
+
+        public void OnTilesRevealed(byte seat, IReadOnlyList<Tile> tiles)
+        {
+        }
+
+        public void OnRoundEnded(RoundResult result)
+        {
+            _roundWinnerSeat = result.IsDraw ? (sbyte)-1 : (sbyte)result.WinnerSeat;
+            StatusLine = result.IsDraw
+                ? $"第 {result.RoundNo} 局流局"
+                : $"第 {result.RoundNo} 局 {PlayerName(result.WinnerSeat)} 胡牌";
+        }
+
+        public void OnGameEnded(IReadOnlyList<short> totalScores, IReadOnlyList<byte> ranking, string replayId) =>
+            StatusLine = "回放结束";
+
+        public void OnSeatStateChanged(byte seat, SeatState state)
+        {
+        }
+    }
 }

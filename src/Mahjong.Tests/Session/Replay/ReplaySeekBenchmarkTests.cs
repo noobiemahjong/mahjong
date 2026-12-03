@@ -1,6 +1,10 @@
 using System.Diagnostics;
 using System.Globalization;
+using Mahjong.Core.Flow;
+using Mahjong.Core.Rules;
+using Mahjong.Session;
 using Mahjong.Session.Replay;
+using Mahjong.Session.Sync;
 using Mahjong.Tests.Session.Support;
 using Mahjong.Tests.Support;
 using Xunit;
@@ -9,22 +13,13 @@ using Xunit.Abstractions;
 namespace Mahjong.Tests.Session.Replay;
 
 /// <summary>
-/// 性能 §3 行 1/行 2：8 局全量静默重放与拖动到第 8 局，各 5 次取中位，门槛 200 ms。
-/// 用 <see cref="Stopwatch"/> 包一次 <see cref="ReplaySource.SeekToFrame"/>；打开与内容校验在计时之外。
-/// 第一项 <c>SeekToFrame(LastPlayableFrame)</c> 命中「返回已展开列表」快速路径（零复制零解码），
-/// 该值是此 API 的下界，真实解码成本在 <see cref="ReplaySource.Open"/>；真实拖动成本由本用例第二项与
-/// AOT 冒烟的 REPLAY SEEK MS 覆盖，不要把第一项读成 8 局重放成本。
-/// 数值来自 JIT 进程（CR-M1SPEC-10）；AOT 侧佐证由 AOT 冒烟的 REPLAY SEEK MS 单行提供。
-/// 集合 "replay-benchmark" 禁并行：计时不得与其它测试类的分配交错。
+/// C8：新金标 `.mjr` 8 局全量镜像重放与选局拖动（经 <see cref="MirrorCatchupRunner"/>）中位耗时 &lt; 200 ms。
 /// </summary>
 [Trait("Category", "Benchmark")]
 [Collection("replay-benchmark")]
 public sealed class ReplaySeekBenchmarkTests
 {
-    /// <summary>每项的采样次数。</summary>
     private const int RunCount = 5;
-
-    /// <summary>门槛：中位必须小于 200 ms。</summary>
     private const double ThresholdMilliseconds = 200.0;
 
     private readonly ITestOutputHelper _output;
@@ -32,7 +27,7 @@ public sealed class ReplaySeekBenchmarkTests
     public ReplaySeekBenchmarkTests(ITestOutputHelper output) => _output = output;
 
     [Fact]
-    public void FullReplayAndRoundEightSeek_MedianUnderTwoHundredMilliseconds()
+    public void FullMirrorReplayAndRoundEightSeek_MedianUnderTwoHundredMilliseconds()
     {
         using ReplaySource source = ReplayGoldenFixture.Open();
         int lastFrame = source.LastPlayableFrame;
@@ -40,51 +35,63 @@ public sealed class ReplaySeekBenchmarkTests
         Assert.Equal(ReplayGoldenFixture.LastFrameIndex, lastFrame);
         Assert.Equal(ReplayGoldenFixture.StartTicks[^1], roundEightStart);
 
-        double[] fullPulls = new double[RunCount];
-        double[] roundEightPulls = new double[RunCount];
+        // 预热一次 JIT。
+        RunMirrorSeek(source, roundEightStart);
+
+        double[] fullReplays = new double[RunCount];
+        double[] roundEightSeeks = new double[RunCount];
         for (int run = 0; run < RunCount; run++)
         {
             long fullStartedAt = Stopwatch.GetTimestamp();
-            IReadOnlyList<ReplayFrame> full = source.SeekToFrame(lastFrame);
-            fullPulls[run] = Stopwatch.GetElapsedTime(fullStartedAt).TotalMilliseconds;
-            Assert.Equal(ReplayGoldenFixture.ExpandedFrameCount, full.Count);
-            Assert.Equal(lastFrame, full[^1].FrameIndex);
+            string finalHash = RunMirrorSeek(source, lastFrame);
+            fullReplays[run] = Stopwatch.GetElapsedTime(fullStartedAt).TotalMilliseconds;
+            Assert.Equal(ReplayGoldenFixture.FinalStateHash, finalHash);
 
             long dragStartedAt = Stopwatch.GetTimestamp();
-            IReadOnlyList<ReplayFrame> drag = source.SeekToFrame(roundEightStart);
-            roundEightPulls[run] = Stopwatch.GetElapsedTime(dragStartedAt).TotalMilliseconds;
-            Assert.NotEmpty(drag);
-            Assert.Equal(roundEightStart, drag[^1].FrameIndex);
+            _ = RunMirrorSeek(source, roundEightStart);
+            roundEightSeeks[run] = Stopwatch.GetElapsedTime(dragStartedAt).TotalMilliseconds;
 
             _output.WriteLine(string.Create(
                 CultureInfo.InvariantCulture,
-                $"M1-T4 replay seek round {run + 1}/{RunCount} (JIT): full={fullPulls[run]:F6} ms (API 下界，非 8 局重放成本) dragRound8={roundEightPulls[run]:F6} ms"));
+                $"M2.6-T4 mirror replay run {run + 1}/{RunCount}: full8Rounds={fullReplays[run]:F3} ms, seekRound8={roundEightSeeks[run]:F3} ms"));
         }
 
-        double fullMedian = Median(fullPulls);
-        double roundEightMedian = Median(roundEightPulls);
+        double fullMedian = Median(fullReplays);
+        double roundEightMedian = Median(roundEightSeeks);
         _output.WriteLine(string.Create(
             CultureInfo.InvariantCulture,
-            $"M1-T4 replay seek median (JIT, threshold {ThresholdMilliseconds:F0} ms): full={fullMedian:F6} ms (API 下界) dragRound8={roundEightMedian:F6} ms"));
-        _output.WriteLine(
-            "M1-T4 replay seek note (JIT): full 取自 SeekToFrame(LastPlayableFrame) 的「返回已展开列表」快速路径（零复制零解码），"
-            + "是该 API 的下界，真实解码成本在 ReplaySource.Open；真实拖动成本由本用例第二项与 AOT 冒烟的 REPLAY SEEK MS 覆盖。");
+            $"M2.6-T4 mirror replay median (threshold {ThresholdMilliseconds:F0} ms): full8Rounds={fullMedian:F3} ms, seekRound8={roundEightMedian:F3} ms"));
 
         Assert.True(
             fullMedian < ThresholdMilliseconds,
-            "8 局全量重放中位 " + fullMedian.ToString("F3", CultureInfo.InvariantCulture)
-            + " ms 必须小于 200 ms。该值取自 SeekToFrame(LastPlayableFrame) 命中「返回已展开列表」快速路径（零复制零解码），"
-            + "是此 API 的下界，真实解码成本在 ReplaySource.Open；真实拖动成本由本用例第二项与 AOT 冒烟的 REPLAY SEEK MS 覆盖。");
+            $"8 局全量镜像重放中位 {fullMedian:F3} ms 必须小于 {ThresholdMilliseconds:F0} ms。");
         Assert.True(
             roundEightMedian < ThresholdMilliseconds,
-            "拖动到第 8 局中位 " + roundEightMedian.ToString("F3", CultureInfo.InvariantCulture)
-            + " ms 必须小于 200 ms。该项走切片复制，是拖动成本的 JIT 取数；真实播放解码成本在 ReplaySource.Open，"
-            + "AOT 侧由 REPLAY SEEK MS 覆盖。");
+            $"拖动到第 8 局中位 {roundEightMedian:F3} ms 必须小于 {ThresholdMilliseconds:F0} ms。");
     }
 
-    /// <summary>中位数：复制后升序排列，按 nearest-rank p50 取值。</summary>
-    /// <param name="samples">每轮一个样本。</param>
-    /// <returns>中位值。</returns>
+    private static string RunMirrorSeek(ReplaySource source, int targetFrame)
+    {
+        IReadOnlyList<ReplayFrame> prefix = source.SeekToFrame(targetFrame);
+        var channel = new MirrorSyncChannel(SyncStreamViewer.Panorama);
+        var sink = new DetachablePresentationSink(NullPresentationSink.Instance);
+        IsomorphicGameSession mirror = IsomorphicSessionFactory.CreateMirror(
+            new SessionConfig(null, GameState.PlayerCount, source.TickRate),
+            ReplayGoldenFixture.Content,
+            ReplayGoldenFixture.Tables,
+            channel,
+            presentation: sink);
+        mirror.Start();
+
+        for (int index = 0; index < prefix.Count; index++)
+        {
+            channel.Enqueue(prefix[index].Record);
+        }
+
+        new MirrorCatchupRunner(mirror, channel, sink).RunToCompletion();
+        return StateHash.ComputePublicView(mirror.State, SyncStreamViewer.PanoramaSeat);
+    }
+
     private static double Median(double[] samples)
     {
         double[] sorted = (double[])samples.Clone();

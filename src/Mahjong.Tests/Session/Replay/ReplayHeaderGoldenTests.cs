@@ -109,7 +109,7 @@ public sealed class ReplayHeaderGoldenTests
         byte[] encoded = ReplayTestData.Header().Encode();
 
         Assert.Equal(ReplayFormat.Magic, Encoding.ASCII.GetString(encoded, 0, 4));
-        Assert.Equal(1, ReplayFormat.Version);
+        Assert.Equal(2, ReplayFormat.Version);
         Assert.Equal(ReplayFormat.Version, BinaryPrimitives.ReadUInt16LittleEndian(encoded.AsSpan(4, 2)));
         Assert.Equal(ProtocolVersion.Value, BinaryPrimitives.ReadUInt16LittleEndian(encoded.AsSpan(6, 2)));
         Assert.Equal(RulesVersion.Value, BinaryPrimitives.ReadUInt16LittleEndian(encoded.AsSpan(8, 2)));
@@ -245,9 +245,9 @@ public sealed class ReplayHeaderGoldenTests
 
         // 固定段 60B。
         bytes.AddRange([0x4D, 0x4A, 0x52, 0x31]);                                   // magic "MJR1"
-        bytes.AddRange([0x01, 0x00]);                                               // formatVersion 1
+        bytes.AddRange([0x02, 0x00]);                                               // formatVersion 2
         bytes.AddRange([0x01, 0x00]);                                               // protocolVersion 1
-        bytes.AddRange([0x02, 0x00]);                                               // rulesVersion 2
+        bytes.AddRange([0x03, 0x00]);                                               // rulesVersion 3
         for (int index = 0; index < 32; index++)
         {
             bytes.Add((byte)(0x40 + index));                                        // contentHash 0x40–0x5f
@@ -273,7 +273,7 @@ public sealed class ReplayHeaderGoldenTests
         bytes.AddRange([0x03, 0x00]);                                               // settingsCount 3
         bytes.AddRange([0x05, 0x00]);                                               // keyLen 5
         bytes.AddRange([0x72, 0x75, 0x6C, 0x65, 0x73]);                             // "rules"
-        bytes.AddRange([0x01, 0x00, 0x32]);                                         // "2"
+        bytes.AddRange([0x01, 0x00, 0x33]);                                         // "3"
         bytes.AddRange([0x10, 0x00]);                                               // keyLen 16
         bytes.AddRange([0x74, 0x75, 0x72, 0x6E, 0x54, 0x69, 0x6D, 0x65]);           // "turnTime"
         bytes.AddRange([0x6F, 0x75, 0x74, 0x54, 0x69, 0x63, 0x6B, 0x73]);           // "outTicks"

@@ -14,29 +14,23 @@ using Mahjong.Core.Rules;
 using Mahjong.Session;
 using Mahjong.Session.Replay;
 using Mahjong.Session.Settings;
+using Mahjong.Session.Sync;
 
 namespace Mahjong.Client;
 
 /// <summary>
-/// 单机对局宿主：加载内容与查表、创建本地会话、按 10Hz 累加器推进 tick、消费事件并投影渲染。
-/// 所有会话调用只发生在 _Ready/_Process/_UnhandledInput；不跨线程、不加锁。
-/// 带 <c>--record</c> 启动时每局装配一个回放录制器，录制失败只停录，不改变推进入口。
+/// 单机对局宿主（D25 同构会话）：加载内容与查表、创建权威模式 <see cref="IsomorphicGameSession"/>
+/// （0 号座 <see cref="LocalUiPlayerProxy"/>，1–3 号 <see cref="BotPlayerProxy"/>），
+/// 挂接 <see cref="LocalPresentationSink"/> 驱动状态行、马牌、摊牌与单局/终局结算层；
+/// 带 <c>--record</c> 启动时挂接全景 <see cref="ReplayRecorder"/>，写入失败隔离不影响对局。
 /// </summary>
 public partial class LocalGame : Control
 {
-    /// <summary>逻辑 tick 频率；验收口径 10Hz。</summary>
     private const int SessionTickRate = 10;
-
-    /// <summary>每个 tick 的真实秒数。</summary>
     private const double TickSeconds = 1.0 / SessionTickRate;
-
-    /// <summary>单帧最多推进的 tick 数，防止卡顿后补步形成螺旋。</summary>
     private const int MaxStepsPerFrame = 5;
-
-    /// <summary>M0.2 单机真人座位固定 0；视图仍按 RelativeSeat 公式计算。</summary>
     private const byte HumanSeat = 0;
 
-    /// <summary>单机会话配置：0 号真人、三名 Bot、10Hz；回放 Header 与会话装配共用同一份配置。</summary>
     private static readonly SessionConfig SinglePlayerConfig = new(HumanSeat, 3, SessionTickRate);
 
     private readonly MousePointerSource _mouse = new();
@@ -45,11 +39,11 @@ public partial class LocalGame : Control
 
     private ContentCatalog? _content;
     private TableCatalog? _tables;
-    private GameSession? _session;
+    private WinChecker? _winChecker;
+    private IsomorphicGameSession? _session;
+    private LocalUiPlayerProxy? _humanProxy;
     private ReplayRecorder? _recorder;
     private InputRouter? _inputRouter;
-    private ICardAndSkillVerifier? _verifier;
-    private ushort _lastDiscardedCardId;
     private Table _table = null!;
     private Control _overlay = null!;
     private Label _title = null!;
@@ -61,9 +55,9 @@ public partial class LocalGame : Control
 
     private TenpaiHintBuilder? _tenpaiBuilder;
     private double _accumulator;
-    private byte _currentRoundNo = 1;
     private byte _finishedRoundNo = 1;
     private ushort? _selectedTileId;
+    private ushort _lastDiscardedCardId;
     private bool _paused;
     private bool _gameOver;
     private bool _localReadyPrinted;
@@ -73,6 +67,8 @@ public partial class LocalGame : Control
     private readonly ushort?[] _lastDrawnTileIds = new ushort?[4];
     private readonly bool[] _hasDrawnTile = new bool[4];
     private sbyte _roundWinnerSeat = -1;
+    private RoundResult? _pendingRoundResult;
+    private (IReadOnlyList<short> TotalScores, IReadOnlyList<byte> Ranking)? _pendingGameResult;
 
     /// <summary>取节点、加载内容与查表并启动第一局；内容失败打印原因并以 1 退出。</summary>
     public override void _Ready()
@@ -96,10 +92,8 @@ public partial class LocalGame : Control
             string contentDirectory = ClientContentPaths.Resolve();
             _content = ContentCatalog.Load(contentDirectory);
             _tables = TableCatalog.Load(Path.Combine(contentDirectory, "tables"));
-            // 响应窗口的 Allowed 对全体候选恒置 Kong，按钮启用前要用 Core 的权威校验器收窄。
-            WinChecker winChecker = new(_tables);
-            _verifier = new CardAndSkillVerifier(winChecker, _content.Joker.Type ?? default);
-            _tenpaiBuilder = new TenpaiHintBuilder(winChecker);
+            _winChecker = new WinChecker(_tables);
+            _tenpaiBuilder = new TenpaiHintBuilder(_winChecker);
         }
         catch (Exception exception)
         {
@@ -111,19 +105,12 @@ public partial class LocalGame : Control
         StartSession();
     }
 
-    /// <summary>把鼠标/触摸事件喂给两条指针源；由 _Process 每帧排空。</summary>
-    /// <param name="event">引擎原始输入事件。</param>
     public override void _UnhandledInput(InputEvent @event)
     {
         _mouse.Push(@event);
         _touch.Push(@event);
     }
 
-    /// <summary>
-    /// 每帧：投影 → 登记并渲染 → 排空点击 → 10Hz 累加推进 tick。
-    /// 一会话内 tick 严格 +1；RoundEnded 暂停、GameEnded 终止；暂停/结束期间不累积时间。
-    /// </summary>
-    /// <param name="delta">上一帧真实耗时（秒）。</param>
     public override void _Process(double delta)
     {
         if (_session is null)
@@ -160,7 +147,6 @@ public partial class LocalGame : Control
         DrainPointers();
         AdvanceSession(delta);
 
-        // 首帧：投影/渲染/登记/排空/推进都完整走完才视为已到可操作状态；整进程只打印一次。
         if (!_localReadyPrinted)
         {
             _localReadyPrinted = true;
@@ -168,7 +154,6 @@ public partial class LocalGame : Control
         }
     }
 
-    /// <summary>选中牌已不在手牌里（超时托管自动出牌、被碰/杠等）时清空选中，避免按钮亮着却提交无效。</summary>
     private void PruneSelection()
     {
         if (_selectedTileId is not { } selected || _session is null)
@@ -202,7 +187,7 @@ public partial class LocalGame : Control
             _accumulator -= TickSeconds;
             _session.Step(_session.Tick + 1);
             steps++;
-            ConsumeEvents();
+            FlushPendingSettlement();
             if (_paused || _gameOver)
             {
                 _accumulator = 0;
@@ -212,8 +197,24 @@ public partial class LocalGame : Control
 
         if (steps >= MaxStepsPerFrame)
         {
-            // 超上限时丢弃本帧剩余累计时间，不补步。
             _accumulator = 0;
+        }
+    }
+
+    private void FlushPendingSettlement()
+    {
+        if (_pendingGameResult is { } gameResult)
+        {
+            _pendingGameResult = null;
+            _pendingRoundResult = null;
+            ShowGameOver(gameResult.TotalScores, gameResult.Ranking);
+            return;
+        }
+
+        if (_pendingRoundResult is { } roundResult)
+        {
+            _pendingRoundResult = null;
+            ShowRoundResult(roundResult);
         }
     }
 
@@ -254,7 +255,6 @@ public partial class LocalGame : Control
 
         if (_selectedTileId == tile.Id)
         {
-            // 二次点击同一张牌 = 出牌。
             if (_inputRouter is not null && _inputRouter.SubmitDiscard(tile.HandSlot))
             {
                 _selectedTileId = null;
@@ -302,13 +302,13 @@ public partial class LocalGame : Control
         }
 
         HideOverlay();
+        ClearRoundVisuals();
         _paused = false;
         _accumulator = 0;
     }
 
     private void OnRestartPressed() => StartSession();
 
-    /// <summary>返回上级入口：先按失败收尾并释放录制器，再退出进程。</summary>
     private void OnBackPressed()
     {
         ReleaseRecorder();
@@ -323,13 +323,11 @@ public partial class LocalGame : Control
         GetTree().ChangeSceneToFile("res://Startup.tscn");
     }
 
-    /// <summary>场景退出时释放录制器；未收尾的录制按失败收尾（flags 0），不遗留文件句柄。</summary>
     public override void _ExitTree()
     {
         ReleaseRecorder();
     }
 
-    /// <summary>收尾并释放当前录制器；未开启录制或已释放时是无效操作。</summary>
     private void ReleaseRecorder()
     {
         _recorder?.Dispose();
@@ -338,31 +336,44 @@ public partial class LocalGame : Control
 
     private void StartSession()
     {
-        if (_content is null || _tables is null)
+        if (_content is null || _tables is null || _winChecker is null)
         {
             return;
         }
 
-        // 重开替换会话前先结束旧录制：旧文件补写失败 Trailer，新录制器不继承旧文件句柄。
         ReleaseRecorder();
 
         ulong seed = GenerateSessionSeed();
         ReplayRecorder? recorder = Startup.CreateRecorder(_content, SinglePlayerConfig, seed, out string replayId);
         _recorder = recorder;
-        _session = LocalSessionFactory.CreateSinglePlayer(
+        _humanProxy = new LocalUiPlayerProxy(HumanSeat, _winChecker, _content.Joker.Type ?? default);
+        _session = IsomorphicSessionFactory.CreateSinglePlayer(
             _content,
             _tables,
             seed,
             SessionTickRate,
-            recorder,
-            replayId);
-        _inputRouter = new InputRouter(_session, HumanSeat);
-        _session.Start();
+            humanProxy: _humanProxy,
+            presentation: new LocalPresentationSink(this),
+            replayId: replayId,
+            recorder: recorder);
+        _inputRouter = new InputRouter(_humanProxy, _session.State);
 
         _accumulator = 0;
         _selectedTileId = null;
         _paused = false;
         _gameOver = false;
+        _pendingRoundResult = null;
+        _pendingGameResult = null;
+        ClearRoundVisuals();
+        _finishedRoundNo = 1;
+        _lastAction = "发牌中";
+        HideOverlay();
+
+        _session.Start();
+    }
+
+    private void ClearRoundVisuals()
+    {
         _lastDiscardedCardId = 0;
         _roundHorses.Clear();
         _roundWinnerSeat = -1;
@@ -373,13 +384,6 @@ public partial class LocalGame : Control
 
         Array.Clear(_lastDrawnTileIds);
         Array.Clear(_hasDrawnTile);
-        _currentRoundNo = 1;
-        _finishedRoundNo = 1;
-        _lastAction = "发牌中";
-        HideOverlay();
-
-        // Start 只产座位状态事件；排空以免首步之前缓冲增长。
-        ConsumeEvents();
     }
 
     private static ulong GenerateSessionSeed()
@@ -390,145 +394,7 @@ public partial class LocalGame : Control
         return seed == 0 ? 1UL : seed;
     }
 
-    private void ConsumeEvents()
-    {
-        if (_session is null || _content is null)
-        {
-            return;
-        }
-
-        IReadOnlyList<SessionEvent> events = _session.DrainEvents(HumanSeat);
-        if (events.Count == 0)
-        {
-            return;
-        }
-
-        bool roundEnded = false;
-        bool gameEnded = false;
-        RoundEndedPayload roundResult = default;
-        GameEndedPayload gameResult = default;
-
-        foreach (SessionEvent sessionEvent in events)
-        {
-            switch (sessionEvent.Kind)
-            {
-                case SessionEventKind.RoundStarted:
-                {
-                    RoundStartedPayload payload = SessionEventPayloadReader.ReadRoundStarted(sessionEvent);
-                    _currentRoundNo = payload.RoundNo;
-                    _lastDiscardedCardId = 0;
-                    _roundHorses.Clear();
-                    _roundWinnerSeat = -1;
-                    foreach (List<ushort> revealed in _revealedIds)
-                    {
-                        revealed.Clear();
-                    }
-
-                    Array.Clear(_lastDrawnTileIds);
-                    Array.Clear(_hasDrawnTile);
-                    _lastAction = $"第 {payload.RoundNo} 局开始";
-                    break;
-                }
-
-                case SessionEventKind.TurnStarted:
-                {
-                    TurnStartedPayload payload = SessionEventPayloadReader.ReadTurnStarted(sessionEvent);
-                    _lastAction = payload.Seat == HumanSeat
-                        ? "轮到你"
-                        : $"{RelativeName(payload.Seat)}的回合";
-                    break;
-                }
-
-                case SessionEventKind.Discarded:
-                {
-                    DiscardedPayload payload = SessionEventPayloadReader.ReadDiscarded(sessionEvent);
-                    if (payload.Seat < GameState.PlayerCount)
-                    {
-                        _lastDrawnTileIds[payload.Seat] = null;
-                        _hasDrawnTile[payload.Seat] = false;
-                    }
-
-                    _lastDiscardedCardId = payload.TileId;
-                    _lastAction = $"{RelativeName(payload.Seat)} 打出 {TileLabel(payload.TileId)}";
-                    break;
-                }
-
-                case SessionEventKind.Meld:
-                {
-                    MeldPayload payload = SessionEventPayloadReader.ReadMeld(sessionEvent);
-                    if (payload.Seat < GameState.PlayerCount)
-                    {
-                        _lastDrawnTileIds[payload.Seat] = null;
-                        _hasDrawnTile[payload.Seat] = false;
-                    }
-
-                    if (payload.TargetSeat != Meld.NoTargetSeat && Array.IndexOf(payload.TileIds, _lastDiscardedCardId) >= 0)
-                    {
-                        _lastDiscardedCardId = 0;
-                    }
-
-                    _lastAction = $"{RelativeName(payload.Seat)} {TableViewProjection.MeldAbbreviation(payload.Kind)}";
-                    break;
-                }
-
-                case SessionEventKind.Drew:
-                {
-                    DrewPayload payload = SessionEventPayloadReader.ReadDrew(sessionEvent);
-                    if (payload.Seat < GameState.PlayerCount)
-                    {
-                        _lastDrawnTileIds[payload.Seat] = payload.TileId > 0 ? (ushort)payload.TileId : null;
-                        _hasDrawnTile[payload.Seat] = true;
-                    }
-
-                    _lastAction = payload.Seat == HumanSeat ? "你摸牌" : $"{RelativeName(payload.Seat)} 摸牌";
-                    break;
-                }
-
-                case SessionEventKind.HorseRevealed:
-                {
-                    HorseRevealedPayload payload = SessionEventPayloadReader.ReadHorseRevealed(sessionEvent);
-                    _roundHorses.Add((payload.HorseSeat, payload.TileId));
-                    _lastAction = $"翻马：{RelativeName(payload.HorseSeat)} {TileLabel(payload.TileId)}";
-                    break;
-                }
-
-                case SessionEventKind.Reveal:
-                {
-                    RevealPayload payload = SessionEventPayloadReader.ReadReveal(sessionEvent);
-                    if (payload.Seat < GameState.PlayerCount)
-                    {
-                        _revealedIds[payload.Seat].Clear();
-                        _revealedIds[payload.Seat].AddRange(payload.TileIds);
-                    }
-                    break;
-                }
-
-                case SessionEventKind.RoundEnded:
-                    roundResult = SessionEventPayloadReader.ReadRoundEnded(sessionEvent);
-                    _roundWinnerSeat = roundResult.WinnerSeat;
-                    _finishedRoundNo = _currentRoundNo;
-                    roundEnded = true;
-                    break;
-
-                case SessionEventKind.GameEnded:
-                    gameResult = SessionEventPayloadReader.ReadGameEnded(sessionEvent);
-                    gameEnded = true;
-                    break;
-            }
-        }
-
-        // 同一批里 GameEnded 压过 RoundEnded：终局只显示整局结算层。
-        if (gameEnded)
-        {
-            ShowGameOver(gameResult);
-        }
-        else if (roundEnded)
-        {
-            ShowRoundResult(roundResult);
-        }
-    }
-
-    private void ShowRoundResult(RoundEndedPayload payload)
+    private void ShowRoundResult(RoundResult result)
     {
         if (_session is null)
         {
@@ -540,8 +406,8 @@ public partial class LocalGame : Control
         _title.Text = $"第 {_finishedRoundNo} 局结束";
 
         var body = new StringBuilder();
-        body.Append(payload.WinnerSeat < 0 ? "流局" : $"赢家 {SeatName((byte)payload.WinnerSeat)}");
-        body.Append('\n').Append("动作 ").Append(ActionName(payload.ActionType));
+        body.Append(result.IsDraw ? "流局" : $"赢家 {SeatName(result.WinnerSeat)}");
+        body.Append('\n').Append("动作 ").Append(ActionName(result.ActionType));
         GameState state = _session.State;
         for (int relativeSeat = 0; relativeSeat < GameState.PlayerCount; relativeSeat++)
         {
@@ -549,7 +415,7 @@ public partial class LocalGame : Control
             body.Append('\n')
                 .Append(TableViewProjection.RelativeName(relativeSeat))
                 .Append(' ')
-                .Append(FormatSigned(payload.ScoreDelta[seat]))
+                .Append(FormatSigned(result.ScoreDelta[seat]))
                 .Append("  总分 ")
                 .Append(FormatSigned(state.Players[seat].Score));
         }
@@ -559,7 +425,7 @@ public partial class LocalGame : Control
         ShowOverlay();
     }
 
-    private void ShowGameOver(GameEndedPayload payload)
+    private void ShowGameOver(IReadOnlyList<short> totalScores, IReadOnlyList<byte> ranking)
     {
         if (_session is null)
         {
@@ -577,16 +443,16 @@ public partial class LocalGame : Control
             byte seat = SeatOfRelative(relativeSeat);
             body.Append(TableViewProjection.RelativeName(relativeSeat))
                 .Append(' ')
-                .Append(FormatSigned(payload.TotalScores[seat]))
+                .Append(FormatSigned(totalScores[seat]))
                 .Append('\n');
         }
 
-        for (int rank = 0; rank < payload.Ranking.Length; rank++)
+        for (int rank = 0; rank < ranking.Count; rank++)
         {
             body.Append("第")
                 .Append(rank + 1)
                 .Append("名 ")
-                .Append(SeatName(payload.Ranking[rank]))
+                .Append(SeatName(ranking[rank]))
                 .Append('\n');
         }
 
@@ -612,58 +478,14 @@ public partial class LocalGame : Control
         _table.Modulate = Colors.White;
     }
 
-    /// <summary>
-    /// 本座位可用动作：开放请求的 Allowed 位集按固定顺序映射；响应窗口的 Kong 位再用 Core 校验器
-    /// 按真实弃牌目标复核——该窗口对全体候选恒置 Kong，直接照搬会把只能碰的局面误亮成可杠。
-    /// </summary>
     private IReadOnlyList<CommandVerb> BuildEnabledActions()
     {
-        if (_session is null)
+        if (_humanProxy is null || !_humanProxy.IsPromptOpen || _paused || _gameOver)
         {
             return Array.Empty<CommandVerb>();
         }
 
-        AllowedVerbs allowed = AllowedVerbs.None;
-        bool found = false;
-        foreach (PendingRequest request in _session.ActiveRequests)
-        {
-            if (request.Seat != HumanSeat)
-            {
-                continue;
-            }
-
-            AllowedVerbs requestAllowed = request.Allowed;
-            if (request.Kind == RequestKind.Pong
-                && (requestAllowed & AllowedVerbs.Kong) != 0
-                && !IsResponseKongLegal())
-            {
-                requestAllowed &= ~AllowedVerbs.Kong;
-            }
-
-            allowed |= requestAllowed;
-            found = true;
-        }
-
-        return found ? TableViewProjection.MapAllowedActions(allowed) : Array.Empty<CommandVerb>();
-    }
-
-    /// <summary>响应窗口的弃牌目标来自最近一次 Discarded 事件；用 Core 校验器判定人类能否明杠。</summary>
-    private bool IsResponseKongLegal()
-    {
-        if (_session is null || _content is null || _verifier is null || _lastDiscardedCardId == 0)
-        {
-            return false;
-        }
-
-        Tile target = new(
-            _lastDiscardedCardId,
-            _content.GetTileType((ushort)((_lastDiscardedCardId - 1) / 4)));
-        return _verifier.Verify(
-            _session.State,
-            _session.State.Players[HumanSeat],
-            SkillId.Kong,
-            card: null,
-            targetCard: target);
+        return TableViewProjection.MapAllowedActions(_humanProxy.AvailableVerbs);
     }
 
     private string BuildStatusLine(IReadOnlyList<CommandVerb> enabledActions)
@@ -804,35 +626,17 @@ public partial class LocalGame : Control
 
     private int BuildCountdownSeconds()
     {
-        if (_session is null || _paused || _gameOver || _session.ActiveRequests.Count == 0)
+        if (_session is null || _paused || _gameOver || _session.ActiveDecision is not DecisionContext decision)
         {
             return -1;
         }
 
-        PendingRequest? chosen = null;
-        foreach (PendingRequest req in _session.ActiveRequests)
-        {
-            if (req.Seat == HumanSeat)
-            {
-                chosen = req;
-                break;
-            }
-
-            chosen ??= req;
-        }
-
-        if (chosen is not { } request)
-        {
-            return -1;
-        }
-
-        long remaining = Math.Max(0, request.DeadlineTick - _session.Tick);
+        long remaining = Math.Max(0, decision.DeadlineTick - _session.Tick);
         return (int)((remaining + SessionTickRate - 1) / SessionTickRate);
     }
 
     private static string FormatSigned(int value) => value >= 0 ? $"+{value}" : value.ToString();
 
-    /// <summary>计分动作位集转中文说明；一个动作可同时带多个番种。</summary>
     private static string ActionName(ScoreActionType type)
     {
         if (type == ScoreActionType.None)
@@ -856,5 +660,135 @@ public partial class LocalGame : Control
         if ((type & ScoreActionType.KongUpFlowerPayForEveryone) != 0) parts.Add("杠上开花包三家");
         if ((type & ScoreActionType.TwelveCardsConceded) != 0) parts.Add("12 张包三家");
         return string.Join("、", parts);
+    }
+
+    /// <summary>单机表现接收器：接收同构会话回调，驱动状态行、马牌、摊牌与局间暂停结算层。</summary>
+    private sealed class LocalPresentationSink : IPresentationSink
+    {
+        private readonly LocalGame _host;
+
+        internal LocalPresentationSink(LocalGame host)
+        {
+            _host = host;
+        }
+
+        public void OnRoundStarted(byte roundNo, byte bankerSeat, ushort wallCount, byte dealerStreak)
+        {
+            if (!_host._paused && _host._pendingRoundResult is null)
+            {
+                _host.ClearRoundVisuals();
+            }
+
+            _host._lastAction = $"第 {roundNo} 局开始";
+        }
+
+        public void OnDealt(byte seat, IReadOnlyList<Tile> tiles)
+        {
+        }
+
+        public void OnTurnStarted(byte seat, long deadlineTick)
+        {
+            if (_host._paused || _host._pendingRoundResult is not null)
+            {
+                return;
+            }
+
+            _host._lastAction = seat == HumanSeat
+                ? "轮到你"
+                : $"{_host.RelativeName(seat)}的回合";
+        }
+
+        public void OnDrew(byte seat, Tile tile, ushort wallCount)
+        {
+            if (seat < GameState.PlayerCount)
+            {
+                _host._lastDrawnTileIds[seat] = tile.IsUnknown ? null : tile.Id;
+                _host._hasDrawnTile[seat] = true;
+            }
+
+            if (!_host._paused && _host._pendingRoundResult is null)
+            {
+                _host._lastAction = seat == HumanSeat ? "你摸牌" : $"{_host.RelativeName(seat)} 摸牌";
+            }
+        }
+
+        public void OnDiscarded(byte seat, int slot, Tile tile)
+        {
+            if (seat < GameState.PlayerCount)
+            {
+                _host._lastDrawnTileIds[seat] = null;
+                _host._hasDrawnTile[seat] = false;
+            }
+
+            _host._lastDiscardedCardId = tile.IsUnknown ? (ushort)0 : tile.Id;
+            _host._lastAction = $"{_host.RelativeName(seat)} 打出 {_host.TileLabel(tile.Id)}";
+        }
+
+        public void OnMeld(byte seat, MeldKind kind, IReadOnlyList<Tile> tiles, byte targetSeat)
+        {
+            if (seat < GameState.PlayerCount)
+            {
+                _host._lastDrawnTileIds[seat] = null;
+                _host._hasDrawnTile[seat] = false;
+            }
+
+            if (targetSeat != Meld.NoTargetSeat)
+            {
+                for (int index = 0; index < tiles.Count; index++)
+                {
+                    if (tiles[index].Id == _host._lastDiscardedCardId)
+                    {
+                        _host._lastDiscardedCardId = 0;
+                        break;
+                    }
+                }
+            }
+
+            _host._lastAction = $"{_host.RelativeName(seat)} {TableViewProjection.MeldAbbreviation(kind)}";
+        }
+
+        public void OnHorseRevealed(byte horseSeat, Tile tile)
+        {
+            if (!tile.IsUnknown)
+            {
+                _host._roundHorses.Add((horseSeat, tile.Id));
+                _host._lastAction = $"翻马：{_host.RelativeName(horseSeat)} {_host.TileLabel(tile.Id)}";
+            }
+        }
+
+        public void OnTilesRevealed(byte seat, IReadOnlyList<Tile> tiles)
+        {
+            if (seat >= GameState.PlayerCount)
+            {
+                return;
+            }
+
+            List<ushort> list = _host._revealedIds[seat];
+            list.Clear();
+            for (int index = 0; index < tiles.Count; index++)
+            {
+                if (!tiles[index].IsUnknown)
+                {
+                    list.Add(tiles[index].Id);
+                }
+            }
+        }
+
+        public void OnRoundEnded(RoundResult result)
+        {
+            _host._roundWinnerSeat = result.IsDraw ? (sbyte)-1 : (sbyte)result.WinnerSeat;
+            _host._finishedRoundNo = result.RoundNo;
+            _host._pendingRoundResult = result;
+            _host._paused = true;
+        }
+
+        public void OnGameEnded(IReadOnlyList<short> totalScores, IReadOnlyList<byte> ranking, string replayId)
+        {
+            _host._pendingGameResult = (totalScores, ranking);
+        }
+
+        public void OnSeatStateChanged(byte seat, SeatState state)
+        {
+        }
     }
 }

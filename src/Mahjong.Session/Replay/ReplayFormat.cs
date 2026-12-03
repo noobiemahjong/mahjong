@@ -14,8 +14,11 @@ public static class ReplayFormat
     /// <summary>魔数字节数。</summary>
     public const int MagicSize = 4;
 
-    /// <summary>格式版本；文件中的 formatVersion 不等于该值即拒播，不做迁移。</summary>
-    public const ushort Version = 1;
+    /// <summary>格式版本；文件中的 formatVersion 不等于该值即报 <see cref="ReplayErrorKind.UnsupportedVersion"/>，不做迁移。</summary>
+    public const ushort Version = 2;
+
+    /// <summary>v2 同构回放 Body 的顶层同步批帧类型标记。</summary>
+    public const byte SyncBatchFrameType = 0x01;
 
     /// <summary>内容哈希原始字节数。</summary>
     public const int ContentHashSize = 32;

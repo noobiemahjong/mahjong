@@ -24,7 +24,8 @@ public static class IsomorphicSessionFactory
         IReadOnlyList<IPlayerProxy>? proxies = null,
         IPresentationSink? presentation = null,
         string replayId = "",
-        IDecisionTraceRecorder? traceRecorder = null)
+        IDecisionTraceRecorder? traceRecorder = null,
+        ISyncRecorder? recorder = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(content);
@@ -49,7 +50,8 @@ public static class IsomorphicSessionFactory
             presentation,
             hub,
             replayId,
-            traceRecorder);
+            traceRecorder,
+            recorder);
         return session;
     }
 
@@ -99,7 +101,8 @@ public static class IsomorphicSessionFactory
         IPlayerProxy? humanProxy = null,
         IPresentationSink? presentation = null,
         string replayId = "",
-        IDecisionTraceRecorder? traceRecorder = null)
+        IDecisionTraceRecorder? traceRecorder = null,
+        ISyncRecorder? recorder = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(tables);
@@ -107,7 +110,7 @@ public static class IsomorphicSessionFactory
         SessionConfig config = new(HumanSeat: 0, BotCount: 3, TickRate: tickRate);
         if (humanProxy is null)
         {
-            return CreateAuthority(config, content, tables, seed, proxies: null, presentation, replayId, traceRecorder);
+            return CreateAuthority(config, content, tables, seed, proxies: null, presentation, replayId, traceRecorder, recorder);
         }
 
         if (humanProxy.Seat != 0)
@@ -142,7 +145,8 @@ public static class IsomorphicSessionFactory
             presentation,
             hub,
             replayId,
-            traceRecorder);
+            traceRecorder,
+            recorder);
         return session;
     }
 
@@ -154,7 +158,8 @@ public static class IsomorphicSessionFactory
         int tickRate = 10,
         IPresentationSink? presentation = null,
         string replayId = "",
-        IDecisionTraceRecorder? traceRecorder = null) =>
+        IDecisionTraceRecorder? traceRecorder = null,
+        ISyncRecorder? recorder = null) =>
         CreateAuthority(
             new SessionConfig(HumanSeat: null, BotCount: 4, TickRate: tickRate),
             content,
@@ -163,7 +168,8 @@ public static class IsomorphicSessionFactory
             proxies: null,
             presentation,
             replayId,
-            traceRecorder);
+            traceRecorder,
+            recorder);
 
     private static IPlayerProxy[] BuildMirrorProxies(
         SyncStreamViewer viewer,

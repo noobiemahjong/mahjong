@@ -2,9 +2,13 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Mahjong.Core.Flow;
 using Mahjong.Core.Protocol;
+using Mahjong.Core.Rules;
+using Mahjong.Session;
 using Mahjong.Session.Replay;
 using Mahjong.Session.Stream;
+using Mahjong.Session.Sync;
 
 namespace Mahjong.Tests.Session.Support;
 
@@ -243,19 +247,62 @@ internal static class ReplayTestData
         return payload;
     }
 
-    /// <summary>用内存出口写一份结构合法的一局回放并返回全部字节：4 个顶层帧、1 局、正常收尾。</summary>
+    /// <summary>造一条全景同步记录：首局庄家标量。</summary>
+    internal static SyncRecord SyncBanker(long seq, byte bankerSeat, long authorityTick) =>
+        SyncRecord.FromSyncValue(new SyncValuePayload(SyncTag.Banker, bankerSeat, authorityTick), seq);
+
+    /// <summary>造一条全景同步记录：牌面揭示。</summary>
+    internal static SyncRecord SyncReveal(
+        long seq,
+        ZoneKind zone,
+        byte seat,
+        ushort slot,
+        ushort tileId,
+        RevealReason reason) =>
+        SyncRecord.FromCardReveal(new CardRevealPayload(zone, seat, slot, tileId, reason), seq);
+
+    /// <summary>造一条全景同步记录：权威决策裁决。</summary>
+    internal static SyncRecord SyncAnswer(
+        long seq,
+        long decisionId,
+        byte seat,
+        CommandVerb verb,
+        ushort slot,
+        long authorityTick) =>
+        SyncRecord.FromActionAnswer(new ActionAnswerPayload(decisionId, seat, verb, slot, authorityTick), seq);
+
+    /// <summary>造一条全景同步记录：座位托管状态。</summary>
+    internal static SyncRecord SyncSeatState(long seq, byte seat, SeatState state) =>
+        SyncRecord.FromSeatControl(SeatControlPayload.ForSeatState(seat, state), seq);
+
+    /// <summary>造一条 RoundResult 供测试回填 Index。</summary>
+    internal static RoundResult MakeRoundResult(byte roundNo, sbyte winnerSeat, params int[] scoreDelta)
+    {
+        short[] deltas = new short[ReplayFormat.SeatCount];
+        for (int i = 0; i < deltas.Length; i++)
+        {
+            deltas[i] = checked((short)scoreDelta[i]);
+        }
+
+        byte winner = winnerSeat < 0 ? RoundResult.NoWinnerSeat : (byte)winnerSeat;
+        return new RoundResult(roundNo, 0, winner, ScoreActionType.None, deltas, new short[ReplayFormat.SeatCount]);
+    }
+
+    /// <summary>用内存出口写一份结构合法的一局 v2 回放并返回全部字节：4 个顶层帧、1 局、7 条同步记录、正常收尾。</summary>
     internal static byte[] ValidReplayBytes(ReplayHeader? header = null)
     {
         MemoryFileSink sink = new();
         using ReplayWriter writer = ReplayWriter.Create(sink, header ?? Header());
         long seq = 1;
-        writer.Append(Frame(seq++, 1, StreamEventKind.SeatStateChanged, SeatStateChangedPayload(0, 1)));
-        writer.Append(Frame(seq++, 1, StreamEventKind.RoundStarted, RoundStartedPayload()));
-        writer.Append(Frame(seq++, 2, StreamEventKind.TurnStarted, TurnStartedPayload(0, 600)));
-        writer.Append(Frame(seq++, 2, StreamEventKind.Drew, DrewPayload(0, 21, 83)));
-        writer.Append(Frame(seq++, 2, StreamEventKind.Discarded, DiscardedPayload(0, 0, 21)));
-        writer.Append(Frame(seq++, 3, StreamEventKind.RoundEnded, RoundEndedPayload(2, 10, -5, -3, -2)));
-        writer.Append(Frame(seq, 4, StreamEventKind.GameEnded, GameEndedPayload(ReplayId, 10, -5, -3, -2)));
+        writer.Append(0, SyncSeatState(seq++, 0, SeatState.Online));
+        writer.MarkRoundStarted(1, 1);
+        writer.Append(1, SyncBanker(seq++, 0, 1));
+        writer.Append(1, SyncReveal(seq++, ZoneKind.Hand, 0, 0, 21, RevealReason.Deal));
+        writer.Append(2, SyncReveal(seq++, ZoneKind.Hand, 0, 13, 22, RevealReason.Draw));
+        writer.Append(2, SyncAnswer(seq++, 1, 0, CommandVerb.Discard, 0, 2));
+        writer.Append(2, SyncReveal(seq++, ZoneKind.Hand, 0, 0, 21, RevealReason.Discard));
+        writer.MarkRoundEnded(MakeRoundResult(1, 2, 10, -5, -3, -2));
+        writer.Append(3, SyncSeatState(seq, 0, SeatState.Offline));
         writer.Close(FinalStateHash);
         return sink.ToArray();
     }

@@ -1,21 +1,23 @@
+using Mahjong.Core.Rules;
 using Mahjong.Session.Stream;
+using Mahjong.Session.Sync;
 
 namespace Mahjong.Session.Replay;
 
 /// <summary>
-/// 会话录制器：把 <see cref="ISessionRecorder"/> 的四次调用映射到 <see cref="ReplayWriter"/>，
-/// 并把写入与收尾的字节失败收敛为一次失败收尾，其后所有调用都是无效操作。
-/// 不读时钟、不重试、不重建文件；失败后保留已写字节与装配的回放 id。
+/// 同构回放录制器：实现 <see cref="ISyncRecorder"/> 挂接 <see cref="SyncStreamHub"/> 全景流（255），
+/// 跳过 <see cref="SeatControlKind.UiAttachMode"/> 控制帧、保留托管 <see cref="SeatControlKind.SeatState"/> 变更，
+/// 并将写入与收尾异常收敛为一次失败收尾，绝不中断对局。
+/// 同时保留旧 <see cref="ISessionRecorder"/> 过渡签名供冻结中的 <c>LocalSessionFactory</c> 编译通过（T-7 清理）。
 /// </summary>
-public sealed class ReplayRecorder : ISessionRecorder, IDisposable
+public sealed class ReplayRecorder : ISyncRecorder, ISessionRecorder, IDisposable
 {
     private readonly ReplayWriter _writer;
+    private bool _completed;
     private bool _failed;
     private bool _disposed;
 
     /// <summary>用已创建的写入器装配录制器。</summary>
-    /// <param name="writer">回放写入器；录制器取得所有权，释放时一并释放。</param>
-    /// <exception cref="ArgumentNullException"><paramref name="writer"/> 为 null。</exception>
     public ReplayRecorder(ReplayWriter writer)
     {
         ArgumentNullException.ThrowIfNull(writer);
@@ -23,10 +25,6 @@ public sealed class ReplayRecorder : ISessionRecorder, IDisposable
     }
 
     /// <summary>用字节出口与回放头创建写入器并装配录制器。</summary>
-    /// <param name="sink">字节出口；测试可注入以模拟写失败。</param>
-    /// <param name="header">回放头。</param>
-    /// <exception cref="ArgumentNullException">任一参数为 null。</exception>
-    /// <exception cref="IOException">写出 Header 失败。</exception>
     public ReplayRecorder(IFileSink sink, ReplayHeader header)
         : this(ReplayWriter.Create(sink, header))
     {
@@ -35,35 +33,41 @@ public sealed class ReplayRecorder : ISessionRecorder, IDisposable
     /// <summary>底层写入器。</summary>
     public ReplayWriter Writer => _writer;
 
-    /// <summary>是否已进入失败收尾；为 true 后四方法都不再触碰文件。</summary>
+    /// <summary>是否已进入失败收尾；为 true 后全部方法均为空操作。</summary>
     public bool IsFailed => _failed;
 
-    /// <summary>追加一帧；Batch 封包、HandSync 与网络专有的 Reveal/HandCount 都不入回放 Body，直接跳过。</summary>
-    /// <param name="frame">全景流的新帧。</param>
-    public void Write(StreamFrame frame)
+    /// <inheritdoc />
+    public void Write(long authorityTick, in SyncRecord record)
     {
-        // 0x1B/0x1C 是网络专有事件（回放 type = —）：录制面按种类剔除，回放 Body 保持 13 个事件类型。
-        if (frame.Kind == StreamEventKind.Batch
-            || frame.Kind == StreamEventKind.HandSync
-            || frame.Kind == StreamEventKind.Reveal
-            || frame.Kind == StreamEventKind.HandCount)
+        if (record.Kind == SyncKind.SeatControl
+            && record.SeatControl.ControlKind == SeatControlKind.UiAttachMode)
         {
             return;
         }
 
-        Run(() => _writer.Append(frame));
+        SyncRecord copy = record;
+        Run(() => _writer.Append(authorityTick, in copy));
     }
 
-    /// <summary>把已写入的字节刷到存储；不改变批边界。</summary>
+    /// <inheritdoc />
+    public void OnRoundStarted(byte roundNo, long authorityTick) =>
+        Run(() => _writer.MarkRoundStarted(roundNo, authorityTick));
+
+    /// <inheritdoc />
+    public void OnRoundEnded(RoundResult result) =>
+        Run(() => _writer.MarkRoundEnded(result));
+
+    /// <inheritdoc />
     public void Flush() => Run(_writer.Sink.Flush);
 
-    /// <summary>正常收尾：写 Index 与 Trailer 并关闭文件。</summary>
-    /// <param name="finalStateHash">整场终态哈希，64 个十六进制字符。</param>
-    public void Complete(string finalStateHash) => Run(() => _writer.Close(finalStateHash));
+    /// <inheritdoc />
+    public void Complete(string finalPublicStateHash) => Run(() =>
+    {
+        _writer.Close(finalPublicStateHash);
+        _completed = true;
+    });
 
-    /// <summary>失败收尾：置 Trailer flags 为 0 并关闭文件，随后 <see cref="IsFailed"/> 为 true；重复调用是无效操作。</summary>
-    /// <param name="reason">可读的失败原因。</param>
-    /// <exception cref="ArgumentNullException"><paramref name="reason"/> 为 null。</exception>
+    /// <inheritdoc />
     public void Fail(string reason)
     {
         if (_failed)
@@ -74,6 +78,11 @@ public sealed class ReplayRecorder : ISessionRecorder, IDisposable
         ArgumentNullException.ThrowIfNull(reason);
         _failed = true;
         AbortQuietly(reason);
+    }
+
+    /// <summary>旧事件流过渡接口（T-7 移除）：v2 录制器仅接收同构 <see cref="ISyncRecorder"/>。</summary>
+    void ISessionRecorder.Write(StreamFrame frame)
+    {
     }
 
     /// <summary>释放录制器与底层写入器；未收尾时由写入器按失败收尾。</summary>
@@ -90,7 +99,7 @@ public sealed class ReplayRecorder : ISessionRecorder, IDisposable
 
     private void Run(Action action)
     {
-        if (_failed)
+        if (_failed || _completed || _disposed)
         {
             return;
         }

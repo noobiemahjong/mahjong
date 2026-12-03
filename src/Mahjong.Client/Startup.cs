@@ -14,6 +14,7 @@ using Mahjong.Core.Rules;
 using Mahjong.Session;
 using Mahjong.Session.Replay;
 using Mahjong.Session.Settings;
+using Mahjong.Session.Sync;
 
 namespace Mahjong.Client;
 
@@ -120,9 +121,6 @@ public partial class Startup : Control
 
     /// <summary>8 局赛制的总轮数；只用于校验事件计数，不参与输出。</summary>
     private const int AutoplayRoundCount = 8;
-
-    /// <summary>全景观察座位：事件编码不做可见性过滤。</summary>
-    private const byte FullViewSeat = byte.MaxValue;
 
     private readonly TileTextureCatalog _textures = new();
     private bool _smokeMode;
@@ -320,23 +318,20 @@ public partial class Startup : Control
             TableCatalog tables = TableCatalog.Load(Path.Combine(contentDirectory, "tables"));
 
             SessionConfig config = new(null, 4, AutoplayTickRate);
-            ReplayRecorder? recorder = CreateRecorder(content, config, AutoplaySeed, out string replayId);
-            GameSession session = LocalSessionFactory.CreateFourBots(
+            using ReplayRecorder? recorder = CreateRecorder(content, config, AutoplaySeed, out string replayId);
+            AutoplayPresentationSink sink = new();
+            IsomorphicGameSession session = IsomorphicSessionFactory.CreateFourBots(
                 content,
                 tables,
                 AutoplaySeed,
                 AutoplayTickRate,
-                recorder,
-                replayId);
+                presentation: sink,
+                replayId: replayId,
+                recorder: recorder);
             session.Start();
 
             // 逻辑就绪终点：会话已装配且已启动，但尚未推进任何 tick。
             GD.Print("AUTOPLAY READY");
-
-            int roundStarts = 0;
-            int roundEnds = 0;
-            bool gameEnded = false;
-            GameEndedPayload gameResult = default;
 
             int steps = 0;
             while (!session.IsGameOver)
@@ -349,28 +344,10 @@ public partial class Startup : Control
 
                 session.Step(session.Tick + 1);
                 steps++;
-
-                // 每步立即排空事件缓冲，计数器只累计本次推进产出的结算事件。
-                foreach (SessionEvent sessionEvent in session.DrainEvents(FullViewSeat))
-                {
-                    switch (sessionEvent.Kind)
-                    {
-                        case SessionEventKind.RoundStarted:
-                            roundStarts++;
-                            break;
-                        case SessionEventKind.RoundEnded:
-                            roundEnds++;
-                            break;
-                        case SessionEventKind.GameEnded:
-                            gameEnded = true;
-                            gameResult = SessionEventPayloadReader.ReadGameEnded(sessionEvent);
-                            break;
-                    }
-                }
             }
 
-            VerifyAutoplayResult(roundStarts, roundEnds, gameEnded, gameResult);
-            GD.Print($"GAME OK rounds={roundEnds}");
+            VerifyAutoplayResult(sink.RoundStarts, sink.RoundEnds, sink.GameEnded, sink.TotalScores, sink.Ranking);
+            GD.Print($"GAME OK rounds={sink.RoundEnds}");
             GetTree().Quit(0);
         }
         catch (Exception exception)
@@ -832,33 +809,38 @@ public partial class Startup : Control
     /// <param name="gameEnded">是否收到 GameEnded 事件。</param>
     /// <param name="gameResult">GameEnded 的 payload；仅在 <paramref name="gameEnded"/> 为 true 时有效。</param>
     /// <exception cref="InvalidOperationException">局数、终局事件、总分或名次不满足契约。</exception>
-    private static void VerifyAutoplayResult(int roundStarts, int roundEnds, bool gameEnded, GameEndedPayload gameResult)
+    private static void VerifyAutoplayResult(
+        int roundStarts,
+        int roundEnds,
+        bool gameEnded,
+        IReadOnlyList<short> totalScores,
+        IReadOnlyList<byte> ranking)
     {
         if (roundStarts != AutoplayRoundCount)
         {
-            throw new InvalidOperationException($"RoundStarted 事件数={roundStarts}，期望 {AutoplayRoundCount}。");
+            throw new InvalidOperationException($"RoundStarted 次数={roundStarts}，期望 {AutoplayRoundCount}。");
         }
 
         if (roundEnds != AutoplayRoundCount)
         {
-            throw new InvalidOperationException($"RoundEnded 事件数={roundEnds}，期望 {AutoplayRoundCount}。");
+            throw new InvalidOperationException($"RoundEnded 次数={roundEnds}，期望 {AutoplayRoundCount}。");
         }
 
         if (!gameEnded)
         {
-            throw new InvalidOperationException("会话已结束但没有收到 GameEnded 事件。");
+            throw new InvalidOperationException("会话已结束但没有收到 OnGameEnded 回调。");
         }
 
-        if (gameResult.TotalScores.Length != GameState.PlayerCount)
+        if (totalScores.Count != GameState.PlayerCount)
         {
             throw new InvalidOperationException(
-                $"TotalScores 长度={gameResult.TotalScores.Length}，期望 {GameState.PlayerCount}。");
+                $"TotalScores 长度={totalScores.Count}，期望 {GameState.PlayerCount}。");
         }
 
         int total = 0;
-        foreach (int score in gameResult.TotalScores)
+        for (int index = 0; index < totalScores.Count; index++)
         {
-            total += score;
+            total += totalScores[index];
         }
 
         if (total != 0)
@@ -866,21 +848,78 @@ public partial class Startup : Control
             throw new InvalidOperationException($"TotalScores 四家之和={total}，期望 0。");
         }
 
-        if (gameResult.Ranking.Length != GameState.PlayerCount)
+        if (ranking.Count != GameState.PlayerCount)
         {
             throw new InvalidOperationException(
-                $"Ranking 长度={gameResult.Ranking.Length}，期望 {GameState.PlayerCount}。");
+                $"Ranking 长度={ranking.Count}，期望 {GameState.PlayerCount}。");
         }
 
         var rankedSeats = new bool[GameState.PlayerCount];
-        foreach (byte seat in gameResult.Ranking)
+        for (int index = 0; index < ranking.Count; index++)
         {
+            byte seat = ranking[index];
             if (seat >= GameState.PlayerCount || rankedSeats[seat])
             {
                 throw new InvalidOperationException("Ranking 不是 0..3 的排列。");
             }
 
             rankedSeats[seat] = true;
+        }
+    }
+
+    private sealed class AutoplayPresentationSink : IPresentationSink
+    {
+        public int RoundStarts { get; private set; }
+
+        public int RoundEnds { get; private set; }
+
+        public bool GameEnded { get; private set; }
+
+        public IReadOnlyList<short> TotalScores { get; private set; } = Array.Empty<short>();
+
+        public IReadOnlyList<byte> Ranking { get; private set; } = Array.Empty<byte>();
+
+        public void OnRoundStarted(byte roundNo, byte bankerSeat, ushort wallCount, byte dealerStreak) => RoundStarts++;
+
+        public void OnDealt(byte seat, IReadOnlyList<Tile> tiles)
+        {
+        }
+
+        public void OnTurnStarted(byte seat, long deadlineTick)
+        {
+        }
+
+        public void OnDrew(byte seat, Tile tile, ushort wallCount)
+        {
+        }
+
+        public void OnDiscarded(byte seat, int slot, Tile tile)
+        {
+        }
+
+        public void OnMeld(byte seat, MeldKind kind, IReadOnlyList<Tile> tiles, byte targetSeat)
+        {
+        }
+
+        public void OnHorseRevealed(byte horseSeat, Tile tile)
+        {
+        }
+
+        public void OnTilesRevealed(byte seat, IReadOnlyList<Tile> tiles)
+        {
+        }
+
+        public void OnRoundEnded(RoundResult result) => RoundEnds++;
+
+        public void OnGameEnded(IReadOnlyList<short> totalScores, IReadOnlyList<byte> ranking, string replayId)
+        {
+            GameEnded = true;
+            TotalScores = totalScores;
+            Ranking = ranking;
+        }
+
+        public void OnSeatStateChanged(byte seat, SeatState state)
+        {
         }
     }
 

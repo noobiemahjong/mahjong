@@ -1,31 +1,28 @@
 using System.Buffers.Binary;
 using Mahjong.Core.Protocol;
 using Mahjong.Session.Replay;
-using Mahjong.Session.Stream;
 using Mahjong.Tests.Session.Support;
 using Xunit;
 
 namespace Mahjong.Tests.Session.Replay;
 
 /// <summary>
-/// 单点篡改的分类矩阵：每次只在已写出文件的合法字节上改一处，断言 <see cref="ReplayFormatException.Kind"/>
-/// 落在 T-2 §5 校验表的分类上、消息含 offset/expected/actual，且读取不改写文件。
-/// 校验顺序为「结构先于摘要」，因此帧长/帧型/批计数这类结构篡改无需重算段摘要。
-/// contentHash 不相等单列：Reader 只原样暴露，比对与 <c>ContentMismatch</c> 归 T-3 调用方。
+/// 单点篡改的分类矩阵：每次只在已写出 v2 文件的合法字节上改一处，断言 <see cref="ReplayFormatException.Kind"/>
+/// 落在准确分类上（旧版 v1 明确报 <see cref="ReplayErrorKind.UnsupportedVersion"/>）、消息含 offset/expected/actual，
+/// 且读取不改写文件。
 /// </summary>
 public sealed class ReplayCorruptionTests
 {
-    /// <summary>单点篡改的种类；每种对应 U3 注入表的一行。</summary>
     public enum Tamper
     {
         Magic,
-        FormatVersion,
+        UnsupportedVersion,
         ProtocolVersion,
         RulesVersion,
         BodyHash,
         FrameLength,
         FrameType,
-        BatchFrameCount,
+        BatchRecordCount,
         TrailerEquation,
         RoundsCount,
         CheckpointsCount,
@@ -51,13 +48,13 @@ public sealed class ReplayCorruptionTests
 
     [Theory]
     [InlineData(Tamper.Magic, ReplayErrorKind.Magic)]
-    [InlineData(Tamper.FormatVersion, ReplayErrorKind.FormatVersion)]
+    [InlineData(Tamper.UnsupportedVersion, ReplayErrorKind.UnsupportedVersion)]
     [InlineData(Tamper.ProtocolVersion, ReplayErrorKind.ProtocolVersion)]
     [InlineData(Tamper.RulesVersion, ReplayErrorKind.RulesVersion)]
     [InlineData(Tamper.BodyHash, ReplayErrorKind.BodyHash)]
     [InlineData(Tamper.FrameLength, ReplayErrorKind.FrameLength)]
     [InlineData(Tamper.FrameType, ReplayErrorKind.FrameType)]
-    [InlineData(Tamper.BatchFrameCount, ReplayErrorKind.BatchMismatch)]
+    [InlineData(Tamper.BatchRecordCount, ReplayErrorKind.BatchMismatch)]
     [InlineData(Tamper.TrailerEquation, ReplayErrorKind.TrailerBounds)]
     [InlineData(Tamper.RoundsCount, ReplayErrorKind.IndexBounds)]
     [InlineData(Tamper.CheckpointsCount, ReplayErrorKind.IndexBounds)]
@@ -105,7 +102,6 @@ public sealed class ReplayCorruptionTests
         ReplayHeader.Decode(file, out int headerLength);
         int trailerOffset = file.Length - ReplayFormat.TrailerSize;
 
-        // 保持 indexOffset + indexLength == Trailer 起点，只把 indexOffset 挪到 Header 末尾之前。
         BinaryPrimitives.WriteUInt64LittleEndian(file.AsSpan(trailerOffset, 8), (ulong)(headerLength - 1));
         BinaryPrimitives.WriteUInt32LittleEndian(
             file.AsSpan(trailerOffset + 8, 4),
@@ -128,7 +124,6 @@ public sealed class ReplayCorruptionTests
         ReplayHeader.Decode(file, out int bodyStart);
         (long indexOffset, _, _, _) = ReplayTestData.ReadTrailer(file);
 
-        // 帧长仍在 [2, 65535] 内，但帧尾越过 Index 起点。
         const uint oversizedFrameLength = 60_000;
         BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(bodyStart, 4), oversizedFrameLength);
 
@@ -142,50 +137,24 @@ public sealed class ReplayCorruptionTests
     }
 
     [Fact]
-    public void BatchSubFrameTruncated_IsClassifiedAsBatchMismatch()
+    public void SyncBatchTruncatedRecord_IsClassifiedAsBatchMismatch()
     {
         using ReplayTempDirectory temp = new();
-        byte[] batch = ReplayTestData.BatchPayload(
-            declaredCount: 1,
-            ((byte)StreamEventKind.GameEnded, new byte[] { 0x00 }));
+        // authorityTick(8B) + recordCount(1) + SyncKind.ActionAnswer(1B) + Seq=1(8B) + 仅 1 字节截断载荷。
+        byte[] payload = new byte[8 + 2 + 1 + 8 + 1];
+        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(8, 2), 1);
+        payload[10] = 3; // ActionAnswer
+        BinaryPrimitives.WriteInt64LittleEndian(payload.AsSpan(11, 8), 1);
+
         byte[] file = ReplayTestData.ReplayBytes(
             ReplayTestData.Header(),
-            ReplayTestData.FrameBytes((byte)StreamEventKind.Batch, batch),
+            ReplayTestData.FrameBytes(ReplayFormat.SyncBatchFrameType, payload),
             frameCount: 1);
-        ReplayHeader.Decode(file, out int bodyStart);
-
-        // 顶层帧 = 4B 长度 + 1B 类型 + Batch payload（frameCount u16 + 子帧 type + 1B 截断 payload）。
-        int subFrameTypeOffset = bodyStart + 4 + 1 + ReplayTestData.BatchHeaderSize;
-        int available = batch.Length - ReplayTestData.BatchHeaderSize - 1;
 
         string path = temp.Write("batch-truncated.mjr", file);
         ReplayFormatException exception = Assert.Throws<ReplayFormatException>(() => ReplayReader.Open(path));
 
         Assert.Equal(ReplayErrorKind.BatchMismatch, exception.Kind);
-        Assert.Equal(
-            $"回放格式校验失败（{ReplayErrorKind.BatchMismatch}）：offset={subFrameTypeOffset}，expected=21 字节（GameEnded 头），actual={available} 字节。",
-            exception.Message);
-    }
-
-    /// <summary>四类单点篡改的完整消息：offset/expected/actual 均取具体数值。</summary>
-    private static string ExpectedTamperMessage(Tamper tamper, byte[] original)
-    {
-        ReplayHeader.Decode(original, out int bodyStart);
-        (long indexOffset, _, int frameCount, _) = ReplayTestData.ReadTrailer(original);
-
-        return tamper switch
-        {
-            Tamper.ProtocolVersion =>
-                $"回放格式校验失败（{ReplayErrorKind.ProtocolVersion}）：offset={ReplayFormat.MagicSize + 2}，expected={ProtocolVersion.Value}，actual=9。",
-            Tamper.FrameLength =>
-                $"回放格式校验失败（{ReplayErrorKind.FrameLength}）：offset={bodyStart}，expected=[{ReplayFormat.MinFrameLength}, {ReplayFormat.MaxFrameLength}]，actual=1。",
-            // Reader 以 Trailer 值为 expected、Body 实测为 actual。
-            Tamper.FrameCount =>
-                $"回放格式校验失败（{ReplayErrorKind.FrameCount}）：offset={indexOffset}，expected={frameCount + 1} 个顶层帧，actual={frameCount} 个顶层帧；Trailer 记录与 Body 实际不符。",
-            Tamper.RoundsCount =>
-                $"回放格式校验失败（{ReplayErrorKind.IndexBounds}）：offset={indexOffset}，expected=roundsCount <= 8，actual=9。",
-            _ => throw new ArgumentOutOfRangeException(nameof(tamper), tamper, "该篡改种类未固定具体消息。"),
-        };
     }
 
     [Fact]
@@ -207,7 +176,25 @@ public sealed class ReplayCorruptionTests
         Assert.DoesNotContain(Enum.GetNames<ReplayErrorKind>(), name => name == "ContentMismatch");
     }
 
-    /// <summary>按注入表就地改一处；<see cref="Tamper.Truncated"/> 返回截断后的新数组。</summary>
+    private static string ExpectedTamperMessage(Tamper tamper, byte[] original)
+    {
+        ReplayHeader.Decode(original, out int bodyStart);
+        (long indexOffset, _, int frameCount, _) = ReplayTestData.ReadTrailer(original);
+
+        return tamper switch
+        {
+            Tamper.ProtocolVersion =>
+                $"回放格式校验失败（{ReplayErrorKind.ProtocolVersion}）：offset={ReplayFormat.MagicSize + 2}，expected={ProtocolVersion.Value}，actual=9。",
+            Tamper.FrameLength =>
+                $"回放格式校验失败（{ReplayErrorKind.FrameLength}）：offset={bodyStart}，expected=[{ReplayFormat.MinFrameLength}, {ReplayFormat.MaxFrameLength}]，actual=1。",
+            Tamper.FrameCount =>
+                $"回放格式校验失败（{ReplayErrorKind.FrameCount}）：offset={indexOffset}，expected={frameCount + 1} 个顶层帧，actual={frameCount} 个顶层帧；Trailer 记录与 Body 实际不符。",
+            Tamper.RoundsCount =>
+                $"回放格式校验失败（{ReplayErrorKind.IndexBounds}）：offset={indexOffset}，expected=roundsCount <= 8，actual=9。",
+            _ => throw new ArgumentOutOfRangeException(nameof(tamper), tamper, "该篡改种类未固定具体消息。"),
+        };
+    }
+
     private static byte[] Apply(byte[] file, Tamper tamper)
     {
         ReplayHeader.Decode(file, out int bodyStart);
@@ -220,8 +207,9 @@ public sealed class ReplayCorruptionTests
                 file[0] = (byte)'X';
                 break;
 
-            case Tamper.FormatVersion:
-                BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(4, 2), 2);
+            case Tamper.UnsupportedVersion:
+                // 模拟旧事件流 v1 文件：formatVersion 置为 1，必须明确报 UnsupportedVersion。
+                BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(4, 2), 1);
                 break;
 
             case Tamper.ProtocolVersion:
@@ -244,10 +232,12 @@ public sealed class ReplayCorruptionTests
                 file[bodyStart + 4] = 0x02;
                 break;
 
-            case Tamper.BatchFrameCount:
+            case Tamper.BatchRecordCount:
             {
-                ushort declared = BinaryPrimitives.ReadUInt16LittleEndian(file.AsSpan(bodyStart + 5, 2));
-                BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(bodyStart + 5, 2), (ushort)(declared + 1));
+                // 顶层同步批布局：length(4) + type(1) + authorityTick(8) + recordCount(2)。
+                int countOffset = bodyStart + 4 + 1 + 8;
+                ushort declared = BinaryPrimitives.ReadUInt16LittleEndian(file.AsSpan(countOffset, 2));
+                BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(countOffset, 2), (ushort)(declared + 1));
                 break;
             }
 

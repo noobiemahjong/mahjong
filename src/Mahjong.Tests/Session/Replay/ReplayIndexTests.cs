@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
+using Mahjong.Core.Rules;
+using Mahjong.Session;
 using Mahjong.Session.Replay;
-using Mahjong.Session.Stream;
 using Mahjong.Tests.Session.Support;
 using Xunit;
 
@@ -8,8 +9,7 @@ namespace Mahjong.Tests.Session.Replay;
 
 /// <summary>
 /// Index 段：紧跟 Body、长度 3 + 34n（8 局 275B）、局号 1–8、<c>startTick</c> 单调、
-/// 流局 <c>winnerSeat = -1</c>、<c>scoreDelta[4]</c> 净 0、<c>firstFrameOffset</c> 指帧长字段首字节（相对 Body 起点）。
-/// 断言按文件字节手读，与 <see cref="ReplayReader.Rounds"/> 双向对照。
+/// 流局 <c>winnerSeat = -1</c>、<c>scoreDelta[4]</c> 净 0、<c>firstFrameOffset</c> 指顶层批帧首字节。
 /// </summary>
 public sealed class ReplayIndexTests
 {
@@ -71,13 +71,7 @@ public sealed class ReplayIndexTests
             Assert.True(absolute < indexOffset);
             uint frameLength = BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(absolute, 4));
             Assert.InRange(frameLength, (uint)ReplayFormat.MinFrameLength, (uint)ReplayFormat.MaxFrameLength);
-            Assert.Equal(0x01, file[absolute + 4]);
-            Assert.Equal((byte)StreamEventKind.Batch, file[absolute + 4]);
-
-            // 局首帧的子帧以 RoundStarted 开头。
-            ushort subFrameCount = BinaryPrimitives.ReadUInt16LittleEndian(file.AsSpan(absolute + 5, 2));
-            Assert.Equal(1, subFrameCount);
-            Assert.Equal((byte)StreamEventKind.RoundStarted, file[absolute + 7]);
+            Assert.Equal(ReplayFormat.SyncBatchFrameType, file[absolute + 4]);
         }
 
         Assert.Equal(3 + (34 * 8), indexLength);
@@ -95,6 +89,7 @@ public sealed class ReplayIndexTests
 
         (byte roundNo, long startTick, ulong firstFrameOffset, sbyte winnerSeat, int[] scoreDelta) drawn =
             ReplayTestData.ReadIndexEntry(file, (int)indexOffset, 4);
+        Assert.True(drawn.firstFrameOffset > 0);
 
         Assert.Equal(5, drawn.roundNo);
         Assert.Equal(8, drawn.startTick);
@@ -114,7 +109,7 @@ public sealed class ReplayIndexTests
     }
 
     [Fact]
-    public void Writer_RejectsNinthRoundStartedFrame()
+    public void Writer_RejectsNinthRoundStarted()
     {
         using ReplayTempDirectory temp = new();
         string path = temp.PathOf("nine-rounds.mjr");
@@ -122,19 +117,17 @@ public sealed class ReplayIndexTests
         using ReplayWriter writer = ReplayWriter.Create(path, ReplayTestData.Header());
         for (byte round = 1; round <= 8; round++)
         {
-            writer.Append(ReplayTestData.Frame(round, round, StreamEventKind.RoundStarted, ReplayTestData.RoundStartedPayload(round)));
+            writer.MarkRoundStarted(round, round);
+            writer.Append(round, ReplayTestData.SyncSeatState(round, 0, SeatState.Online));
         }
 
-        // 第 9 条在封批时才计入 Index（Append 只按 tick 聚批），收尾封批即抛。
-        writer.Append(ReplayTestData.Frame(9, 9, StreamEventKind.RoundStarted, ReplayTestData.RoundStartedPayload(1)));
-
-        Assert.Throws<ArgumentException>(() => writer.Close(ReplayTestData.FinalStateHash));
+        Assert.Throws<ArgumentException>(() => writer.MarkRoundStarted(1, 9));
     }
 
-    /// <summary>写 8 局：每局一个 tick 的 RoundStarted 与下一个 tick 的 RoundEnded；第 5 局流局。</summary>
     private static ReplayRound[] WriteEightRounds(string path)
     {
         ReplayRound[] rounds = new ReplayRound[8];
+        long seq = 1;
 
         using ReplayWriter writer = ReplayWriter.Create(path, ReplayTestData.Header());
         for (byte round = 1; round <= 8; round++)
@@ -150,8 +143,10 @@ public sealed class ReplayIndexTests
                 }
             }
 
-            writer.Append(ReplayTestData.Frame(round * 2 - 1, startTick, StreamEventKind.RoundStarted, ReplayTestData.RoundStartedPayload(round)));
-            writer.Append(ReplayTestData.Frame(round * 2, startTick + 1, StreamEventKind.RoundEnded, ReplayTestData.RoundEndedPayload(winnerSeat, scoreDelta)));
+            writer.MarkRoundStarted(round, startTick);
+            writer.Append(startTick, ReplayTestData.SyncReveal(seq++, ZoneKind.Hand, 0, 0, round, Mahjong.Session.Sync.RevealReason.Deal));
+            writer.Append(startTick + 1, ReplayTestData.SyncReveal(seq++, ZoneKind.Hand, 0, 0, round, Mahjong.Session.Sync.RevealReason.Showdown));
+            writer.MarkRoundEnded(ReplayTestData.MakeRoundResult(round, winnerSeat, scoreDelta));
             rounds[round - 1] = new ReplayRound(round, startTick, winnerSeat, scoreDelta);
         }
 

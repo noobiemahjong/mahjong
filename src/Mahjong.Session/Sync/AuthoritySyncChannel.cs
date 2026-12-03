@@ -43,6 +43,7 @@ public sealed class AuthoritySyncChannel : ISyncChannel
         }
 
         CurrentAuthorityTick = tick;
+        _hub.SetAuthorityTick(tick);
     }
 
     /// <inheritdoc />
@@ -123,6 +124,7 @@ public sealed class AuthoritySyncChannel : ISyncChannel
         if (answer.AuthorityTick > CurrentAuthorityTick)
         {
             CurrentAuthorityTick = answer.AuthorityTick;
+            _hub.SetAuthorityTick(answer.AuthorityTick);
         }
 
         _hub.PublishActionAnswer(answer);

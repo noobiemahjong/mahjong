@@ -22,6 +22,7 @@ public sealed partial class IsomorphicGameSession
     private readonly ISyncChannel _channel;
     private readonly SyncStreamHub? _streamHub;
     private readonly IPresentationSink _presentation;
+    private readonly ISyncRecorder? _recorder;
     private readonly IDecisionTraceRecorder? _traceRecorder;
     private readonly TileType _joker;
     private readonly bool _jokerActive;
@@ -66,6 +67,7 @@ public sealed partial class IsomorphicGameSession
     /// <param name="streamHub">可选六流同步中枢引用（供外部通过 <see cref="StreamHub"/> 读取同步流）。</param>
     /// <param name="replayId">回放标识；不录制时为空串。</param>
     /// <param name="traceRecorder">可选决策轨迹记录器；生产默认 <c>null</c> 零分配。</param>
+    /// <param name="recorder">可选全景同步流录制器（仅权威模式挂接至 <paramref name="streamHub"/>）。</param>
     public IsomorphicGameSession(
         SessionConfig config,
         ContentCatalog content,
@@ -76,7 +78,8 @@ public sealed partial class IsomorphicGameSession
         IPresentationSink? presentation = null,
         SyncStreamHub? streamHub = null,
         string replayId = "",
-        IDecisionTraceRecorder? traceRecorder = null)
+        IDecisionTraceRecorder? traceRecorder = null,
+        ISyncRecorder? recorder = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(content);
@@ -107,6 +110,12 @@ public sealed partial class IsomorphicGameSession
         _channel = channel;
         _streamHub = streamHub;
         _presentation = presentation ?? NullPresentationSink.Instance;
+        _recorder = channel.IsAuthority ? recorder : null;
+        if (_recorder is not null && _streamHub is not null)
+        {
+            _streamHub.AttachPanoramaRecorder(_recorder);
+        }
+
         _traceRecorder = traceRecorder;
         _replayId = replayId;
 
@@ -251,6 +260,10 @@ public sealed partial class IsomorphicGameSession
 
             ScanGraceDeadlines(tick);
             _scheduler.Step(tick);
+            if (!_gameOver)
+            {
+                _recorder?.Flush();
+            }
         }
         else
         {

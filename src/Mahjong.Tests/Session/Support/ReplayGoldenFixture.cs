@@ -26,23 +26,23 @@ internal static class ReplayGoldenFixture
     /// <summary>夹具的局数。</summary>
     internal const int RoundCount = 8;
 
-    /// <summary>Trailer 记录的顶层帧数；Batch 子帧只计一帧。</summary>
-    internal const int FrameCount = 709;
+    /// <summary>Trailer 记录的顶层帧数；批内同步记录只计一帧。</summary>
+    internal const int FrameCount = 707;
 
-    /// <summary>Batch 展开后的帧总数。</summary>
-    internal const int ExpandedFrameCount = 3465;
+    /// <summary>同步批展开后的全景记录总数。</summary>
+    internal const int ExpandedFrameCount = 3410;
 
     /// <summary>最后一个顶层帧序号。</summary>
-    internal const int LastFrameIndex = 708;
+    internal const int LastFrameIndex = 706;
 
-    /// <summary>夹具 Trailer 的终态哈希（64 位小写 hex），即录制会话终态的 <c>StateHash.Compute</c>。</summary>
-    internal const string FinalStateHash = "715aec06cbdfaa80998183ae20b3aba8d36458f393bcfb2449c3d5a1078ee682";
+    /// <summary>夹具 Trailer 的全景终态哈希（64 位小写 hex），即 <c>StateHash.ComputePublicView(state, 255)</c>。</summary>
+    internal const string FinalStateHash = "496214c5281a99e3616d80450a177a43b560bd6de57baa34626ce3fd748f74fc";
 
     /// <summary>8 局局首帧序号（Index 顺序，roundNo 1–8）。</summary>
-    internal static readonly long[] StartTicks = [1, 93, 185, 279, 345, 439, 529, 613];
+    internal static readonly long[] StartTicks = [1, 96, 189, 282, 375, 468, 524, 615];
 
     /// <summary>8 局赢家座位（Index 顺序）；-1 表示流局。</summary>
-    internal static readonly sbyte[] WinnerSeats = [-1, -1, -1, 1, -1, -1, -1, -1];
+    internal static readonly sbyte[] WinnerSeats = [-1, -1, -1, -1, -1, 0, -1, -1];
 
     /// <summary>8 局四座净变化（Index 顺序）。</summary>
     internal static readonly int[][] ScoreDeltas =
@@ -50,9 +50,9 @@ internal static class ReplayGoldenFixture
         [0, 0, 0, 0],
         [0, 0, 0, 0],
         [0, 0, 0, 0],
-        [-2, 7, -3, -2],
         [0, 0, 0, 0],
         [0, 0, 0, 0],
+        [10, -3, -4, -3],
         [0, 0, 0, 0],
         [0, 0, 0, 0],
     ];

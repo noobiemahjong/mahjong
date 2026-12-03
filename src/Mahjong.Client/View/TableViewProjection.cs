@@ -121,6 +121,95 @@ internal static class TableViewProjection
         bool tenpaiInRound = true)
     {
         ArgumentNullException.ThrowIfNull(session);
+        return Project(
+            session.State,
+            session.GetSeatState,
+            content,
+            viewerSeat,
+            selectedTileId,
+            statusLine,
+            enabledActions,
+            avatarIds,
+            playerNames,
+            horseTiles,
+            lastDiscardTileId,
+            countdownSeconds,
+            spectatorModeLabel,
+            revealedBySeat,
+            lastDrawnBySeat,
+            hasDrawnBySeat,
+            tenpaiBuilder,
+            tenpaiInRound);
+    }
+
+    /// <summary>从同构会话 <see cref="IsomorphicGameSession"/> 直接投影牌桌快照。</summary>
+    public static TableViewState Project(
+        IsomorphicGameSession session,
+        ContentCatalog content,
+        byte viewerSeat,
+        ushort? selectedTileId,
+        string statusLine,
+        IReadOnlyList<CommandVerb> enabledActions,
+        IReadOnlyList<ushort>? avatarIds = null,
+        IReadOnlyList<string>? playerNames = null,
+        IReadOnlyList<TileView>? horseTiles = null,
+        ushort? lastDiscardTileId = null,
+        int countdownSeconds = -1,
+        string? spectatorModeLabel = null,
+        IReadOnlyList<IReadOnlyList<TileView>>? revealedBySeat = null,
+        IReadOnlyList<ushort?>? lastDrawnBySeat = null,
+        IReadOnlyList<bool>? hasDrawnBySeat = null,
+        TenpaiHintBuilder? tenpaiBuilder = null,
+        bool tenpaiInRound = true)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        return Project(
+            session.State,
+            session.GetSeatState,
+            content,
+            viewerSeat,
+            selectedTileId,
+            statusLine,
+            enabledActions,
+            avatarIds,
+            playerNames,
+            horseTiles,
+            lastDiscardTileId,
+            countdownSeconds,
+            spectatorModeLabel,
+            revealedBySeat,
+            lastDrawnBySeat,
+            hasDrawnBySeat,
+            tenpaiBuilder,
+            tenpaiInRound);
+    }
+
+    /// <summary>
+    /// 从统一 <see cref="GameState"/> 投影牌桌快照（单机、镜像、观战与全景回放共用）。
+    /// <paramref name="viewerSeat"/> 为 255（全景）时若某座手牌含已揭示真牌，则自动投影至 <see cref="PlayerView.HandTiles"/>。
+    /// </summary>
+    public static TableViewState Project(
+        GameState state,
+        Func<byte, SeatState> getSeatState,
+        ContentCatalog content,
+        byte viewerSeat,
+        ushort? selectedTileId,
+        string statusLine,
+        IReadOnlyList<CommandVerb> enabledActions,
+        IReadOnlyList<ushort>? avatarIds = null,
+        IReadOnlyList<string>? playerNames = null,
+        IReadOnlyList<TileView>? horseTiles = null,
+        ushort? lastDiscardTileId = null,
+        int countdownSeconds = -1,
+        string? spectatorModeLabel = null,
+        IReadOnlyList<IReadOnlyList<TileView>>? revealedBySeat = null,
+        IReadOnlyList<ushort?>? lastDrawnBySeat = null,
+        IReadOnlyList<bool>? hasDrawnBySeat = null,
+        TenpaiHintBuilder? tenpaiBuilder = null,
+        bool tenpaiInRound = true)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(getSeatState);
         ArgumentNullException.ThrowIfNull(content);
 
         bool panorama = viewerSeat == PanoramaSeat;
@@ -132,7 +221,6 @@ internal static class TableViewProjection
                 "视角座位必须是 0–3 或 255。");
         }
 
-        GameState state = session.State;
         var players = new PlayerView[GameState.PlayerCount];
         for (byte seat = 0; seat < GameState.PlayerCount; seat++)
         {
@@ -140,8 +228,8 @@ internal static class TableViewProjection
             int viewIndex = panorama
                 ? seat
                 : (seat - viewerSeat + GameState.PlayerCount) % GameState.PlayerCount;
-            SeatState seatState = session.GetSeatState(seat);
-            ushort avatarId = avatarIds is not null && seat < avatarIds.Count ? avatarIds[seat] : (ushort)1;
+            SeatState seatState = getSeatState(seat);
+            ushort avatarId = avatarIds is not null && seat < avatarIds.Count ? avatarIds[seat] : (ushort)(seat + 1);
             string name = playerNames is not null && seat < playerNames.Count && !string.IsNullOrWhiteSpace(playerNames[seat])
                 ? playerNames[seat]
                 : (panorama ? SeatName(seat) : RelativeName(viewIndex));
@@ -153,6 +241,9 @@ internal static class TableViewProjection
                 : null;
             bool hasDrawnTile = (hasDrawnBySeat is not null && seat < hasDrawnBySeat.Count && hasDrawnBySeat[seat])
                 || lastDrawnTileId is not null;
+            IReadOnlyList<TileView> handTiles = panorama
+                ? ProjectVisibleHandTiles(player, content, lastDrawnTileId)
+                : Array.Empty<TileView>();
             players[viewIndex] = new PlayerView(
                 player.Seat,
                 (byte)viewIndex,
@@ -163,7 +254,7 @@ internal static class TableViewProjection
                 player.Hand.Count,
                 ProjectMelds(player, content),
                 ProjectDiscards(player, content),
-                Array.Empty<TileView>(),
+                handTiles,
                 revealed,
                 seatState,
                 seatState == SeatState.Online,
@@ -174,15 +265,18 @@ internal static class TableViewProjection
         }
 
         ushort? selfLastDrawnTileId = panorama
-            ? null
+            ? (lastDrawnBySeat is not null && lastDrawnBySeat.Count > 0 ? lastDrawnBySeat[0] : null)
             : (lastDrawnBySeat is not null && viewerSeat < lastDrawnBySeat.Count ? lastDrawnBySeat[viewerSeat] : null);
+        IReadOnlyList<HandTileView> selfHand = panorama
+            ? ProjectHand(state.Players[0], content, selfLastDrawnTileId)
+            : ProjectHand(state.Players[viewerSeat], content, selfLastDrawnTileId);
 
         return new TableViewState(
             state.RoundNo,
             viewerSeat,
             (ushort)state.Wall.Count,
             players,
-            panorama ? Array.Empty<HandTileView>() : ProjectHand(state.Players[viewerSeat], content, selfLastDrawnTileId),
+            selfHand,
             selectedTileId,
             enabledActions,
             statusLine,
@@ -255,7 +349,21 @@ internal static class TableViewProjection
             return Array.Empty<HandTileView>();
         }
 
-        IReadOnlyList<Tile> ordered = OrderForTableDisplay(player.Hand.Items, content.Joker, lastDrawnTileId);
+        var known = new List<Tile>(player.Hand.Items.Count);
+        foreach (Tile tile in player.Hand.Items)
+        {
+            if (!tile.IsUnknown)
+            {
+                known.Add(tile);
+            }
+        }
+
+        if (known.Count == 0)
+        {
+            return Array.Empty<HandTileView>();
+        }
+
+        IReadOnlyList<Tile> ordered = OrderForTableDisplay(known, content.Joker, lastDrawnTileId);
         var hand = new HandTileView[ordered.Count];
         for (int index = 0; index < ordered.Count; index++)
         {
@@ -270,6 +378,41 @@ internal static class TableViewProjection
         }
 
         return hand;
+    }
+
+    private static IReadOnlyList<TileView> ProjectVisibleHandTiles(
+        PlayerState player,
+        ContentCatalog content,
+        ushort? lastDrawnTileId)
+    {
+        if (player.Hand.Items.Count == 0)
+        {
+            return Array.Empty<TileView>();
+        }
+
+        var known = new List<Tile>(player.Hand.Items.Count);
+        foreach (Tile tile in player.Hand.Items)
+        {
+            if (!tile.IsUnknown)
+            {
+                known.Add(tile);
+            }
+        }
+
+        if (known.Count == 0)
+        {
+            return Array.Empty<TileView>();
+        }
+
+        IReadOnlyList<Tile> ordered = OrderForTableDisplay(known, content.Joker, lastDrawnTileId);
+        var result = new TileView[ordered.Count];
+        for (int index = 0; index < ordered.Count; index++)
+        {
+            Tile tile = ordered[index];
+            result[index] = new TileView(tile.Id, Label(tile.Type), IsJoker(tile, content), tile.Type);
+        }
+
+        return result;
     }
 
     internal static IReadOnlyList<Tile> OrderForTableDisplay(

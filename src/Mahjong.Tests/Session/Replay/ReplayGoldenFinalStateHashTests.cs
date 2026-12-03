@@ -1,79 +1,98 @@
 using System.Globalization;
 using Mahjong.Core.Flow;
 using Mahjong.Core.Protocol;
+using Mahjong.Core.Rules;
 using Mahjong.Session;
 using Mahjong.Session.Replay;
+using Mahjong.Session.Sync;
 using Mahjong.Tests.Session.Support;
 using Xunit;
 
 namespace Mahjong.Tests.Session.Replay;
 
 /// <summary>
-/// 断言 1：录制终态 hash——夹具常量、夹具 Trailer 的 32 字节、<see cref="ReplayReader.FinalStateHash"/>
-/// 三处同值，且都是 64 位小写 hex。
-/// 三处属同源复述：常量即取自该 32 字节，<see cref="ReplayReader.FinalStateHash"/> 又读同一 Trailer 字段；
-/// 唯一独立证据是同 seed 同脚本重录时由 <see cref="StateHash.Compute"/> 现算的终态。
-/// 重录走真实会话与 <see cref="ReplayRecorder"/>，文件只写测试临时目录；比较 hash 与结构字段，
-/// 不比较整文件字节（Header 的 createdAtUnixMs、GameEnded 的 replayId 与 Trailer 的 sha256Body 每次不同）。
+/// C7：金标终态哈希校验——同 seed 同构四 Bot 重录后 <see cref="StateHash.ComputePublicView(GameState, byte)"/>(255)
+/// 与夹具 Trailer 32 字节 100% 匹配；播放端以全景（255）镜像 <see cref="IsomorphicGameSession"/> +
+/// <see cref="MirrorCatchupRunner"/> 跑完全场后复算 <c>ComputePublicView(mirror.State, 255)</c> 逐字节一致。
 /// </summary>
 public sealed class ReplayGoldenFinalStateHashTests
 {
-    /// <summary>整场推进的步数上限：夹具 709 个顶层帧，越界说明流程未收敛。</summary>
     private const int MaxSteps = 200_000;
-
-    /// <summary>重录用回放 id：16 位小写 hex，与 SinglePlayer 命名口径一致。</summary>
     private const string RerecordReplayId = "0123456789abcdef";
 
     [Fact]
-    public void FinalStateHash_ConstantTrailerAndSameSeedRerecord_AreEqual()
+    public void FinalStateHash_AuthorityRerecordAndMirrorReplay_MatchTrailerByteForByte()
     {
         string expected = ReplayGoldenFixture.FinalStateHash;
         Assert.Matches("^[0-9a-f]{64}$", expected);
 
         byte[] file = ReplayGoldenFixture.ReadBytes();
-        // 常量即取自该 32 字节：此处是同源复述，只证明常量与文件一致，不作独立证据。
         Assert.Equal(expected, Convert.ToHexStringLower(ReplayGoldenFixture.TrailerFinalStateHash(file)));
 
         using (ReplayReader reader = ReplayReader.Open(ReplayGoldenFixture.FilePath))
         {
             Assert.True(reader.IsCompleted);
-            // FinalStateHash 同样读 Trailer 的 32 字节：与上面同源，与常量相等是恒等复述。
             Assert.Equal(expected, Convert.ToHexStringLower(reader.FinalStateHash.Span));
         }
 
-        // 唯一独立证据：同 seed 同脚本重录后由 StateHash.Compute 现算的终态，与上面的常量/字段不同源。
+        // 1. 权威同构重录：同 seed 20261031UL 跑满 8 局并写入临时 .mjr，复算 ComputePublicView(255)。
         using ReplayTempDirectory temp = new();
         string rerecordedPath = temp.PathOf("rerecord-" + RerecordReplayId + ".mjr");
         using ReplayRecorder recorder = new(ReplayWriter.Create(rerecordedPath, BuildHeader()));
-        GameSession session = LocalSessionFactory.CreateFourBots(
+        IsomorphicGameSession authority = IsomorphicSessionFactory.CreateFourBots(
             ReplayGoldenFixture.Content,
             ReplayGoldenFixture.Tables,
             ReplayGoldenFixture.Seed,
             ReplayGoldenFixture.TickRate,
-            recorder,
-            RerecordReplayId);
-        session.Start();
+            replayId: RerecordReplayId,
+            recorder: recorder);
+        authority.Start();
 
         int steps = 0;
-        while (!session.IsGameOver)
+        while (!authority.IsGameOver)
         {
-            Assert.True(steps < MaxSteps, "四 Bot 会话未在 " + MaxSteps + " 步内产出 GameEnded，重录不可用。");
-            session.Step(session.Tick + 1);
+            Assert.True(steps < MaxSteps, "四 Bot 同构会话未在最大步数内终局。");
+            authority.Step(authority.Tick + 1);
             steps++;
         }
 
-        string rerecordedHash = StateHash.Compute(session.State);
-        Assert.False(recorder.IsFailed, "重录在整场结束前进入失败收尾，终态 hash 不能作为同脚本证据。");
-        Assert.Matches("^[0-9a-f]{64}$", rerecordedHash);
+        string rerecordedHash = StateHash.ComputePublicView(authority.State, SyncStreamViewer.PanoramaSeat);
+        Assert.False(recorder.IsFailed);
         Assert.Equal(expected, rerecordedHash);
 
         using ReplayReader rerecorded = ReplayReader.Open(rerecordedPath);
         Assert.True(rerecorded.IsCompleted);
         Assert.Equal(expected, Convert.ToHexStringLower(rerecorded.FinalStateHash.Span));
         Assert.Equal(ReplayGoldenFixture.FrameCount, rerecorded.FrameCount);
+
+        // 2. 播放端全景镜像复算：从金标 .mjr 喂入全景镜像 + MirrorCatchupRunner 跑完全场，复算 ComputePublicView(255)。
+        using ReplaySource source = ReplayGoldenFixture.Open();
+        var mirrorChannel = new MirrorSyncChannel(SyncStreamViewer.Panorama);
+        var sink = new DetachablePresentationSink(NullPresentationSink.Instance);
+        SessionConfig mirrorConfig = new(null, GameState.PlayerCount, source.TickRate);
+        IsomorphicGameSession mirror = IsomorphicSessionFactory.CreateMirror(
+            mirrorConfig,
+            ReplayGoldenFixture.Content,
+            ReplayGoldenFixture.Tables,
+            mirrorChannel,
+            presentation: sink);
+        mirror.Start();
+
+        foreach (ReplayFrame frame in source.Frames)
+        {
+            mirrorChannel.Enqueue(frame.Record);
+        }
+
+        var runner = new MirrorCatchupRunner(mirror, mirrorChannel, sink);
+        runner.RunToCompletion();
+
+        Assert.True(mirror.IsGameOver);
+        Assert.Equal(ReplayGoldenFixture.RoundCount, mirror.RoundResults.Count);
+        string mirrorHash = StateHash.ComputePublicView(mirror.State, SyncStreamViewer.PanoramaSeat);
+        Assert.Equal(expected, mirrorHash);
+        Assert.Equal(source.FinalStateHash.ToArray(), Convert.FromHexString(mirrorHash));
     }
 
-    /// <summary>重录的回放头：四座全 Bot、名字「玩家N」、零令牌摘要、三键 settings，内容摘要取真实内容目录。</summary>
     private static ReplayHeader BuildHeader()
     {
         ReplaySeatInfo[] seats = new ReplaySeatInfo[ReplayFormat.SeatCount];

@@ -1,13 +1,14 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
-using Mahjong.Session.Stream;
+using Mahjong.Core.Rules;
+using Mahjong.Session.Sync;
 
 namespace Mahjong.Session.Replay;
 
 /// <summary>
-/// 回放文件写入器：创建时写 Header，逐帧追加 Body，关闭时一次写 Index 与 Trailer。
-/// 同 tick 的帧聚成一个 Batch 顶层帧；Body 摘要随写路径增量累计，收尾不回填、不重读文件。
-/// 状态从 Open 进入 Completed 或 Failed：非 Open 状态追加帧抛 <see cref="InvalidOperationException"/>，重复收尾是无效操作。
+/// 回放 v2 文件写入器：创建时写 Header，按权威逻辑 tick 聚批写出全景同步流（255）的 <see cref="SyncRecord"/>，
+/// 关闭时一次写 Index 与 Trailer（含 <c>StateHash.ComputePublicView(state, 255)</c> 与 Body SHA-256）。
+/// 状态从 Open 进入 Completed 或 Failed：非 Open 状态追加记录抛 <see cref="InvalidOperationException"/>，重复收尾无副作用。
 /// </summary>
 public sealed class ReplayWriter : IDisposable
 {
@@ -21,9 +22,11 @@ public sealed class ReplayWriter : IDisposable
     private readonly ReplayHeader _header;
     private readonly IncrementalHash _bodyHash;
     private readonly List<RoundState> _rounds = new(ReplayFormat.MaxRounds);
-    private List<StreamFrame> _pending = new();
+    private List<SyncRecord> _pending = [];
     private long _pendingTick;
     private bool _hasPending;
+    private byte? _pendingRoundStart;
+    private long _lastSeq;
     private long _bodyBytes;
     private int _frameCount;
     private WriteState _state;
@@ -37,26 +40,15 @@ public sealed class ReplayWriter : IDisposable
         _sink.Write(header.Encode());
     }
 
-    /// <summary>写入器状态。</summary>
     private enum WriteState
     {
-        /// <summary>Header 已写，Body 可以追加。</summary>
         Open,
-
-        /// <summary>Index 与 Trailer 已写，文件完整。</summary>
         Completed,
-
-        /// <summary>收尾失败或主动放弃，文件不可视为完整。</summary>
         Failed,
     }
 
-    /// <summary>一局的自采样元数据：局首帧序号与 Body 偏移在写帧前取，赢家与净变化由 RoundEnded 回填。</summary>
     private sealed class RoundState
     {
-        /// <summary>创建一局的元数据。</summary>
-        /// <param name="roundNo">局号 1–8。</param>
-        /// <param name="startTick">局首帧序号，即 RoundStarted 所在的顶层帧序号。</param>
-        /// <param name="firstFrameOffset">局首帧相对 Body 起点的字节数，指向帧长字段首字节。</param>
         internal RoundState(byte roundNo, long startTick, long firstFrameOffset)
         {
             RoundNo = roundNo;
@@ -65,64 +57,21 @@ public sealed class ReplayWriter : IDisposable
             ScoreDelta = new int[ReplayFormat.SeatCount];
         }
 
-        /// <summary>局号。</summary>
         internal byte RoundNo { get; }
 
-        /// <summary>局首帧序号。</summary>
         internal long StartTick { get; }
 
-        /// <summary>局首帧的 Body 偏移。</summary>
         internal long FirstFrameOffset { get; }
 
-        /// <summary>赢家座位；-1 表示流局或该局尚未结束。</summary>
         internal sbyte WinnerSeat { get; set; } = -1;
 
-        /// <summary>四座本局净变化，未结束时全 0。</summary>
         internal int[] ScoreDelta { get; set; }
     }
 
-    /// <summary>
-    /// 一帧对局元数据的解析结果：写盘成功后才应用到 Index 采样，失败批不留下采样项。
-    /// </summary>
-    private readonly struct RoundUpdate
-    {
-        /// <summary>创建一条局元数据增量。</summary>
-        /// <param name="kind">帧种类，只取 RoundStarted 或 RoundEnded。</param>
-        /// <param name="roundNo">局号，仅 RoundStarted 使用。</param>
-        /// <param name="winnerSeat">赢家座位，仅 RoundEnded 使用。</param>
-        /// <param name="scoreDelta">四座净变化，仅 RoundEnded 使用。</param>
-        internal RoundUpdate(StreamEventKind kind, byte roundNo, sbyte winnerSeat, int[] scoreDelta)
-        {
-            Kind = kind;
-            RoundNo = roundNo;
-            WinnerSeat = winnerSeat;
-            ScoreDelta = scoreDelta;
-        }
-
-        /// <summary>帧种类。</summary>
-        internal StreamEventKind Kind { get; }
-
-        /// <summary>局号。</summary>
-        internal byte RoundNo { get; }
-
-        /// <summary>赢家座位。</summary>
-        internal sbyte WinnerSeat { get; }
-
-        /// <summary>四座净变化；RoundStarted 不携带。</summary>
-        internal int[] ScoreDelta { get; }
-    }
-
-    /// <summary>本写入器使用的字节出口；录制器用它按 Step 刷盘，不经过写入器的收尾逻辑。</summary>
+    /// <summary>本写入器使用的字节出口；录制器用它按 Step 刷盘，不改变批边界。</summary>
     internal IFileSink Sink => _sink;
 
     /// <summary>按路径创建写入器：立即以 <see cref="FileMode.CreateNew"/> 打开文件并写出 Header。</summary>
-    /// <param name="path">目标文件路径；父目录不存在时创建，同名文件已存在时不覆盖。</param>
-    /// <param name="header">回放头；编码后的字节即 Body 起点。</param>
-    /// <returns>处于 Open 状态的写入器。</returns>
-    /// <exception cref="ArgumentException"><paramref name="path"/> 为 null、空或全空白。</exception>
-    /// <exception cref="ArgumentNullException"><paramref name="header"/> 为 null。</exception>
-    /// <exception cref="IOException">目录无法创建、路径非法或文件已存在。</exception>
-    /// <exception cref="UnauthorizedAccessException">没有写权限。</exception>
     public static ReplayWriter Create(string path, ReplayHeader header)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -131,11 +80,6 @@ public sealed class ReplayWriter : IDisposable
     }
 
     /// <summary>用调用方给的字节出口创建写入器：立即写出 Header，收尾时释放该出口。</summary>
-    /// <param name="sink">字节出口；写入器取得所有权，关闭或释放时一并释放。</param>
-    /// <param name="header">回放头。</param>
-    /// <returns>处于 Open 状态的写入器。</returns>
-    /// <exception cref="ArgumentNullException">任一参数为 null。</exception>
-    /// <exception cref="IOException">写出 Header 失败。</exception>
     public static ReplayWriter Create(IFileSink sink, ReplayHeader header)
     {
         ArgumentNullException.ThrowIfNull(sink);
@@ -152,43 +96,89 @@ public sealed class ReplayWriter : IDisposable
         }
     }
 
-    /// <summary>追加一帧；tick 变化时先把上一批写出。</summary>
-    /// <param name="frame">全景流的新帧；种类不得是 Batch 或 HandSync。</param>
-    /// <exception cref="ArgumentException">帧种类不可入回放，或帧长、帧内局元数据非法。</exception>
-    /// <exception cref="InvalidOperationException">写入器已关闭。</exception>
-    /// <exception cref="IOException">写出失败。</exception>
-    public void Append(StreamFrame frame)
+    /// <summary>
+    /// 追加一条全景流同步记录；tick 变化时先把上一批写出。
+    /// 拒绝 <see cref="SeatControlKind.UiAttachMode"/>、牌墙揭示（<see cref="ZoneKind.Wall"/>）与非连续序号。
+    /// </summary>
+    public void Append(long authorityTick, in SyncRecord record)
     {
         ThrowIfNotOpen();
-        if (frame.Kind == StreamEventKind.Batch)
+        if (authorityTick < 0)
         {
-            throw new ArgumentException("Batch 只作封包标记，不作为帧追加。", nameof(frame));
+            throw new ArgumentOutOfRangeException(nameof(authorityTick), authorityTick, "权威 tick 不能为负。");
         }
 
-        if (frame.Kind == StreamEventKind.HandSync)
-        {
-            throw new ArgumentException("HandSync 不入回放。", nameof(frame));
-        }
+        ValidateRecord(in record);
 
-        if (_hasPending && frame.Tick != _pendingTick)
+        if (_hasPending && authorityTick != _pendingTick)
         {
             FlushBatch();
         }
 
         if (!_hasPending)
         {
-            _pendingTick = frame.Tick;
+            _pendingTick = authorityTick;
             _hasPending = true;
         }
 
-        _pending.Add(frame);
+        _pending.Add(record);
+        _lastSeq = record.Seq;
     }
 
-    /// <summary>正常收尾：先写出待封装的帧，用写帧时自采样的局元数据写 Index 与 Trailer。</summary>
-    /// <param name="finalStateHash">整场终态哈希，64 个十六进制字符。</param>
-    /// <exception cref="ArgumentException">终态哈希格式非法，或自采样局数超过 8。</exception>
-    /// <exception cref="IOException">写出或关闭文件失败，此时文件可能截断。</exception>
-    public void Close(string finalStateHash)
+    /// <summary>标记一局开始，用于自采样 Index 的局首帧号与偏移。</summary>
+    public void MarkRoundStarted(byte roundNo, long authorityTick)
+    {
+        ThrowIfNotOpen();
+        if (roundNo == 0 || roundNo > ReplayFormat.MaxRounds)
+        {
+            throw new ArgumentOutOfRangeException(nameof(roundNo), roundNo, "局号必须在 1–8。");
+        }
+
+        if (_rounds.Count + (_pendingRoundStart.HasValue ? 1 : 0) >= ReplayFormat.MaxRounds)
+        {
+            throw new ArgumentException("一场最多 8 局。", nameof(roundNo));
+        }
+
+        if (_hasPending && _pendingTick != authorityTick)
+        {
+            FlushBatch();
+        }
+
+        _pendingRoundStart = roundNo;
+    }
+
+    /// <summary>标记当前局结束：先落盘当前批以切分局边界，再回填赢家与四座净变化。</summary>
+    public void MarkRoundEnded(RoundResult result)
+    {
+        ThrowIfNotOpen();
+        FlushBatch();
+        if (_rounds.Count == 0)
+        {
+            throw new InvalidOperationException("MarkRoundEnded 之前必须有 MarkRoundStarted。");
+        }
+
+        sbyte winnerSeat = result.WinnerSeat == RoundResult.NoWinnerSeat
+            ? (sbyte)-1
+            : checked((sbyte)result.WinnerSeat);
+        if (winnerSeat < -1 || winnerSeat >= ReplayFormat.SeatCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(result), winnerSeat, "赢家座位必须是 -1 或 0–3。");
+        }
+
+        int[] delta = new int[ReplayFormat.SeatCount];
+        for (int seat = 0; seat < delta.Length; seat++)
+        {
+            delta[seat] = result.ScoreDelta[seat];
+        }
+
+        RoundState current = _rounds[^1];
+        current.WinnerSeat = winnerSeat;
+        current.ScoreDelta = delta;
+    }
+
+    /// <summary>正常收尾：先写出待封装的批，用自采样的局元数据写 Index 与 Trailer。</summary>
+    /// <param name="finalPublicStateHash">全景终态哈希，64 个十六进制字符。</param>
+    public void Close(string finalPublicStateHash)
     {
         if (_state != WriteState.Open)
         {
@@ -196,37 +186,24 @@ public sealed class ReplayWriter : IDisposable
         }
 
         FlushBatchOrFail();
-        CloseCore(SnapshotRounds(), finalStateHash);
+        CloseCore(SnapshotRounds(), finalPublicStateHash);
     }
 
-    /// <summary>正常收尾：先写出待封装的帧，用调用方给的局元数据写 Index 与 Trailer。</summary>
-    /// <param name="rounds">局元数据，条数必须等于自采样的 RoundStarted 条数；firstFrameOffset 仍取写帧时的记录。</param>
-    /// <param name="finalStateHash">整场终态哈希，64 个十六进制字符。</param>
-    /// <exception cref="ArgumentNullException"><paramref name="rounds"/> 为 null。</exception>
-    /// <exception cref="ArgumentException">
-    /// <paramref name="rounds"/> 条数与自采样条数不等、字段越界，或终态哈希格式非法。
-    /// </exception>
-    /// <exception cref="IOException">写出或关闭文件失败，此时文件可能截断。</exception>
-    public void Close(IReadOnlyList<ReplayRound> rounds, string finalStateHash)
+    /// <summary>正常收尾：先写出待封装的批，用调用方给的局元数据写 Index 与 Trailer。</summary>
+    public void Close(IReadOnlyList<ReplayRound> rounds, string finalPublicStateHash)
     {
         ArgumentNullException.ThrowIfNull(rounds);
-        ArgumentNullException.ThrowIfNull(finalStateHash);
+        ArgumentNullException.ThrowIfNull(finalPublicStateHash);
         if (_state != WriteState.Open)
         {
             return;
         }
 
         FlushBatchOrFail();
-        CloseCore(rounds, finalStateHash);
+        CloseCore(rounds, finalPublicStateHash);
     }
 
-    /// <summary>
-    /// 失败收尾：先尽力写出待封装的帧，再按实际写出的 Body 字节写 Index 与 Trailer（flags 0）；
-    /// 写盘失败被吞掉，状态一律转 Failed。待写批写失败时该批不计入摘要与 Index，收尾仍以已写出的字节为准。
-    /// 重复调用是无效操作。
-    /// </summary>
-    /// <param name="reason">可读的失败原因，只供调用方日志使用。</param>
-    /// <exception cref="ArgumentNullException"><paramref name="reason"/> 为 null。</exception>
+    /// <summary>失败收尾：尽力写出待封装的批，再按实际写出的 Body 字节写 Index 与 Trailer（flags 0）。</summary>
     public void Abort(string reason)
     {
         ArgumentNullException.ThrowIfNull(reason);
@@ -286,15 +263,39 @@ public sealed class ReplayWriter : IDisposable
         _bodyHash.Dispose();
     }
 
-    private void CloseCore(IReadOnlyList<ReplayRound> rounds, string finalStateHash)
+    private void ValidateRecord(in SyncRecord record)
+    {
+        if (record.Kind is < SyncKind.SyncValue or > SyncKind.SeatControl)
+        {
+            throw new ArgumentOutOfRangeException(nameof(record), record.Kind, "未定义的同步原语种类。");
+        }
+
+        long expectedSeq = _lastSeq + 1;
+        if (record.Seq != expectedSeq)
+        {
+            throw new ArgumentException($"全景同步流序号必须严格连续：期望 {expectedSeq}，实际 {record.Seq}。", nameof(record));
+        }
+
+        if (record.Kind == SyncKind.CardReveal && record.CardReveal.Zone == ZoneKind.Wall)
+        {
+            throw new ArgumentException("回放禁止写入未摸牌墙（ZoneKind.Wall）揭示。", nameof(record));
+        }
+
+        if (record.Kind == SyncKind.SeatControl && record.SeatControl.ControlKind == SeatControlKind.UiAttachMode)
+        {
+            throw new ArgumentException("UiDetached/UiAttached 控制帧不得写入回放 Body。", nameof(record));
+        }
+    }
+
+    private void CloseCore(IReadOnlyList<ReplayRound> rounds, string finalPublicStateHash)
     {
         ValidateRounds(rounds);
         if (rounds.Count != _rounds.Count)
         {
-            throw new ArgumentException("局元数据条数与自采样的 RoundStarted 条数不等。", nameof(rounds));
+            throw new ArgumentException("局元数据条数与自采样的局数不等。", nameof(rounds));
         }
 
-        byte[] finalHash = DecodeStateHash(finalStateHash);
+        byte[] finalHash = DecodeStateHash(finalPublicStateHash);
         byte[] index = EncodeIndex(rounds);
         long indexOffset = _header.EncodedLength + _bodyBytes;
         byte[] bodyHash = _bodyHash.GetHashAndReset();
@@ -332,10 +333,6 @@ public sealed class ReplayWriter : IDisposable
         }
     }
 
-    /// <summary>
-    /// 写出一批：先编码、校验并落盘，写盘成功后才生效摘要、Body 字节数与顶层帧计数，并应用 Index 采样；
-    /// 待写批在写盘前已从队列摘除，写失败时该批不留下摘要、计数或 Index 项。
-    /// </summary>
     private void FlushBatch()
     {
         if (!_hasPending)
@@ -343,29 +340,26 @@ public sealed class ReplayWriter : IDisposable
             return;
         }
 
-        List<StreamFrame> frames = _pending;
-        _pending = new List<StreamFrame>();
+        List<SyncRecord> records = _pending;
+        long tick = _pendingTick;
+        byte? roundStart = _pendingRoundStart;
+        _pending = [];
         _hasPending = false;
+        _pendingRoundStart = null;
 
-        byte[] payload = BatchFramer.Encode(frames);
+        byte[] payload = ReplaySyncCodec.EncodeBatch(tick, records);
         int length = 1 + payload.Length;
         if (length < ReplayFormat.MinFrameLength || length > ReplayFormat.MaxFrameLength)
         {
-            throw new ArgumentException("帧长必须在 2–65535 字节。", nameof(frames));
+            throw new ArgumentException("帧长必须在 2–65535 字节。", nameof(records));
         }
 
         int frameIndex = _frameCount;
         long frameOffset = _bodyBytes;
-        RoundUpdate?[] updates = new RoundUpdate?[frames.Count];
-        int roundCount = _rounds.Count;
-        for (int index = 0; index < frames.Count; index++)
-        {
-            updates[index] = ParseRoundUpdate(frames[index], ref roundCount);
-        }
 
         byte[] buffer = new byte[FrameLengthSize + length];
         BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(0, FrameLengthSize), (uint)length);
-        buffer[FrameLengthSize] = (byte)StreamEventKind.Batch;
+        buffer[FrameLengthSize] = ReplayFormat.SyncBatchFrameType;
         payload.CopyTo(buffer.AsSpan(FrameLengthSize + 1));
 
         _sink.Write(buffer);
@@ -373,89 +367,10 @@ public sealed class ReplayWriter : IDisposable
         _bodyHash.AppendData(buffer);
         _bodyBytes += buffer.Length;
         _frameCount++;
-        for (int index = 0; index < updates.Length; index++)
+        if (roundStart is byte roundNo)
         {
-            if (updates[index] is RoundUpdate update)
-            {
-                TrackRound(update, frameIndex, frameOffset);
-            }
+            _rounds.Add(new RoundState(roundNo, frameIndex, frameOffset));
         }
-    }
-
-    /// <summary>解析一帧的局元数据并在写盘前完成全部校验；非局边界帧不产生增量。</summary>
-    /// <param name="frame">待写出的帧。</param>
-    /// <param name="roundCount">已采样的局数；遇到 RoundStarted 时递增，供同批后续帧校验。</param>
-    /// <returns>写盘成功后应用的增量；该帧不涉及局元数据时为 null。</returns>
-    /// <exception cref="ArgumentException">帧内局元数据非法，此时尚未写出任何字节。</exception>
-    private static RoundUpdate? ParseRoundUpdate(StreamFrame frame, ref int roundCount)
-    {
-        ReadOnlySpan<byte> payload = frame.Payload.Span;
-        switch (frame.Kind)
-        {
-            case StreamEventKind.RoundStarted:
-                if (payload.Length < 5)
-                {
-                    throw new ArgumentException("RoundStarted payload 至少 5 字节。", nameof(frame));
-                }
-
-                if (payload[0] == 0 || payload[0] > ReplayFormat.MaxRounds)
-                {
-                    throw new ArgumentException("局号必须在 1–8。", nameof(frame));
-                }
-
-                if (roundCount >= ReplayFormat.MaxRounds)
-                {
-                    throw new ArgumentException("一局最多 8 条 RoundStarted。", nameof(frame));
-                }
-
-                roundCount++;
-                return new RoundUpdate(StreamEventKind.RoundStarted, payload[0], -1, Array.Empty<int>());
-
-            case StreamEventKind.RoundEnded:
-                if (payload.Length < 19)
-                {
-                    throw new ArgumentException("RoundEnded payload 至少 19 字节。", nameof(frame));
-                }
-
-                if (roundCount == 0)
-                {
-                    throw new ArgumentException("RoundEnded 之前必须有 RoundStarted。", nameof(frame));
-                }
-
-                sbyte winnerSeat = (sbyte)payload[0];
-                if (winnerSeat < -1 || winnerSeat >= ReplayFormat.SeatCount)
-                {
-                    throw new ArgumentException("赢家座位必须是 -1 或 0–3。", nameof(frame));
-                }
-
-                int[] scoreDelta = new int[ReplayFormat.SeatCount];
-                for (int seat = 0; seat < scoreDelta.Length; seat++)
-                {
-                    scoreDelta[seat] = BinaryPrimitives.ReadInt32LittleEndian(payload.Slice(1 + (seat * 4), 4));
-                }
-
-                return new RoundUpdate(StreamEventKind.RoundEnded, 0, winnerSeat, scoreDelta);
-
-            default:
-                return null;
-        }
-    }
-
-    /// <summary>把已写出的帧应用到 Index 采样：RoundStarted 记局首帧，RoundEnded 回填赢家与净变化。</summary>
-    /// <param name="update">写盘前解析并校验过的局元数据。</param>
-    /// <param name="frameIndex">该帧的顶层帧序号。</param>
-    /// <param name="frameOffset">该帧相对 Body 起点的字节数，指向帧长字段首字节。</param>
-    private void TrackRound(RoundUpdate update, int frameIndex, long frameOffset)
-    {
-        if (update.Kind == StreamEventKind.RoundStarted)
-        {
-            _rounds.Add(new RoundState(update.RoundNo, frameIndex, frameOffset));
-            return;
-        }
-
-        RoundState current = _rounds[^1];
-        current.WinnerSeat = update.WinnerSeat;
-        current.ScoreDelta = update.ScoreDelta;
     }
 
     private IReadOnlyList<ReplayRound> SnapshotRounds()

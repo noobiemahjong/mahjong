@@ -7,30 +7,25 @@ using Mahjong.Client.Input;
 using Mahjong.Client.UI;
 using Mahjong.Client.View;
 using Mahjong.Core.Content;
+using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Flow;
-using Mahjong.Session;
 using Mahjong.Session.Replay;
-using Mahjong.Session.Stream;
+using Mahjong.Session.Sync;
 
 namespace Mahjong.Client;
 
 /// <summary>
-/// 回放播放器宿主：打开 <c>--replay</c> 或回放选择器指向的 .mjr 文件，按帧时钟推进，并把 <see cref="ReplayView"/>
-/// 累积的快照渲染到成品牌桌 <see cref="Table"/>。拖动与选局都走「从文件头静默重放」；数据源只读，不写盘、不建会话。
-/// 控制条用原生信号；牌桌只读，点击不产生上行命令。
+/// 同构回放播放器宿主（D25）：打开 <c>--replay</c> 或回放选择器指向的 v2 `.mjr` 文件，
+/// 通过 <see cref="ReplayView"/> 驱动全景（255）镜像 <c>IsomorphicGameSession</c> 与 <see cref="MirrorCatchupRunner"/>，
+/// 统一走 <see cref="TableViewProjection"/> 渲染；完播后复算 <c>StateHash.ComputePublicView(mirror.State, 255)</c>
+/// 并与 Trailer 逐字节校验。
 /// </summary>
 public partial class ReplayPlayer : Control
 {
-    /// <summary>局列表最大数：固定 8 局赛制。</summary>
     private const int RoundButtonCount = 8;
-
-    /// <summary>牌桌底部预留给回放控制条的高度。</summary>
     private const int BottomDockInset = 108;
 
-    /// <summary>倍速白名单，与 <see cref="ReplayClock.SetSpeed"/> 的取值同序；下标即 <c>Speed</c> 的选项序号。</summary>
     private static readonly double[] Speeds = [0.5, 1.0, 2.0, 4.0, 8.0];
-
-    /// <summary>拒播时牌桌与控制条的置灰色。</summary>
     private static readonly Color DimmedColor = new(0.5f, 0.5f, 0.5f);
 
     private readonly ClickRouter _router = new();
@@ -60,10 +55,6 @@ public partial class ReplayPlayer : Control
     private bool _suppressProgressEvent;
     private bool _suppressRoundEvent;
 
-    /// <summary>
-    /// 取节点、隐藏牌桌动作条、切房间 BGM、加载内容与回放、建 8 局下拉、静默重放到首帧，最后打印一次
-    /// <c>REPLAY READY frames=&lt;FrameCount&gt;</c>。内容加载失败以 1 退出；回放被拒播只置灰提示，不退出。
-    /// </summary>
     public override void _Ready()
     {
         UiFont.Apply(this);
@@ -78,10 +69,12 @@ public partial class ReplayPlayer : Control
         _path = Startup.ReplayFilePath;
 
         ContentCatalog content;
+        TableCatalog tables;
         try
         {
             string contentDirectory = ClientContentPaths.Resolve();
             content = ContentCatalog.Load(contentDirectory);
+            tables = TableCatalog.Load(Path.Combine(contentDirectory, "tables"));
         }
         catch (Exception exception)
         {
@@ -105,7 +98,7 @@ public partial class ReplayPlayer : Control
             return;
         }
 
-        _view = new ReplayView(content);
+        _view = new ReplayView(content, tables, _source.Header);
         _clock = new ReplayClock(_source.TickRate);
         _clock.SetSpeed(1.0);
         _lastPlayable = _source.LastPlayableFrame;
@@ -127,7 +120,6 @@ public partial class ReplayPlayer : Control
         }
         catch (Exception exception) when (IsCorruptPayload(exception))
         {
-            // 局列表/首帧重建期间的载荷损坏：按损坏处理置灰提示，不把异常抛给引擎。
             ShowRejection(ReplayRejectionKind.Format, "回放文件损坏或格式不支持：" + exception.Message);
             return;
         }
@@ -135,10 +127,6 @@ public partial class ReplayPlayer : Control
         GD.Print($"REPLAY READY frames={_source.FrameCount}");
     }
 
-    /// <summary>
-    /// 每帧推进帧时钟：按 <see cref="ReplayClock.Advance"/> 的步数逐帧累积到视图，到
-    /// <see cref="ReplaySource.LastPlayableFrame"/> 转暂停；暂停、拒播与拖动中直接返回。
-    /// </summary>
     public override void _Process(double delta)
     {
         if (_rejected || _dragging || _source is null || _view is null || _clock is null || !_clock.IsPlaying)
@@ -181,13 +169,18 @@ public partial class ReplayPlayer : Control
 
         for (int frame = _appliedFrame + 1; frame <= target; frame++)
         {
-            view.ApplyRange(source.GetFramesAt(frame));
+            view.ApplyFrame(source.GetFramesAt(frame));
         }
 
         _appliedFrame = target;
         if (clock.FrameIndex >= _lastPlayable)
         {
             clock.Pause();
+            if (source.IsCompleted && !view.VerifyFinalPublicStateHash(source.FinalStateHash.Span))
+            {
+                ShowRejection(ReplayRejectionKind.Format, "回放终态哈希校验失败：复算全景状态与 Trailer 不一致。");
+                return;
+            }
         }
 
         UpdateControls();
@@ -196,7 +189,12 @@ public partial class ReplayPlayer : Control
     }
 
     private static bool IsCorruptPayload(Exception exception) =>
-        exception is InvalidDataException or ArgumentException or IndexOutOfRangeException or OverflowException;
+        exception is SyncStreamMismatchException
+            or InvalidDataException
+            or InvalidOperationException
+            or ArgumentException
+            or IndexOutOfRangeException
+            or OverflowException;
 
     public override void _ExitTree()
     {
@@ -249,7 +247,6 @@ public partial class ReplayPlayer : Control
         _progress.ValueChanged += OnProgressValueChanged;
     }
 
-    /// <summary>按 Index 建 8 局下拉：文案 <c>第{n}局 庄{庄家+1} {赢家名/流局} {±delta}</c>。</summary>
     private void BuildRoundOptions()
     {
         if (_source is null)
@@ -257,6 +254,7 @@ public partial class ReplayPlayer : Control
             return;
         }
 
+        int bankerSeat = ReadInitialBankerSeat();
         _roundSelect.Clear();
         for (int index = 0; index < RoundButtonCount; index++)
         {
@@ -268,7 +266,6 @@ public partial class ReplayPlayer : Control
             }
 
             ReplayRound round = _source.Rounds[index];
-            int bankerSeat = ReadBankerSeat((int)round.StartTick);
             string winner = round.WinnerSeat >= 0
                 ? "玩家" + (round.WinnerSeat + 1).ToString(CultureInfo.InvariantCulture)
                 : "流局";
@@ -276,35 +273,28 @@ public partial class ReplayPlayer : Control
                 ? round.ScoreDelta[round.WinnerSeat]
                 : 0;
             _roundSelect.AddItem($"第{round.RoundNo}局 庄{bankerSeat + 1} {winner} {FormatSigned(delta)}", index);
+
+            // D20 轮庄：非庄胡牌由赢家坐庄，庄家胡或流局连庄。
+            if (round.WinnerSeat >= 0 && round.WinnerSeat != bankerSeat)
+            {
+                bankerSeat = round.WinnerSeat;
+            }
         }
     }
 
-    private int ReadBankerSeat(int frameIndex)
+    private int ReadInitialBankerSeat()
     {
         if (_source is null)
         {
             return 0;
         }
 
-        foreach (ReplayFrame frame in _source.GetFramesAt(frameIndex))
+        foreach (ReplayFrame frame in _source.Frames)
         {
-            if (frame.Kind != StreamEventKind.RoundStarted)
+            if (frame.Record.Kind == SyncKind.SyncValue && frame.Record.SyncValue.Tag == SyncTag.Banker)
             {
-                continue;
-            }
-
-            var sessionEvent = new SessionEvent(
-                frame.FrameIndex,
-                frame.FrameIndex,
-                SessionEventKind.RoundStarted,
-                frame.Payload);
-            try
-            {
-                return SessionEventPayloadReader.ReadRoundStarted(sessionEvent).BankerSeat;
-            }
-            catch (Exception exception) when (IsCorruptPayload(exception))
-            {
-                return 0;
+                long value = frame.Record.SyncValue.Value;
+                return value is >= 0 and <= 3 ? (int)value : 0;
             }
         }
 
@@ -324,10 +314,16 @@ public partial class ReplayPlayer : Control
 
         try
         {
-            _view.Reset();
-            _view.ApplyRange(_source.SeekToFrame(target));
+            _view.SeekSilent(_source.SeekToFrame(target));
             _clock.MoveTo(target);
             _appliedFrame = target;
+            if (target >= _lastPlayable && _source.IsCompleted
+                && !_view.VerifyFinalPublicStateHash(_source.FinalStateHash.Span))
+            {
+                ShowRejection(ReplayRejectionKind.Format, "回放终态哈希校验失败：复算全景状态与 Trailer 不一致。");
+                return;
+            }
+
             UpdateControls();
 
             _router.BeginFrame();
@@ -344,10 +340,6 @@ public partial class ReplayPlayer : Control
             "REPLAY SEEK MS from=" + from.ToString(CultureInfo.InvariantCulture)
             + " to=" + target.ToString(CultureInfo.InvariantCulture)
             + " value=" + stopwatch.Elapsed.TotalMilliseconds.ToString("F3", CultureInfo.InvariantCulture));
-        if (_view.SkippedFrameCount > 0)
-        {
-            GD.Print("REPLAY SKIPPED frames=" + _view.SkippedFrameCount.ToString(CultureInfo.InvariantCulture));
-        }
     }
 
     private void UpdateControls()
@@ -645,27 +637,7 @@ public partial class ReplayPlayer : Control
 
     private int CompletedRoundNumber()
     {
-        if (_source is null)
-        {
-            return 0;
-        }
-
-        bool ended = false;
-        foreach (ReplayFrame frame in _source.Frames)
-        {
-            if (frame.FrameIndex > _lastPlayable)
-            {
-                break;
-            }
-
-            if (frame.Kind == StreamEventKind.RoundEnded)
-            {
-                ended = true;
-                break;
-            }
-        }
-
-        if (!ended)
+        if (_source is null || _lastPlayable <= 0)
         {
             return 0;
         }

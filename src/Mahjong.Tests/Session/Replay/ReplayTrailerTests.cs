@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
+using Mahjong.Core.Rules;
+using Mahjong.Session;
 using Mahjong.Session.Replay;
-using Mahjong.Session.Stream;
+using Mahjong.Session.Sync;
 using Mahjong.Tests.Session.Support;
 using Xunit;
 
@@ -8,8 +10,7 @@ namespace Mahjong.Tests.Session.Replay;
 
 /// <summary>
 /// Trailer 的字节与算式：固定 81B、<c>indexOffset + indexLength == length - 81</c>、
-/// <c>sha256Body</c> 覆盖 Body 起点至 Index 起点、<c>flags.bit0</c> 为唯一完成标志、终态哈希落 32B。
-/// 断言只读文件字节与公开读取面，不直读生产常量来生成期望。
+/// <c>sha256Body</c> 覆盖 Body 起点至 Index 起点、<c>flags.bit0</c> 为唯一完成标志、全景终态哈希落 32B。
 /// </summary>
 public sealed class ReplayTrailerTests
 {
@@ -80,8 +81,9 @@ public sealed class ReplayTrailerTests
         string abortedPath = temp.PathOf("aborted.mjr");
         using (ReplayWriter writer = ReplayWriter.Create(abortedPath, ReplayTestData.Header()))
         {
-            writer.Append(ReplayTestData.Frame(1, 1, StreamEventKind.SeatStateChanged, ReplayTestData.SeatStateChangedPayload(0, 1)));
-            writer.Append(ReplayTestData.Frame(2, 2, StreamEventKind.RoundStarted, ReplayTestData.RoundStartedPayload()));
+            writer.Append(1, ReplayTestData.SyncSeatState(1, 0, SeatState.Online));
+            writer.MarkRoundStarted(1, 2);
+            writer.Append(2, ReplayTestData.SyncBanker(2, 0, 2));
             writer.Abort("注入的失败收尾。");
         }
 
@@ -127,10 +129,14 @@ public sealed class ReplayTrailerTests
 
         using (ReplayWriter writer = ReplayWriter.Create(path, ReplayTestData.Header()))
         {
-            writer.Append(ReplayTestData.Frame(1, 1, StreamEventKind.RoundStarted, ReplayTestData.RoundStartedPayload(1)));
-            writer.Append(ReplayTestData.Frame(2, 2, StreamEventKind.RoundEnded, ReplayTestData.RoundEndedPayload(1, 20, -10, -5, -5)));
-            writer.Append(ReplayTestData.Frame(3, 3, StreamEventKind.RoundStarted, ReplayTestData.RoundStartedPayload(2, 1)));
-            writer.Append(ReplayTestData.Frame(4, 4, StreamEventKind.RoundEnded, ReplayTestData.RoundEndedPayload(-1, 0, 0, 0, 0)));
+            writer.MarkRoundStarted(1, 1);
+            writer.Append(1, ReplayTestData.SyncBanker(1, 0, 1));
+            writer.Append(2, ReplayTestData.SyncReveal(2, ZoneKind.Hand, 0, 0, 1, RevealReason.Showdown));
+            writer.MarkRoundEnded(ReplayTestData.MakeRoundResult(1, 1, 20, -10, -5, -5));
+            writer.MarkRoundStarted(2, 3);
+            writer.Append(3, ReplayTestData.SyncReveal(3, ZoneKind.Hand, 0, 0, 2, RevealReason.Deal));
+            writer.Append(4, ReplayTestData.SyncReveal(4, ZoneKind.Hand, 0, 0, 2, RevealReason.Showdown));
+            writer.MarkRoundEnded(ReplayTestData.MakeRoundResult(2, -1, 0, 0, 0, 0));
             writer.Close(rounds, ReplayTestData.FinalStateHash);
         }
 
@@ -165,7 +171,8 @@ public sealed class ReplayTrailerTests
         string path = temp.PathOf("mismatch.mjr");
 
         using ReplayWriter writer = ReplayWriter.Create(path, ReplayTestData.Header());
-        writer.Append(ReplayTestData.Frame(1, 1, StreamEventKind.RoundStarted, ReplayTestData.RoundStartedPayload()));
+        writer.MarkRoundStarted(1, 1);
+        writer.Append(1, ReplayTestData.SyncBanker(1, 0, 1));
 
         Assert.Throws<ArgumentException>(
             () => writer.Close([new ReplayRound(1, 0, -1, [0, 0, 0, 0]), new ReplayRound(2, 1, -1, [0, 0, 0, 0])], ReplayTestData.FinalStateHash));
@@ -175,10 +182,11 @@ public sealed class ReplayTrailerTests
     private static void WriteSingleRoundReplay(string path)
     {
         using ReplayWriter writer = ReplayWriter.Create(path, ReplayTestData.Header());
-        writer.Append(ReplayTestData.Frame(1, 1, StreamEventKind.SeatStateChanged, ReplayTestData.SeatStateChangedPayload(0, 1)));
-        writer.Append(ReplayTestData.Frame(2, 1, StreamEventKind.RoundStarted, ReplayTestData.RoundStartedPayload()));
-        writer.Append(ReplayTestData.Frame(3, 2, StreamEventKind.TurnStarted, ReplayTestData.TurnStartedPayload(0, 600)));
-        writer.Append(ReplayTestData.Frame(4, 3, StreamEventKind.RoundEnded, ReplayTestData.RoundEndedPayload(0, 10, -5, -3, -2)));
+        writer.Append(0, ReplayTestData.SyncSeatState(1, 0, SeatState.Online));
+        writer.MarkRoundStarted(1, 1);
+        writer.Append(1, ReplayTestData.SyncBanker(2, 0, 1));
+        writer.Append(2, ReplayTestData.SyncReveal(3, ZoneKind.Hand, 0, 0, 21, RevealReason.Draw));
+        writer.MarkRoundEnded(ReplayTestData.MakeRoundResult(1, 0, 10, -5, -3, -2));
         writer.Close(ReplayTestData.FinalStateHash);
     }
 }

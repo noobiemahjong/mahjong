@@ -2,17 +2,10 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
 using Mahjong.Core.Protocol;
-using Mahjong.Session.Stream;
 
 namespace Mahjong.Session.Replay;
 
-/// <summary>Trailer 81 字节的反读结果：Index 定位、顶层帧数、终态哈希、完成标志与 Body 摘要。</summary>
-/// <param name="IndexOffset">Index 起点，相对文件头。</param>
-/// <param name="IndexLength">Index 字节数，等于 3 + 34 × 局数。</param>
-/// <param name="FrameCount">Body 顶层帧数，不含 Batch 子帧。</param>
-/// <param name="FinalStateHash">终态哈希 32 字节。</param>
-/// <param name="Flags">标志字节，bit0 为 completed。</param>
-/// <param name="BodyHash">Body 起点到 Index 起点的 SHA-256，32 字节。</param>
+/// <summary>Trailer 81 字节的反读结果：Index 定位、顶层帧数、全景终态哈希、完成标志与 Body 摘要。</summary>
 internal readonly record struct ReplayTrailer(
     long IndexOffset,
     int IndexLength,
@@ -21,17 +14,12 @@ internal readonly record struct ReplayTrailer(
     byte Flags,
     ReadOnlyMemory<byte> BodyHash)
 {
-    /// <summary>Trailer 的 bit0：整场正常收尾。</summary>
     internal bool IsCompleted => (Flags & 1) != 0;
 }
 
-/// <summary>Body 的解析结果：展开后的帧、顶层帧相对 Body 起点的偏移、顶层帧数。</summary>
+/// <summary>Body 的解析结果：展开后的同步记录帧、顶层批帧偏移与顶层批帧数。</summary>
 internal sealed class ReplayBody
 {
-    /// <summary>创建 Body 解析结果。</summary>
-    /// <param name="frames">按文件顺序展开的帧；同一 Batch 的子帧共享顶层帧序号。</param>
-    /// <param name="frameOffsets">顶层帧的帧长字段相对 Body 起点的偏移。</param>
-    /// <param name="frameCount">顶层帧数。</param>
     internal ReplayBody(ReplayFrame[] frames, long[] frameOffsets, int frameCount)
     {
         Frames = frames;
@@ -39,24 +27,16 @@ internal sealed class ReplayBody
         FrameCount = frameCount;
     }
 
-    /// <summary>展开后的帧。</summary>
     internal ReplayFrame[] Frames { get; }
 
-    /// <summary>顶层帧的帧长字段相对 Body 起点的偏移。</summary>
     internal long[] FrameOffsets { get; }
 
-    /// <summary>顶层帧数。</summary>
     internal int FrameCount { get; }
 }
 
 /// <summary>一次完整结构校验的产物：Header、展开帧、局元数据与 Trailer。</summary>
 internal sealed class ReplayContents
 {
-    /// <summary>创建校验产物。</summary>
-    /// <param name="header">文件头。</param>
-    /// <param name="frames">展开后的帧。</param>
-    /// <param name="rounds">Index 记录的局元数据。</param>
-    /// <param name="trailer">反读的 Trailer。</param>
     internal ReplayContents(ReplayHeader header, ReplayFrame[] frames, ReplayRound[] rounds, ReplayTrailer trailer)
     {
         Header = header;
@@ -65,41 +45,22 @@ internal sealed class ReplayContents
         Trailer = trailer;
     }
 
-    /// <summary>文件头。</summary>
     internal ReplayHeader Header { get; }
 
-    /// <summary>展开后的帧。</summary>
     internal ReplayFrame[] Frames { get; }
 
-    /// <summary>Index 记录的局元数据。</summary>
     internal ReplayRound[] Rounds { get; }
 
-    /// <summary>反读的 Trailer。</summary>
     internal ReplayTrailer Trailer { get; }
 }
 
 /// <summary>
-/// 回放文件的结构校验：长度与 Header、版本、Trailer 反读、Body 帧结构、Body 摘要与 Index。
-/// 每个失败分类只在一处判定，异常消息统一带 offset、expected、actual；校验只读入参字节，不改写文件。
+/// 回放 v2 文件结构校验：长度与 Header、版本门控（旧版明确报 <see cref="ReplayErrorKind.UnsupportedVersion"/>）、
+/// Trailer 反读、Body 同步批与连续序号校验、Body SHA-256 摘要与 Index 校验。
 /// </summary>
 internal static class ReplayValidation
 {
-    /// <summary>Batch 封包的顶层类型。</summary>
-    private const byte BatchType = (byte)StreamEventKind.Batch;
-
-    /// <summary>事件类型的下界（RoundStarted）。</summary>
-    private const byte FirstEventType = (byte)StreamEventKind.RoundStarted;
-
-    /// <summary>事件类型的上界（HandCount）。</summary>
-    private const byte LastEventType = (byte)StreamEventKind.HandCount;
-
     /// <summary>检查一整个回放文件的字节段。</summary>
-    /// <param name="data">文件全部字节。</param>
-    /// <returns>校验产物；调用方据 Trailer 暴露终态哈希与完成标志。</returns>
-    /// <exception cref="ReplayFormatException">
-    /// 任一结构校验失败：Truncated、Magic、FormatVersion、ProtocolVersion、RulesVersion、TrailerBounds、
-    /// BodyHash、FrameCount、FrameLength、FrameType、BatchMismatch 或 IndexBounds。
-    /// </exception>
     internal static ReplayContents Validate(byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);
@@ -143,9 +104,6 @@ internal static class ReplayValidation
         return new ReplayContents(header, body.Frames, rounds, trailer);
     }
 
-    /// <summary>校验协议版本与规则版本；formatVersion 由 Header 解码负责。</summary>
-    /// <param name="header">已解码的文件头。</param>
-    /// <exception cref="ReplayFormatException">分类为 ProtocolVersion 或 RulesVersion。</exception>
     private static void ValidateVersions(ReplayHeader header)
     {
         int protocolOffset = ReplayFormat.MagicSize + 2;
@@ -169,11 +127,6 @@ internal static class ReplayValidation
         }
     }
 
-    /// <summary>从文件尾反读 Trailer，并校验 indexOffset 与 indexLength 的等式及 Index 起点下界。</summary>
-    /// <param name="data">文件全部字节。</param>
-    /// <param name="headerLength">Header 字节数，即 Body 起点。</param>
-    /// <returns>反读的 Trailer。</returns>
-    /// <exception cref="ReplayFormatException">分类为 TrailerBounds。</exception>
     private static ReplayTrailer ReadTrailer(byte[] data, int headerLength)
     {
         int trailerOffset = data.Length - ReplayFormat.TrailerSize;
@@ -206,18 +159,35 @@ internal static class ReplayValidation
         return new ReplayTrailer((long)indexOffset, (int)indexLength, frameCount, finalStateHash, flags, bodyHash);
     }
 
-    /// <summary>解析 Body 段：逐帧校验长度与类型，展开 Batch 子帧，并记录顶层帧偏移。</summary>
-    /// <param name="data">文件全部字节。</param>
-    /// <param name="bodyStart">Body 起点，即 Header 字节数。</param>
-    /// <param name="indexOffset">Index 起点，Body 的上界。</param>
-    /// <returns>Body 解析结果。</returns>
-    /// <exception cref="ReplayFormatException">分类为 FrameLength、FrameType 或 BatchMismatch。</exception>
     private static ReplayBody ParseBody(byte[] data, int bodyStart, long indexOffset)
     {
-        List<ReplayFrame> frames = [];
-        List<long> frameOffsets = [];
+        // 轻扫批头统计顶层帧数与总记录数，一次精准分配目标数组，避免 List 倍增扩容的临时堆浪费。
+        int estimatedFrames = 0;
+        int estimatedRecords = 0;
+        long scanPos = bodyStart;
+        while (scanPos + 4 <= indexOffset)
+        {
+            uint len = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan((int)scanPos, 4));
+            if (len < ReplayFormat.MinFrameLength || len > ReplayFormat.MaxFrameLength || scanPos + 4 + len > indexOffset)
+            {
+                break;
+            }
+
+            if (data[(int)scanPos + 4] == ReplayFormat.SyncBatchFrameType && len >= 11)
+            {
+                estimatedRecords += BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan((int)scanPos + 5 + 8, 2));
+            }
+
+            estimatedFrames++;
+            scanPos += 4 + len;
+        }
+
+        List<ReplayFrame> frames = new(estimatedRecords);
+        long[] frameOffsets = estimatedFrames > 0 ? new long[estimatedFrames] : [];
+        List<long>? overflowOffsets = null;
         long position = bodyStart;
         int frameIndex = 0;
+        long expectedSeq = 1;
 
         while (position < indexOffset)
         {
@@ -254,179 +224,45 @@ internal static class ReplayValidation
 
             int typeOffset = (int)position + 4;
             byte type = data[typeOffset];
-            frameOffsets.Add(position - bodyStart);
-            if (type == BatchType)
-            {
-                ParseBatch(data, typeOffset + 1, (int)length - 1, frameIndex, frames);
-            }
-            else if (type >= FirstEventType && type <= LastEventType)
-            {
-                frames.Add(new ReplayFrame(
-                    frameIndex,
-                    (StreamEventKind)type,
-                    data.AsMemory(typeOffset + 1, (int)length - 1)));
-            }
-            else
+            if (type != ReplayFormat.SyncBatchFrameType)
             {
                 throw ReplayFormatException.At(
                     ReplayErrorKind.FrameType,
                     typeOffset,
-                    expected: "顶层 0x01 或 0x10–0x1C",
+                    expected: "顶层同步批 0x" + ReplayFormat.SyncBatchFrameType.ToString("X2", CultureInfo.InvariantCulture),
                     actual: "0x" + type.ToString("X2", CultureInfo.InvariantCulture));
             }
+
+            if (frameIndex < frameOffsets.Length)
+            {
+                frameOffsets[frameIndex] = position - bodyStart;
+            }
+            else
+            {
+                overflowOffsets ??= [.. frameOffsets];
+                overflowOffsets.Add(position - bodyStart);
+            }
+
+            ReplaySyncCodec.DecodeBatch(
+                data,
+                typeOffset + 1,
+                (int)length - 1,
+                frameIndex,
+                ref expectedSeq,
+                frames);
 
             position = frameEnd;
             frameIndex++;
         }
 
-        return new ReplayBody(frames.ToArray(), frameOffsets.ToArray(), frameIndex);
+        long[] finalOffsets = overflowOffsets is not null
+            ? overflowOffsets.ToArray()
+            : frameIndex == frameOffsets.Length
+                ? frameOffsets
+                : frameOffsets[..frameIndex];
+        return new ReplayBody(frames.ToArray(), finalOffsets, frameIndex);
     }
 
-    /// <summary>
-    /// 展开一个 Batch 封包：校验子帧类型与子帧数，并按事件 payload 布局切分。
-    /// 回放录的是全景流，手牌类子帧按全量形态参与长度判定。
-    /// </summary>
-    /// <param name="data">文件全部字节。</param>
-    /// <param name="payloadStart">封包 payload 起点，指向 frameCount 首字节。</param>
-    /// <param name="payloadLength">封包 payload 字节数。</param>
-    /// <param name="frameIndex">所属顶层帧序号。</param>
-    /// <param name="frames">展开帧的收集器。</param>
-    /// <exception cref="ReplayFormatException">分类为 FrameType 或 BatchMismatch。</exception>
-    private static void ParseBatch(byte[] data, int payloadStart, int payloadLength, int frameIndex, List<ReplayFrame> frames)
-    {
-        if (payloadLength < 2)
-        {
-            throw ReplayFormatException.At(
-                ReplayErrorKind.BatchMismatch,
-                payloadStart,
-                expected: ">= 2 字节的 frameCount 前缀",
-                actual: payloadLength + " 字节");
-        }
-
-        ushort declared = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(payloadStart, 2));
-        if (declared == 0)
-        {
-            throw ReplayFormatException.At(
-                ReplayErrorKind.BatchMismatch,
-                payloadStart,
-                expected: "frameCount >= 1",
-                actual: "0");
-        }
-
-        int cursor = 2;
-        int parsed = 0;
-        while (parsed < declared)
-        {
-            if (cursor >= payloadLength)
-            {
-                throw ReplayFormatException.At(
-                    ReplayErrorKind.BatchMismatch,
-                    payloadStart + cursor,
-                    expected: declared.ToString(CultureInfo.InvariantCulture) + " 个子帧",
-                    actual: parsed.ToString(CultureInfo.InvariantCulture) + " 个子帧");
-            }
-
-            int typeOffset = payloadStart + cursor;
-            int window = payloadLength - cursor;
-
-            // 类型过滤、长度计算与 answerLength 校验都在公共读取器；本类只管段名与错误文案。
-            if (!StreamSubFrameReader.TryRead(
-                    data,
-                    typeOffset,
-                    window,
-                    SubFrameProfile.Replay,
-                    VisibilityPolicy.ForPanorama(),
-                    out int consumed,
-                    out byte eventType,
-                    out ReadOnlyMemory<byte> subPayload,
-                    out SubFrameError error,
-                    out int requiredBytes))
-            {
-                throw SubFrameFailure(data, typeOffset, window, eventType, error, requiredBytes);
-            }
-
-            frames.Add(new ReplayFrame(frameIndex, (StreamEventKind)eventType, subPayload));
-            cursor += consumed;
-            parsed++;
-        }
-
-        if (cursor != payloadLength)
-        {
-            throw ReplayFormatException.At(
-                ReplayErrorKind.BatchMismatch,
-                payloadStart + cursor,
-                expected: declared.ToString(CultureInfo.InvariantCulture) + " 个子帧共 " + cursor + " 字节",
-                actual: payloadLength.ToString(CultureInfo.InvariantCulture) + " 字节",
-                detail: "尾随 " + (payloadLength - cursor) + " 字节");
-        }
-    }
-
-    /// <summary>把公共读取器的失败分类翻成回放异常：段名、错误文案与 expected/actual 都在本类构造。</summary>
-    /// <param name="data">文件全部字节。</param>
-    /// <param name="typeOffset">子帧类型字节位置，错误定位用。</param>
-    /// <param name="window">该子帧的窗口字节数（含类型字节）。</param>
-    /// <param name="type">子帧类型字节。</param>
-    /// <param name="error">公共读取器给出的失败分类。</param>
-    /// <param name="requiredBytes">公共读取器给出的所需 payload 字节数。</param>
-    /// <returns>待抛出的异常。</returns>
-    private static ReplayFormatException SubFrameFailure(
-        byte[] data,
-        int typeOffset,
-        int window,
-        byte type,
-        SubFrameError error,
-        int requiredBytes)
-    {
-        if (error == SubFrameError.Truncated)
-        {
-            return ReplayFormatException.At(
-                ReplayErrorKind.BatchMismatch,
-                typeOffset,
-                expected: requiredBytes.ToString(CultureInfo.InvariantCulture)
-                    + " 字节（" + SubFrameSegmentLabel(type, requiredBytes) + "）",
-                actual: (window - 1).ToString(CultureInfo.InvariantCulture) + " 字节");
-        }
-
-        if (error == SubFrameError.BadAnswerLength)
-        {
-            int answerLengthOffset = typeOffset + 1 + 9;
-            ushort answerLength = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(answerLengthOffset, 2));
-            return ReplayFormatException.At(
-                ReplayErrorKind.BatchMismatch,
-                answerLengthOffset,
-                expected: "answerLength 0 或 5",
-                actual: answerLength.ToString(CultureInfo.InvariantCulture));
-        }
-
-        return ReplayFormatException.At(
-            ReplayErrorKind.FrameType,
-            typeOffset,
-            expected: "子帧 0x03 或 0x10–0x1C",
-            actual: "0x" + type.ToString("X2", CultureInfo.InvariantCulture));
-    }
-
-    /// <summary>
-    /// 子帧段的回放文案名。requiredBytes 等于该种类的头部长度时说明失败在头部自身，
-    /// 否则失败在整段 payload；数值与公共读取器的长度表一一对应，只用于错误文案。
-    /// </summary>
-    /// <param name="type">子帧类型字节。</param>
-    /// <param name="requiredBytes">公共读取器给出的所需 payload 字节数。</param>
-    /// <returns>段名。</returns>
-    private static string SubFrameSegmentLabel(byte type, int requiredBytes) => type switch
-    {
-        (byte)StreamEventKind.Deal when requiredBytes == 2 => "Deal 头",
-        (byte)StreamEventKind.Meld when requiredBytes == 3 => "Meld 头",
-        (byte)StreamEventKind.RequestClosed when requiredBytes == 11 => "RequestClosed 头",
-        (byte)StreamEventKind.GameEnded when requiredBytes == 21 => "GameEnded 头",
-        (byte)StreamEventKind.Reveal when requiredBytes == 2 => "Reveal 头",
-        _ => "子帧 payload",
-    };
-
-    /// <summary>重算 Body 段 SHA-256，与 Trailer 记录的 32 字节逐字节比较。</summary>
-    /// <param name="data">文件全部字节。</param>
-    /// <param name="bodyStart">Body 起点。</param>
-    /// <param name="trailer">反读的 Trailer。</param>
-    /// <exception cref="ReplayFormatException">分类为 BodyHash。</exception>
     private static void ValidateBodyHash(byte[] data, int bodyStart, ReplayTrailer trailer)
     {
         int bodyLength = (int)(trailer.IndexOffset - bodyStart);
@@ -442,12 +278,6 @@ internal static class ReplayValidation
         }
     }
 
-    /// <summary>解析 Index：局数上限、长度等式、checkpoints 计数与 firstFrameOffset 的帧头归属。</summary>
-    /// <param name="data">文件全部字节。</param>
-    /// <param name="trailer">反读的 Trailer。</param>
-    /// <param name="body">Body 解析结果，提供顶层帧偏移。</param>
-    /// <returns>局元数据，顺序同文件。</returns>
-    /// <exception cref="ReplayFormatException">分类为 IndexBounds。</exception>
     private static ReplayRound[] ParseIndex(byte[] data, ReplayTrailer trailer, ReplayBody body)
     {
         int indexOffset = (int)trailer.IndexOffset;

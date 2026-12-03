@@ -94,6 +94,8 @@ public sealed class SyncStreamHub
     private readonly SyncStream _spectatorStream;
     private readonly SyncStream _panoramaStream;
     private readonly IReadOnlyList<ISyncStream> _allStreams;
+    private ISyncRecorder? _panoramaRecorder;
+    private long _authorityTick;
 
     /// <summary>创建六条空同步流。</summary>
     public SyncStreamHub()
@@ -119,6 +121,30 @@ public sealed class SyncStreamHub
 
     /// <summary>全部 6 条同步流（顺序：0–3 座、身份盲观战、255 全景）。</summary>
     public IReadOnlyList<ISyncStream> AllStreams => _allStreams;
+
+    /// <summary>挂接全景流（255）录制器；仅允许挂接一次。</summary>
+    /// <param name="recorder">全景同步流录制器。</param>
+    /// <exception cref="ArgumentNullException"><paramref name="recorder"/> 为 null。</exception>
+    /// <exception cref="InvalidOperationException">已挂接过录制器。</exception>
+    public void AttachPanoramaRecorder(ISyncRecorder recorder)
+    {
+        ArgumentNullException.ThrowIfNull(recorder);
+        if (_panoramaRecorder is not null)
+        {
+            throw new InvalidOperationException("全景流已挂接录制器，禁止重复挂接。");
+        }
+
+        _panoramaRecorder = recorder;
+    }
+
+    /// <summary>更新当前权威逻辑 tick（供全景录制器按 tick 聚批）。</summary>
+    internal void SetAuthorityTick(long authorityTick)
+    {
+        if (authorityTick > _authorityTick)
+        {
+            _authorityTick = authorityTick;
+        }
+    }
 
     /// <summary>取得指定座位（0–3）的同步流。</summary>
     public ISyncStream ForSeat(byte seat)
@@ -167,7 +193,7 @@ public sealed class SyncStreamHub
         {
             RequireSeat(targetSeat);
             _seatStreams[targetSeat].Append(record);
-            _panoramaStream.Append(record);
+            AppendToPanorama(record);
             return;
         }
 
@@ -202,7 +228,13 @@ public sealed class SyncStreamHub
         }
 
         _spectatorStream.Append(record);
-        _panoramaStream.Append(record);
+        AppendToPanorama(record);
+    }
+
+    private void AppendToPanorama(SyncRecord record)
+    {
+        SyncRecord appended = _panoramaStream.Append(record);
+        _panoramaRecorder?.Write(_authorityTick, in appended);
     }
 
     private static void RequireSeat(byte seat)
@@ -233,10 +265,12 @@ public sealed class SyncStreamHub
 
         public long LastSeq => _lastSeq;
 
-        public void Append(SyncRecord record)
+        public SyncRecord Append(SyncRecord record)
         {
             _lastSeq++;
-            _records.Add(record.WithSeq(_lastSeq));
+            SyncRecord sequenced = record.WithSeq(_lastSeq);
+            _records.Add(sequenced);
+            return sequenced;
         }
 
         public IReadOnlyList<SyncRecord> Drain(long fromSeqExclusive)

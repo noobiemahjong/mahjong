@@ -191,7 +191,7 @@ public sealed class ReplayHeader
         if (formatVersion != ReplayFormat.Version)
         {
             throw ReplayFormatException.At(
-                ReplayErrorKind.FormatVersion,
+                ReplayErrorKind.UnsupportedVersion,
                 versionOffset,
                 expected: ReplayFormat.Version.ToString(CultureInfo.InvariantCulture),
                 actual: formatVersion.ToString(CultureInfo.InvariantCulture));

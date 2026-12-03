@@ -502,25 +502,25 @@ internal static class LoopbackClientExtensions
     }
 }
 
-/// <summary>会话工厂替身：用真实 <see cref="LocalSessionFactory"/> 建会话并记录每次配置。</summary>
+/// <summary>会话工厂替身：用真实 <see cref="NetworkSessionFactory"/> 建同构权威会话并记录每次配置。</summary>
 internal sealed class TestSessionHostFactory : ISessionHostFactory
 {
     private readonly List<SessionConfig> _configs = [];
-    private readonly List<GameSession> _sessions = [];
+    private readonly List<IsomorphicGameSession> _sessions = [];
 
     internal IReadOnlyList<SessionConfig> Configs => _configs;
 
-    internal IReadOnlyList<GameSession> Sessions => _sessions;
+    internal IReadOnlyList<IsomorphicGameSession> Sessions => _sessions;
 
-    public GameSession Create(
+    public IsomorphicGameSession Create(
         SessionConfig config,
         ContentCatalog content,
         TableCatalog tables,
         ulong seed,
-        ReplayRecorder? recorder,
+        Mahjong.Session.Sync.ISyncRecorder? recorder,
         string replayId)
     {
-        GameSession session = LocalSessionFactory.Create(config, content, tables, seed, recorder, replayId);
+        IsomorphicGameSession session = NetworkSessionFactory.Create(config, content, tables, seed, recorder, replayId);
         _configs.Add(config);
         _sessions.Add(session);
         return session;

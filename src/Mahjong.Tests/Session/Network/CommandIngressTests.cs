@@ -176,10 +176,10 @@ public sealed class CommandIngressTests
             out _);
 
         Assert.False(handled);
-        Assert.Equal("request-id-negative", closeReason);
+        Assert.Equal("decision-id-negative", closeReason);
         Assert.Equal(0, calls);
 
-        // 符号校验先于大厅分派（F1）：verb 7 也是 Command 帧，负 requestId 必须断开且不进大厅。
+        // 符号校验先于大厅分派（F1）：verb 7 也是 Command 帧，负 decisionId 必须断开且不进大厅。
         bool lobbyCalled = false;
         bool lobbyVerb7 = ingress.Handle(
             0,
@@ -195,7 +195,7 @@ public sealed class CommandIngressTests
             out _);
 
         Assert.False(lobbyVerb7);
-        Assert.Equal("request-id-negative", lobbyVerb7Close);
+        Assert.Equal("decision-id-negative", lobbyVerb7Close);
         Assert.False(lobbyCalled);
         Assert.Equal(0, calls);
 

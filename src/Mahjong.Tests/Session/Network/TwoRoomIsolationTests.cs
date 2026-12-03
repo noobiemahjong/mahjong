@@ -107,7 +107,7 @@ public sealed class TwoRoomIsolationTests
         Assert.Null(hostB.ActiveSession);
         Assert.True(hostB.Lobby.IsWaiting);
 
-        // 再开 B 房，B 房首条 Batch 的 seqBase 从 1 开始
+        // 再开 B 房，B 房首条 SyncBatch 的 seqBase 从 1 开始
         await playerB.SendAsync(startFrame);
         long firstSeqB = -1;
         using CancellationTokenSource timeout = new(NetworkTestKit.FrameTimeout);
@@ -115,9 +115,10 @@ public sealed class TwoRoomIsolationTests
         {
             (byte Type, byte[] Payload)? f = await playerB.ReadFrameAsync(timeout.Token);
             Assert.NotNull(f);
-            if (f.Value.Type == FrameTypes.Batch)
+            if (f.Value.Type == FrameTypes.SyncBatch)
             {
-                firstSeqB = BinaryPrimitives.ReadInt64LittleEndian(f.Value.Payload.AsSpan(8));
+                Assert.True(SyncBatchCodec.TryReadPayload(f.Value.Payload, out SyncBatchHeader header, out _));
+                firstSeqB = header.SeqBase;
             }
         }
 

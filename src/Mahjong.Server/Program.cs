@@ -222,18 +222,18 @@ internal static class Program
         public bool MissingValue => Present && Value.Length == 0;
     }
 
-    /// <summary>会话工厂适配：宿主只经 <see cref="ISessionHostFactory"/> 建会话。</summary>
+    /// <summary>会话工厂适配：宿主只经 <see cref="ISessionHostFactory"/> 建同构权威会话。</summary>
     private sealed class ServerSessionFactory : ISessionHostFactory
     {
         /// <summary>建会话但不启动，交给大厅 Start 路径启动。</summary>
-        public GameSession Create(
+        public IsomorphicGameSession Create(
             SessionConfig config,
             ContentCatalog content,
             TableCatalog tables,
             ulong seed,
-            ReplayRecorder? recorder,
+            Mahjong.Session.Sync.ISyncRecorder? recorder,
             string replayId) =>
-            LocalSessionFactory.Create(config, content, tables, seed, recorder, replayId);
+            NetworkSessionFactory.Create(config, content, tables, seed, recorder, replayId);
     }
 
     /// <summary>无头宿主的发现应答快照：房间身份随机 16 字节，人数/对局状态本批固定为 0/false。</summary>

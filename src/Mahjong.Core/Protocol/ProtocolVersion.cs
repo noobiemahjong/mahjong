@@ -4,5 +4,5 @@ namespace Mahjong.Core.Protocol;
 public static class ProtocolVersion
 {
     /// <summary>帧与包结构版本。</summary>
-    public const ushort Value = 1;
+    public const ushort Value = 2;
 }

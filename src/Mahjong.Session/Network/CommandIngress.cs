@@ -108,10 +108,10 @@ internal sealed class CommandIngress
             return false;
         }
 
-        // 符号校验先于大厅分派：verb 6/7 同样是 Command 帧，同样受负值断开约束（T-2 §6、C10、S8）。
-        if (message.RequestId < 0)
+        // 符号校验先于大厅分派：verb 6/7 同样是 Command 帧，同样受负值断开约束。
+        if (message.DecisionId < 0)
         {
-            closeReason = "request-id-negative";
+            closeReason = "decision-id-negative";
             return false;
         }
 
@@ -121,25 +121,24 @@ internal sealed class CommandIngress
             return false;
         }
 
-        // verb 范围（T-2 §3、D-M2-21）：CommandVerb 只有 1–5，6/7 只走大厅；其余是坏帧级违规，
-        // 在分流前断开且不提交——会话不校验 verb，它的业务拒绝不能代替协议校验（F6）。
+        // verb 范围：CommandVerb 只有 1–5，6/7 只走大厅；其余是坏帧级违规，在分流前断开且不提交。
         if (message.Verb is < (byte)CommandVerb.Discard or > LobbyVerbs.Ready)
         {
             closeReason = "unknown-verb";
             return false;
         }
 
-        // 大厅命令先消费：verb 6/7 由 LobbyState 处理、不进 Submit（C6/D-M2-06）。
+        // 大厅命令先消费：verb 6/7 由 LobbyState 处理、不进 Submit。
         if (tryLobbyCommand is not null && tryLobbyCommand(message.Verb, seat))
         {
-            // 观战或未加入座位发 Command 一律断开（T-2 §6）：大厅命令也不例外。
+            // 观战或未加入座位发 Command 一律断开：大厅命令也不例外。
             if (seat == TcpSessionHost.UnboundSeat)
             {
                 closeReason = "seat-not-bound";
                 return false;
             }
 
-            result = new SubmitResult(true, null, message.RequestId);
+            result = new SubmitResult(true, null, message.DecisionId);
             return true;
         }
 
@@ -155,9 +154,9 @@ internal sealed class CommandIngress
             return false;
         }
 
-        // requestId > 0 才查表；命中只回上次结果、不再 Submit（D-M2-16/D-M2-37）。
+        // decisionId > 0 才查表；命中只回上次结果、不再 Submit。
         // 宿主已装配 NetworkSessionAdapter 时由适配器统一持桶与清桶（deduplicate=false），避免两套表不同步。
-        if (deduplicate && message.RequestId > 0 && _applied.TryGetValue((seat, message.RequestId), out SubmitResult prior))
+        if (deduplicate && message.DecisionId > 0 && _applied.TryGetValue((seat, message.DecisionId), out SubmitResult prior))
         {
             result = prior;
             return true;
@@ -170,19 +169,18 @@ internal sealed class CommandIngress
             (CommandVerb)message.Verb,
             message.Slot,
             message.CardId,
-            message.RequestId);
+            message.DecisionId);
         SubmitResult submitted = submit(in command);
         result = submitted;
         if (!submitted.Accepted)
         {
-            // 业务拒绝（无开放请求/迟到/已应答）不是协议违规：不断开、不入表，同一 requestId 允许重试；
-            // 只回带结果，由宿主记一行日志（T-2 §6、protocol §5 的断开清单只有协议级违规）。
+            // 业务拒绝（无活跃决策/已被隐式自动 Pass 结案的迟到包/已应答）不是协议违规：不断开、不入表。
             return true;
         }
 
-        if (deduplicate && message.RequestId > 0)
+        if (deduplicate && message.DecisionId > 0)
         {
-            _applied[(seat, message.RequestId)] = submitted;
+            _applied[(seat, message.DecisionId)] = submitted;
         }
 
         return true;

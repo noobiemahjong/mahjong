@@ -1,7 +1,7 @@
 using Mahjong.Core.Protocol;
 using Mahjong.Session;
 using Mahjong.Session.Network;
-using Mahjong.Session.Stream;
+using Mahjong.Session.Sync;
 using Mahjong.Tests.Content.Tables;
 using Mahjong.Tests.Session.Network;
 using Mahjong.Tests.Session.Support;
@@ -41,8 +41,8 @@ public sealed class SpectatorIsolationTests
             await NetworkTestKit.WaitUntilAsync(() => host.ActiveSession is { IsStarted: true } s && s.Tick >= 2, "等待开局。");
 
             // 观战接入再断开
-            int seatChangedBefore = host.ActiveSession!.Streams.ForPanorama().GetFramesFrom(1)
-                .Count(f => f.Kind == StreamEventKind.SeatStateChanged);
+            int seatChangedBefore = host.ActiveSession!.StreamHub!.ForPanorama().GetRecordsFrom(1)
+                .Count(r => r.Kind == SyncKind.SeatControl && r.SeatControl.ControlKind == SeatControlKind.SeatState);
 
             await using (LoopbackClient spec = new(host))
             {
@@ -52,8 +52,8 @@ public sealed class SpectatorIsolationTests
             }
 
             await NetworkTestKit.WaitUntilAsync(() => host.Spectators.Count == 0, "观战断开后应释放槽位。");
-            int seatChangedAfter = host.ActiveSession.Streams.ForPanorama().GetFramesFrom(1)
-                .Count(f => f.Kind == StreamEventKind.SeatStateChanged);
+            int seatChangedAfter = host.ActiveSession.StreamHub!.ForPanorama().GetRecordsFrom(1)
+                .Count(r => r.Kind == SyncKind.SeatControl && r.SeatControl.ControlKind == SeatControlKind.SeatState);
             Assert.Equal(seatChangedBefore, seatChangedAfter);
             Assert.Equal(SeatState.Online, host.ActiveSession.GetSeatState(0));
         }

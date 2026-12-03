@@ -5,7 +5,8 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Threading.Channels;
 using Mahjong.Core.Protocol;
-using Mahjong.Session.Stream;
+using Mahjong.Core.Rules;
+using Mahjong.Session.Sync;
 
 namespace Mahjong.Session.Network;
 
@@ -53,7 +54,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
     private readonly Dictionary<long, HostedConnection> _connections = [];
     private readonly List<HostedConnection> _pumpScratch = [];
-    private GameSession? _session;
+    private IsomorphicGameSession? _session;
     private SessionConfig? _sessionConfig;
     private Thread? _pumpThread;
     private Task? _acceptTask;
@@ -83,7 +84,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     private readonly CommandIngress _commandIngress = new();
     private readonly HeartbeatMonitor _heartbeat;
     private readonly byte[]?[] _closedSeatTokens = new byte[SeatDirectory.SeatCount][];
-    private StreamFrame? _gameEndedFrame;
+    private bool _gameEndedCaptured;
     private NetworkSessionAdapter? _adapter;
     private int _spectatorLimit;
     private int _omniscientSpectator;
@@ -131,8 +132,8 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     /// <summary>会话工厂；U4 大厅 <c>Start</c> 用 <c>Sessions.Create(...)</c> 取会话。</summary>
     private ISessionHostFactory Sessions { get; }
 
-    /// <summary>会话实例；由 U4 大厅 <c>Start</c> 创建，未创建时为 null。</summary>
-    private GameSession? Session
+    /// <summary>同构会话实例；由大厅 <c>Start</c> 创建，未创建时为 null。</summary>
+    private IsomorphicGameSession? Session
     {
         get => _session;
         set => _session = value;
@@ -411,7 +412,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         PumpIngress(connection, in frame);
     }
 
-    /// <summary>②：会话存在且已启动时推进一步；<c>Step</c> 的 tick 严格递增，并按座位状态变更发双通道 <c>Sync kind 2</c>。</summary>
+    /// <summary>②：同构会话存在且已启动时推进一步；<c>Step</c> 的 tick 严格递增，座位状态由 <see cref="SyncStreamHub"/> 承载。</summary>
     private void StepSession()
     {
         if (_session is not { IsStarted: true } session)
@@ -438,12 +439,10 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             if (after == SeatState.Bot)
             {
                 _log($"LAN BOT TAKEOVER seat={seat}");
-                BroadcastSeatStateSync(seat, SeatState.Bot);
             }
             else if (after == SeatState.Offline)
             {
                 _adapter?.ClearSeatBucket(seat);
-                BroadcastSeatStateSync(seat, SeatState.Offline);
             }
         }
     }
@@ -478,9 +477,9 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     /// </summary>
     private void PumpHandshake(HostedConnection connection, in InboundFrame frame)
     {
-        if (_lobby.IsClosed && _gameEndedFrame is { } endedFrame)
+        if (_lobby.IsClosed && _gameEndedCaptured)
         {
-            HandleClosedGameHandshake(connection, in frame, endedFrame);
+            HandleClosedGameHandshake(connection, in frame);
             return;
         }
 
@@ -542,22 +541,32 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         }
     }
 
-    private void ReplaySpectatorFromSeq1(HostedConnection connection, GameSession session)
+    private void ReplaySpectatorFromSeq1(HostedConnection connection, IsomorphicGameSession session)
     {
-        ISessionStream? stream = StreamFor(session, connection);
+        ISyncStream? stream = StreamFor(session, connection);
         if (stream is null)
         {
             return;
         }
 
         long snapshotLastSeq = stream.LastSeq;
-        IReadOnlyList<StreamFrame> history = stream.GetFramesFrom(1);
-        if (!EnqueueBatches(connection, history, snapshotLastSeq))
+        if (!EnqueueUiAttachControl(connection, session.Tick, ZoneId.PublicSeat, UiAttachMode.Detached))
+        {
+            return;
+        }
+
+        IReadOnlyList<SyncRecord> history = stream.GetRecordsFrom(1);
+        if (!EnqueueSyncBatches(connection, session.Tick, history, snapshotLastSeq))
         {
             return;
         }
 
         connection.LastSentSeq = snapshotLastSeq;
+        if (!EnqueueUiAttachControl(connection, session.Tick, ZoneId.PublicSeat, UiAttachMode.Attached))
+        {
+            return;
+        }
+
         EnqueueLobbyStateSync(connection);
     }
 
@@ -572,10 +581,10 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     }
 
     /// <summary>
-    /// 终局后重连（T-3 §6/C9）：token 命中已结束座位的玩家只回 <c>GameEnded</c> 帧并断开，
-    /// 不重复广播 <c>SeatStateChanged(3)</c>、不重放、不置 <c>Online</c>；token 错误回 <c>Reject(5)</c>。
+    /// 终局后重连：token 命中已结束座位的玩家回 <c>Sync kind 4 (Closed)</c> 并断开，
+    /// 不重放、不置 <c>Online</c>；token 错误回 <c>Reject(5)</c>。
     /// </summary>
-    private void HandleClosedGameHandshake(HostedConnection connection, in InboundFrame frame, StreamFrame endedFrame)
+    private void HandleClosedGameHandshake(HostedConnection connection, in InboundFrame frame)
     {
         if (frame.Type != FrameTypes.Hello || !HandshakeCodec.TryReadHello(frame.Payload, out HelloMessage hello))
         {
@@ -591,7 +600,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
 
         if (MatchesClosedSeatToken(hello.PlayerToken))
         {
-            EnqueueSingleFrameBatch(connection, endedFrame);
+            EnqueueLobbyStateSync(connection);
             _requests.Writer.TryWrite(HostRequest.Close(connection.Id, "game-ended-reconnect"));
             return;
         }
@@ -667,9 +676,10 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     }
 
     /// <summary>
-    /// Resume 帧（T-3 §4/C6/C7）：不发第二次 Welcome，从 <c>GetFramesFrom(1)</c> 全量重放到 <c>snapshotLastSeq</c>
-    /// → <c>ResumeSeat</c>（重发重置 deadline 的 <c>RequestOpened</c> 并置 <c>Online</c>）→ 补发重放尾部帧 →
-    /// 权威 <c>Sync kind 2 (state=0)</c> → 放行实时帧（<c>Seq &gt; LastSentSeq</c>），无交错/缺口/重复。
+    /// Resume 帧（D25）：不发第二次 Welcome，严格按
+    /// <c>SeatControl(UiDetached)</c> → 从该流 <c>seq = 1</c> 全量历史 <c>SyncBatch</c> 至 <c>snapshotLastSeq</c>
+    /// → <c>ResumeSeat</c> 切回真人代理并重置活跃决策 deadline → <c>SeatControl(UiAttached)</c> → 放行实时帧；
+    /// 严禁补发 <c>RequestOpened</c>。
     /// </summary>
     private void PumpResume(HostedConnection connection, in InboundFrame frame)
     {
@@ -693,7 +703,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
 
         if (_session is not { IsStarted: true } session)
         {
-            // 未开局重连：回大厅态，不建 GameSession（T-3 §6）。
+            // 未开局重连：回大厅态，不建会话。
             if (_lobby.IsWaiting)
             {
                 BroadcastLobbyState();
@@ -704,11 +714,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
 
         if (session.IsGameOver || session.GetSeatState(connection.Seat) == SeatState.Offline)
         {
-            if (_gameEndedFrame is { } endedFrame)
-            {
-                EnqueueSingleFrameBatch(connection, endedFrame);
-            }
-
+            EnqueueLobbyStateSync(connection);
             _requests.Writer.TryWrite(HostRequest.Close(connection.Id, "game-ended-reconnect"));
             return;
         }
@@ -718,34 +724,41 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             return;
         }
 
-        ISessionStream stream = session.GetStream(connection.Seat);
+        ISyncStream? stream = StreamFor(session, connection);
+        if (stream is null)
+        {
+            return;
+        }
+
         long snapshotLastSeq = stream.LastSeq;
         if (resume.LastAckSeq > snapshotLastSeq)
         {
             _log($"session-host: resume lastAckSeq={resume.LastAckSeq} exceeds stream.LastSeq={snapshotLastSeq} seat={connection.Seat}; replaying from 1");
         }
 
-        IReadOnlyList<StreamFrame> history = stream.GetFramesFrom(1);
-        if (!EnqueueBatches(connection, history, snapshotLastSeq))
+        if (!EnqueueUiAttachControl(connection, session.Tick, connection.Seat, UiAttachMode.Detached))
+        {
+            return;
+        }
+
+        IReadOnlyList<SyncRecord> history = stream.GetRecordsFrom(1);
+        if (!EnqueueSyncBatches(connection, session.Tick, history, snapshotLastSeq))
         {
             return;
         }
 
         connection.LastSentSeq = snapshotLastSeq;
 
-        // 历史排空后交还座位：ResumeSeat 先重发重置 deadline 的 RequestOpened，再 emit SeatStateChanged(0)。
+        // 历史排空后交还座位：切回 RemotePlayerProxy、重置活跃决策 deadline 并写入 SeatControl(Online)。
         session.ResumeSeat(connection.Seat);
 
-        IReadOnlyList<StreamFrame> tail = stream.Drain(connection.LastSentSeq);
-        if (tail.Count > 0 && !EnqueueBatches(connection, tail, long.MaxValue))
+        if (!EnqueueUiAttachControl(connection, session.Tick, connection.Seat, UiAttachMode.Attached))
         {
             return;
         }
 
-        // 权威 Sync kind 2 (Online = 0) 紧随重放与 RequestOpened 之后入同一写队列，再放行实时帧。
-        EnqueueSeatStateSync(connection, connection.Seat, SeatState.Online);
+        // 放行实时帧：紧随其后的 FlushOutbound 会从 snapshotLastSeq + 1 续发（含 SeatControl(Online) 与后续实时记录）。
         connection.AwaitingResume = false;
-        BroadcastSeatStateSync(connection.Seat, SeatState.Online, excludeConnectionId: connection.Id);
     }
 
     /// <summary>
@@ -821,10 +834,9 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     }
 
     /// <summary>
-    /// ③ 下发（T-2 §4/§6、C12）：取该连接所选流的新帧 <c>stream.Drain(lastSentSeq)</c>，经
-    /// <see cref="BatchAssembler"/> 按 tick 与 seq 连续段组 Batch 后逐批入队；空 Drain 不发。
-    /// 观战/未加入连接没有流；<c>LastSentSeq</c> 只在整批入队成功后推进。
-    /// 状态类 Sync 由大厅广播（<c>Sync kind 4</c>）与 T-3 的重连权威快照负责，本方法不重复发状态帧。
+    /// ③ 下发（D25）：按连接绑定的视角流调用 <c>stream.Drain(connection.LastSentSeq)</c>，
+    /// 经 <see cref="BatchAssembler"/> 组装为 <c>SyncBatch</c> 逐批入队；空 Drain 不发。
+    /// <c>LastSentSeq</c> 只在整批入队成功后推进。
     /// </summary>
     private void PumpOutbound(HostedConnection connection)
     {
@@ -833,49 +845,56 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             return;
         }
 
-        ISessionStream? stream = StreamFor(session, connection);
+        ISyncStream? stream = StreamFor(session, connection);
         if (stream is null)
         {
             return;
         }
 
-        IReadOnlyList<StreamFrame> frames = stream.Drain(connection.LastSentSeq);
-        if (frames.Count == 0)
+        IReadOnlyList<SyncRecord> records = stream.Drain(connection.LastSentSeq);
+        if (records.Count == 0)
         {
             return;
         }
 
-        EnqueueBatches(connection, frames, long.MaxValue);
+        EnqueueSyncBatches(connection, session.Tick, records, long.MaxValue);
     }
 
-    private bool EnqueueBatches(HostedConnection connection, IReadOnlyList<StreamFrame> frames, long maxSeqInclusive)
+    private bool EnqueueSyncBatches(
+        HostedConnection connection,
+        long tick,
+        IReadOnlyList<SyncRecord> records,
+        long maxSeqInclusive)
     {
-        if (maxSeqInclusive < long.MaxValue && frames.Count > 0 && frames[^1].Seq > maxSeqInclusive)
+        if (maxSeqInclusive < long.MaxValue && records.Count > 0 && records[^1].Seq > maxSeqInclusive)
         {
-            List<StreamFrame> subset = new(frames.Count);
-            foreach (StreamFrame frame in frames)
+            List<SyncRecord> subset = new(records.Count);
+            foreach (SyncRecord record in records)
             {
-                if (frame.Seq <= maxSeqInclusive)
+                if (record.Seq <= maxSeqInclusive)
                 {
-                    subset.Add(frame);
+                    subset.Add(record);
                 }
             }
 
-            frames = subset;
+            records = subset;
         }
 
-        if (frames.Count == 0)
+        if (records.Count == 0)
         {
             return true;
         }
 
-        foreach (BatchPlan plan in BatchAssembler.Assemble(frames))
+        foreach (SyncBatchPlan plan in BatchAssembler.Assemble(tick, records))
         {
-            int length = FrameCodec.HeaderBytes + BatchEncoder.HeaderPayloadBytes + plan.Payload.Length;
+            int length = SyncBatchCodec.GetFrameSize(plan.Records);
             byte[] buffer = ArrayPool<byte>.Shared.Rent(length);
             try
             {
-                int written = BatchEncoder.Write(buffer, new BatchHeader(plan.Tick, plan.SeqBase, plan.Count), plan.Payload);
+                int written = SyncBatchCodec.WriteFrame(
+                    buffer,
+                    new SyncBatchHeader(plan.Tick, plan.SeqBase, plan.Count),
+                    plan.Records);
                 if (!TryEnqueueOutbound(connection, buffer.AsSpan(0, written)))
                 {
                     return false;
@@ -892,55 +911,29 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         return true;
     }
 
-    private void EnqueueSingleFrameBatch(HostedConnection connection, StreamFrame frame) =>
-        EnqueueBatches(connection, new[] { frame }, long.MaxValue);
-
-    private void EnqueueSeatStateSync(HostedConnection connection, byte seat, SeatState state)
+    private bool EnqueueUiAttachControl(HostedConnection connection, long tick, byte seat, UiAttachMode mode)
     {
-        Span<byte> body = stackalloc byte[2];
-        body[0] = seat;
-        body[1] = (byte)state;
-        Span<byte> frame = stackalloc byte[FrameCodec.HeaderBytes + SyncEncoder.KindBytes + 2];
-        int length = SyncEncoder.Write(frame, SyncKinds.SeatState, body);
-        TryEnqueueOutbound(connection, frame[..length]);
-    }
-
-    private void BroadcastSeatStateSync(byte seat, SeatState state, long excludeConnectionId = 0)
-    {
-        if (_connections.Count == 0)
-        {
-            return;
-        }
-
-        Span<byte> body = stackalloc byte[2];
-        body[0] = seat;
-        body[1] = (byte)state;
-        Span<byte> frame = stackalloc byte[FrameCodec.HeaderBytes + SyncEncoder.KindBytes + 2];
-        int length = SyncEncoder.Write(frame, SyncKinds.SeatState, body);
-
-        foreach (HostedConnection connection in _connections.Values)
-        {
-            // T-4 §4/C6：Sync kind 2 为座位定向状态快照，不进观战队列（观战侧取流内 SeatStateChanged 0x19）。
-            if (!connection.Closed
-                && connection.HandshakeComplete
-                && connection.Seat < SeatDirectory.SeatCount
-                && !connection.AwaitingResume
-                && connection.Id != excludeConnectionId)
-            {
-                TryEnqueueOutbound(connection, frame[..length]);
-            }
-        }
+        SyncBatchRecord record = SyncBatchRecord.ForSeatControl(SyncSeatControlKinds.UiAttachMode, seat, (byte)mode);
+        Span<SyncBatchRecord> records = [record];
+        Span<byte> frame = stackalloc byte[FrameCodec.HeaderBytes + SyncBatchCodec.HeaderPayloadBytes + 1 + SyncBatchCodec.SeatControlPayloadBytes];
+        int written = SyncBatchCodec.WriteFrame(frame, new SyncBatchHeader(tick, SeqBase: 0, Count: 1), records);
+        return TryEnqueueOutbound(connection, frame[..written]);
     }
 
     /// <summary>
-    /// 连接 → 流的选流口径（T-2 §6、D-M2-41）：座位 0–3 取该座流；观战按槽位的全知标记取全景流或身份盲流；
+    /// 连接 → 视角流的选流口径：座位 0–3 取该座流；观战按槽位的全知标记取全景流（255）或身份盲流；
     /// 未加入（无座位、无观战槽）返回 null。
     /// </summary>
-    private ISessionStream? StreamFor(GameSession session, HostedConnection connection)
+    private ISyncStream? StreamFor(IsomorphicGameSession session, HostedConnection connection)
     {
+        if (session.StreamHub is not { } hub)
+        {
+            return null;
+        }
+
         if (connection.Seat < SeatDirectory.SeatCount)
         {
-            return session.GetStream(connection.Seat);
+            return hub.ForSeat(connection.Seat);
         }
 
         if (connection.Seat != UnboundSeat)
@@ -955,7 +948,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
                 continue;
             }
 
-            return slot.Omniscient ? session.GetStream(UnboundSeat) : session.Streams.ForSpectator();
+            return slot.Omniscient ? hub.ForPanorama() : hub.ForSpectator();
         }
 
         return null;
@@ -1016,8 +1009,8 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     /// <summary>命令适配器；大厅开局时创建，命令入站经它提交。</summary>
     internal NetworkSessionAdapter? Adapter => _adapter;
 
-    /// <summary>当前活动会话；未开局为 null（供重连与托管测试核对）。</summary>
-    internal GameSession? ActiveSession => _session;
+    /// <summary>当前活动同构会话；未开局为 null（供重连与托管测试核对）。</summary>
+    internal IsomorphicGameSession? ActiveSession => _session;
 
     /// <summary>
     /// 大厅设置：<c>spectatorLimit</c>/<c>omniscientSpectator</c> 仅 Waiting 期可改（T-2 §3、D-M2-45）。
@@ -1074,7 +1067,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             return true;
         }
 
-        LobbyCommandResult result = _lobby.HandleCommand(verb, seat, CreateLobbySession, out GameSession? started);
+        LobbyCommandResult result = _lobby.HandleCommand(verb, seat, CreateLobbySession, out IsomorphicGameSession? started);
         if (result == LobbyCommandResult.StartRequested && started is not null)
         {
             Session = started;
@@ -1214,8 +1207,8 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         return changed;
     }
 
-    /// <summary>终局时保留各座 token 与 <c>GameEnded</c> 帧，供终局后重连只回 <c>GameEnded</c>（T-3 §6/C9）。</summary>
-    private void CaptureGameEndedState(GameSession session)
+    /// <summary>终局时保留各座 token，供终局后重连识别并返回关房状态。</summary>
+    private void CaptureGameEndedState(IsomorphicGameSession _)
     {
         for (byte seat = 0; seat < SeatDirectory.SeatCount; seat++)
         {
@@ -1225,15 +1218,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             }
         }
 
-        IReadOnlyList<StreamFrame> frames = session.Streams.ForPanorama().GetFramesFrom(1);
-        for (int index = frames.Count - 1; index >= 0; index--)
-        {
-            if (frames[index].Kind == StreamEventKind.GameEnded)
-            {
-                _gameEndedFrame = frames[index];
-                break;
-            }
-        }
+        _gameEndedCaptured = true;
     }
 
     /// <summary>向全部已握手连接（四座 + 观战）重发 <c>Sync kind 4</c> 五字节大厅态。</summary>
@@ -1273,12 +1258,12 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             Volatile.Read(ref _omniscientSpectator) != 0);
 
     /// <summary>大厅开局：按已加入座位派生 <see cref="SessionConfig"/> 并交给会话工厂；失败返回 null。</summary>
-    private GameSession? CreateLobbySession(LobbyStartPlan plan)
+    private IsomorphicGameSession? CreateLobbySession(LobbyStartPlan plan)
     {
         try
         {
             SessionConfig config = plan.ToSessionConfig(_options.Template);
-            GameSession session = Sessions.Create(config, _options.Content, _options.Tables, NextSessionSeed(), recorder: null, replayId: "");
+            IsomorphicGameSession session = Sessions.Create(config, _options.Content, _options.Tables, NextSessionSeed(), recorder: null, replayId: "");
             _sessionConfig = config;
             return session;
         }
@@ -1419,7 +1404,6 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         if (before == SeatState.Online && session.GetSeatState(connection.Seat) == SeatState.Grace)
         {
             _log($"LAN GRACE seat={connection.Seat}");
-            BroadcastSeatStateSync(connection.Seat, SeatState.Grace);
         }
     }
 

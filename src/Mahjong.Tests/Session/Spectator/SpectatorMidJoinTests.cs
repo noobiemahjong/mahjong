@@ -1,7 +1,7 @@
-using System.Buffers.Binary;
 using Mahjong.Core.Protocol;
-using Mahjong.Session;
+using Mahjong.Core.Rules;
 using Mahjong.Session.Network;
+using Mahjong.Session.Sync;
 using Mahjong.Tests.Content.Tables;
 using Mahjong.Tests.Session.Network;
 using Mahjong.Tests.Session.Support;
@@ -10,8 +10,9 @@ using Xunit;
 namespace Mahjong.Tests.Session.Spectator;
 
 /// <summary>
-/// 观战中途加入重放（T-4 §4/C6）：局中接入后无需 Resume，直接从 <c>GetFramesFrom(1)</c> 全量重放，
-/// 历史与实时同队列、seq 严格单调无缺口；<c>Sync kind 2</c> 不进观战队列。
+/// 观战中途加入重放（C3/C5）：局中接入后无需 Resume，严格按
+/// <c>SeatControl(UiDetached)</c> → <c>seq = 1..snapshotLastSeq</c> 连续 <c>SyncBatch</c>
+/// → <c>SeatControl(UiAttached)</c> → <c>Sync kind 4</c> 定序，无跳号、无 <c>Sync kind 2</c>。
 /// </summary>
 [Collection("network-loopback")]
 public sealed class SpectatorMidJoinTests
@@ -21,12 +22,11 @@ public sealed class SpectatorMidJoinTests
     public SpectatorMidJoinTests(TableCatalogFixture tables) => _tables = tables;
 
     [Fact]
-    public async Task MidGameSpectator_ReplaysFromSeq1Continuously_AndNeverReceivesSyncKind2()
+    public async Task MidGameSpectator_ReplaysFromSeq1WithUiDetachAttach_AndNeverReceivesSyncKind2()
     {
         TcpSessionHostOptions options = NetworkTestKit.CreateOptions(SessionTestSupport.Content, _tables.Catalog);
         await using TcpSessionHost host = NetworkTestKit.CreateHost(options);
 
-        // 玩家 0 建局并推进数 tick 后断线触发 Grace（产生 Sync kind 2）
         await using LoopbackClient player = new(host);
         await player.SendAsync(NetworkTestKit.BuildHello(SessionTestSupport.Content));
         WelcomeMessage playerWelcome = await player.ReadWelcomeAsync();
@@ -41,45 +41,75 @@ public sealed class SpectatorMidJoinTests
         Assert.Equal(byte.MaxValue, specWelcome.SelfSeat);
 
         // 读到权威 Sync kind 4（重放结束标记）为止
-        List<(long SeqBase, ushort Count)> batches = [];
+        List<(long SeqBase, ushort Count)> inStreamBatches = [];
+        bool sawDetached = false;
+        bool sawAttached = false;
         bool sawLobbySync = false;
         using CancellationTokenSource timeout = new(NetworkTestKit.FrameTimeout);
         while (!sawLobbySync)
         {
             (byte Type, byte[] Payload)? frame = await spectator.ReadFrameAsync(timeout.Token);
             Assert.NotNull(frame);
-            if (frame.Value.Type == FrameTypes.Batch)
+            Assert.NotEqual(FrameTypes.Batch, frame.Value.Type);
+
+            if (frame.Value.Type == FrameTypes.SyncBatch)
             {
-                long seqBase = BinaryPrimitives.ReadInt64LittleEndian(frame.Value.Payload.AsSpan(8));
-                ushort count = BinaryPrimitives.ReadUInt16LittleEndian(frame.Value.Payload.AsSpan(16));
-                batches.Add((seqBase, count));
+                Assert.True(SyncBatchCodec.TryReadPayload(frame.Value.Payload, out SyncBatchHeader header, out SyncBatchRecord[] records));
+                if (header.SeqBase == 0)
+                {
+                    SyncBatchRecord control = Assert.Single(records);
+                    Assert.Equal(SyncBatchRecordKind.SeatControl, control.Kind);
+                    Assert.Equal(SyncSeatControlKinds.UiAttachMode, control.ControlKind);
+                    Assert.Equal(ZoneId.PublicSeat, control.Seat);
+                    if (control.ControlValue == (byte)UiAttachMode.Detached)
+                    {
+                        Assert.False(sawDetached);
+                        Assert.Empty(inStreamBatches);
+                        sawDetached = true;
+                    }
+                    else
+                    {
+                        Assert.Equal((byte)UiAttachMode.Attached, control.ControlValue);
+                        Assert.True(sawDetached);
+                        Assert.NotEmpty(inStreamBatches);
+                        sawAttached = true;
+                    }
+                }
+                else
+                {
+                    Assert.True(sawDetached);
+                    inStreamBatches.Add((header.SeqBase, header.Count));
+                }
             }
             else if (frame.Value.Type == FrameTypes.Sync)
             {
                 Assert.NotEqual(SyncKinds.SeatState, frame.Value.Payload[0]);
                 if (frame.Value.Payload[0] == SyncKinds.Lobby)
                 {
+                    Assert.True(sawAttached);
                     sawLobbySync = true;
                 }
             }
         }
 
-        Assert.NotEmpty(batches);
-        Assert.Equal(1, batches[0].SeqBase);
+        Assert.True(sawDetached);
+        Assert.True(sawAttached);
+        Assert.NotEmpty(inStreamBatches);
+        Assert.Equal(1, inStreamBatches[0].SeqBase);
 
         long prevEnd = 0;
-        foreach ((long seqBase, ushort count) in batches)
+        foreach ((long seqBase, ushort count) in inStreamBatches)
         {
             Assert.True(count >= 1);
-            Assert.True(seqBase > prevEnd, $"seq 应严格递增：prevEnd={prevEnd}, seqBase={seqBase}");
+            Assert.Equal(prevEnd + 1, seqBase);
             prevEnd = seqBase + count - 1;
         }
     }
 
-    private static byte[] BuildCommand(long requestId, long clientSeq, byte verb)
+    private static byte[] BuildCommand(long decisionId, long clientSeq, byte verb)
     {
         byte[] frame = new byte[FrameCodec.HeaderBytes + 21];
-        int length = FrameCodec.WriteCommand(frame, new CommandMessage(requestId, clientSeq, verb, 0, 0));
+        int length = FrameCodec.WriteCommand(frame, new CommandMessage(decisionId, clientSeq, verb, 0, 0));
         return frame[..length];
     }
 }

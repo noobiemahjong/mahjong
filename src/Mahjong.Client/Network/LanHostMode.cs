@@ -6,7 +6,7 @@ using Mahjong.Core.Protocol;
 using Mahjong.Session;
 using Mahjong.Session.Network;
 using Mahjong.Session.Network.Discovery;
-using Mahjong.Session.Replay;
+using Mahjong.Session.Sync;
 
 namespace Mahjong.Client.Network;
 
@@ -273,18 +273,18 @@ public sealed class LanHostMode : IAsyncDisposable
     /// <summary>宿主日志走 stderr：stdout 只留标记行与界面文本（T-5 §1）。</summary>
     private static void LogLine(string line) => GD.PrintErr(line);
 
-    /// <summary>会话工厂适配：宿主只经 <see cref="ISessionHostFactory"/> 建会话。</summary>
+    /// <summary>会话工厂适配：宿主只经 <see cref="ISessionHostFactory"/> 建同构权威会话。</summary>
     private sealed class HostSessionFactory : ISessionHostFactory
     {
         /// <summary>建会话但不启动，交给大厅 Start 路径启动。</summary>
-        public GameSession Create(
+        public IsomorphicGameSession Create(
             SessionConfig config,
             ContentCatalog content,
             TableCatalog tables,
             ulong seed,
-            ReplayRecorder? recorder,
+            ISyncRecorder? recorder,
             string replayId) =>
-            LocalSessionFactory.Create(config, content, tables, seed, recorder, replayId);
+            NetworkSessionFactory.Create(config, content, tables, seed, recorder, replayId);
     }
 }
 

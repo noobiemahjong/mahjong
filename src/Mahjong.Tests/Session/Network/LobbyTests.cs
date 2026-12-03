@@ -86,14 +86,14 @@ public sealed class LobbyTests
         LobbyStartPlan captured = default;
         int created = 0;
 
-        GameSession? StartSession(LobbyStartPlan plan)
+        IsomorphicGameSession? StartSession(LobbyStartPlan plan)
         {
             captured = plan;
             created++;
-            return SessionTestSupport.Create(plan.ToSessionConfig(template: null), _tables.Catalog, seed: 42);
+            return NetworkSessionFactory.Create(plan.ToSessionConfig(template: null), SessionTestSupport.Content, _tables.Catalog, seed: 42);
         }
 
-        Assert.Equal(LobbyCommandResult.NotLobby, lobby.HandleCommand((byte)CommandVerb.Discard, 0, StartSession, out GameSession? started));
+        Assert.Equal(LobbyCommandResult.NotLobby, lobby.HandleCommand((byte)CommandVerb.Discard, 0, StartSession, out IsomorphicGameSession? started));
         Assert.Null(started);
         Assert.Equal(LobbyCommandResult.Handled, lobby.HandleCommand(LobbyVerbs.Start, 0, StartSession, out started));
         Assert.Equal(0, created);

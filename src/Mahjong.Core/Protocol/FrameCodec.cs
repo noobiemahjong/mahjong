@@ -84,8 +84,8 @@ public static class FrameCodec
     }
 
     /// <summary>
-    /// 解析 Command 的 payload；长度必须恰好 21 字节。verb 与 <c>requestId</c>/<c>clientSeq</c> 的取值不在 codec 校验：
-    /// 负值按 protocol §3 由宿主归入坏帧断开，codec 原样带出以便判定。
+    /// 解析 Command 的 payload；长度必须恰好 21 字节。verb 与 <c>decisionId</c>/<c>clientSeq</c> 的取值不在 codec 校验：
+    /// 负值由宿主归入坏帧断开，codec 原样带出以便判定。
     /// </summary>
     /// <param name="payload">帧 payload。</param>
     /// <param name="command">成功时为解码结果。</param>
@@ -136,7 +136,7 @@ public static class FrameCodec
     public static int WriteCommand(Span<byte> destination, in CommandMessage command)
     {
         int offset = WriteHeader(destination, FrameTypes.Command, CommandPayloadBytes);
-        BinaryPrimitives.WriteInt64LittleEndian(destination[offset..], command.RequestId);
+        BinaryPrimitives.WriteInt64LittleEndian(destination[offset..], command.DecisionId);
         offset += sizeof(long);
         BinaryPrimitives.WriteInt64LittleEndian(destination[offset..], command.ClientSeq);
         offset += sizeof(long);

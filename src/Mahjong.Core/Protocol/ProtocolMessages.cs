@@ -26,6 +26,9 @@ public static class FrameTypes
     /// <summary>C→S Ack。</summary>
     public const byte Ack = 0x22;
 
+    /// <summary>S→C SyncBatch（D25 同构同步批）。</summary>
+    public const byte SyncBatch = 0x23;
+
     /// <summary>C→S Resume。</summary>
     public const byte Resume = 0x30;
 
@@ -35,12 +38,12 @@ public static class FrameTypes
     /// <summary>S→C Pong。</summary>
     public const byte Pong = 0x41;
 
-    /// <summary>是否为 protocol §1 定义过的帧类型；未知 type 按坏帧处理。</summary>
+    /// <summary>是否为已定义的帧类型；未知 type 按坏帧处理。</summary>
     /// <param name="type">帧首字节。</param>
-    /// <returns>十类之一返回 true。</returns>
+    /// <returns>已知帧类型返回 true。</returns>
     public static bool IsKnown(byte type) => type switch
     {
-        Hello or Welcome or Reject or Command or Batch or Sync or Ack or Resume or Ping or Pong => true,
+        Hello or Welcome or Reject or Command or Batch or Sync or Ack or SyncBatch or Resume or Ping or Pong => true,
         _ => false,
     };
 }
@@ -103,14 +106,14 @@ public static class HandshakeRoles
 }
 
 /// <summary>
-/// Command 帧的解码结果，字段序与 protocol §3 一致：<c>requestId i64, clientSeq i64, verb u8, slot u16, cardId u16</c>。
+/// Command 帧的解码结果，21 字节小端：<c>decisionId i64, clientSeq i64, verb u8, slot u16, cardId u16</c>。
 /// </summary>
-/// <param name="RequestId">应答类命令的请求号；0 为非应答命令，负值由宿主按坏帧断开。</param>
+/// <param name="DecisionId">同构决策点编号；0 为大厅/非决策命令，负值由宿主按坏帧断开。</param>
 /// <param name="ClientSeq">客户端序号，只作 <c>GameCommand.Seq</c>；负值由宿主按坏帧断开。</param>
 /// <param name="Verb">命令动词 1–7，codec 不做业务校验。</param>
 /// <param name="Slot">目标牌张槽位。</param>
 /// <param name="CardId">牌 id。</param>
-public readonly record struct CommandMessage(long RequestId, long ClientSeq, byte Verb, ushort Slot, ushort CardId);
+public readonly record struct CommandMessage(long DecisionId, long ClientSeq, byte Verb, ushort Slot, ushort CardId);
 
 /// <summary>
 /// Batch 帧头，字段序与 protocol §3 一致：<c>tick i64, seqBase i64, count u16</c>；子帧从 <c>seqBase</c> 起连续。

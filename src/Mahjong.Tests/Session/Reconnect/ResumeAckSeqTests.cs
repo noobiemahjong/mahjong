@@ -54,9 +54,13 @@ public sealed class ResumeAckSeqTests
         {
             (byte Type, byte[] Payload)? frame = await reconnected.ReadFrameAsync(timeout.Token);
             Assert.NotNull(frame);
-            if (frame.Value.Type == FrameTypes.Batch)
+            if (frame.Value.Type == FrameTypes.SyncBatch)
             {
-                firstSeqBase = BinaryPrimitives.ReadInt64LittleEndian(frame.Value.Payload.AsSpan(8));
+                Assert.True(SyncBatchCodec.TryReadPayload(frame.Value.Payload, out SyncBatchHeader header, out _));
+                if (header.SeqBase > 0)
+                {
+                    firstSeqBase = header.SeqBase;
+                }
             }
         }
 

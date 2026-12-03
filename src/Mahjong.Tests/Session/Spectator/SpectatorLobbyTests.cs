@@ -50,15 +50,16 @@ public sealed class SpectatorLobbyTests
             int len = FrameCodec.WriteCommand(start, new CommandMessage(0, 1, LobbyVerbs.Start, 0, 0));
             await player.SendAsync(start[..len]);
 
-            // 观战首条 Batch 必从 seqBase == 1 开始
+            // 观战首条 SyncBatch 必从 seqBase == 1 开始
             long firstSeqBase = -1;
             while (firstSeqBase < 0)
             {
                 (byte Type, byte[] Payload)? f = await spectator.ReadFrameAsync(timeout.Token);
                 Assert.NotNull(f);
-                if (f.Value.Type == FrameTypes.Batch)
+                if (f.Value.Type == FrameTypes.SyncBatch)
                 {
-                    firstSeqBase = BinaryPrimitives.ReadInt64LittleEndian(f.Value.Payload.AsSpan(8));
+                    Assert.True(SyncBatchCodec.TryReadPayload(f.Value.Payload, out SyncBatchHeader header, out _));
+                    firstSeqBase = header.SeqBase;
                 }
             }
 
@@ -73,13 +74,13 @@ public sealed class SpectatorLobbyTests
 
     private sealed class FastGameFactory : ISessionHostFactory
     {
-        public GameSession Create(
+        public IsomorphicGameSession Create(
             SessionConfig config,
             Mahjong.Core.Content.ContentCatalog content,
             Mahjong.Core.Content.Tables.TableCatalog tables,
             ulong seed,
-            Mahjong.Session.Replay.ReplayRecorder? recorder,
+            Mahjong.Session.Sync.ISyncRecorder? recorder,
             string replayId) =>
-            SessionTestSupport.Create(config with { TickRate = 1, GraceTicks = 1 }, tables, seed);
+            NetworkSessionFactory.Create(config with { TickRate = 1, GraceTicks = 1 }, content, tables, seed, recorder, replayId);
     }
 }

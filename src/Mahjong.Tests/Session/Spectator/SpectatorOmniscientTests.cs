@@ -1,6 +1,7 @@
 using Mahjong.Core.Protocol;
+using Mahjong.Core.Rules;
 using Mahjong.Session.Network;
-using Mahjong.Session.Stream;
+using Mahjong.Session.Sync;
 using Mahjong.Tests.Content.Tables;
 using Mahjong.Tests.Session.Network;
 using Mahjong.Tests.Session.Support;
@@ -9,9 +10,9 @@ using Xunit;
 namespace Mahjong.Tests.Session.Spectator;
 
 /// <summary>
-/// 全知观战与运行期开关（T-4 §3/§6/C7）：
-/// <c>omniscientSpectator=1</c> 时经 <c>GetStream(255)</c>（全景流）下发，四家 <c>Deal</c> 全量可见；
-/// 关闭态恒 <c>ForSpectator</c>；仅 Waiting 期 <c>TryUpdateLobbySettings</c> 可改，<c>Playing</c> 后返回 false。
+/// 全知观战与运行期开关（C3/C6）：
+/// <c>omniscientSpectator=1</c> 时经全景流（255）下发 <c>SyncBatch</c>，四家发牌 <c>CardReveal(Deal)</c> 全量可见；
+/// 仅 Waiting 期 <c>TryUpdateLobbySettings</c> 可改，<c>Playing</c> 后返回 false。
 /// </summary>
 [Collection("network-loopback")]
 public sealed class SpectatorOmniscientTests
@@ -21,7 +22,7 @@ public sealed class SpectatorOmniscientTests
     public SpectatorOmniscientTests(TableCatalogFixture tables) => _tables = tables;
 
     [Fact]
-    public async Task OmniscientSpectator_ReceivesFullDealTiles_AndSettingsLockAfterStart()
+    public async Task OmniscientSpectator_ReceivesFullDealCardReveals_AndSettingsLockAfterStart()
     {
         TcpSessionHostOptions options = NetworkTestKit.CreateOptions(
             SessionTestSupport.Content,
@@ -37,13 +38,8 @@ public sealed class SpectatorOmniscientTests
         await player.SendAsync(NetworkTestKit.BuildHello(SessionTestSupport.Content));
         Assert.Equal((byte)0, (await player.ReadWelcomeAsync()).SelfSeat);
 
-        // 等一拍让 TryUpdateLobbySettings 在 PumpLobby 生效
-        await NetworkTestKit.WaitUntilAsync(() =>
-        {
-            return host.Lobby.PlayerCount == 1;
-        }, "等待房主加入。");
+        await NetworkTestKit.WaitUntilAsync(() => host.Lobby.PlayerCount == 1, "等待房主加入。");
 
-        // 开局后不可再改设置
         await using LoopbackClient omniSpec = new(host);
         await omniSpec.SendAsync(NetworkTestKit.BuildHello(SessionTestSupport.Content, role: HandshakeRoles.Spectator));
         WelcomeMessage omniWelcome = await omniSpec.ReadWelcomeAsync();
@@ -59,33 +55,38 @@ public sealed class SpectatorOmniscientTests
         // Playing 期不可修改设置
         Assert.False(host.TryUpdateLobbySettings(spectatorLimit: 0, omniscientSpectator: false));
 
-        // 验证全知观战收到的 Deal 帧含完整手牌（长度 > 2B，可按 ForPanorama 解码）
-        bool sawFullDeal = false;
+        // 验证全知观战通过 SyncBatch 收到四家全部发牌 CardReveal(Deal)
+        HashSet<byte> revealedDealSeats = [];
+        long expectedSeq = 1;
         using CancellationTokenSource timeout = new(NetworkTestKit.FrameTimeout);
-        while (!sawFullDeal)
+        while (revealedDealSeats.Count < GameState.PlayerCount)
         {
             (byte Type, byte[] Payload)? frame = await omniSpec.ReadFrameAsync(timeout.Token);
             Assert.NotNull(frame);
-            if (frame.Value.Type != FrameTypes.Batch)
+            if (frame.Value.Type != FrameTypes.SyncBatch)
             {
                 continue;
             }
 
-            Assert.True(BatchFrameReader.TryDecode(
-                frame.Value.Payload,
-                SubFrameProfile.Live,
-                VisibilityPolicy.ForPanorama(),
-                out BatchFrame decoded));
-            foreach ((byte eventType, ReadOnlyMemory<byte> payload) in decoded.Frames)
+            Assert.True(SyncBatchCodec.TryReadPayload(frame.Value.Payload, out SyncBatchHeader header, out SyncBatchRecord[] records));
+            if (header.SeqBase > 0)
             {
-                if (eventType == (byte)StreamEventKind.Deal && payload.Length > 2)
+                Assert.Equal(expectedSeq, header.SeqBase);
+                expectedSeq += header.Count;
+            }
+
+            foreach (SyncBatchRecord record in records)
+            {
+                if (record.Kind == SyncBatchRecordKind.CardReveal
+                    && record.Zone == ZoneKind.Hand
+                    && record.Reason == (byte)RevealReason.Deal)
                 {
-                    sawFullDeal = true;
-                    break;
+                    Assert.InRange(record.TileId, (ushort)1, (ushort)136);
+                    revealedDealSeats.Add(record.Seat);
                 }
             }
         }
 
-        Assert.True(sawFullDeal);
+        Assert.Equal(GameState.PlayerCount, revealedDealSeats.Count);
     }
 }

@@ -137,7 +137,7 @@ public sealed class StreamSurfaceTests
         Assert.Equal("Mahjong.Core.Protocol", typeof(ProtocolVersion).Namespace);
         Assert.Equal("Mahjong.Core.Protocol", typeof(RulesVersion).Namespace);
         Assert.Equal("Mahjong.Core", typeof(ProtocolVersion).Assembly.GetName().Name);
-        Assert.Equal((ushort)1, ProtocolVersion.Value);
+        Assert.Equal((ushort)2, ProtocolVersion.Value);
         Assert.Equal((ushort)3, RulesVersion.Value);
 
         FieldInfo protocolValue = typeof(ProtocolVersion).GetField("Value")!;

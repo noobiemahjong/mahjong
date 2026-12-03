@@ -136,7 +136,7 @@ public sealed class FrameCodecTests
         Assert.Equal(CommandPayloadGolden.Length, (int)BinaryPrimitives.ReadUInt32LittleEndian(CommandFrameGolden) - 1);
 
         Assert.True(FrameCodec.TryParseCommand(payload, out CommandMessage command));
-        Assert.Equal(0x0102030405060708L, command.RequestId);
+        Assert.Equal(0x0102030405060708L, command.DecisionId);
         Assert.Equal(0x1112131415161718L, command.ClientSeq);
         Assert.Equal((byte)0x04, command.Verb);
         Assert.Equal((ushort)0x0201, command.Slot);
@@ -300,7 +300,7 @@ public sealed class FrameCodecTests
     {
         Assert.True(FrameCodec.TryParseCommand(CommandPayloadGolden, out CommandMessage command));
         Assert.Equal(21, CommandPayloadGolden.Length);
-        Assert.Equal(0x0102030405060708L, command.RequestId);
+        Assert.Equal(0x0102030405060708L, command.DecisionId);
         Assert.Equal(0x1112131415161718L, command.ClientSeq);
         Assert.Equal((byte)0x04, command.Verb);
         Assert.Equal((ushort)0x0201, command.Slot);
@@ -316,7 +316,7 @@ public sealed class FrameCodecTests
             0xFF, 0xFF,
         ];
         Assert.True(FrameCodec.TryParseCommand(signedPayload, out CommandMessage signed));
-        Assert.Equal(-1L, signed.RequestId);
+        Assert.Equal(-1L, signed.DecisionId);
         Assert.Equal(-2L, signed.ClientSeq);
         Assert.Equal((byte)7, signed.Verb);
         Assert.Equal((ushort)0x0102, signed.Slot);

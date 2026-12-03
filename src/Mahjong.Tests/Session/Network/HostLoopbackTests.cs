@@ -56,12 +56,13 @@ public sealed class HostLoopbackTests
 
             for (byte seat = 0; seat < LobbyStatePayload.SeatCount; seat++)
             {
-                (byte type, byte[] payload) = await ReadUntilAsync(clients[seat], FrameTypes.Batch);
-                Assert.Equal(FrameTypes.Batch, type);
-                (long tick, long seqBase, ushort count) = ParseBatch(payload);
-                Assert.True(count >= 1);
-                Assert.Equal(1, seqBase);
-                Assert.True(tick >= 0);
+                (byte type, byte[] payload) = await ReadUntilAsync(clients[seat], FrameTypes.SyncBatch);
+                Assert.Equal(FrameTypes.SyncBatch, type);
+                Assert.True(SyncBatchCodec.TryReadPayload(payload, out SyncBatchHeader header, out SyncBatchRecord[] records));
+                Assert.True(header.Count >= 1);
+                Assert.Equal(header.Count, records.Length);
+                Assert.Equal(1, header.SeqBase);
+                Assert.True(header.Tick >= 0);
             }
 
             Assert.True(host.Lobby.IsPlaying);

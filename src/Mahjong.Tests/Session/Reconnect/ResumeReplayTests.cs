@@ -1,8 +1,7 @@
-using System.Buffers.Binary;
 using Mahjong.Core.Protocol;
 using Mahjong.Session;
 using Mahjong.Session.Network;
-using Mahjong.Session.Stream;
+using Mahjong.Session.Sync;
 using Mahjong.Tests.Content.Tables;
 using Mahjong.Tests.Session.Network;
 using Mahjong.Tests.Session.Support;
@@ -11,9 +10,10 @@ using Xunit;
 namespace Mahjong.Tests.Session.Reconnect;
 
 /// <summary>
-/// Resume 全量重放与尾部拼接（T-3 §4/C6/C7）：
-/// 不二次 Welcome；<c>GetFramesFrom(1)</c> 覆盖整场、seq 单调连续；
-/// 顺序为 历史 → <c>RequestOpened</c>（重置 deadline）→ <c>ResumeSeat</c>(Online) → 权威 <c>Sync 2</c> → 实时帧。
+/// Resume 全量重放与尾部拼接（C3/C5）：
+/// 不二次 Welcome；严格按 <c>SeatControl(UiDetached)</c> → 从 <c>seq = 1</c> 全量历史 <c>SyncBatch</c>
+/// → <c>ResumeSeat</c> → <c>SeatControl(UiAttached)</c> → 实时帧（含 <c>SeatControl(SeatState=Online)</c>）定序，
+/// 无重叠、无跳号、零 <c>RequestOpened</c>。
 /// </summary>
 [Collection("network-loopback")]
 public sealed class ResumeReplayTests
@@ -23,7 +23,7 @@ public sealed class ResumeReplayTests
     public ResumeReplayTests(TableCatalogFixture tables) => _tables = tables;
 
     [Fact]
-    public async Task Resume_ReplaysFromSeq1_SplicesWithoutOverlap_AndEmitsAuthoritativeSync2()
+    public async Task Resume_ReplaysFromSeq1_SplicesWithoutOverlap_AndEmitsUiDetachAttachSequence()
     {
         List<string> logs = [];
         TcpSessionHostOptions options = NetworkTestKit.CreateOptions(SessionTestSupport.Content, _tables.Catalog);
@@ -61,43 +61,78 @@ public sealed class ResumeReplayTests
 
         await reconnected.SendAsync(BuildResume(token, lastAckSeq: 0));
 
-        // 读取直到权威 Sync kind 2 (seat=0, state=Online)；期间不应出现第二次 Welcome
-        List<(long SeqBase, ushort Count, long Tick)> batches = [];
-        bool sawOnlineSync2 = false;
+        // 严格校验：UiDetached(seqBase=0) → seq=1..snapshotLastSeq 连续 SyncBatch → UiAttached(seqBase=0) → 实时帧含 SeatState=Online
+        List<(long SeqBase, ushort Count, long Tick)> inStreamBatches = [];
+        bool sawDetached = false;
+        bool sawAttached = false;
+        bool sawOnlineAfterAttached = false;
         using CancellationTokenSource timeout = new(NetworkTestKit.FrameTimeout);
-        while (!sawOnlineSync2)
+        while (!sawOnlineAfterAttached)
         {
             (byte Type, byte[] Payload)? frame = await reconnected.ReadFrameAsync(timeout.Token);
             Assert.NotNull(frame);
             Assert.NotEqual(FrameTypes.Welcome, frame.Value.Type);
+            Assert.NotEqual(FrameTypes.Batch, frame.Value.Type);
 
-            if (frame.Value.Type == FrameTypes.Batch)
+            if (frame.Value.Type != FrameTypes.SyncBatch)
             {
-                long tick = BinaryPrimitives.ReadInt64LittleEndian(frame.Value.Payload);
-                long seqBase = BinaryPrimitives.ReadInt64LittleEndian(frame.Value.Payload.AsSpan(8));
-                ushort count = BinaryPrimitives.ReadUInt16LittleEndian(frame.Value.Payload.AsSpan(16));
-                batches.Add((seqBase, count, tick));
+                continue;
             }
-            else if (frame.Value.Type == FrameTypes.Sync
-                && frame.Value.Payload.Length >= 3
-                && frame.Value.Payload[0] == SyncKinds.SeatState
-                && frame.Value.Payload[1] == 0
-                && frame.Value.Payload[2] == (byte)SeatState.Online)
+
+            Assert.True(SyncBatchCodec.TryReadPayload(frame.Value.Payload, out SyncBatchHeader header, out SyncBatchRecord[] records));
+            if (header.SeqBase == 0)
             {
-                sawOnlineSync2 = true;
+                SyncBatchRecord control = Assert.Single(records);
+                Assert.Equal(SyncBatchRecordKind.SeatControl, control.Kind);
+                Assert.Equal(SyncSeatControlKinds.UiAttachMode, control.ControlKind);
+                Assert.Equal((byte)0, control.Seat);
+                if (control.ControlValue == (byte)UiAttachMode.Detached)
+                {
+                    Assert.False(sawDetached);
+                    Assert.Empty(inStreamBatches);
+                    sawDetached = true;
+                }
+                else
+                {
+                    Assert.Equal((byte)UiAttachMode.Attached, control.ControlValue);
+                    Assert.True(sawDetached);
+                    Assert.NotEmpty(inStreamBatches);
+                    sawAttached = true;
+                }
+
+                continue;
+            }
+
+            Assert.True(sawDetached, "历史 SyncBatch 必须位于 UiDetached 之后。");
+            inStreamBatches.Add((header.SeqBase, header.Count, header.Tick));
+
+            if (sawAttached)
+            {
+                foreach (SyncBatchRecord record in records)
+                {
+                    if (record.Kind == SyncBatchRecordKind.SeatControl
+                        && record.ControlKind == SyncSeatControlKinds.SeatState
+                        && record.Seat == 0
+                        && record.ControlValue == (byte)SeatState.Online)
+                    {
+                        sawOnlineAfterAttached = true;
+                    }
+                }
             }
         }
 
-        Assert.True(sawOnlineSync2);
-        Assert.NotEmpty(batches);
-        Assert.Equal(1, batches[0].SeqBase);
+        Assert.True(sawDetached);
+        Assert.True(sawAttached);
+        Assert.True(sawOnlineAfterAttached);
+        Assert.NotEmpty(inStreamBatches);
+        Assert.Equal(1, inStreamBatches[0].SeqBase);
 
-        // 所有重放批的 seq 严格递增、无重叠无回退
+        // 所有流内 SyncBatch 的 seq 严格连续 1..N（无重叠、无跳号、无回退）
         long prevEnd = 0;
-        foreach ((long seqBase, ushort count, _) in batches)
+        foreach ((long seqBase, ushort count, _) in inStreamBatches)
         {
             Assert.True(count >= 1);
-            Assert.True(seqBase > prevEnd, $"seq 不应重叠或回退：prevEnd={prevEnd}, seqBase={seqBase}");
+            Assert.Equal(prevEnd + 1, seqBase);
             prevEnd = seqBase + count - 1;
         }
 
@@ -106,10 +141,10 @@ public sealed class ResumeReplayTests
             "重放完成后座位 0 应恢复 Online。");
     }
 
-    internal static byte[] BuildCommand(long requestId, long clientSeq, byte verb)
+    internal static byte[] BuildCommand(long decisionId, long clientSeq, byte verb)
     {
         byte[] frame = new byte[FrameCodec.HeaderBytes + 21];
-        int length = FrameCodec.WriteCommand(frame, new CommandMessage(requestId, clientSeq, verb, 0, 0));
+        int length = FrameCodec.WriteCommand(frame, new CommandMessage(decisionId, clientSeq, verb, 0, 0));
         return frame[..length];
     }
 

@@ -94,21 +94,16 @@ public sealed class ResumeRejectTests
         await NetworkTestKit.WaitUntilAsync(() => host.Lobby.IsClosed && host.ActiveSession is { IsGameOver: true }, "等待终局关房。");
         Assert.Equal(SeatState.Offline, host.ActiveSession!.GetSeatState(0));
 
-        // 终局后用原 token 重连：只回 GameEnded 帧并断开，不置 Online
+        // 终局后用原 token 重连：回 Sync kind 4 (Closed) 并断开，不置 Online
         await using LoopbackClient late = new(host);
         await late.SendAsync(NetworkTestKit.BuildHello(SessionTestSupport.Content, playerToken: token));
 
         using CancellationTokenSource timeout = new(NetworkTestKit.FrameTimeout);
         (byte Type, byte[] Payload)? frame = await late.ReadFrameAsync(timeout.Token);
         Assert.NotNull(frame);
-        Assert.Equal(FrameTypes.Batch, frame.Value.Type);
-        Assert.True(BatchFrameReader.TryDecode(
-            frame.Value.Payload,
-            SubFrameProfile.Live,
-            VisibilityPolicy.ForPanorama(),
-            out BatchFrame decoded));
-        (byte EventType, ReadOnlyMemory<byte> Payload) single = Assert.Single(decoded.Frames);
-        Assert.Equal((byte)StreamEventKind.GameEnded, single.EventType);
+        Assert.Equal(FrameTypes.Sync, frame.Value.Type);
+        Assert.Equal(SyncKinds.Lobby, frame.Value.Payload[0]);
+        Assert.Equal(LobbyStates.Closed, frame.Value.Payload[1]);
 
         await late.AssertClosedAsync();
         Assert.Equal(SeatState.Offline, host.ActiveSession.GetSeatState(0));
@@ -116,16 +111,16 @@ public sealed class ResumeRejectTests
 
     private sealed class FastGameSessionFactory : ISessionHostFactory
     {
-        public GameSession Create(
+        public IsomorphicGameSession Create(
             SessionConfig config,
             Mahjong.Core.Content.ContentCatalog content,
             Mahjong.Core.Content.Tables.TableCatalog tables,
             ulong seed,
-            Mahjong.Session.Replay.ReplayRecorder? recorder,
+            Mahjong.Session.Sync.ISyncRecorder? recorder,
             string replayId)
         {
             SessionConfig fast = config with { TickRate = 1, GraceTicks = 1 };
-            return SessionTestSupport.Create(fast, tables, seed);
+            return NetworkSessionFactory.Create(fast, content, tables, seed, recorder, replayId);
         }
     }
 }

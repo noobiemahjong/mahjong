@@ -1,12 +1,13 @@
 using Mahjong.Core.Content;
 using Mahjong.Core.Content.Tables;
-using Mahjong.Session.Replay;
+using Mahjong.Core.Rules;
+using Mahjong.Session.Sync;
 
 namespace Mahjong.Session.Network;
 
 /// <summary>
-/// 宿主组装输入：房间码、密码、缺省会话配置、内容与查表，加观战与握手超时参数（T-2 §1）。
-/// 只承载取值，合法性由 <see cref="TcpSessionHost"/> 与大厅接线（U4）在各自边界校验。
+/// 宿主组装输入：房间码、密码、缺省会话配置、内容与查表，加观战与握手超时参数。
+/// 只承载取值，合法性由 <see cref="TcpSessionHost"/> 与大厅接线在各自边界校验。
 /// </summary>
 /// <param name="RoomCode">房间码；单房 LAN 可为空串。</param>
 /// <param name="Password">房间密码；空串表示无密码。</param>
@@ -15,7 +16,7 @@ namespace Mahjong.Session.Network;
 /// <param name="Tables">查表，创建会话时传给 <see cref="ISessionHostFactory"/>。</param>
 /// <param name="SpectatorLimit">观战人数上限，默认 8。</param>
 /// <param name="OmniscientSpectator">是否允许全知观战，默认 false。</param>
-/// <param name="HandshakeTimeoutSeconds">握手超时秒数，默认 5（protocol §2）。</param>
+/// <param name="HandshakeTimeoutSeconds">握手超时秒数，默认 5。</param>
 public sealed record TcpSessionHostOptions(
     string RoomCode,
     string Password,
@@ -27,18 +28,104 @@ public sealed record TcpSessionHostOptions(
     int HandshakeTimeoutSeconds = 5);
 
 /// <summary>
-/// 会话工厂：签名对齐 <see cref="LocalSessionFactory.Create"/>，宿主只经它创建会话，
-/// 不自行装配内容、查表与随机源；工厂不调用 <see cref="GameSession.Start"/>。
+/// 同构权威会话工厂：宿主只经它创建未启动的 <see cref="IsomorphicGameSession"/>，
+/// 不自行装配内容、查表与随机源；工厂不调用 <see cref="IsomorphicGameSession.Start"/>。
 /// </summary>
 public interface ISessionHostFactory
 {
-    /// <summary>创建未启动的会话。</summary>
+    /// <summary>创建未启动的同构权威会话。</summary>
     /// <param name="config">会话配置。</param>
     /// <param name="content">内容目录。</param>
     /// <param name="tables">查表。</param>
     /// <param name="seed">随机种子。</param>
-    /// <param name="recorder">可选回放录制器；null 表示不录制。</param>
+    /// <param name="recorder">可选全景同步流录制器；null 表示不录制。</param>
     /// <param name="replayId">回放 id；随录制器装配。</param>
-    /// <returns>未启动的会话。</returns>
-    GameSession Create(SessionConfig config, ContentCatalog content, TableCatalog tables, ulong seed, ReplayRecorder? recorder, string replayId);
+    /// <returns>未启动的同构权威会话。</returns>
+    IsomorphicGameSession Create(
+        SessionConfig config,
+        ContentCatalog content,
+        TableCatalog tables,
+        ulong seed,
+        ISyncRecorder? recorder,
+        string replayId);
+}
+
+/// <summary>
+/// 联机权威会话默认装配根：为真人座装配 <see cref="RemotePlayerProxy"/>、为 Bot 座装配 <see cref="BotPlayerProxy"/>，
+/// 返回未启动的 <see cref="IsomorphicGameSession"/>。
+/// </summary>
+public static class NetworkSessionFactory
+{
+    /// <summary>创建未启动的联机同构权威会话。</summary>
+    public static IsomorphicGameSession Create(
+        SessionConfig config,
+        ContentCatalog content,
+        TableCatalog tables,
+        ulong seed,
+        ISyncRecorder? recorder = null,
+        string replayId = "")
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(tables);
+
+        var wins = new WinChecker(tables);
+        TileType joker = content.Joker.Mode == JokerMode.FixedType && content.Joker.Type.HasValue
+            ? content.Joker.Type.GetValueOrDefault()
+            : default;
+        var verifier = new CardAndSkillVerifier(wins, joker);
+        var rng = new Pcg32(seed);
+        var hub = new SyncStreamHub();
+        var channel = new AuthoritySyncChannel(hub);
+
+        bool[] humanSeats = ResolveHumanSeats(config);
+        IsomorphicGameSession? session = null;
+        Func<long> tickProvider = () => session is null ? 0 : session.CurrentStepTick;
+
+        IPlayerProxy[] proxies = new IPlayerProxy[GameState.PlayerCount];
+        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            proxies[seat] = humanSeats[seat]
+                ? new RemotePlayerProxy(seat)
+                : new BotPlayerProxy(seat, wins, verifier, config.TickRate, tickProvider, joker);
+        }
+
+        session = new IsomorphicGameSession(
+            config,
+            content,
+            wins,
+            rng,
+            channel,
+            proxies,
+            presentation: null,
+            streamHub: hub,
+            replayId: replayId,
+            traceRecorder: null,
+            recorder: recorder);
+        return session;
+    }
+
+    private static bool[] ResolveHumanSeats(SessionConfig config)
+    {
+        bool[] humanSeats = new bool[GameState.PlayerCount];
+        if (config.HumanSeats is null)
+        {
+            if (config.HumanSeat is byte single && single < GameState.PlayerCount)
+            {
+                humanSeats[single] = true;
+            }
+
+            return humanSeats;
+        }
+
+        foreach (byte seat in config.HumanSeats)
+        {
+            if (seat < GameState.PlayerCount)
+            {
+                humanSeats[seat] = true;
+            }
+        }
+
+        return humanSeats;
+    }
 }

@@ -21,7 +21,6 @@ buses/default_bus_layout="res://Audio/default_bus_layout.tres"
 
 [autoload]
 
-_mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 AudioManager="*res://Audio/AudioManager.cs"
 
 [display]
@@ -36,10 +35,6 @@ window/handheld/orientation=4
 
 project/assembly_name="Mahjong.Client"
 project/solution_directory="../../"
-
-[editor_plugins]
-
-enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
 
 [gui]
 

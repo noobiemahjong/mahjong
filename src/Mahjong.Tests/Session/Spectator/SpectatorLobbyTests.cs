@@ -74,7 +74,7 @@ public sealed class SpectatorLobbyTests
 
     private sealed class FastGameFactory : ISessionHostFactory
     {
-        public IsomorphicGameSession Create(
+        public GameSession Create(
             SessionConfig config,
             Mahjong.Core.Content.ContentCatalog content,
             Mahjong.Core.Content.Tables.TableCatalog tables,

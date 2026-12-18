@@ -118,7 +118,7 @@ public sealed class MidGameReconnectTests
     [Fact]
     public void EightRoundFullReplay_GetRecordsFrom1AndAssemble_CompletesUnder200Ms()
     {
-        IsomorphicGameSession session = IsomorphicSessionFactory.CreateFourBots(SessionTestSupport.Content, _tables.Catalog, seed: 909);
+        GameSession session = LocalSessionFactory.CreateFourBots(SessionTestSupport.Content, _tables.Catalog, seed: 909);
         session.Start();
         long tick = 0;
         while (!session.IsGameOver && tick < 20_000)

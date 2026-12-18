@@ -176,8 +176,8 @@ public sealed class LobbyState
     public LobbyCommandResult HandleCommand(
         byte verb,
         byte seat,
-        Func<LobbyStartPlan, IsomorphicGameSession?> startSession,
-        out IsomorphicGameSession? startedSession)
+        Func<LobbyStartPlan, GameSession?> startSession,
+        out GameSession? startedSession)
     {
         ArgumentNullException.ThrowIfNull(startSession);
         ValidateSeat(seat);
@@ -211,10 +211,10 @@ public sealed class LobbyState
 
     private LobbyCommandResult StartWith(
         LobbyStartPlan plan,
-        Func<LobbyStartPlan, IsomorphicGameSession?> startSession,
-        out IsomorphicGameSession? startedSession)
+        Func<LobbyStartPlan, GameSession?> startSession,
+        out GameSession? startedSession)
     {
-        IsomorphicGameSession? session = startSession(plan);
+        GameSession? session = startSession(plan);
         if (session is null)
         {
             startedSession = null;

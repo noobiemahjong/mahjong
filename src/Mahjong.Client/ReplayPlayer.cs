@@ -16,7 +16,7 @@ namespace Mahjong.Client;
 
 /// <summary>
 /// 同构回放播放器宿主（D25）：打开 <c>--replay</c> 或回放选择器指向的 v2 `.mjr` 文件，
-/// 通过 <see cref="ReplayView"/> 驱动全景（255）镜像 <c>IsomorphicGameSession</c> 与 <see cref="MirrorCatchupRunner"/>，
+/// 通过 <see cref="ReplayView"/> 驱动全景（255）镜像 <c>GameSession</c> 与 <see cref="MirrorCatchupRunner"/>，
 /// 统一走 <see cref="TableViewProjection"/> 渲染；完播后复算 <c>StateHash.ComputePublicView(mirror.State, 255)</c>
 /// 并与 Trailer 逐字节校验。
 /// </summary>

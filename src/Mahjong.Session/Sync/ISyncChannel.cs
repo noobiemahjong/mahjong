@@ -71,7 +71,7 @@ public interface ISyncChannel
 
 /// <summary>
 /// 镜像同步通道扩展契约：暴露视角、连续序号进度与待消费队列计数，供 <see cref="MirrorCatchupRunner"/>
-/// 与 <see cref="IsomorphicSessionFactory.CreateMirror"/> 统一驱动内存镜像与网络镜像通道。
+/// 与 <see cref="LocalSessionFactory.CreateMirror"/> 统一驱动内存镜像与网络镜像通道。
 /// </summary>
 public interface IMirrorSyncChannel : ISyncChannel
 {

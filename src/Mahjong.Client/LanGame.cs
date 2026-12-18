@@ -20,10 +20,10 @@ using Mahjong.Session.Sync;
 namespace Mahjong.Client;
 
 /// <summary>
-/// 局域网对局宿主（M2.6 T-6）：直接运行镜像模式 <see cref="IsomorphicGameSession"/>（<c>IRandomSource == null</c>），
+/// 局域网对局宿主（M2.6 T-6）：直接运行镜像模式 <see cref="GameSession"/>（<c>IRandomSource == null</c>），
 /// 由 <see cref="NetworkSyncChannel"/> 消费 <see cref="LanConnection"/> 解码出的 <c>SyncBatch</c> 同步原语，
 /// <c>UiDetached</c> 追帧期复用 <see cref="MirrorCatchupRunner"/> 有界高速追帧至 <c>UiAttached</c>，
-/// 常态下与 <see cref="LocalGame"/> 共用同一套 <see cref="TableViewProjection.Project(IsomorphicGameSession, ContentCatalog, byte, ushort?, string, IReadOnlyList{CommandVerb}, IReadOnlyList{ushort}?, IReadOnlyList{string}?, IReadOnlyList{TileView}?, ushort?, int, string?, IReadOnlyList{IReadOnlyList{TileView}}?, IReadOnlyList{ushort?}?, IReadOnlyList{bool}?, TenpaiHintBuilder?, bool)"/>、
+/// 常态下与 <see cref="LocalGame"/> 共用同一套 <see cref="TableViewProjection.Project(GameSession, ContentCatalog, byte, ushort?, string, IReadOnlyList{CommandVerb}, IReadOnlyList{ushort}?, IReadOnlyList{string}?, IReadOnlyList{TileView}?, ushort?, int, string?, IReadOnlyList{IReadOnlyList{TileView}}?, IReadOnlyList{ushort?}?, IReadOnlyList{bool}?, TenpaiHintBuilder?, bool)"/>、
 /// <see cref="TenpaiHintBuilder"/> 与 <see cref="IPresentationSink"/>。
 /// </summary>
 public partial class LanGame : Control
@@ -48,7 +48,7 @@ public partial class LanGame : Control
     private NetworkSyncChannel? _channel;
     private LanUiPlayerProxy? _lanProxy;
     private DetachablePresentationSink? _presentation;
-    private IsomorphicGameSession? _session;
+    private GameSession? _session;
     private MirrorCatchupRunner? _catchup;
     private TenpaiHintBuilder? _tenpaiBuilder;
 
@@ -158,7 +158,7 @@ public partial class LanGame : Control
 
         _presentation = new DetachablePresentationSink(new LanPresentationSink(this), initiallyDetached: false);
         SessionConfig config = BuildSessionConfig(match.Welcome, _isSpectator ? null : _selfSeat);
-        _session = IsomorphicSessionFactory.CreateMirror(
+        _session = LocalSessionFactory.CreateMirror(
             config,
             match.Content,
             tables,
@@ -224,7 +224,7 @@ public partial class LanGame : Control
     {
         LanConnection? connection = _connection;
         NetworkSyncChannel? channel = _channel;
-        IsomorphicGameSession? session = _session;
+        GameSession? session = _session;
         MirrorCatchupRunner? catchup = _catchup;
         DetachablePresentationSink? presentation = _presentation;
         if (connection is null || channel is null || session is null || catchup is null || presentation is null)
@@ -285,7 +285,7 @@ public partial class LanGame : Control
         }
     }
 
-    private static void StepLiveMirror(IsomorphicGameSession session, NetworkSyncChannel channel)
+    private static void StepLiveMirror(GameSession session, NetworkSyncChannel channel)
     {
         for (int step = 0; step < MaxLiveStepsPerFrame; step++)
         {

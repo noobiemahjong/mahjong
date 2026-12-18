@@ -25,7 +25,6 @@ public sealed class GraceTakeoverTests
         GameSession session = SessionTestSupport.Create(config, _fixture.Catalog, seed: 42);
         session.Start();
         session.Step(1);
-        session.DrainEvents(255);
 
         session.SetSeatOffline(0, config.GraceTicks);
         Assert.Equal(SeatState.Grace, session.GetSeatState(0));

@@ -19,7 +19,7 @@ using Mahjong.Session.Sync;
 namespace Mahjong.Client;
 
 /// <summary>
-/// 单机对局宿主（D25 同构会话）：加载内容与查表、创建权威模式 <see cref="IsomorphicGameSession"/>
+/// 单机对局宿主（D25 同构会话）：加载内容与查表、创建权威模式 <see cref="GameSession"/>
 /// （0 号座 <see cref="LocalUiPlayerProxy"/>，1–3 号 <see cref="BotPlayerProxy"/>），
 /// 挂接 <see cref="LocalPresentationSink"/> 驱动状态行、马牌、摊牌与单局/终局结算层；
 /// 带 <c>--record</c> 启动时挂接全景 <see cref="ReplayRecorder"/>，写入失败隔离不影响对局。
@@ -40,7 +40,7 @@ public partial class LocalGame : Control
     private ContentCatalog? _content;
     private TableCatalog? _tables;
     private WinChecker? _winChecker;
-    private IsomorphicGameSession? _session;
+    private GameSession? _session;
     private LocalUiPlayerProxy? _humanProxy;
     private ReplayRecorder? _recorder;
     private InputRouter? _inputRouter;
@@ -347,7 +347,7 @@ public partial class LocalGame : Control
         ReplayRecorder? recorder = Startup.CreateRecorder(_content, SinglePlayerConfig, seed, out string replayId);
         _recorder = recorder;
         _humanProxy = new LocalUiPlayerProxy(HumanSeat, _winChecker, _content.Joker.Type ?? default);
-        _session = IsomorphicSessionFactory.CreateSinglePlayer(
+        _session = LocalSessionFactory.CreateSinglePlayer(
             _content,
             _tables,
             seed,

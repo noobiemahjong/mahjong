@@ -11,8 +11,8 @@ namespace Mahjong.Client.View;
 
 /// <summary>
 /// 同构全景回放视图（D25）：彻底移除第二份手牌/副露/弃牌账本，
-/// 直接实例化全景（255）镜像模式 <see cref="IsomorphicGameSession"/>（<see cref="MirrorSyncChannel"/> +
-/// 4 个 <see cref="SpectatorNullProxy"/>），统一经 <see cref="TableViewProjection.Project(IsomorphicGameSession, ContentCatalog, byte, ushort?, string, IReadOnlyList{CommandVerb}, IReadOnlyList{ushort}?, IReadOnlyList{string}?, IReadOnlyList{TileView}?, ushort?, int, string?, IReadOnlyList{IReadOnlyList{TileView}}?, IReadOnlyList{ushort?}?, IReadOnlyList{bool}?, TenpaiHintBuilder?, bool)"/>
+/// 直接实例化全景（255）镜像模式 <see cref="GameSession"/>（<see cref="MirrorSyncChannel"/> +
+/// 4 个 <see cref="SpectatorNullProxy"/>），统一经 <see cref="TableViewProjection.Project(GameSession, ContentCatalog, byte, ushort?, string, IReadOnlyList{CommandVerb}, IReadOnlyList{ushort}?, IReadOnlyList{string}?, IReadOnlyList{TileView}?, ushort?, int, string?, IReadOnlyList{IReadOnlyList{TileView}}?, IReadOnlyList{ushort?}?, IReadOnlyList{bool}?, TenpaiHintBuilder?, bool)"/>
 /// 渲染，并通过 <see cref="MirrorCatchupRunner"/> 完成零表现回调的静默选局与双向拖动追帧。
 /// </summary>
 public sealed class ReplayView
@@ -26,7 +26,7 @@ public sealed class ReplayView
     private MirrorSyncChannel _channel = null!;
     private PresentationTracker _tracker = null!;
     private DetachablePresentationSink _presentation = null!;
-    private IsomorphicGameSession _mirror = null!;
+    private GameSession _mirror = null!;
     private MirrorCatchupRunner _catchup = null!;
 
     /// <summary>创建全景回放视图并初始化未推进的镜像会话。</summary>
@@ -63,7 +63,7 @@ public sealed class ReplayView
     }
 
     /// <summary>当前全景镜像会话实例。</summary>
-    public IsomorphicGameSession Session => _mirror;
+    public GameSession Session => _mirror;
 
     /// <summary>当前全景镜像局面状态。</summary>
     public GameState State => _mirror.State;
@@ -77,7 +77,7 @@ public sealed class ReplayView
         _channel = new MirrorSyncChannel(SyncStreamViewer.Panorama);
         _tracker = new PresentationTracker(_content);
         _presentation = new DetachablePresentationSink(_tracker, initiallyDetached: false);
-        _mirror = IsomorphicSessionFactory.CreateMirror(
+        _mirror = LocalSessionFactory.CreateMirror(
             _config,
             _content,
             _tables,
@@ -127,7 +127,7 @@ public sealed class ReplayView
         _tracker.SetStatusLine(statusLine);
     }
 
-    /// <summary>统一经 <see cref="TableViewProjection.Project(IsomorphicGameSession, ContentCatalog, byte, ushort?, string, IReadOnlyList{CommandVerb}, IReadOnlyList{ushort}?, IReadOnlyList{string}?, IReadOnlyList{TileView}?, ushort?, int, string?, IReadOnlyList{IReadOnlyList{TileView}}?, IReadOnlyList{ushort?}?, IReadOnlyList{bool}?, TenpaiHintBuilder?, bool)"/> 投影全景牌桌快照。</summary>
+    /// <summary>统一经 <see cref="TableViewProjection.Project(GameSession, ContentCatalog, byte, ushort?, string, IReadOnlyList{CommandVerb}, IReadOnlyList{ushort}?, IReadOnlyList{string}?, IReadOnlyList{TileView}?, ushort?, int, string?, IReadOnlyList{IReadOnlyList{TileView}}?, IReadOnlyList{ushort?}?, IReadOnlyList{bool}?, TenpaiHintBuilder?, bool)"/> 投影全景牌桌快照。</summary>
     public TableViewState Build() =>
         TableViewProjection.Project(
             _mirror,

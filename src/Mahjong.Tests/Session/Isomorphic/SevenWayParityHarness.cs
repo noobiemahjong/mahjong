@@ -171,7 +171,7 @@ public sealed class SevenWayParityHarness
             : default;
 
         AuthorityTrace = new RecordingDecisionTrace();
-        Authority = IsomorphicSessionFactory.CreateAuthority(
+        Authority = LocalSessionFactory.CreateAuthority(
             _config,
             content,
             tables,
@@ -180,7 +180,7 @@ public sealed class SevenWayParityHarness
             traceRecorder: AuthorityTrace);
 
         SeatChannels = new MirrorSyncChannel[GameState.PlayerCount];
-        SeatMirrors = new IsomorphicGameSession[GameState.PlayerCount];
+        SeatMirrors = new GameSession[GameState.PlayerCount];
         SeatTraces = new RecordingDecisionTrace[GameState.PlayerCount];
         SeatLocalProxies = new LocalUiPlayerProxy[GameState.PlayerCount];
 
@@ -188,7 +188,7 @@ public sealed class SevenWayParityHarness
         {
             SeatChannels[seat] = new MirrorSyncChannel(SyncStreamViewer.ForSeat(seat));
             SeatTraces[seat] = new RecordingDecisionTrace();
-            SeatMirrors[seat] = IsomorphicSessionFactory.CreateMirror(
+            SeatMirrors[seat] = LocalSessionFactory.CreateMirror(
                 _config,
                 content,
                 tables,
@@ -208,7 +208,7 @@ public sealed class SevenWayParityHarness
 
         SpectatorChannel = new MirrorSyncChannel(SyncStreamViewer.Spectator);
         SpectatorTrace = new RecordingDecisionTrace();
-        SpectatorMirror = IsomorphicSessionFactory.CreateMirror(
+        SpectatorMirror = LocalSessionFactory.CreateMirror(
             _config,
             content,
             tables,
@@ -217,7 +217,7 @@ public sealed class SevenWayParityHarness
 
         PanoramaChannel = new MirrorSyncChannel(SyncStreamViewer.Panorama);
         PanoramaTrace = new RecordingDecisionTrace();
-        PanoramaMirror = IsomorphicSessionFactory.CreateMirror(
+        PanoramaMirror = LocalSessionFactory.CreateMirror(
             _config,
             content,
             tables,
@@ -225,13 +225,13 @@ public sealed class SevenWayParityHarness
             traceRecorder: PanoramaTrace);
     }
 
-    public IsomorphicGameSession Authority { get; }
+    public GameSession Authority { get; }
 
     public RecordingDecisionTrace AuthorityTrace { get; }
 
     public MirrorSyncChannel[] SeatChannels { get; }
 
-    public IsomorphicGameSession[] SeatMirrors { get; }
+    public GameSession[] SeatMirrors { get; }
 
     public RecordingDecisionTrace[] SeatTraces { get; }
 
@@ -239,13 +239,13 @@ public sealed class SevenWayParityHarness
 
     public MirrorSyncChannel SpectatorChannel { get; }
 
-    public IsomorphicGameSession SpectatorMirror { get; }
+    public GameSession SpectatorMirror { get; }
 
     public RecordingDecisionTrace SpectatorTrace { get; }
 
     public MirrorSyncChannel PanoramaChannel { get; }
 
-    public IsomorphicGameSession PanoramaMirror { get; }
+    public GameSession PanoramaMirror { get; }
 
     public RecordingDecisionTrace PanoramaTrace { get; }
 
@@ -338,14 +338,14 @@ public sealed class SevenWayParityHarness
     }
 
     /// <summary>创建一个全新的重连/中途观战镜像（支持挂接 DetachablePresentationSink）并从 seq = 1 追帧到当前 LastSeq。</summary>
-    public (IsomorphicGameSession Mirror, MirrorSyncChannel Channel, RecordingDecisionTrace Trace, DetachablePresentationSink DetachableSink, CountingPresentationSink InnerSink)
+    public (GameSession Mirror, MirrorSyncChannel Channel, RecordingDecisionTrace Trace, DetachablePresentationSink DetachableSink, CountingPresentationSink InnerSink)
         CreateAndCatchUpMirror(SyncStreamViewer viewer, bool useSeatControlUiAttach = true)
     {
         var channel = new MirrorSyncChannel(viewer);
         var trace = new RecordingDecisionTrace();
         var innerSink = new CountingPresentationSink();
         var detachableSink = new DetachablePresentationSink(innerSink, initiallyDetached: !useSeatControlUiAttach);
-        IsomorphicGameSession mirror = IsomorphicSessionFactory.CreateMirror(
+        GameSession mirror = LocalSessionFactory.CreateMirror(
             _config,
             _content,
             _tables,
@@ -494,7 +494,7 @@ public sealed class SevenWayParityHarness
         }
     }
 
-    private static void AssertSeatStatesEqual(IsomorphicGameSession authority, IsomorphicGameSession mirror)
+    private static void AssertSeatStatesEqual(GameSession authority, GameSession mirror)
     {
         for (byte seat = 0; seat < GameState.PlayerCount; seat++)
         {
@@ -525,7 +525,7 @@ public sealed class SevenWayParityHarness
                 authorityMask |= (byte)(1 << seat);
             }
 
-            IsomorphicGameSession seatMirror = SeatMirrors[seat];
+            GameSession seatMirror = SeatMirrors[seat];
             Assert.Equal(active.DecisionId, seatMirror.ActiveDecision?.DecisionId);
             bool mirrorCanRespond = CanSeatRespond(seatMirror.State, seatMirror.Verifier, seat, active.Kind, target);
             if (mirrorCanRespond)
@@ -573,7 +573,7 @@ public sealed class SevenWayParityHarness
         return false;
     }
 
-    private void SyncSingleMirror(IsomorphicGameSession mirror, MirrorSyncChannel channel, ISyncStream stream)
+    private void SyncSingleMirror(GameSession mirror, MirrorSyncChannel channel, ISyncStream stream)
     {
         channel.PullFrom(stream);
         int guard = 0;

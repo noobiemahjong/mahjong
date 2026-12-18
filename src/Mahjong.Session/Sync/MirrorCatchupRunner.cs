@@ -3,7 +3,7 @@ namespace Mahjong.Session.Sync;
 /// <summary>
 /// 通用非阻塞追帧驱动器（D25）：供回放拖动/选局与局域网断线重连/中途观战共用。
 /// 追帧开始时将 <see cref="DetachablePresentationSink"/> 置为 <see cref="UiAttachMode.Detached"/>，
-/// 在单帧有界步数预算内循环驱动镜像 <see cref="IsomorphicGameSession.Step"/> 消化历史流，
+/// 在单帧有界步数预算内循环驱动镜像 <see cref="GameSession.Step"/> 消化历史流，
 /// 直至到达目标 tick、队列排空或终局，再切回 <see cref="UiAttachMode.Attached"/> 并触发一次恢复回调。
 /// 追帧期间零表现回调、零本地超时、零线程阻塞。
 /// </summary>
@@ -12,7 +12,7 @@ public sealed class MirrorCatchupRunner
     /// <summary>默认单帧最大逻辑步数预算。</summary>
     public const int DefaultMaxStepsPerFrame = 256;
 
-    private readonly IsomorphicGameSession _session;
+    private readonly GameSession _session;
     private readonly IMirrorSyncChannel _channel;
     private readonly DetachablePresentationSink _presentation;
     private readonly int _maxStepsPerFrame;
@@ -20,7 +20,7 @@ public sealed class MirrorCatchupRunner
     private bool _active;
 
     /// <summary>构造镜像追帧驱动器。</summary>
-    /// <param name="session">镜像模式同构会话（<see cref="IsomorphicGameSession.IsAuthority"/> 必须为 <c>false</c>）。</param>
+    /// <param name="session">镜像模式同构会话（<see cref="GameSession.IsAuthority"/> 必须为 <c>false</c>）。</param>
     /// <param name="channel">与 <paramref name="session"/> 绑定的镜像同步通道。</param>
     /// <param name="presentation">挂接在 <paramref name="session"/> 上的可静默表现接收器。</param>
     /// <param name="maxStepsPerFrame">单帧允许推进的最大逻辑步数预算，至少为 1。</param>
@@ -28,7 +28,7 @@ public sealed class MirrorCatchupRunner
     /// <exception cref="ArgumentException"><paramref name="session"/> 不是镜像模式，或通道实例不匹配。</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxStepsPerFrame"/> 小于 1。</exception>
     public MirrorCatchupRunner(
-        IsomorphicGameSession session,
+        GameSession session,
         IMirrorSyncChannel channel,
         DetachablePresentationSink presentation,
         int maxStepsPerFrame = DefaultMaxStepsPerFrame)
@@ -88,7 +88,7 @@ public sealed class MirrorCatchupRunner
     /// 自动切回 <see cref="UiAttachMode.Attached"/> 并返回 <c>true</c>；
     /// 若本帧预算耗尽且仍有待消化记录，则保持 <see cref="UiAttachMode.Detached"/> 并返回 <c>false</c>。
     /// </summary>
-    /// <param name="stepsExecuted">输出本帧实际执行的 <see cref="IsomorphicGameSession.Step"/> 次数。</param>
+    /// <param name="stepsExecuted">输出本帧实际执行的 <see cref="GameSession.Step"/> 次数。</param>
     /// <returns>追帧已完成返回 <c>true</c>；需下一帧继续返回 <c>false</c>。</returns>
     public bool StepFrame(out int stepsExecuted)
     {

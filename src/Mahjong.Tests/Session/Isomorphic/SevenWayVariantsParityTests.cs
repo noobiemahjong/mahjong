@@ -39,7 +39,7 @@ public sealed class SevenWayVariantsParityTests
 
         // Mirror 传入非 null RNG 必须立即抛 ArgumentException
         var mirrorChannel = new MirrorSyncChannel(SyncStreamViewer.ForSeat(0));
-        Assert.Throws<ArgumentException>(() => new IsomorphicGameSession(
+        Assert.Throws<ArgumentException>(() => new GameSession(
             config,
             SessionTestSupport.Content,
             wins,
@@ -49,7 +49,7 @@ public sealed class SevenWayVariantsParityTests
 
         // Authority 传入 null RNG 必须立即抛 ArgumentNullException
         var authorityChannel = new AuthoritySyncChannel(new SyncStreamHub());
-        Assert.Throws<ArgumentNullException>(() => new IsomorphicGameSession(
+        Assert.Throws<ArgumentNullException>(() => new GameSession(
             config,
             SessionTestSupport.Content,
             wins,
@@ -75,7 +75,7 @@ public sealed class SevenWayVariantsParityTests
         harness.StepAndVerify();
 
         // 找到当前正在等待出牌的座位镜像（或全景镜像），在不投递新 ActionAnswer 的情况下单帧高速推进 500 步。
-        IsomorphicGameSession panorama = harness.PanoramaMirror;
+        GameSession panorama = harness.PanoramaMirror;
         long decisionBefore = panorama.CurrentDecisionId;
         long? activeBefore = panorama.ActiveDecision?.DecisionId;
         long stepTick = panorama.Tick;
@@ -95,12 +95,12 @@ public sealed class SevenWayVariantsParityTests
     public void C8_ProductionDefaultTraceRecorderNull_RunsFullGameWithZeroDesync()
     {
         // 不注入 IDecisionTraceRecorder（默认 null），验证生产零分配路径下权威与全景镜像终局逐字节一致。
-        IsomorphicGameSession authority = IsomorphicSessionFactory.CreateFourBots(
+        GameSession authority = LocalSessionFactory.CreateFourBots(
             SessionTestSupport.Content,
             _fixture.Catalog,
             seed: 9);
         var panoramaChannel = new MirrorSyncChannel(SyncStreamViewer.Panorama);
-        IsomorphicGameSession panorama = IsomorphicSessionFactory.CreateMirror(
+        GameSession panorama = LocalSessionFactory.CreateMirror(
             new SessionConfig(HumanSeat: null, BotCount: 4, TickRate: 10),
             SessionTestSupport.Content,
             _fixture.Catalog,
@@ -513,7 +513,7 @@ public sealed class SevenWayVariantsParityTests
     {
         // 全桌永不胡不碰不杠，0 座由超时自动出牌（TurnTimeoutTicks=5），中途触发 1 座 Grace → Bot → Online 托管同步，直至牌墙耗尽流局！
         SessionConfig config = new(HumanSeat: null, BotCount: 4, TickRate: 10, TurnTimeoutTicks: 5, ResponseTimeoutTicks: 5, GraceTicks: 4);
-        IsomorphicGameSession? authRef = null;
+        GameSession? authRef = null;
         IPlayerProxy[] proxies = new IPlayerProxy[4];
         for (byte seat = 0; seat < 4; seat++)
         {
@@ -599,7 +599,7 @@ public sealed class SevenWayVariantsParityTests
     private void RunRiggedSingleRoundAndVerify(
         ContentCatalog content,
         ushort[] deck,
-        Func<IsomorphicGameSession, LegacyRequestView, GameCommand?> scriptedAction,
+        Func<GameSession, LegacyRequestView, GameCommand?> scriptedAction,
         Action<RoundResult> assertRoundResult) =>
         RunRiggedMultiStepAndVerify(
             content,
@@ -611,17 +611,17 @@ public sealed class SevenWayVariantsParityTests
     private void RunRiggedMultiStepAndVerify(
         ContentCatalog content,
         ushort[] deck,
-        Func<IsomorphicGameSession, LegacyRequestView, GameCommand?> scriptedAction,
-        Func<IsomorphicGameSession, bool> stopCondition,
-        Action<IsomorphicGameSession, IsomorphicGameSession[], IsomorphicGameSession, int> assertFinal) =>
+        Func<GameSession, LegacyRequestView, GameCommand?> scriptedAction,
+        Func<GameSession, bool> stopCondition,
+        Action<GameSession, GameSession[], GameSession, int> assertFinal) =>
         RunRiggedMultiStepAndVerify(content, [deck], scriptedAction, stopCondition, assertFinal);
 
     private void RunRiggedMultiStepAndVerify(
         ContentCatalog content,
         ushort[][] decks,
-        Func<IsomorphicGameSession, LegacyRequestView, GameCommand?> scriptedAction,
-        Func<IsomorphicGameSession, bool> stopCondition,
-        Action<IsomorphicGameSession, IsomorphicGameSession[], IsomorphicGameSession, int> assertFinal)
+        Func<GameSession, LegacyRequestView, GameCommand?> scriptedAction,
+        Func<GameSession, bool> stopCondition,
+        Action<GameSession, GameSession[], GameSession, int> assertFinal)
     {
         SessionConfig config = new(HumanSeat: null, BotCount: 4, TickRate: 10);
         var wins = new WinChecker(_fixture.Catalog);
@@ -630,7 +630,7 @@ public sealed class SevenWayVariantsParityTests
         var authChannel = new AuthoritySyncChannel(hub);
         var authTrace = new RecordingDecisionTrace();
 
-        IsomorphicGameSession? authRef = null;
+        GameSession? authRef = null;
         IPlayerProxy[] proxies = new IPlayerProxy[4];
         for (byte seat = 0; seat < 4; seat++)
         {
@@ -640,7 +640,7 @@ public sealed class SevenWayVariantsParityTests
                 req => scriptedAction(authRef!, req));
         }
 
-        var authority = new IsomorphicGameSession(
+        var authority = new GameSession(
             config,
             content,
             wins,
@@ -652,7 +652,7 @@ public sealed class SevenWayVariantsParityTests
         authRef = authority;
 
         var seatChannels = new MirrorSyncChannel[4];
-        var seatMirrors = new IsomorphicGameSession[4];
+        var seatMirrors = new GameSession[4];
         var seatTraces = new RecordingDecisionTrace[4];
         var seatLocalProxies = new LocalUiPlayerProxy[4];
         var mirrorResponsePromptMasks = new Dictionary<long, byte>();
@@ -662,7 +662,7 @@ public sealed class SevenWayVariantsParityTests
         {
             seatChannels[seat] = new MirrorSyncChannel(SyncStreamViewer.ForSeat(seat));
             seatTraces[seat] = new RecordingDecisionTrace();
-            seatMirrors[seat] = IsomorphicSessionFactory.CreateMirror(
+            seatMirrors[seat] = LocalSessionFactory.CreateMirror(
                 config, content, _fixture.Catalog, seatChannels[seat], traceRecorder: seatTraces[seat]);
             seatLocalProxies[seat] = (LocalUiPlayerProxy)seatMirrors[seat].GetActiveProxy(seat);
             byte captured = seat;
@@ -678,11 +678,11 @@ public sealed class SevenWayVariantsParityTests
 
         var specChannel = new MirrorSyncChannel(SyncStreamViewer.Spectator);
         var specTrace = new RecordingDecisionTrace();
-        var specMirror = IsomorphicSessionFactory.CreateMirror(config, content, _fixture.Catalog, specChannel, traceRecorder: specTrace);
+        var specMirror = LocalSessionFactory.CreateMirror(config, content, _fixture.Catalog, specChannel, traceRecorder: specTrace);
 
         var panoChannel = new MirrorSyncChannel(SyncStreamViewer.Panorama);
         var panoTrace = new RecordingDecisionTrace();
-        var panoMirror = IsomorphicSessionFactory.CreateMirror(config, content, _fixture.Catalog, panoChannel, traceRecorder: panoTrace);
+        var panoMirror = LocalSessionFactory.CreateMirror(config, content, _fixture.Catalog, panoChannel, traceRecorder: panoTrace);
 
         authority.Start();
         for (byte s = 0; s < 4; s++)
@@ -742,7 +742,7 @@ public sealed class SevenWayVariantsParityTests
         assertFinal(authority, seatMirrors, panoMirror, verifiedResponsePoints);
     }
 
-    private static void PullAndDrain(IsomorphicGameSession mirror, MirrorSyncChannel channel, ISyncStream stream, ref long mirrorTick)
+    private static void PullAndDrain(GameSession mirror, MirrorSyncChannel channel, ISyncStream stream, ref long mirrorTick)
     {
         channel.PullFrom(stream);
         int guard = 0;
@@ -754,13 +754,13 @@ public sealed class SevenWayVariantsParityTests
     }
 
     private static void AssertAllSevenEqual(
-        IsomorphicGameSession authority,
+        GameSession authority,
         RecordingDecisionTrace authTrace,
-        IsomorphicGameSession[] seatMirrors,
+        GameSession[] seatMirrors,
         RecordingDecisionTrace[] seatTraces,
-        IsomorphicGameSession specMirror,
+        GameSession specMirror,
         RecordingDecisionTrace specTrace,
-        IsomorphicGameSession panoMirror,
+        GameSession panoMirror,
         RecordingDecisionTrace panoTrace)
     {
         for (byte s = 0; s < 4; s++)
@@ -777,8 +777,8 @@ public sealed class SevenWayVariantsParityTests
     }
 
     private static void AssertCandidateParity(
-        IsomorphicGameSession authority,
-        IsomorphicGameSession[] seatMirrors,
+        GameSession authority,
+        GameSession[] seatMirrors,
         LocalUiPlayerProxy[] seatLocalProxies,
         IWinChecker wins,
         TileType joker,

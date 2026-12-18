@@ -23,7 +23,7 @@ public sealed class IdempotencyTests
     [Fact]
     public void DuplicateSeatDecisionId_ReturnsCachedResultWithoutSecondEnqueue_AndLatePacketIsDropped()
     {
-        IsomorphicGameSession session = NetworkSessionFactory.Create(
+        GameSession session = NetworkSessionFactory.Create(
             new SessionConfig(0, 3),
             SessionTestSupport.Content,
             _fixture.Catalog,
@@ -88,7 +88,7 @@ public sealed class IdempotencyTests
     {
         Assert.Equal(256, NetworkSessionAdapter.MaxIdempotencyEntriesPerSeat);
 
-        IsomorphicGameSession session = NetworkSessionFactory.Create(
+        GameSession session = NetworkSessionFactory.Create(
             new SessionConfig(0, 3),
             SessionTestSupport.Content,
             _fixture.Catalog,
@@ -139,7 +139,7 @@ public sealed class IdempotencyTests
         Assert.True(adapter.GetBucketCount(0) <= NetworkSessionAdapter.MaxIdempotencyEntriesPerSeat);
     }
 
-    private static int FindFirstLegalDiscardSlot(IsomorphicGameSession session, byte seat)
+    private static int FindFirstLegalDiscardSlot(GameSession session, byte seat)
     {
         PlayerState player = session.State.Players[seat];
         for (int slot = 0; slot < player.Hand.Count; slot++)

@@ -12,7 +12,7 @@ namespace Mahjong.Tests.Session.Replay;
 
 /// <summary>
 /// C7：金标终态哈希校验——同 seed 同构四 Bot 重录后 <see cref="StateHash.ComputePublicView(GameState, byte)"/>(255)
-/// 与夹具 Trailer 32 字节 100% 匹配；播放端以全景（255）镜像 <see cref="IsomorphicGameSession"/> +
+/// 与夹具 Trailer 32 字节 100% 匹配；播放端以全景（255）镜像 <see cref="GameSession"/> +
 /// <see cref="MirrorCatchupRunner"/> 跑完全场后复算 <c>ComputePublicView(mirror.State, 255)</c> 逐字节一致。
 /// </summary>
 public sealed class ReplayGoldenFinalStateHashTests
@@ -39,7 +39,7 @@ public sealed class ReplayGoldenFinalStateHashTests
         using ReplayTempDirectory temp = new();
         string rerecordedPath = temp.PathOf("rerecord-" + RerecordReplayId + ".mjr");
         using ReplayRecorder recorder = new(ReplayWriter.Create(rerecordedPath, BuildHeader()));
-        IsomorphicGameSession authority = IsomorphicSessionFactory.CreateFourBots(
+        GameSession authority = LocalSessionFactory.CreateFourBots(
             ReplayGoldenFixture.Content,
             ReplayGoldenFixture.Tables,
             ReplayGoldenFixture.Seed,
@@ -70,7 +70,7 @@ public sealed class ReplayGoldenFinalStateHashTests
         var mirrorChannel = new MirrorSyncChannel(SyncStreamViewer.Panorama);
         var sink = new DetachablePresentationSink(NullPresentationSink.Instance);
         SessionConfig mirrorConfig = new(null, GameState.PlayerCount, source.TickRate);
-        IsomorphicGameSession mirror = IsomorphicSessionFactory.CreateMirror(
+        GameSession mirror = LocalSessionFactory.CreateMirror(
             mirrorConfig,
             ReplayGoldenFixture.Content,
             ReplayGoldenFixture.Tables,

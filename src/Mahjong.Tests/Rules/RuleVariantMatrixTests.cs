@@ -588,16 +588,6 @@ public sealed class RuleVariantMatrixTests
         state.Wall.Append(RulesTestData.FromId(9));
         Assert.Equal(0, state.Revealed.Count);
         Assert.Equal(ScoreActionType.None, scores.RoundActionType & ScoreActionType.HorseWinner);
-
-        // winnerSeat = −1 的编码：赢家字节 0xFF、四座 0、位集 None。
-        var buffer = new SessionEventBuffer();
-        buffer.EmitRoundEnded(tick: 100, winnerSeat: -1, scoreDelta: new short[GameState.PlayerCount], actionType: ScoreActionType.None);
-        SessionEvent ended = Assert.Single(buffer.Drain(255));
-        Assert.Equal(0xFF, ended.Payload.Span[0]);
-        RoundEndedPayload round = SessionEventPayloadReader.ReadRoundEnded(ended);
-        Assert.Equal((sbyte)-1, round.WinnerSeat);
-        Assert.Equal(ScoreActionType.None, round.ActionType);
-        Assert.All(round.ScoreDelta, delta => Assert.Equal(0, delta));
     }
 
     /// <summary>连庄奖励表取值：<c>table[min(streak, 表长) - 1]</c>，表尾钳位。</summary>

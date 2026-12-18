@@ -1,6 +1,6 @@
 # Agent Note: 本地视图/回放视图不是在线 Mirror
 
-Status: implemented
+Status: implemented — 已被 [2026-12-01-sgs-isomorphic-flow-refactor.md](2026-12-01-sgs-isomorphic-flow-refactor.md) 替代：单机、局域网、观战与回放已统一至同构 `GameSession` 与 D25 零 Ask 镜像模型。
 
 ## Problem
 

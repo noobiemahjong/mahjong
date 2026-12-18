@@ -1,6 +1,6 @@
 # Agent Note: 客户端镜像与输入出口：可见性定长、跳号即过滤、事件内核共用
 
-Status: implemented — `Batch` 子帧长度由接收方按本流可见性策略判定（不加形态标记）、`seq` 前向跳号按可见性过滤处理（不重编号）、事件应用抽到 `EventViewCore` 后 `ReplayView` 行为不变。
+Status: implemented — `Batch` 子帧长度由接收方按本流可见性策略判定（不加形态标记）、`seq` 前向跳号按可见性过滤处理（不重编号）、事件应用抽到 `EventViewCore` 后 `ReplayView` 行为不变。（已被 [2026-12-01-sgs-isomorphic-flow-refactor.md](2026-12-01-sgs-isomorphic-flow-refactor.md) 替代：`EventViewCore` 与 `LiveView` 已移除，客户端统一运行同构 `GameSession` 镜像）
 
 ## Problem
 

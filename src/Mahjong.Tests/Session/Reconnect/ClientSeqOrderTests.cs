@@ -22,7 +22,7 @@ public sealed class ClientSeqOrderTests
     [Fact]
     public void NonMonotonicClientSeq_IsDropped_AndReconnectContinuationSucceeds()
     {
-        IsomorphicGameSession session = NetworkSessionFactory.Create(
+        GameSession session = NetworkSessionFactory.Create(
             new SessionConfig(0, 3),
             SessionTestSupport.Content,
             _fixture.Catalog,
@@ -66,7 +66,7 @@ public sealed class ClientSeqOrderTests
         Assert.Equal(6, adapter.GetLastAcceptedClientSeq(0));
     }
 
-    private static long AdvanceToSeat0TurnAction(IsomorphicGameSession session, long tick)
+    private static long AdvanceToSeat0TurnAction(GameSession session, long tick)
     {
         while (!session.IsGameOver && tick < 5000)
         {
@@ -83,7 +83,7 @@ public sealed class ClientSeqOrderTests
         return tick;
     }
 
-    private static long AdvancePastDecision(IsomorphicGameSession session, long tick, long decisionId)
+    private static long AdvancePastDecision(GameSession session, long tick, long decisionId)
     {
         while (!session.IsGameOver && session.ActiveDecision?.DecisionId == decisionId && tick < 5000)
         {
@@ -96,7 +96,7 @@ public sealed class ClientSeqOrderTests
 
     private static SubmitResult SubmitForDecision(
         NetworkSessionAdapter adapter,
-        IsomorphicGameSession session,
+        GameSession session,
         DecisionContext decision,
         long clientSeq,
         long tick)

@@ -29,7 +29,7 @@ public sealed class IsomorphicAuthorityTimeoutAndSeatsTests
             ResponseTimeoutTicks: 10,
             GraceTicks: 30);
         var sink = new RecordingPresentationSink();
-        IsomorphicGameSession session = IsomorphicSessionFactory.CreateAuthority(
+        GameSession session = LocalSessionFactory.CreateAuthority(
             config, SessionTestSupport.Content, _fixture.Catalog, seed: 7, presentation: sink);
         session.Start();
 
@@ -99,7 +99,7 @@ public sealed class IsomorphicAuthorityTimeoutAndSeatsTests
             ResponseTimeoutTicks: 100,
             GraceTicks: 5);
         var sink = new RecordingPresentationSink();
-        IsomorphicGameSession session = IsomorphicSessionFactory.CreateAuthority(
+        GameSession session = LocalSessionFactory.CreateAuthority(
             config, SessionTestSupport.Content, _fixture.Catalog, seed: 7, presentation: sink);
         session.Start();
 
@@ -171,7 +171,7 @@ public sealed class IsomorphicAuthorityTimeoutAndSeatsTests
             TurnTimeoutTicks: 30,
             ResponseTimeoutTicks: 15,
             GraceTicks: 5);
-        IsomorphicGameSession session = IsomorphicSessionFactory.CreateAuthority(
+        GameSession session = LocalSessionFactory.CreateAuthority(
             config, SessionTestSupport.Content, _fixture.Catalog, seed: 7);
         session.Start();
 
@@ -239,7 +239,7 @@ public sealed class IsomorphicAuthorityTimeoutAndSeatsTests
     [Fact]
     public void C6_GameOver_MarksAllSeatsOfflineAndIgnoresSubsequentSeatTransitions()
     {
-        IsomorphicGameSession session = IsomorphicSessionFactory.CreateFourBots(
+        GameSession session = LocalSessionFactory.CreateFourBots(
             SessionTestSupport.Content, _fixture.Catalog, seed: 7);
         session.Start();
         for (int step = 0; step < 200_000 && !session.IsGameOver; step++)
@@ -261,7 +261,7 @@ public sealed class IsomorphicAuthorityTimeoutAndSeatsTests
         Assert.Equal(SeatState.Offline, session.GetSeatState(0));
     }
 
-    private static int FirstLegalSlot(IsomorphicGameSession session, byte seat)
+    private static int FirstLegalSlot(GameSession session, byte seat)
     {
         PlayerState player = session.State.Players[seat];
         for (int slot = 0; slot < player.Hand.Count; slot++)

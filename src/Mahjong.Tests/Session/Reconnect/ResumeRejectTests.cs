@@ -1,7 +1,6 @@
 using Mahjong.Core.Protocol;
 using Mahjong.Session;
 using Mahjong.Session.Network;
-using Mahjong.Session.Stream;
 using Mahjong.Tests.Content.Tables;
 using Mahjong.Tests.Session.Network;
 using Mahjong.Tests.Session.Support;
@@ -111,7 +110,7 @@ public sealed class ResumeRejectTests
 
     private sealed class FastGameSessionFactory : ISessionHostFactory
     {
-        public IsomorphicGameSession Create(
+        public GameSession Create(
             SessionConfig config,
             Mahjong.Core.Content.ContentCatalog content,
             Mahjong.Core.Content.Tables.TableCatalog tables,

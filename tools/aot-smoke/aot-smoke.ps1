@@ -345,10 +345,10 @@ function Invoke-GuiStartupRun {
         [int]$TimeoutSeconds
     )
 
-    # No arguments besides --log-file: this is the normal GUI startup path that must reach the first
-    # fully processed frame and print LOCAL READY exactly once.
+    # Pass --local so GUI startup bypasses the main menu and enters LocalGame.tscn directly,
+    # verifying real single-player session creation, TableViewProjection, and first Table.Render -> LOCAL READY.
     $psi = New-GodotProcessStartInfo -FileName $ExePath -WorkingDirectory $WorkingDirectory -Arguments @(
-        '--log-file', $LogFilePath
+        '--local', '--log-file', $LogFilePath
     )
     $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     $process = [System.Diagnostics.Process]::Start($psi)
@@ -834,7 +834,13 @@ if ($exportProcess.ExitCode -ne 0) {
     Stop-Smoke ('godot export exited with code ' + $exportProcess.ExitCode)
 }
 
-$exportErrors = @($exportText -split "`n" | Where-Object { $_ -match 'ERROR:' })
+# Godot 4.7.2 headless CLI teardown reads export/android/shutdown_adb_on_exit after savepack completes
+# without instantiating EditorSettings; ignore only that benign engine shutdown line.
+$benignExportError = 'EditorSettings not instantiated yet when getting setting "export/android/shutdown_adb_on_exit"'
+$exportErrors = @(
+    $exportText -split "`n" |
+    Where-Object { $_ -match 'ERROR:' -and $_ -notmatch [regex]::Escape($benignExportError) }
+)
 if ($exportErrors.Count -gt 0) {
     Stop-Smoke ('godot export log contains ' + $exportErrors.Count + ' ERROR line(s); first: ' + $exportErrors[0])
 }

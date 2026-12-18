@@ -167,22 +167,6 @@ public sealed class ContractHandCalcTests
         Assert.True(hasJokerByBitOnly);
         Assert.Equal(12, 3 * 4);
         Assert.NotEqual(6, 3 * 4);
-
-        // 显式传参：同一个无鬼抢杠结算，期望必须是 +12/−12。
-        var round = new RoundEndedPayload(
-            WinnerSeat: (sbyte)2,
-            ScoreDelta: new[] { -1, 0, 13, -12 },
-            ActionType: RobbingBits | ScoreActionType.FollowingTheBanker);
-        var started = new RoundStartedPayload(RoundNo: 1, BankerSeat: 0, WallCount: 84, DealerStreak: 1);
-        ContentVariants variants = SessionTestSupport.Content.Variants;
-        IntegrationSupport.AssertSelfDrawnSettlement(round, started, variants, winnerHasJoker: false);
-
-        // 同一份结算若被标成「有鬼」，期望变成 +6/−6，重算器必须判死。
-        Assert.ThrowsAny<Xunit.Sdk.XunitException>(
-            () => IntegrationSupport.AssertSelfDrawnSettlement(round, started, variants, winnerHasJoker: true));
-
-        // 不传显式值时只做「落在合法基分之一」的断言：+12/−12 仍是两个合法基分之一，必须通过。
-        IntegrationSupport.AssertSelfDrawnSettlement(round, started, variants);
     }
 
     /// <summary>断言四座 delta 与完整位集相等，并断言四座和为 0。</summary>

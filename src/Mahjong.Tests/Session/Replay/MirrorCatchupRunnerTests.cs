@@ -21,7 +21,7 @@ public sealed class MirrorCatchupRunnerTests
         var counter = new CountingPresentationSink();
         var detachable = new DetachablePresentationSink(counter, initiallyDetached: false);
         var channel = new MirrorSyncChannel(SyncStreamViewer.Panorama);
-        IsomorphicGameSession mirror = IsomorphicSessionFactory.CreateMirror(
+        GameSession mirror = LocalSessionFactory.CreateMirror(
             new SessionConfig(null, GameState.PlayerCount, source.TickRate),
             ReplayGoldenFixture.Content,
             ReplayGoldenFixture.Tables,
@@ -71,7 +71,7 @@ public sealed class MirrorCatchupRunnerTests
         var counter = new CountingPresentationSink();
         var detachable = new DetachablePresentationSink(counter, initiallyDetached: false);
         var channel = new MirrorSyncChannel(SyncStreamViewer.Panorama);
-        IsomorphicGameSession mirror = IsomorphicSessionFactory.CreateMirror(
+        GameSession mirror = LocalSessionFactory.CreateMirror(
             new SessionConfig(null, GameState.PlayerCount, source.TickRate, TurnTimeoutTicks: 1, ResponseTimeoutTicks: 1),
             ReplayGoldenFixture.Content,
             ReplayGoldenFixture.Tables,
@@ -97,7 +97,7 @@ public sealed class MirrorCatchupRunnerTests
     [Fact]
     public void Catchup_RejectsAuthoritySessionAndMismatchedChannel()
     {
-        IsomorphicGameSession authority = IsomorphicSessionFactory.CreateFourBots(
+        GameSession authority = LocalSessionFactory.CreateFourBots(
             ReplayGoldenFixture.Content,
             ReplayGoldenFixture.Tables,
             1UL);
@@ -107,7 +107,7 @@ public sealed class MirrorCatchupRunnerTests
         Assert.Throws<ArgumentException>(() => new MirrorCatchupRunner(authority, channel, sink));
 
         var otherChannel = new MirrorSyncChannel(SyncStreamViewer.Panorama);
-        IsomorphicGameSession mirror = IsomorphicSessionFactory.CreateMirror(
+        GameSession mirror = LocalSessionFactory.CreateMirror(
             new SessionConfig(null, GameState.PlayerCount, 10),
             ReplayGoldenFixture.Content,
             ReplayGoldenFixture.Tables,

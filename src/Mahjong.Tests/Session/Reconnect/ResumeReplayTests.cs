@@ -13,7 +13,7 @@ namespace Mahjong.Tests.Session.Reconnect;
 /// Resume 全量重放与尾部拼接（C3/C5）：
 /// 不二次 Welcome；严格按 <c>SeatControl(UiDetached)</c> → 从 <c>seq = 1</c> 全量历史 <c>SyncBatch</c>
 /// → <c>ResumeSeat</c> → <c>SeatControl(UiAttached)</c> → 实时帧（含 <c>SeatControl(SeatState=Online)</c>）定序，
-/// 无重叠、无跳号、零 <c>RequestOpened</c>。
+/// 无重叠、无跳号、纯 SyncBatch 追赶。
 /// </summary>
 [Collection("network-loopback")]
 public sealed class ResumeReplayTests

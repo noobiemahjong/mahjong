@@ -1,80 +1,254 @@
 using Mahjong.Core.Content;
 using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Rules;
-using Mahjong.Session.Replay;
+using Mahjong.Session.Sync;
 
 namespace Mahjong.Session;
 
 /// <summary>
-/// 单机/本地对局的组装根：把内容、查表、随机种子与可选录制器装配成 <see cref="GameSession"/>。
-/// 会话只接收鬼牌/判定器/随机源，查表加载与 WinChecker 构造留在这里；所有工厂都**不**调用 <see cref="GameSession.Start"/>。
+/// 同构会话的组装根：将内容目录、查表、随机种子、六流中枢与四座 <see cref="IPlayerProxy"/>
+/// 装配成未启动的 <see cref="GameSession"/>（权威或镜像）。
 /// </summary>
 public static class LocalSessionFactory
 {
-    /// <summary>按显式配置创建会话；不启动。</summary>
-    /// <param name="config">会话配置；合法性由 <see cref="GameSession"/> 构造校验。</param>
-    /// <param name="content">已加载的内容目录；只取鬼牌规则。</param>
-    /// <param name="tables">已加载的查表；用于构造 <see cref="WinChecker"/>。</param>
-    /// <param name="seed">随机种子；同一 seed 与同一输入序列得到同一对局。</param>
-    /// <param name="recorder">可选的回放录制器；null 表示不录制。</param>
-    /// <param name="replayId">回放 id；随录制器装配，写入 GameEnded 事件；不录制时忽略。</param>
-    /// <returns>未启动的会话；给定录制器时已在返回前装配。</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="config"/>、<paramref name="content"/> 或 <paramref name="tables"/> 为 null。</exception>
-    /// <exception cref="InvalidOperationException">给定录制器且装配失败（会话已启动或已装配过）。</exception>
+    /// <summary>
+    /// 按显式配置创建权威会话（<see cref="CreateAuthority"/> 的简写入口）；不调用 <see cref="GameSession.Start"/>。
+    /// </summary>
     public static GameSession Create(
         SessionConfig config,
         ContentCatalog content,
         TableCatalog tables,
         ulong seed,
-        ReplayRecorder? recorder = null,
-        string replayId = "")
+        IReadOnlyList<IPlayerProxy>? proxies = null,
+        IPresentationSink? presentation = null,
+        string replayId = "",
+        IDecisionTraceRecorder? traceRecorder = null,
+        ISyncRecorder? recorder = null) =>
+        CreateAuthority(config, content, tables, seed, proxies, presentation, replayId, traceRecorder, recorder);
+
+    /// <summary>
+    /// 创建同构权威会话；不调用 <see cref="GameSession.Start"/>。
+    /// 若未提供 <paramref name="proxies"/>，按 <paramref name="config"/> 自动为真人座装配
+    /// <see cref="LocalUiPlayerProxy"/>、为 Bot 座装配 <see cref="BotPlayerProxy"/>。
+    /// </summary>
+    public static GameSession CreateAuthority(
+        SessionConfig config,
+        ContentCatalog content,
+        TableCatalog tables,
+        ulong seed,
+        IReadOnlyList<IPlayerProxy>? proxies = null,
+        IPresentationSink? presentation = null,
+        string replayId = "",
+        IDecisionTraceRecorder? traceRecorder = null,
+        ISyncRecorder? recorder = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(tables);
 
-        GameSession session = new(config, content, new WinChecker(tables), new Pcg32(seed));
-        if (recorder is not null)
-        {
-            session.AttachRecorder(recorder, replayId);
-        }
+        var wins = new WinChecker(tables);
+        var rng = new Pcg32(seed);
+        var hub = new SyncStreamHub();
+        var channel = new AuthoritySyncChannel(hub);
 
+        GameSession? session = null;
+        IReadOnlyList<IPlayerProxy> resolvedProxies = proxies
+            ?? BuildDefaultProxies(config, content, wins, () => session is null ? 0 : session.CurrentStepTick);
+
+        session = new GameSession(
+            config,
+            content,
+            wins,
+            rng,
+            channel,
+            resolvedProxies,
+            presentation,
+            hub,
+            replayId,
+            traceRecorder,
+            recorder);
         return session;
     }
 
-    /// <summary>创建单人对局：0 号座位真人、1–3 号 Bot；不启动。</summary>
-    /// <param name="content">已加载的内容目录。</param>
-    /// <param name="tables">已加载的查表。</param>
-    /// <param name="seed">随机种子。</param>
-    /// <param name="tickRate">每秒逻辑 tick 数，至少 1。</param>
-    /// <param name="recorder">可选的回放录制器；null 表示不录制。</param>
-    /// <param name="replayId">回放 id；随录制器装配。</param>
-    /// <returns>未启动的会话；给定录制器时已在返回前装配。</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="content"/> 或 <paramref name="tables"/> 为 null。</exception>
+    /// <summary>
+    /// 创建同构镜像会话（不持有随机源，不启动）：按 <paramref name="channel"/> 视角装配四座代理
+    /// （座位视角为本座装配 <see cref="LocalUiPlayerProxy"/>、他座装配 <see cref="SpectatorNullProxy"/>；
+    /// 观战与全景视角四座全为 <see cref="SpectatorNullProxy"/>）。
+    /// </summary>
+    public static GameSession CreateMirror(
+        SessionConfig config,
+        ContentCatalog content,
+        TableCatalog tables,
+        IMirrorSyncChannel channel,
+        IReadOnlyList<IPlayerProxy>? proxies = null,
+        IPresentationSink? presentation = null,
+        string replayId = "",
+        IDecisionTraceRecorder? traceRecorder = null)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(tables);
+        ArgumentNullException.ThrowIfNull(channel);
+
+        var wins = new WinChecker(tables);
+        IReadOnlyList<IPlayerProxy> resolvedProxies = proxies
+            ?? BuildMirrorProxies(channel.Viewer, content, wins);
+
+        return new GameSession(
+            config,
+            content,
+            wins,
+            rng: null,
+            channel,
+            resolvedProxies,
+            presentation,
+            streamHub: null,
+            replayId,
+            traceRecorder);
+    }
+
+    /// <summary>创建单人同构权威会话（0 座真人，1–3 座 Bot）；不启动。</summary>
     public static GameSession CreateSinglePlayer(
         ContentCatalog content,
         TableCatalog tables,
         ulong seed,
         int tickRate = 10,
-        ReplayRecorder? recorder = null,
-        string replayId = "") =>
-        Create(new SessionConfig(0, 3, tickRate), content, tables, seed, recorder, replayId);
+        IPlayerProxy? humanProxy = null,
+        IPresentationSink? presentation = null,
+        string replayId = "",
+        IDecisionTraceRecorder? traceRecorder = null,
+        ISyncRecorder? recorder = null)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(tables);
 
-    /// <summary>创建四 Bot 对局：无真人座位；不启动。</summary>
-    /// <param name="content">已加载的内容目录。</param>
-    /// <param name="tables">已加载的查表。</param>
-    /// <param name="seed">随机种子。</param>
-    /// <param name="tickRate">每秒逻辑 tick 数，至少 1。</param>
-    /// <param name="recorder">可选的回放录制器；null 表示不录制。</param>
-    /// <param name="replayId">回放 id；随录制器装配。</param>
-    /// <returns>未启动的会话；给定录制器时已在返回前装配。</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="content"/> 或 <paramref name="tables"/> 为 null。</exception>
+        SessionConfig config = new(HumanSeat: 0, BotCount: 3, TickRate: tickRate);
+        if (humanProxy is null)
+        {
+            return CreateAuthority(config, content, tables, seed, proxies: null, presentation, replayId, traceRecorder, recorder);
+        }
+
+        if (humanProxy.Seat != 0)
+        {
+            throw new ArgumentException("单人模式的真人代理必须绑定 0 号座位。", nameof(humanProxy));
+        }
+
+        var wins = new WinChecker(tables);
+        TileType joker = ResolveJoker(content);
+        var verifier = new CardAndSkillVerifier(wins, joker);
+        var rng = new Pcg32(seed);
+        var hub = new SyncStreamHub();
+        var channel = new AuthoritySyncChannel(hub);
+
+        GameSession? session = null;
+        Func<long> tickProvider = () => session is null ? 0 : session.CurrentStepTick;
+        IPlayerProxy[] proxies =
+        [
+            humanProxy,
+            new BotPlayerProxy(1, wins, verifier, tickRate, tickProvider, joker),
+            new BotPlayerProxy(2, wins, verifier, tickRate, tickProvider, joker),
+            new BotPlayerProxy(3, wins, verifier, tickRate, tickProvider, joker),
+        ];
+
+        session = new GameSession(
+            config,
+            content,
+            wins,
+            rng,
+            channel,
+            proxies,
+            presentation,
+            hub,
+            replayId,
+            traceRecorder,
+            recorder);
+        return session;
+    }
+
+    /// <summary>创建四 Bot 同构权威会话；不启动。</summary>
     public static GameSession CreateFourBots(
         ContentCatalog content,
         TableCatalog tables,
         ulong seed,
         int tickRate = 10,
-        ReplayRecorder? recorder = null,
-        string replayId = "") =>
-        Create(new SessionConfig(null, 4, tickRate), content, tables, seed, recorder, replayId);
+        IPresentationSink? presentation = null,
+        string replayId = "",
+        IDecisionTraceRecorder? traceRecorder = null,
+        ISyncRecorder? recorder = null) =>
+        CreateAuthority(
+            new SessionConfig(HumanSeat: null, BotCount: 4, TickRate: tickRate),
+            content,
+            tables,
+            seed,
+            proxies: null,
+            presentation,
+            replayId,
+            traceRecorder,
+            recorder);
+
+    private static IPlayerProxy[] BuildMirrorProxies(
+        SyncStreamViewer viewer,
+        ContentCatalog content,
+        IWinChecker wins)
+    {
+        TileType joker = ResolveJoker(content);
+        IPlayerProxy[] proxies = new IPlayerProxy[GameState.PlayerCount];
+        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            proxies[seat] = viewer.Kind == SyncStreamViewerKind.Seat && viewer.Seat == seat
+                ? new LocalUiPlayerProxy(seat, wins, joker)
+                : new SpectatorNullProxy(seat);
+        }
+
+        return proxies;
+    }
+
+    private static IPlayerProxy[] BuildDefaultProxies(
+        SessionConfig config,
+        ContentCatalog content,
+        IWinChecker wins,
+        Func<long> tickProvider)
+    {
+        TileType joker = ResolveJoker(content);
+        var verifier = new CardAndSkillVerifier(wins, joker);
+        bool[] humanSeats = ResolveHumanSeats(config);
+        IPlayerProxy[] proxies = new IPlayerProxy[GameState.PlayerCount];
+        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            proxies[seat] = humanSeats[seat]
+                ? new LocalUiPlayerProxy(seat, wins, joker)
+                : new BotPlayerProxy(seat, wins, verifier, config.TickRate, tickProvider, joker);
+        }
+
+        return proxies;
+    }
+
+    private static bool[] ResolveHumanSeats(SessionConfig config)
+    {
+        bool[] humanSeats = new bool[GameState.PlayerCount];
+        if (config.HumanSeats is null)
+        {
+            if (config.HumanSeat is byte single && single < GameState.PlayerCount)
+            {
+                humanSeats[single] = true;
+            }
+
+            return humanSeats;
+        }
+
+        foreach (byte seat in config.HumanSeats)
+        {
+            if (seat < GameState.PlayerCount)
+            {
+                humanSeats[seat] = true;
+            }
+        }
+
+        return humanSeats;
+    }
+
+    private static TileType ResolveJoker(ContentCatalog content) =>
+        content.Joker.Mode == JokerMode.FixedType && content.Joker.Type.HasValue
+            ? content.Joker.Type.GetValueOrDefault()
+            : default;
 }

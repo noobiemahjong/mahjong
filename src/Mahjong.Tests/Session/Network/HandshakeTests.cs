@@ -506,13 +506,13 @@ internal static class LoopbackClientExtensions
 internal sealed class TestSessionHostFactory : ISessionHostFactory
 {
     private readonly List<SessionConfig> _configs = [];
-    private readonly List<IsomorphicGameSession> _sessions = [];
+    private readonly List<GameSession> _sessions = [];
 
     internal IReadOnlyList<SessionConfig> Configs => _configs;
 
-    internal IReadOnlyList<IsomorphicGameSession> Sessions => _sessions;
+    internal IReadOnlyList<GameSession> Sessions => _sessions;
 
-    public IsomorphicGameSession Create(
+    public GameSession Create(
         SessionConfig config,
         ContentCatalog content,
         TableCatalog tables,
@@ -520,7 +520,7 @@ internal sealed class TestSessionHostFactory : ISessionHostFactory
         Mahjong.Session.Sync.ISyncRecorder? recorder,
         string replayId)
     {
-        IsomorphicGameSession session = NetworkSessionFactory.Create(config, content, tables, seed, recorder, replayId);
+        GameSession session = NetworkSessionFactory.Create(config, content, tables, seed, recorder, replayId);
         _configs.Add(config);
         _sessions.Add(session);
         return session;

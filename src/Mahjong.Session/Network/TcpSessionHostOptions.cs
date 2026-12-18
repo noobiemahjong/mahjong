@@ -28,8 +28,8 @@ public sealed record TcpSessionHostOptions(
     int HandshakeTimeoutSeconds = 5);
 
 /// <summary>
-/// 同构权威会话工厂：宿主只经它创建未启动的 <see cref="IsomorphicGameSession"/>，
-/// 不自行装配内容、查表与随机源；工厂不调用 <see cref="IsomorphicGameSession.Start"/>。
+/// 同构权威会话工厂：宿主只经它创建未启动的 <see cref="GameSession"/>，
+/// 不自行装配内容、查表与随机源；工厂不调用 <see cref="GameSession.Start"/>。
 /// </summary>
 public interface ISessionHostFactory
 {
@@ -41,7 +41,7 @@ public interface ISessionHostFactory
     /// <param name="recorder">可选全景同步流录制器；null 表示不录制。</param>
     /// <param name="replayId">回放 id；随录制器装配。</param>
     /// <returns>未启动的同构权威会话。</returns>
-    IsomorphicGameSession Create(
+    GameSession Create(
         SessionConfig config,
         ContentCatalog content,
         TableCatalog tables,
@@ -52,12 +52,12 @@ public interface ISessionHostFactory
 
 /// <summary>
 /// 联机权威会话默认装配根：为真人座装配 <see cref="RemotePlayerProxy"/>、为 Bot 座装配 <see cref="BotPlayerProxy"/>，
-/// 返回未启动的 <see cref="IsomorphicGameSession"/>。
+/// 返回未启动的 <see cref="GameSession"/>。
 /// </summary>
 public static class NetworkSessionFactory
 {
     /// <summary>创建未启动的联机同构权威会话。</summary>
-    public static IsomorphicGameSession Create(
+    public static GameSession Create(
         SessionConfig config,
         ContentCatalog content,
         TableCatalog tables,
@@ -79,7 +79,7 @@ public static class NetworkSessionFactory
         var channel = new AuthoritySyncChannel(hub);
 
         bool[] humanSeats = ResolveHumanSeats(config);
-        IsomorphicGameSession? session = null;
+        GameSession? session = null;
         Func<long> tickProvider = () => session is null ? 0 : session.CurrentStepTick;
 
         IPlayerProxy[] proxies = new IPlayerProxy[GameState.PlayerCount];
@@ -90,7 +90,7 @@ public static class NetworkSessionFactory
                 : new BotPlayerProxy(seat, wins, verifier, config.TickRate, tickProvider, joker);
         }
 
-        session = new IsomorphicGameSession(
+        session = new GameSession(
             config,
             content,
             wins,

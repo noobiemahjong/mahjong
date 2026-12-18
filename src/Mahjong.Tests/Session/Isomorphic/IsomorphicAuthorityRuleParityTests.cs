@@ -36,9 +36,9 @@ public sealed class IsomorphicAuthorityRuleParityTests
     {
         var sinkA = new RecordingPresentationSink();
         var sinkB = new RecordingPresentationSink();
-        IsomorphicGameSession sessionA = IsomorphicSessionFactory.CreateFourBots(
+        GameSession sessionA = LocalSessionFactory.CreateFourBots(
             SessionTestSupport.Content, _fixture.Catalog, seed, presentation: sinkA);
-        IsomorphicGameSession sessionB = IsomorphicSessionFactory.CreateFourBots(
+        GameSession sessionB = LocalSessionFactory.CreateFourBots(
             SessionTestSupport.Content, _fixture.Catalog, seed, presentation: sinkB);
 
         RunToGameOver(sessionA);
@@ -94,7 +94,7 @@ public sealed class IsomorphicAuthorityRuleParityTests
     [Fact]
     public void C2_DiscardWithNoResponseCandidates_EmitsPassAnswerInSameTickWithZeroExtraDelay()
     {
-        IsomorphicGameSession session = IsomorphicSessionFactory.CreateFourBots(
+        GameSession session = LocalSessionFactory.CreateFourBots(
             SessionTestSupport.Content, _fixture.Catalog, seed: 7);
         RunToGameOver(session);
 
@@ -224,58 +224,6 @@ public sealed class IsomorphicAuthorityRuleParityTests
         Assert.Equal(MeldKind.KongSupplement, bankerState.Melds[1].Kind);
         Assert.Equal((ushort)2, bankerState.Melds[1].Tiles[0].Type.Id);
         Assert.Equal(4, bankerState.Melds[1].Tiles.Count);
-    }
-
-    // ------------------------------------------------------------------ C4: 与旧 GameSession 100% 逐局对拍
-
-    [Theory]
-    [InlineData(7UL)]
-    [InlineData(20UL)]
-    [InlineData(77UL)]
-    public void C4_TwoStepBridge_SameScriptedPolicy_MatchesLegacyGameSession100PercentAcrossAll8Rounds(ulong seed)
-    {
-        // 旧 GameSession（4 座全走脚本化真人策略：能胡就胡、能碰就碰、能杠就杠，否则打第一张合法牌）
-        var allHumans = new HashSet<byte> { 0, 1, 2, 3 };
-        var config = new SessionConfig(HumanSeat: null, BotCount: 0, TickRate: 10, HumanSeats: allHumans);
-        GameSession legacy = LocalSessionFactory.Create(config, SessionTestSupport.Content, _fixture.Catalog, seed);
-        var legacyDriver = new IntegrationDriver(
-            legacy,
-            SessionTestSupport.CreateVerifier(_fixture.Catalog),
-            viewerSeat: IntegrationSupport.FullViewSeat,
-            humanSeat: null,
-            policy: LegacyAggressivePolicy);
-        legacyDriver.Start();
-        Assert.True(legacyDriver.RunToGameOver());
-
-        // 新 IsomorphicGameSession（4 座挂 IsomorphicProxyTestAdapter，复用完全相同的旧策略）
-        IsomorphicHarness iso = CreateAdapterHarness(seed, config);
-        iso.SetAllPolicies(request => IsoAggressivePolicy(iso.Session, request));
-        Assert.True(iso.RunToGameOver());
-
-        // 逐局比对：局数、庄家、赢家、ActionType、ScoreDelta、TotalScores 与最终局面哈希 100% 一致！
-        RoundEndedPayload[] legacyRounds = legacyDriver.Events
-            .Where(e => e.Kind == SessionEventKind.RoundEnded)
-            .Select(SessionEventPayloadReader.ReadRoundEnded)
-            .ToArray();
-        RoundStartedPayload[] legacyStarts = legacyDriver.Events
-            .Where(e => e.Kind == SessionEventKind.RoundStarted)
-            .Select(SessionEventPayloadReader.ReadRoundStarted)
-            .ToArray();
-
-        Assert.Equal(8, legacyRounds.Length);
-        Assert.Equal(8, iso.Session.RoundResults.Count);
-
-        for (int index = 0; index < 8; index++)
-        {
-            RoundResult actual = iso.Session.RoundResults[index];
-            Assert.Equal(legacyStarts[index].BankerSeat, actual.BankerSeat);
-            sbyte actualWinner = actual.IsDraw ? (sbyte)-1 : (sbyte)actual.WinnerSeat;
-            Assert.Equal(legacyRounds[index].WinnerSeat, actualWinner);
-            Assert.Equal(legacyRounds[index].ActionType, actual.ActionType);
-            Assert.Equal(legacyRounds[index].ScoreDelta, actual.ScoreDelta.Select(s => (int)s).ToArray());
-        }
-
-        Assert.Equal(StateHash.Compute(legacy.State), StateHash.Compute(iso.Session.State));
     }
 
     [Fact]
@@ -769,7 +717,7 @@ public sealed class IsomorphicAuthorityRuleParityTests
         using var temp = new TempContentDirectory();
         ContentCatalog disabledContent = ContentCatalog.Load(temp.Root);
 
-        IsomorphicGameSession session = IsomorphicSessionFactory.CreateFourBots(
+        GameSession session = LocalSessionFactory.CreateFourBots(
             disabledContent, _fixture.Catalog, seed: 7);
         RunToGameOver(session);
 
@@ -822,7 +770,7 @@ public sealed class IsomorphicAuthorityRuleParityTests
         return new IsomorphicHarness(resolvedConfig, SessionTestSupport.Content, _fixture.Catalog, seed, presentation);
     }
 
-    private static void RunToGameOver(IsomorphicGameSession session, int maxSteps = 200_000)
+    private static void RunToGameOver(GameSession session, int maxSteps = 200_000)
     {
         session.Start();
         for (int step = 0; step < maxSteps && !session.IsGameOver; step++)
@@ -833,94 +781,7 @@ public sealed class IsomorphicAuthorityRuleParityTests
         Assert.True(session.IsGameOver, $"会话在 {maxSteps} 步内未结束。");
     }
 
-    private static SubmitResult? LegacyAggressivePolicy(IntegrationDriver driver, RequestOpenedPayload request)
-    {
-        GameSession session = driver.Session;
-        PlayerState player = session.State.Players[request.Seat];
-        CardAndSkillVerifier verifier = driver.Verifier;
-
-        if (request.Kind == RequestKind.Win)
-        {
-            bool canWin = verifier.Verify(session.State, player, SkillId.SelfDrawnWith7Pairs, null, null)
-                || verifier.Verify(session.State, player, SkillId.SelfDrawn, null, null);
-            return session.Submit(SessionTestSupport.Command(
-                request.Seat, canWin ? CommandVerb.Win : CommandVerb.Pass, request.RequestId));
-        }
-
-        if (request.Kind == RequestKind.Pong)
-        {
-            Tile? lastDiscard = FindLastDiscardTile(session);
-            if (lastDiscard is Tile target)
-            {
-                if (verifier.Verify(session.State, player, SkillId.Kong, null, target))
-                {
-                    return session.Submit(SessionTestSupport.Command(request.Seat, CommandVerb.Kong, request.RequestId));
-                }
-
-                if (verifier.Verify(session.State, player, SkillId.Pong, null, target))
-                {
-                    return session.Submit(SessionTestSupport.Command(request.Seat, CommandVerb.Pong, request.RequestId));
-                }
-            }
-
-            return session.Submit(SessionTestSupport.Command(request.Seat, CommandVerb.Pass, request.RequestId));
-        }
-
-        if (request.Kind == RequestKind.RobbingKong)
-        {
-            return session.Submit(SessionTestSupport.Command(request.Seat, CommandVerb.Win, request.RequestId));
-        }
-
-        int slot = SessionTestSupport.FirstLegalDiscardSlot(session, verifier, request.Seat);
-        return session.Submit(SessionTestSupport.Command(request.Seat, CommandVerb.Discard, request.RequestId, slot));
-    }
-
-    private static Tile? FindLastDiscardTile(GameSession session)
-    {
-        TileZone discards = session.State.Players[session.State.CurrentSeat].Discards;
-        return discards.Count > 0 ? discards[discards.Count - 1] : null;
-    }
-
-    private static GameCommand? IsoAggressivePolicy(IsomorphicGameSession session, LegacyRequestView request)
-    {
-        PlayerState player = session.State.Players[request.Seat];
-        ICardAndSkillVerifier verifier = session.Verifier;
-
-        if (request.Kind == RequestKind.Win)
-        {
-            bool canWin = verifier.Verify(session.State, player, SkillId.SelfDrawnWith7Pairs, null, null)
-                || verifier.Verify(session.State, player, SkillId.SelfDrawn, null, null);
-            return new GameCommand(0, 0, request.Seat, canWin ? CommandVerb.Win : CommandVerb.Pass, 0, 0, request.DecisionId);
-        }
-
-        if (request.Kind == RequestKind.Pong)
-        {
-            if (request.TargetTile is Tile target)
-            {
-                if (verifier.Verify(session.State, player, SkillId.Kong, null, target))
-                {
-                    return new GameCommand(0, 0, request.Seat, CommandVerb.Kong, 0, 0, request.DecisionId);
-                }
-
-                if (verifier.Verify(session.State, player, SkillId.Pong, null, target))
-                {
-                    return new GameCommand(0, 0, request.Seat, CommandVerb.Pong, 0, 0, request.DecisionId);
-                }
-            }
-
-            return new GameCommand(0, 0, request.Seat, CommandVerb.Pass, 0, 0, request.DecisionId);
-        }
-
-        if (request.Kind == RequestKind.RobbingKong)
-        {
-            return new GameCommand(0, 0, request.Seat, CommandVerb.Win, 0, 0, request.DecisionId);
-        }
-
-        int slot = FirstLegalDiscardSlot(session, request.Seat);
-        return new GameCommand(0, 0, request.Seat, CommandVerb.Discard, slot, 0, request.DecisionId);
-    }
-
-    private static GameCommand DefaultLegalDiscardOrPass(IsomorphicGameSession session, LegacyRequestView request)
+    private static GameCommand DefaultLegalDiscardOrPass(GameSession session, LegacyRequestView request)
     {
         if (request.Kind is RequestKind.Pong or RequestKind.RobbingKong or RequestKind.Win)
         {
@@ -931,7 +792,7 @@ public sealed class IsomorphicAuthorityRuleParityTests
         return new GameCommand(0, 0, request.Seat, CommandVerb.Discard, slot, 0, request.DecisionId);
     }
 
-    private static int FirstLegalDiscardSlot(IsomorphicGameSession session, byte seat)
+    private static int FirstLegalDiscardSlot(GameSession session, byte seat)
     {
         PlayerState player = session.State.Players[seat];
         for (int slot = 0; slot < player.Hand.Count; slot++)
@@ -1195,7 +1056,7 @@ public sealed class IsomorphicAuthorityRuleParityTests
             ulong seed,
             IPresentationSink? presentation = null)
         {
-            IsomorphicGameSession? session = null;
+            GameSession? session = null;
             for (byte seat = 0; seat < GameState.PlayerCount; seat++)
             {
                 _adapters[seat] = new IsomorphicProxyTestAdapter(
@@ -1204,13 +1065,13 @@ public sealed class IsomorphicAuthorityRuleParityTests
                     submitDelayTicks: 1);
             }
 
-            session = IsomorphicSessionFactory.CreateAuthority(
+            session = LocalSessionFactory.CreateAuthority(
                 config, content, tables, seed, _adapters, presentation);
             Session = session;
             Session.Start();
         }
 
-        public IsomorphicGameSession Session { get; }
+        public GameSession Session { get; }
 
         public byte Banker => Session.State.CurrentSeat;
 

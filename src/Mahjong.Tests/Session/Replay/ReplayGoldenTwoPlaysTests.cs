@@ -40,7 +40,7 @@ public sealed class ReplayGoldenTwoPlaysTests
     {
         var channel = new MirrorSyncChannel(SyncStreamViewer.Panorama);
         var sink = new DetachablePresentationSink(NullPresentationSink.Instance);
-        IsomorphicGameSession mirror = IsomorphicSessionFactory.CreateMirror(
+        GameSession mirror = LocalSessionFactory.CreateMirror(
             new SessionConfig(null, GameState.PlayerCount, tickRate),
             ReplayGoldenFixture.Content,
             ReplayGoldenFixture.Tables,

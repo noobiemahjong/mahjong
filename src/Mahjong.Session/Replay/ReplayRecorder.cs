@@ -1,5 +1,4 @@
 using Mahjong.Core.Rules;
-using Mahjong.Session.Stream;
 using Mahjong.Session.Sync;
 
 namespace Mahjong.Session.Replay;
@@ -8,9 +7,8 @@ namespace Mahjong.Session.Replay;
 /// 同构回放录制器：实现 <see cref="ISyncRecorder"/> 挂接 <see cref="SyncStreamHub"/> 全景流（255），
 /// 跳过 <see cref="SeatControlKind.UiAttachMode"/> 控制帧、保留托管 <see cref="SeatControlKind.SeatState"/> 变更，
 /// 并将写入与收尾异常收敛为一次失败收尾，绝不中断对局。
-/// 同时保留旧 <see cref="ISessionRecorder"/> 过渡签名供冻结中的 <c>LocalSessionFactory</c> 编译通过（T-7 清理）。
 /// </summary>
-public sealed class ReplayRecorder : ISyncRecorder, ISessionRecorder, IDisposable
+public sealed class ReplayRecorder : ISyncRecorder, IDisposable
 {
     private readonly ReplayWriter _writer;
     private bool _completed;
@@ -78,11 +76,6 @@ public sealed class ReplayRecorder : ISyncRecorder, ISessionRecorder, IDisposabl
         ArgumentNullException.ThrowIfNull(reason);
         _failed = true;
         AbortQuietly(reason);
-    }
-
-    /// <summary>旧事件流过渡接口（T-7 移除）：v2 录制器仅接收同构 <see cref="ISyncRecorder"/>。</summary>
-    void ISessionRecorder.Write(StreamFrame frame)
-    {
     }
 
     /// <summary>释放录制器与底层写入器；未收尾时由写入器按失败收尾。</summary>

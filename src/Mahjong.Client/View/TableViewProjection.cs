@@ -142,48 +142,6 @@ internal static class TableViewProjection
             tenpaiInRound);
     }
 
-    /// <summary>从同构会话 <see cref="IsomorphicGameSession"/> 直接投影牌桌快照。</summary>
-    public static TableViewState Project(
-        IsomorphicGameSession session,
-        ContentCatalog content,
-        byte viewerSeat,
-        ushort? selectedTileId,
-        string statusLine,
-        IReadOnlyList<CommandVerb> enabledActions,
-        IReadOnlyList<ushort>? avatarIds = null,
-        IReadOnlyList<string>? playerNames = null,
-        IReadOnlyList<TileView>? horseTiles = null,
-        ushort? lastDiscardTileId = null,
-        int countdownSeconds = -1,
-        string? spectatorModeLabel = null,
-        IReadOnlyList<IReadOnlyList<TileView>>? revealedBySeat = null,
-        IReadOnlyList<ushort?>? lastDrawnBySeat = null,
-        IReadOnlyList<bool>? hasDrawnBySeat = null,
-        TenpaiHintBuilder? tenpaiBuilder = null,
-        bool tenpaiInRound = true)
-    {
-        ArgumentNullException.ThrowIfNull(session);
-        return Project(
-            session.State,
-            session.GetSeatState,
-            content,
-            viewerSeat,
-            selectedTileId,
-            statusLine,
-            enabledActions,
-            avatarIds,
-            playerNames,
-            horseTiles,
-            lastDiscardTileId,
-            countdownSeconds,
-            spectatorModeLabel,
-            revealedBySeat,
-            lastDrawnBySeat,
-            hasDrawnBySeat,
-            tenpaiBuilder,
-            tenpaiInRound);
-    }
-
     /// <summary>
     /// 从统一 <see cref="GameState"/> 投影牌桌快照（单机、镜像、观战与全景回放共用）。
     /// <paramref name="viewerSeat"/> 为 255（全景）时若某座手牌含已揭示真牌，则自动投影至 <see cref="PlayerView.HandTiles"/>。

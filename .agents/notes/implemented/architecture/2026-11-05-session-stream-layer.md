@@ -1,6 +1,6 @@
 # Agent Note: SessionStream 流层落 Mahjong.Session
 
-Status: implemented — 流层落在 `Mahjong.Session.Stream`，`SessionEventBuffer` 改为源序列 + 按流懒编码，`GameSession` 暴露 `Streams`/`ReplayId`/`AttachRecorder`。
+Status: implemented — 流层落在 `Mahjong.Session.Stream`，`SessionEventBuffer` 改为源序列 + 按流懒编码，`GameSession` 暴露 `Streams`/`ReplayId`/`AttachRecorder`。（已被 [2026-12-01-sgs-isomorphic-flow-refactor.md](2026-12-01-sgs-isomorphic-flow-refactor.md) 替代：旧 15 事件流已由 `Mahjong.Session.Sync` 四类原语与 `SyncStreamHub` 取代）
 
 ## Problem
 

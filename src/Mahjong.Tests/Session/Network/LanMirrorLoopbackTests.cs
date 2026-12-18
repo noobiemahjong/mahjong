@@ -58,7 +58,7 @@ public sealed class LanMirrorLoopbackTests
 
         var seat0Channel = new MirrorSyncChannel(SyncStreamViewer.ForSeat(0));
         var seat0Sink = new CountingPresentationSink();
-        var seat0Mirror = IsomorphicSessionFactory.CreateMirror(
+        var seat0Mirror = LocalSessionFactory.CreateMirror(
             template,
             SessionTestSupport.Content,
             _tables.Catalog,
@@ -67,7 +67,7 @@ public sealed class LanMirrorLoopbackTests
         seat0Mirror.Start();
 
         var specChannel = new MirrorSyncChannel(SyncStreamViewer.Spectator);
-        var specMirror = IsomorphicSessionFactory.CreateMirror(
+        var specMirror = LocalSessionFactory.CreateMirror(
             template,
             SessionTestSupport.Content,
             _tables.Catalog,
@@ -146,7 +146,7 @@ public sealed class LanMirrorLoopbackTests
 
         await Task.WhenAll(seat0Pump, specPump);
 
-        IsomorphicGameSession authority = host.ActiveSession!;
+        GameSession authority = host.ActiveSession!;
         Assert.True(authority.IsGameOver, "权威会话应完成全部 8 局。");
         Assert.True(seat0Mirror.IsGameOver, "0 号座镜像应同步完成全部 8 局。");
         Assert.True(specMirror.IsGameOver, "身份盲观战镜像应同步完成全部 8 局。");
@@ -215,7 +215,7 @@ public sealed class LanMirrorLoopbackTests
         var mirrorChannel = new MirrorSyncChannel(SyncStreamViewer.ForSeat(0));
         var innerSink = new CountingPresentationSink();
         var detachableSink = new DetachablePresentationSink(innerSink, initiallyDetached: false);
-        var mirror = IsomorphicSessionFactory.CreateMirror(
+        var mirror = LocalSessionFactory.CreateMirror(
             template,
             SessionTestSupport.Content,
             _tables.Catalog,
@@ -324,7 +324,7 @@ public sealed class LanMirrorLoopbackTests
         return lastSeq;
     }
 
-    private static void StepMirrorUntilIdle(IsomorphicGameSession mirror, MirrorSyncChannel channel)
+    private static void StepMirrorUntilIdle(GameSession mirror, MirrorSyncChannel channel)
     {
         for (int step = 0; step < 512; step++)
         {

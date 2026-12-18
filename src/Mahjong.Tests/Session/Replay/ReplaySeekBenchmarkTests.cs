@@ -75,7 +75,7 @@ public sealed class ReplaySeekBenchmarkTests
         IReadOnlyList<ReplayFrame> prefix = source.SeekToFrame(targetFrame);
         var channel = new MirrorSyncChannel(SyncStreamViewer.Panorama);
         var sink = new DetachablePresentationSink(NullPresentationSink.Instance);
-        IsomorphicGameSession mirror = IsomorphicSessionFactory.CreateMirror(
+        GameSession mirror = LocalSessionFactory.CreateMirror(
             new SessionConfig(null, GameState.PlayerCount, source.TickRate),
             ReplayGoldenFixture.Content,
             ReplayGoldenFixture.Tables,

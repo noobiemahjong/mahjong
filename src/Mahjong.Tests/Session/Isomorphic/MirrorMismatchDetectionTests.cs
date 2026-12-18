@@ -27,7 +27,7 @@ public sealed class MirrorMismatchDetectionTests
         Assert.True(records.Count > 20);
 
         var channel = new MirrorSyncChannel(SyncStreamViewer.ForSeat(0));
-        IsomorphicGameSession mirror = CreateMirror(channel);
+        GameSession mirror = CreateMirror(channel);
         mirror.Start();
 
         // 正常入队前 5 条，然后跳过第 6 条直接入队第 7 条 → 立即抛 SyncStreamMismatchException
@@ -62,7 +62,7 @@ public sealed class MirrorMismatchDetectionTests
         Assert.True(answerIndex >= 0);
 
         var channel = new MirrorSyncChannel(SyncStreamViewer.Panorama);
-        IsomorphicGameSession mirror = CreateMirror(channel);
+        GameSession mirror = CreateMirror(channel);
         mirror.Start();
 
         for (int i = 0; i < answerIndex; i++)
@@ -99,7 +99,7 @@ public sealed class MirrorMismatchDetectionTests
         Assert.True(answerIndex >= 0);
 
         var channel = new MirrorSyncChannel(SyncStreamViewer.Spectator);
-        IsomorphicGameSession mirror = CreateMirror(channel);
+        GameSession mirror = CreateMirror(channel);
         mirror.Start();
 
         for (int i = 0; i < answerIndex; i++)
@@ -133,7 +133,7 @@ public sealed class MirrorMismatchDetectionTests
         Assert.True(revealIndex >= 0);
 
         var channel = new MirrorSyncChannel(SyncStreamViewer.ForSeat(0));
-        IsomorphicGameSession mirror = CreateMirror(channel);
+        GameSession mirror = CreateMirror(channel);
         mirror.Start();
 
         for (int i = 0; i < revealIndex; i++)
@@ -152,7 +152,7 @@ public sealed class MirrorMismatchDetectionTests
 
     private IReadOnlyList<SyncRecord> RecordAuthorityStream(ulong seed, SyncStreamViewer viewer)
     {
-        IsomorphicGameSession authority = IsomorphicSessionFactory.CreateFourBots(
+        GameSession authority = LocalSessionFactory.CreateFourBots(
             SessionTestSupport.Content, _fixture.Catalog, seed);
         authority.Start();
         long tick = 0;
@@ -170,8 +170,8 @@ public sealed class MirrorMismatchDetectionTests
         return stream.GetRecordsFrom(1);
     }
 
-    private IsomorphicGameSession CreateMirror(MirrorSyncChannel channel) =>
-        IsomorphicSessionFactory.CreateMirror(
+    private GameSession CreateMirror(MirrorSyncChannel channel) =>
+        LocalSessionFactory.CreateMirror(
             new SessionConfig(HumanSeat: null, BotCount: 4, TickRate: 10),
             SessionTestSupport.Content,
             _fixture.Catalog,

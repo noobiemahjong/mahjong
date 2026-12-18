@@ -47,7 +47,7 @@
 
 D1–D25 的推论：
 
-- D25 决定了客户端与服务端同步走到同一 `DecisionId` 决策点，不再存在 `RequestOpen`/`RequestClosed` 与客户端事件记账本 `EventViewCore`；牌面身份唯一由 `CardReveal` 承载，牌墙不下发未摸牌序；规格见 [M2.6 同构架构重构](milestones/M2.6-同构架构重构.md) 与 [提案 Note](../.agents/notes/proposed/architecture/2026-12-01-sgs-isomorphic-flow-refactor.md)。
+- D25 决定了客户端与服务端同步走到同一 `DecisionId` 决策点，不再存在 `RequestOpen`/`RequestClosed` 与客户端事件记账本 `EventViewCore`；牌面身份唯一由 `CardReveal` 承载，牌墙不下发未摸牌序；规格见 [M2.6 同构架构重构](milestones/M2.6-同构架构重构.md) 与 [D25 Note](../.agents/notes/implemented/architecture/2026-12-01-sgs-isomorphic-flow-refactor.md)。
 - D24 决定了听牌提示只在客户端由己方可见信息推导：Core 提供纯函数，协议与服务端不新增帧，观战/回放不出现；规格见 [M2.5 T-4b](milestones/M2.5/T-4b-听牌提示.md)。
 
 - D1 决定了**权威端需要录制一份不受座位过滤的事件流**；它只在服务端存在，赛后落盘，绝不下发给在线客户端。
@@ -318,7 +318,7 @@ DecisionContext {
 - 胜者按固定仲裁键判定：**优先级（杠 > 碰）→ 到达批次 arrivalSeq（逻辑 tick）→ 座位号升序**；杠在任何 tick 都压过碰，跨 tick 先到先得只在同优先级内成立；
 - 仲裁结果仅以一条权威 `ActionAnswer` 写入流，客户端不参与仲裁；显式「过」是应答（`CommandVerb.Pass`），迟到判据是 `arrivalSeq > deadlineTick`。
 
-仲裁键、窗口接缝与放弃的方案见 [技能与响应窗口 Note](../.agents/notes/implemented/architecture/2026-10-30-skill-and-response-window.md)，同构决策模型与取舍见 [M2.6 提案 Note](../.agents/notes/proposed/architecture/2026-12-01-sgs-isomorphic-flow-refactor.md)，口径权威见 [M0.2 T-2](milestones/M0.2/T-2-技能与响应.md) §2 与 [M2.6 T-2](milestones/M2.6/T-2-同构同步原语与驱动接缝.md)。
+仲裁键、窗口接缝与放弃的方案见 [技能与响应窗口 Note](../.agents/notes/implemented/architecture/2026-10-30-skill-and-response-window.md)，同构决策模型与取舍见 [D25 Note](../.agents/notes/implemented/architecture/2026-12-01-sgs-isomorphic-flow-refactor.md)，口径权威见 [M0.2 T-2](milestones/M0.2/T-2-技能与响应.md) §2 与 [M2.6 T-2](milestones/M2.6/T-2-同构同步原语与驱动接缝.md)。
 
 ### 5.4 随机与确定性
 

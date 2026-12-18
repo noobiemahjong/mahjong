@@ -277,7 +277,7 @@ public sealed class LanHostMode : IAsyncDisposable
     private sealed class HostSessionFactory : ISessionHostFactory
     {
         /// <summary>建会话但不启动，交给大厅 Start 路径启动。</summary>
-        public IsomorphicGameSession Create(
+        public GameSession Create(
             SessionConfig config,
             ContentCatalog content,
             TableCatalog tables,

@@ -1,501 +1,661 @@
 using Mahjong.Core.Flow;
 using Mahjong.Core.Rules;
+using Mahjong.Session.Sync;
 
 namespace Mahjong.Session;
 
 /// <summary>
-/// 会话流程：单根动作协程推进 8 局（发牌 → 摸打 → 弃牌响应 → 结算 → 换庄），
-/// 事件顺序与超时托管口径见契约 §6；不读时钟、不等待真实时间。
+/// 同构会话流程（D25）：单根动作协程推进 8 局，所有随机标量、牌面揭示与决策裁决均经成对
+/// <see cref="ISyncChannel"/> API 同步；线性子步骤经 <see cref="ActionState.Run"/> 复用；
+/// 自己回合为单一 <see cref="DecisionKind.TurnAction"/>，弃牌与抢杠响应点恒开窗且无候选 0 延迟隐式自动 Pass。
 /// </summary>
 public sealed partial class GameSession
 {
-    /// <summary>
-    /// 单根动作协程：8 局线性状态机。每个 tick 由 <see cref="Step"/> 推进到下一个等待点；
-    /// 请求一律「打开 → 等结算 → 取结果」三步，结算结果只消费一次。
-    /// </summary>
+    private long _syncedValue;
+    private int _syncedSlot;
+    private Tile _syncedTile;
+    private ActionAnswerPayload _syncedAnswer;
+    private byte _settledNextBanker;
+
+    /// <summary>权威端取调度器逻辑 tick；镜像端取同步通道最近消费的权威逻辑 tick，绝不依赖本地步数。</summary>
+    private long LogicalTick => _channel.IsAuthority ? _scheduler.Tick : _channel.CurrentAuthorityTick;
+
     private IEnumerator<ActionState> RunGameLoop()
     {
         byte bankerSeat = 0;
-
-        // 连庄次数与 bankerSeat 同寿命同源：协程局部变量，不进局面、不进状态哈希。
         byte dealerStreak = 1;
+
         for (byte roundNo = 1; roundNo <= RoundController.TotalRounds; roundNo++)
         {
             if (roundNo == 1)
             {
-                bankerSeat = (byte)(_rng.NextUInt() % GameState.PlayerCount);
+                long authorityBanker = _channel.IsAuthority
+                    ? _rng!.NextUInt() % GameState.PlayerCount
+                    : 0;
+                yield return SyncValue(SyncTag.Banker, authorityBanker);
+                bankerSeat = (byte)_syncedValue;
             }
 
-            bool roundFinished = false;
             _state.RoundNo = roundNo;
-            _state.Deal(_rng, bankerSeat);
+            DealRound(bankerSeat);
+            _recorder?.OnRoundStarted(roundNo, LogicalTick);
+            _presentation.OnRoundStarted(roundNo, bankerSeat, (ushort)_state.Wall.Count, dealerStreak);
 
-            long roundTick = _scheduler.Tick;
-            _events.EmitRoundStarted(roundTick, roundNo, bankerSeat, (ushort)_state.Wall.Count, dealerStreak);
+            // 发牌私有揭示：四座各自 13 张，仅对目标座位与全景流可见。
             for (byte seatIndex = 0; seatIndex < GameState.PlayerCount; seatIndex++)
             {
-                _events.EmitDeal(roundTick, seatIndex, _state.Players[seatIndex].Hand.Items);
+                yield return ActionState.Run(RevealAllHandSlots(seatIndex, RevealReason.Deal, privateViewerSeat: seatIndex));
+                _presentation.OnDealt(seatIndex, _state.Players[seatIndex].Hand.Items);
             }
 
             byte seat = bankerSeat;
-            EmitTurnStarted(seat);
-            Tile drawn = _state.DrawFromWall(seat);
-            _lastDrawn = drawn;
-            _lastDrawSource = DrawSource.Normal;
-            EmitDrew(seat, drawn);
+            _presentation.OnTurnStarted(seat, LogicalTick + _config.TurnTimeoutTicks);
+            yield return ActionState.Run(DrawAndReveal(seat, fromTail: false, RevealReason.Draw, DrawSource.Normal));
             bool hasDrawn = true;
 
-            while (!roundFinished)
+            while (true)
             {
                 PlayerState player = _state.Players[seat];
 
-                // A. 自己回合：可自摸先开 Win 请求（可自杠时一并带上 Kong 位），否则开 Discard 请求（自己回合可带杠位）。
-                if (hasDrawn)
+                // A. 单一回合决策点 AskTurnAction(seat)
+                yield return ActionState.Run(AskTurnAction(seat, allowWinAndKong: hasDrawn));
+                ActionAnswerPayload turnAnswer = _syncedAnswer;
+
+                if (turnAnswer.Verb == CommandVerb.Win)
                 {
-                    bool canSelfKong = CanSelfKong(player);
-                    bool offeredSelfKongInWin = false;
-                    bool executeSelfKong = false;
-
-                    if (CanWin(player))
-                    {
-                        AllowedVerbs winAllowed = AllowedVerbs.Win | AllowedVerbs.Pass;
-                        if (canSelfKong)
-                        {
-                            winAllowed |= AllowedVerbs.Kong;
-                            offeredSelfKongInWin = true;
-                        }
-
-                        long winRequestId = _requests.OpenSingle(
-                            seat,
-                            RequestKind.Win,
-                            winAllowed,
-                            _scheduler.Tick,
-                            _scheduler.Tick + _config.TurnTimeoutTicks).RequestId;
-                        yield return WaitForSettlement(winRequestId);
-                        RequestOutcome winOutcome = _requests.TakeOutcome(winRequestId);
-                        if (winOutcome.Kind == RequestOutcomeKind.Answered
-                            && winOutcome.Payload is GameCommand winCommand)
-                        {
-                            if (winCommand.Verb == CommandVerb.Win)
-                            {
-                                // 局末转移按「赢家座位 ≠ 本局庄家」判定，不按结算返回值反推（D-07）。
-                                byte nextBanker = CompleteSelfDrawnWin(roundNo, bankerSeat, seat, dealerStreak);
-                                dealerStreak = seat == bankerSeat ? (byte)(dealerStreak + 1) : (byte)1;
-                                bankerSeat = nextBanker;
-                                roundFinished = true;
-                                break;
-                            }
-
-                            if (winCommand.Verb == CommandVerb.Kong)
-                            {
-                                executeSelfKong = true;
-                            }
-                        }
-                    }
-
-                    RequestOutcome? discardOutcome = null;
-                    if (!executeSelfKong)
-                    {
-                        AllowedVerbs allowed = AllowedVerbs.Discard;
-                        if (canSelfKong && !offeredSelfKongInWin)
-                        {
-                            allowed |= AllowedVerbs.Kong;
-                        }
-
-                        long discardRequestId = _requests.OpenSingle(
-                            seat,
-                            RequestKind.Discard,
-                            allowed,
-                            _scheduler.Tick,
-                            _scheduler.Tick + _config.TurnTimeoutTicks).RequestId;
-                        yield return WaitForSettlement(discardRequestId);
-                        discardOutcome = _requests.TakeOutcome(discardRequestId);
-                        if (discardOutcome.Value.Kind == RequestOutcomeKind.Answered
-                            && discardOutcome.Value.Payload is GameCommand kongCommand
-                            && kongCommand.Verb == CommandVerb.Kong)
-                        {
-                            executeSelfKong = true;
-                        }
-                    }
-
-                    if (executeSelfKong)
-                    {
-                        SelfKongCommitResult kongResult = new();
-                        IEnumerator<ActionState> kong = CommitSelfKong(seat, roundNo, bankerSeat, dealerStreak, kongResult);
-                        while (kong.MoveNext())
-                        {
-                            yield return kong.Current;
-                        }
-
-                        if (kongResult.RobbingKongWon)
-                        {
-                            // 抢杠胡算赢家胡：局末转移与连庄推进与自摸路径同口径（赢家 = 庄家则连庄 +1）。
-                            dealerStreak = kongResult.WinnerSeat == bankerSeat ? (byte)(dealerStreak + 1) : (byte)1;
-                            bankerSeat = kongResult.WinnerSeat;
-                            roundFinished = true;
-                            break;
-                        }
-
-                        hasDrawn = true;
-                        continue;
-                    }
-
-                    DiscardTile(seat, player, ResolveDiscardSlot(player, discardOutcome!.Value));
-                    hasDrawn = false;
-                }
-                else
-                {
-                    // 碰后强制出牌：同一回合内不再摸牌，也不产 TurnStarted。
-                    long forcedRequestId = _requests.OpenSingle(
-                        seat,
-                        RequestKind.Discard,
-                        AllowedVerbs.Discard,
-                        _scheduler.Tick,
-                        _scheduler.Tick + _config.TurnTimeoutTicks).RequestId;
-                    yield return WaitForSettlement(forcedRequestId);
-                    RequestOutcome forcedOutcome = _requests.TakeOutcome(forcedRequestId);
-                    DiscardTile(seat, player, ResolveDiscardSlot(player, forcedOutcome));
+                    yield return ActionState.Run(RevealAllHandSlots(seat, RevealReason.Showdown, privateViewerSeat: null));
+                    yield return ActionState.Run(CompleteSelfDrawnWin(roundNo, bankerSeat, seat, dealerStreak));
+                    dealerStreak = seat == bankerSeat ? (byte)(dealerStreak + 1) : (byte)1;
+                    bankerSeat = _settledNextBanker;
+                    break;
                 }
 
-                // B. 弃牌响应窗口：只碰/明杠， responders 按座位升序。
-                Tile discard = player.Discards[player.Discards.Count - 1];
-                PlayerState[] candidates = FindResponseCandidates(seat, discard);
-                if (candidates.Length > 0)
+                if (turnAnswer.Verb == CommandVerb.Kong)
                 {
-                    long groupId = _requests.OpenGroup(
-                        discard,
-                        candidates,
-                        _scheduler.Tick,
-                        _scheduler.Tick + _config.ResponseTimeoutTicks)
-                        ?? throw new InvalidOperationException("非空候选的响应窗口必须返回 group id。");
-                    yield return WaitForGroupClosure(groupId);
-                    ResponseResult result = _requests.TakeGroupResult(groupId);
-                    if (result.HasWinner)
+                    SelfKongOutcome kongOutcome = new();
+                    yield return ActionState.Run(ExecuteSelfKong(seat, turnAnswer.Slot, roundNo, bankerSeat, dealerStreak, kongOutcome));
+                    if (kongOutcome.RobbingKongWon)
                     {
-                        SkillId winnerSkill = result.WinnerSkill
-                            ?? throw new InvalidOperationException("响应窗口胜者必须携带技能。");
-                        CommitResponseSkill(result.WinnerSeat, winnerSkill, discard, seat);
-                        seat = result.WinnerSeat;
-                        hasDrawn = winnerSkill == SkillId.Kong;
-                        continue;
+                        dealerStreak = kongOutcome.WinnerSeat == bankerSeat ? (byte)(dealerStreak + 1) : (byte)1;
+                        bankerSeat = kongOutcome.WinnerSeat;
+                        break;
                     }
+
+                    hasDrawn = true;
+                    continue;
                 }
 
-                // C. 无人响应：下家摸牌开始新回合；摸牌前墙空即流局。
+                // Discard：先公开揭示手牌槽位，再执行出牌
+                int discardSlot = turnAnswer.Slot;
+                yield return SyncReveal(ZoneKind.Hand, seat, discardSlot, player.Hand[discardSlot], RevealReason.Discard, privateViewerSeat: null);
+                Tile resolvedDiscard = _syncedTile;
+                _state.Discard(seat, discardSlot);
+                _lastDrawSource = DrawSource.Normal;
+                _presentation.OnDiscarded(seat, player.Discards.Count - 1, resolvedDiscard);
+                hasDrawn = false;
+
+                // B. 弃牌响应点：恒开窗 + 服务端隐式自动 Pass（无候选时 0 延迟产出 Pass）
+                yield return ActionState.Run(AskDiscardResponse(seat, resolvedDiscard));
+                ActionAnswerPayload responseAnswer = _syncedAnswer;
+
+                if (responseAnswer.Verb is CommandVerb.Pong or CommandVerb.Kong)
+                {
+                    byte responderSeat = responseAnswer.Seat;
+                    SkillId skill = responseAnswer.Verb == CommandVerb.Kong ? SkillId.Kong : SkillId.Pong;
+                    yield return ActionState.Run(CommitResponseSkill(responderSeat, skill, resolvedDiscard, seat));
+                    seat = responderSeat;
+                    hasDrawn = skill == SkillId.Kong;
+                    continue;
+                }
+
+                // C. 无人响应：墙空即流局，否则下家摸牌开始新回合
                 byte nextSeat = (byte)((seat + 1) % GameState.PlayerCount);
-                if (_state.Wall.Count == 0)
+                if (_state.IsWallEmpty)
                 {
+                    for (byte revealSeat = 0; revealSeat < GameState.PlayerCount; revealSeat++)
+                    {
+                        yield return ActionState.Run(RevealAllHandSlots(revealSeat, RevealReason.Showdown, privateViewerSeat: null));
+                    }
+
                     CompleteDrawRound(roundNo, bankerSeat);
-                    roundFinished = true;
                     break;
                 }
 
                 _state.CurrentSeat = nextSeat;
                 seat = nextSeat;
-                EmitTurnStarted(seat);
-                Tile nextDrawn = _state.DrawFromWall(seat);
-                _lastDrawn = nextDrawn;
-                _lastDrawSource = DrawSource.Normal;
-                EmitDrew(seat, nextDrawn);
+                _presentation.OnTurnStarted(seat, LogicalTick + _config.TurnTimeoutTicks);
+                yield return ActionState.Run(DrawAndReveal(seat, fromTail: false, RevealReason.Draw, DrawSource.Normal));
                 hasDrawn = true;
             }
         }
 
         short[] totals = CopyScores(_scores.TotalScores);
-        MarkAllSeatsOffline(_scheduler.Tick);
-        _events.EmitGameEnded(
-            _scheduler.Tick,
-            totals,
-            RoundRanking.Rank(totals),
-            _replayId);
-        string finalStateHash = StateHash.Compute(_state);
-        CompleteRecording(finalStateHash);
+        if (_channel.IsAuthority)
+        {
+            MarkAllSeatsOffline();
+        }
+
+        _presentation.OnGameEnded(totals, RoundRanking.Rank(totals), _replayId);
+        if (_channel.IsAuthority && _recorder is not null)
+        {
+            _recorder.Complete(StateHash.ComputePublicView(_state, SyncStreamViewer.PanoramaSeat));
+        }
+
         _gameOver = true;
         yield return ActionState.Complete();
     }
 
-    /// <summary>等待单座请求结算；谓词每 tick 由调度器求值一次。</summary>
-    private ActionState WaitForSettlement(long requestId) =>
-        ActionState.WaitUntil(() => _requests.IsSettled(requestId));
+    // ------------------------------------------------------------------ 同步原语（就绪时同拍继续，未就绪自动挂起）
 
-    /// <summary>等待响应窗口关闭；谓词每 tick 由调度器求值一次。</summary>
-    private ActionState WaitForGroupClosure(long groupId) =>
-        ActionState.WaitUntil(() => _requests.IsGroupClosed(groupId));
-
-    /// <summary>等待抢杠组关闭（全员应答或到 deadline）；谓词每 tick 由调度器求值一次。</summary>
-    private ActionState WaitForRobbingKongClosure(long groupId) =>
-        ActionState.WaitUntil(() => _requests.IsRobbingKongGroupClosed(groupId));
-
-    /// <summary>产出 TurnStarted：截止 tick = 当前 tick + 回合超时。</summary>
-    private void EmitTurnStarted(byte seat) =>
-        _events.EmitTurnStarted(_scheduler.Tick, seat, _scheduler.Tick + _config.TurnTimeoutTicks);
-
-    /// <summary>产出 Drew：wallCount 取摸牌后的牌墙张数。</summary>
-    private void EmitDrew(byte seat, Tile tile) =>
-        _events.EmitDrew(_scheduler.Tick, seat, tile.Id, (ushort)_state.Wall.Count);
-
-    /// <summary>当前手牌是否可自摸：七对优先，否则普通自摸。</summary>
-    private bool CanWin(PlayerState player) =>
-        _verifier.Verify(_state, player, SkillId.SelfDrawnWith7Pairs, card: null, targetCard: null)
-        || _verifier.Verify(_state, player, SkillId.SelfDrawn, card: null, targetCard: null);
-
-    /// <summary>自己回合是否可杠：用本回合摸到的牌过一遍真实校验器（含牌墙非空）。</summary>
-    private bool CanSelfKong(PlayerState player) =>
-        _lastDrawn is Tile drawn
-        && _verifier.Verify(_state, player, SkillId.Kong, card: drawn, targetCard: null);
-
-    /// <summary>
-    /// 从 Discard 请求结算里取出槽位：应答 Discard 用其槽位，超时（或被取消）走确定性自动出牌。
-    /// </summary>
-    private int ResolveDiscardSlot(PlayerState player, RequestOutcome outcome)
+    /// <summary>允许不对称点 ①（RNG 与洗牌）：权威端洗牌发真牌，镜像端发未知占位牌。</summary>
+    private void DealRound(byte bankerSeat)
     {
-        if (outcome.Kind == RequestOutcomeKind.Answered
-            && outcome.Payload is GameCommand command
-            && command.Verb == CommandVerb.Discard)
+        if (_channel.IsAuthority)
         {
-            return command.Slot;
+            _state.Deal(_rng!, bankerSeat);
         }
-
-        return FindAutoDiscardSlot(player);
+        else
+        {
+            _state.DealUnknown(bankerSeat);
+        }
     }
 
-    /// <summary>超时自动出牌：手牌槽位升序取第一张通过校验器的牌；全不合法视为 bug。</summary>
-    private int FindAutoDiscardSlot(PlayerState player)
-    {
-        IReadOnlyList<Tile> hand = player.Hand.Items;
-        for (int slot = 0; slot < hand.Count; slot++)
-        {
-            if (_verifier.Verify(_state, player, skill: null, card: hand[slot], targetCard: null))
-            {
-                return slot;
-            }
-        }
+    private ActionState SyncValue(SyncTag tag, long authorityValue) =>
+        ActionState.WaitUntil(() => _channel.TrySyncValue(tag, authorityValue, out _syncedValue));
 
-        throw new InvalidOperationException($"座位 {player.Seat} 没有可自动打出的合法牌。");
-    }
-
-    /// <summary>出牌并产出 Discarded；slot 为弃牌区槽位（新牌追加后的下标）。</summary>
-    private void DiscardTile(byte seat, PlayerState player, int handSlot)
-    {
-        Tile tile = player.Hand[handSlot];
-        _state.Discard(seat, handSlot);
-        _events.EmitDiscarded(_scheduler.Tick, seat, (ushort)(player.Discards.Count - 1), tile.Id);
-        _lastDrawn = null;
-        _lastDrawSource = DrawSource.Normal;
-    }
-
-    /// <summary>弃牌响应候选：其他座位中碰或明杠合法者，按座位号升序。</summary>
-    private PlayerState[] FindResponseCandidates(byte discarderSeat, Tile discard)
-    {
-        PlayerState[] buffer = new PlayerState[GameState.PlayerCount - 1];
-        int count = 0;
-        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
-        {
-            if (seat == discarderSeat)
-            {
-                continue;
-            }
-
-            PlayerState candidate = _state.Players[seat];
-            if (_verifier.Verify(_state, candidate, SkillId.Pong, card: null, targetCard: discard)
-                || _verifier.Verify(_state, candidate, SkillId.Kong, card: null, targetCard: discard))
-            {
-                buffer[count++] = candidate;
-            }
-        }
-
-        if (count == buffer.Length)
-        {
-            return buffer;
-        }
-
-        PlayerState[] result = new PlayerState[count];
-        Array.Copy(buffer, result, count);
-        return result;
-    }
-
-    /// <summary>
-    /// 自己回合杠：补杠分支先按「预判 → 抢杠阶段 → 提交或取消」三步走；暗杠没有第 4 张可抢，直接提交。
-    /// 抢杠阶段只开窗与收集应答，不动副露、手牌、杠分与补牌；无胜者时才按原顺序提交补杠
-    /// （<see cref="KongSkill.Commit"/> → Meld → 杠分 → 补牌 Drew）。
-    /// </summary>
-    /// <param name="seat">杠家座位 0–3。</param>
-    /// <param name="roundNo">本局局号，用于抢杠结算的 RoundResult。</param>
-    /// <param name="bankerSeat">本局庄家座位，用于抢杠后的跟庄/连庄。</param>
-    /// <param name="dealerStreak">本局连庄次数，用于抢杠后的连庄奖励。</param>
-    /// <param name="result">抢杠成立时写入赢家座位；未成立时保持不变。</param>
-    private IEnumerator<ActionState> CommitSelfKong(
+    private ActionState SyncReveal(
+        ZoneKind zone,
         byte seat,
-        byte roundNo,
-        byte bankerSeat,
-        byte dealerStreak,
-        SelfKongCommitResult result)
-    {
-        ArgumentNullException.ThrowIfNull(result);
-        Tile drawn = _lastDrawn ?? throw new InvalidOperationException("自己回合杠必须有本回合摸到的牌。");
-        PlayerState player = _state.Players[seat];
-
-        if (_robbingKong && _kongSkill.TryCreateSupplementPlan(player, drawn, out KongSkill.KongSupplementPlan plan))
+        int slot,
+        Tile authorityTile,
+        RevealReason reason,
+        byte? privateViewerSeat) =>
+        ActionState.WaitUntil(() =>
         {
-            PlayerState[] candidates = FindRobbingKongCandidates(seat, plan.Tile);
-            if (candidates.Length > 0)
+            if (!_channel.TrySyncReveal(zone, seat, slot, authorityTile, reason, privateViewerSeat, out _syncedTile))
             {
-                _robbingKongTile = plan.Tile;
-                long groupId = _requests.OpenRobbingKongGroup(
-                    plan.Tile,
-                    candidates,
-                    _scheduler.Tick,
-                    _scheduler.Tick + _config.ResponseTimeoutTicks)
-                    ?? throw new InvalidOperationException("非空候选的抢杠组必须返回 group id。");
-                yield return WaitForRobbingKongClosure(groupId);
-                RobbingKongResult robbing = _requests.TakeRobbingKongResult(groupId);
-                _robbingKongTile = null;
+                return false;
+            }
 
-                if (robbing.HasWinner)
+            if (!_syncedTile.IsUnknown)
+            {
+                ResolveZone(zone, seat).RevealAt(slot, _syncedTile);
+            }
+
+            return true;
+        });
+
+    private ActionState SyncRevealWithSlot(
+        ZoneKind zone,
+        byte seat,
+        int authoritySlot,
+        Tile authorityTile,
+        RevealReason reason) =>
+        ActionState.WaitUntil(() =>
+        {
+            if (!_channel.TrySyncRevealWithSlot(zone, seat, authoritySlot, authorityTile, reason, out _syncedSlot, out _syncedTile))
+            {
+                return false;
+            }
+
+            ResolveZone(zone, seat).RevealAt(_syncedSlot, _syncedTile);
+            return true;
+        });
+
+    private ActionState SyncAnswer(long decisionId, ActionAnswerPayload? authorityAnswer) =>
+        ActionState.WaitUntil(() => _channel.TrySyncAnswer(decisionId, authorityAnswer, out _syncedAnswer));
+
+    private void RecordDecisionTrace(long decisionId, DecisionKind kind) =>
+        _traceRecorder?.Record(new DecisionTraceEntry(
+            decisionId,
+            kind,
+            _syncedAnswer.Verb,
+            _syncedAnswer.Seat,
+            _state.RoundNo));
+
+    private TileZone ResolveZone(ZoneKind zone, byte seat) => zone switch
+    {
+        ZoneKind.Hand => _state.Players[seat].Hand,
+        ZoneKind.Discard => _state.Players[seat].Discards,
+        ZoneKind.Revealed => _state.Revealed,
+        ZoneKind.Wall => _state.Wall,
+        _ => throw new ArgumentOutOfRangeException(nameof(zone), zone, "不支持揭示目标牌区。"),
+    };
+
+    // ------------------------------------------------------------------ 高频业务子步骤
+
+    /// <summary>摸牌（墙头或墙尾）→ 私有揭示 → 通知表现层。</summary>
+    private IEnumerator<ActionState> DrawAndReveal(byte seat, bool fromTail, RevealReason reason, DrawSource drawSource)
+    {
+        Tile drawn = fromTail ? _state.DrawFromTail(seat) : _state.DrawFromWall(seat);
+        _lastDrawSource = drawSource;
+        int drawnSlot = _state.Players[seat].Hand.Count - 1;
+
+        yield return SyncReveal(ZoneKind.Hand, seat, drawnSlot, drawn, reason, privateViewerSeat: seat);
+        _presentation.OnDrew(seat, _syncedTile, (ushort)_state.Wall.Count);
+    }
+
+    /// <summary>按槽位顺序揭示指定座位的全部手牌（发牌私有揭示或胡牌/流局公开摊牌）。</summary>
+    private IEnumerator<ActionState> RevealAllHandSlots(byte seat, RevealReason reason, byte? privateViewerSeat)
+    {
+        PlayerState player = _state.Players[seat];
+        for (int slot = 0; slot < player.Hand.Count; slot++)
+        {
+            yield return SyncReveal(ZoneKind.Hand, seat, slot, player.Hand[slot], reason, privateViewerSeat);
+        }
+    }
+
+    // ------------------------------------------------------------------ 决策点子步骤
+
+    /// <summary>
+    /// 单一回合决策点：合并自摸/七对、暗杠/补杠与出牌为 <see cref="DecisionKind.TurnAction"/>。
+    /// 权威端在 <c>deadlineTick</c> 按手牌槽位升序自动出牌；镜像端绝不本地超时，仅消费权威答案。
+    /// </summary>
+    private IEnumerator<ActionState> AskTurnAction(byte seat, bool allowWinAndKong)
+    {
+        long decisionId = ++_decisionId;
+        long startTick = LogicalTick;
+        long deadlineTick = startTick + _config.TurnTimeoutTicks;
+        DecisionContext context = new(decisionId, DecisionKind.TurnAction, startTick, deadlineTick, TargetTile: null);
+
+        bool[] participating = new bool[GameState.PlayerCount];
+        participating[seat] = true;
+        ActiveDecisionState active = new(context, participating);
+        _activeDecision = active;
+
+        _activeProxies[seat].BeginDecision(in context, _state, _verifier);
+
+        ActionAnswerPayload? authorityAnswer = null;
+        if (_channel.IsAuthority)
+        {
+            while (true)
+            {
+                if (_activeProxies[seat].TryPollSubmission(decisionId, out GameCommand cmd)
+                    && TryValidateTurnCommand(seat, allowWinAndKong, cmd, out CommandVerb verb, out ushort slot))
                 {
-                    int handSlot = plan.HandSlots[0];
-                    bool sevenPairs = _wins.IsSevenPairs(
-                        CombineWithFourthTile(player.Hand.Items, plan.Tile),
-                        _joker);
-                    result.RobbingKongWon = true;
-                    result.WinnerSeat = robbing.WinnerSeat;
-                    CompleteRobbingKongWin(
-                        roundNo, bankerSeat, robbing.WinnerSeat, seat, plan.Tile, handSlot, sevenPairs, dealerStreak);
-                    yield break;
+                    authorityAnswer = new ActionAnswerPayload(decisionId, seat, verb, slot, _scheduler.Tick);
+                    break;
+                }
+
+                if (_scheduler.Tick >= active.Context.DeadlineTick)
+                {
+                    int autoSlot = FindAutoDiscardSlot(_state.Players[seat]);
+                    authorityAnswer = new ActionAnswerPayload(decisionId, seat, CommandVerb.Discard, (ushort)autoSlot, _scheduler.Tick);
+                    break;
+                }
+
+                yield return ActionState.WaitTicks(1);
+            }
+        }
+
+        yield return SyncAnswer(decisionId, authorityAnswer);
+        _activeDecision = null;
+        _activeProxies[seat].EndDecision(decisionId);
+        RecordDecisionTrace(decisionId, DecisionKind.TurnAction);
+    }
+
+    /// <summary>
+    /// 弃牌并发响应点（恒开窗 + 服务端隐式自动 Pass）：
+    /// 权威端无候选时当拍 0 额外 tick 直出 Pass，有候选时轮询并按「杠 &gt; 碰 → arrivalSeq → 座位升序」裁决；
+    /// 镜像端仅通知本座代理本地预校验并等待权威答案，绝不本地超时。
+    /// </summary>
+    private IEnumerator<ActionState> AskDiscardResponse(byte discarderSeat, Tile discard)
+    {
+        long decisionId = ++_decisionId;
+        long startTick = LogicalTick;
+        long deadlineTick = startTick + _config.ResponseTimeoutTicks;
+        DecisionContext context = new(decisionId, DecisionKind.DiscardResponse, startTick, deadlineTick, discard);
+
+        bool[] notifiedSeats = new bool[GameState.PlayerCount];
+        ActionAnswerPayload? authorityAnswer = null;
+
+        if (_channel.IsAuthority)
+        {
+            bool[] canPong = new bool[GameState.PlayerCount];
+            bool[] canKong = new bool[GameState.PlayerCount];
+            int waitingCount = 0;
+
+            for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+            {
+                if (seat == discarderSeat)
+                {
+                    continue;
+                }
+
+                PlayerState candidate = _state.Players[seat];
+                canPong[seat] = _verifier.Verify(_state, candidate, SkillId.Pong, card: null, targetCard: discard);
+                canKong[seat] = _verifier.Verify(_state, candidate, SkillId.Kong, card: null, targetCard: discard);
+                if (canPong[seat] || canKong[seat])
+                {
+                    notifiedSeats[seat] = true;
+                    waitingCount++;
+                }
+            }
+
+            if (waitingCount == 0)
+            {
+                authorityAnswer = new ActionAnswerPayload(decisionId, Meld.NoTargetSeat, CommandVerb.Pass, 0, _scheduler.Tick);
+            }
+            else
+            {
+                ActiveDecisionState active = new(context, notifiedSeats);
+                _activeDecision = active;
+
+                for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+                {
+                    if (notifiedSeats[seat])
+                    {
+                        _activeProxies[seat].BeginDecision(in context, _state, _verifier);
+                    }
+                }
+
+                bool[] answered = new bool[GameState.PlayerCount];
+                CommandVerb[] verbs = new CommandVerb[GameState.PlayerCount];
+                long[] arrivalTicks = new long[GameState.PlayerCount];
+                int answeredCount = 0;
+
+                while (true)
+                {
+                    for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+                    {
+                        if (!notifiedSeats[seat] || answered[seat])
+                        {
+                            continue;
+                        }
+
+                        if (_activeProxies[seat].TryPollSubmission(decisionId, out GameCommand cmd)
+                            && TryValidateDiscardResponseCommand(seat, canPong[seat], canKong[seat], cmd, out CommandVerb verb))
+                        {
+                            answered[seat] = true;
+                            active.MarkAnswered(seat);
+                            verbs[seat] = verb;
+                            arrivalTicks[seat] = _scheduler.Tick;
+                            answeredCount++;
+                        }
+                    }
+
+                    if (answeredCount == waitingCount || _scheduler.Tick >= active.Context.DeadlineTick)
+                    {
+                        break;
+                    }
+
+                    yield return ActionState.WaitTicks(1);
+                }
+
+                authorityAnswer = ArbitrateDiscardResponse(decisionId, notifiedSeats, answered, verbs, arrivalTicks, _scheduler.Tick);
+            }
+        }
+        else
+        {
+            for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+            {
+                if (seat != discarderSeat)
+                {
+                    notifiedSeats[seat] = true;
+                }
+            }
+
+            _activeDecision = new ActiveDecisionState(context, notifiedSeats);
+            for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+            {
+                if (notifiedSeats[seat])
+                {
+                    _activeProxies[seat].BeginDecision(in context, _state, _verifier);
                 }
             }
         }
 
-        CommitSelfKongNow(seat);
+        yield return SyncAnswer(decisionId, authorityAnswer);
+        _activeDecision = null;
+        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            if (notifiedSeats[seat])
+            {
+                _activeProxies[seat].EndDecision(decisionId);
+            }
+        }
+
+        RecordDecisionTrace(decisionId, DecisionKind.DiscardResponse);
     }
 
     /// <summary>
-    /// 自己回合杠的提交段：Commit 三种形态之一，按「Melds 增加 → 暗杠；否则原碰升级 → 补杠」判定；
-    /// 产出 Meld、记杠分、从手牌末张读取补牌并产出 Drew。
+    /// 补杠抢杠并发响应点（恒开窗 + 服务端隐式自动 Pass）：
+    /// 权威端无候选时当拍 0 额外 tick 直出 Pass，有候选时等待提交或超时，已提交 Win 中座位号最小者胜出；
+    /// 镜像端仅通知本座代理并等待权威答案，绝不本地超时。
     /// </summary>
-    private void CommitSelfKongNow(byte seat)
+    private IEnumerator<ActionState> AskRobbingKongResponse(byte kongSeat, Tile fourthTile)
     {
-        Tile drawn = _lastDrawn ?? throw new InvalidOperationException("自己回合杠必须有本回合摸到的牌。");
-        PlayerState player = _state.Players[seat];
-        int meldsBefore = player.Melds.Count;
-        List<Meld> pongsBefore = CollectPongs(player);
+        long decisionId = ++_decisionId;
+        long startTick = LogicalTick;
+        long deadlineTick = startTick + _config.ResponseTimeoutTicks;
+        DecisionContext context = new(decisionId, DecisionKind.RobbingKongResponse, startTick, deadlineTick, fourthTile);
 
-        var context = new SkillContext(_state, player, targetCard: null, drawnTile: drawn);
-        _kongSkill.Commit(context);
+        bool[] notifiedSeats = new bool[GameState.PlayerCount];
+        ActionAnswerPayload? authorityAnswer = null;
 
-        MeldKind kind;
-        Meld meld;
-        if (player.Melds.Count > meldsBefore)
+        if (_channel.IsAuthority)
         {
-            kind = MeldKind.KongConcealed;
-            meld = player.Melds[meldsBefore];
+            int waitingCount = 0;
+            for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+            {
+                if (seat == kongSeat)
+                {
+                    continue;
+                }
+
+                if (CanRobbingKongWin(_state.Players[seat], fourthTile))
+                {
+                    notifiedSeats[seat] = true;
+                    waitingCount++;
+                }
+            }
+
+            if (waitingCount == 0)
+            {
+                authorityAnswer = new ActionAnswerPayload(decisionId, Meld.NoTargetSeat, CommandVerb.Pass, 0, _scheduler.Tick);
+            }
+            else
+            {
+                ActiveDecisionState active = new(context, notifiedSeats);
+                _activeDecision = active;
+
+                for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+                {
+                    if (notifiedSeats[seat])
+                    {
+                        _activeProxies[seat].BeginDecision(in context, _state, _verifier);
+                    }
+                }
+
+                bool[] answered = new bool[GameState.PlayerCount];
+                CommandVerb[] verbs = new CommandVerb[GameState.PlayerCount];
+                int answeredCount = 0;
+
+                while (true)
+                {
+                    for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+                    {
+                        if (!notifiedSeats[seat] || answered[seat])
+                        {
+                            continue;
+                        }
+
+                        if (_activeProxies[seat].TryPollSubmission(decisionId, out GameCommand cmd)
+                            && TryValidateRobbingKongCommand(seat, cmd, out CommandVerb verb))
+                        {
+                            answered[seat] = true;
+                            active.MarkAnswered(seat);
+                            verbs[seat] = verb;
+                            answeredCount++;
+                        }
+                    }
+
+                    if (answeredCount == waitingCount || _scheduler.Tick >= active.Context.DeadlineTick)
+                    {
+                        break;
+                    }
+
+                    yield return ActionState.WaitTicks(1);
+                }
+
+                byte winnerSeat = Meld.NoTargetSeat;
+                for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+                {
+                    if (notifiedSeats[seat] && answered[seat] && verbs[seat] == CommandVerb.Win)
+                    {
+                        winnerSeat = seat;
+                        break;
+                    }
+                }
+
+                authorityAnswer = winnerSeat != Meld.NoTargetSeat
+                    ? new ActionAnswerPayload(decisionId, winnerSeat, CommandVerb.Win, 0, _scheduler.Tick)
+                    : new ActionAnswerPayload(decisionId, Meld.NoTargetSeat, CommandVerb.Pass, 0, _scheduler.Tick);
+            }
         }
         else
         {
-            kind = MeldKind.KongSupplement;
-            meld = FindUpgradedPong(pongsBefore);
+            for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+            {
+                if (seat != kongSeat)
+                {
+                    notifiedSeats[seat] = true;
+                }
+            }
+
+            _activeDecision = new ActiveDecisionState(context, notifiedSeats);
+            for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+            {
+                if (notifiedSeats[seat])
+                {
+                    _activeProxies[seat].BeginDecision(in context, _state, _verifier);
+                }
+            }
         }
 
-        long tick = _scheduler.Tick;
-        _events.EmitMeld(tick, seat, kind, meld.Tiles, Meld.NoTargetSeat);
-        _scores.ApplyKong(seat, kind);
-
-        Tile supplement = player.Hand[player.Hand.Count - 1];
-        _lastDrawn = supplement;
-        _lastDrawSource = kind == MeldKind.KongSupplement ? DrawSource.KongSupplement : DrawSource.KongConcealed;
-        _events.EmitDrew(tick, seat, supplement.Id, (ushort)_state.Wall.Count);
-    }
-
-    /// <summary>
-    /// 其余三座中可抢补杠第 4 张者，按座位升序：手牌 + 第 4 张（临时数组，不改手牌区）过
-    /// <see cref="IWinChecker.IsWin"/> 或 <see cref="IWinChecker.IsSevenPairs"/> 成立即入选。
-    /// </summary>
-    private PlayerState[] FindRobbingKongCandidates(byte kongSeat, Tile fourthTile)
-    {
-        PlayerState[] buffer = new PlayerState[GameState.PlayerCount - 1];
-        int count = 0;
+        yield return SyncAnswer(decisionId, authorityAnswer);
+        _activeDecision = null;
         for (byte seat = 0; seat < GameState.PlayerCount; seat++)
         {
-            if (seat == kongSeat)
+            if (notifiedSeats[seat])
             {
-                continue;
-            }
-
-            PlayerState candidate = _state.Players[seat];
-            if (CanRobbingKongWin(candidate, fourthTile))
-            {
-                buffer[count++] = candidate;
+                _activeProxies[seat].EndDecision(decisionId);
             }
         }
 
-        if (count == buffer.Length)
-        {
-            return buffer;
-        }
-
-        PlayerState[] result = new PlayerState[count];
-        Array.Copy(buffer, result, count);
-        return result;
+        RecordDecisionTrace(decisionId, DecisionKind.RobbingKongResponse);
     }
 
-    /// <summary>手牌 + 第 4 张是否成胡（七对或常规胡）；只读，用临时数组，不改手牌区。</summary>
-    private bool CanRobbingKongWin(PlayerState player, Tile fourthTile)
-    {
-        Tile[] hand = CombineWithFourthTile(player.Hand.Items, fourthTile);
-        return _wins.IsSevenPairs(hand, _joker) || _wins.IsWin(hand, player.Melds, _joker);
-    }
-
-    /// <summary>手牌 + 第 4 张的临时数组，顺序为手牌原序再接第 4 张；不改动任何区域。</summary>
-    private static Tile[] CombineWithFourthTile(IReadOnlyList<Tile> hand, Tile fourthTile)
-    {
-        Tile[] combined = new Tile[hand.Count + 1];
-        for (int index = 0; index < hand.Count; index++)
-        {
-            combined[index] = hand[index];
-        }
-
-        combined[hand.Count] = fourthTile;
-        return combined;
-    }
+    // ------------------------------------------------------------------ 副露与结算子步骤
 
     /// <summary>
-    /// 抢杠结算：第 0 步把第 4 张从被抢杠者手牌（补杠预判给出的槽位）移入赢家手牌尾部，物理 id 不变；
-    /// 第 1 步记抢杠账，随后与自摸同尾段（跟庄 → 连庄 → 中马 → 取样/Release/写回/RoundEnded）。
-    /// 不调 <see cref="KongSkill.Commit"/>、不记杠分、不产 Meld、不产 Drew、不补牌；副露保持碰。
+    /// 执行自己回合的杠（补杠或暗杠）：
+    /// 先按 <paramref name="answerSlot"/> 公开揭示锚点槽位，使全部镜像基于公开副露区分补杠与暗杠；
+    /// 补杠进入抢杠响应点后调 <see cref="KongSkill.CommitSupplementAt"/> 显式升级对应碰并私密揭示补牌；
+    /// 暗杠通过 <see cref="SyncRevealWithSlot"/> 公开揭示其余 3 张手牌后声明暗杠并私密揭示补牌。
     /// </summary>
-    /// <returns>下一局庄家座位（= 赢家）。</returns>
-    private byte CompleteRobbingKongWin(
+    private IEnumerator<ActionState> ExecuteSelfKong(
+        byte seat,
+        ushort answerSlot,
         byte roundNo,
         byte bankerSeat,
-        byte winnerSeat,
-        byte robbedSeat,
-        Tile fourthTile,
-        int robbedHandSlot,
-        bool sevenPairs,
-        byte dealerStreak)
+        byte dealerStreak,
+        SelfKongOutcome outcome)
     {
-        PlayerState robbed = _state.Players[robbedSeat];
-        PlayerState winner = _state.Players[winnerSeat];
-        if ((uint)robbedHandSlot >= (uint)robbed.Hand.Count || robbed.Hand[robbedHandSlot] != fourthTile)
+        PlayerState player = _state.Players[seat];
+        int slot = answerSlot;
+
+        yield return SyncReveal(ZoneKind.Hand, seat, slot, player.Hand[slot], RevealReason.MeldMaterial, privateViewerSeat: null);
+        Tile resolvedAnchor = _syncedTile;
+
+        if (IsSupplementKongSlot(player, slot))
         {
-            throw new InvalidOperationException("抢杠结算时被抢的第 4 张不在预判槽位上。");
+            if (_robbingKong)
+            {
+                yield return ActionState.Run(AskRobbingKongResponse(seat, resolvedAnchor));
+                ActionAnswerPayload robAnswer = _syncedAnswer;
+                if (robAnswer.Verb == CommandVerb.Win)
+                {
+                    byte winnerSeat = robAnswer.Seat;
+                    yield return ActionState.Run(RevealAllHandSlots(winnerSeat, RevealReason.Showdown, privateViewerSeat: null));
+                    outcome.RobbingKongWon = true;
+                    outcome.WinnerSeat = winnerSeat;
+                    yield return ActionState.Run(CompleteRobbingKongWin(roundNo, bankerSeat, winnerSeat, seat, resolvedAnchor, slot, dealerStreak));
+                    yield break;
+                }
+            }
+
+            List<Meld> pongsBefore = CollectPongs(player);
+            _kongSkill.CommitSupplementAt(_state, player, slot);
+            Meld upgraded = FindUpgradedPong(pongsBefore);
+
+            _presentation.OnMeld(seat, MeldKind.KongSupplement, upgraded.Tiles, Meld.NoTargetSeat);
+            _scores.ApplyKong(seat, MeldKind.KongSupplement);
+
+            int supplementSlot = player.Hand.Count - 1;
+            _lastDrawSource = DrawSource.KongSupplement;
+            yield return SyncReveal(ZoneKind.Hand, seat, supplementSlot, player.Hand[supplementSlot], RevealReason.KongDraw, privateViewerSeat: seat);
+            _presentation.OnDrew(seat, _syncedTile, (ushort)_state.Wall.Count);
+            yield break;
         }
 
-        Tile tile = robbed.Hand.RemoveAt(robbedHandSlot);
-        winner.Hand.Append(tile);
+        // 暗杠：锚点槽位已揭示，公开揭示其余 3 张同牌种手牌槽位，再声明暗杠并私密揭示补牌。
+        int[]? remainingAuthoritySlots = null;
+        if (_channel.IsAuthority)
+        {
+            int[] fullSlots = FindConcealedKongSlots(player, slot)
+                ?? throw new InvalidOperationException($"座位 {seat} 在槽位 {slot} 无法构成暗杠或补杠。");
+            remainingAuthoritySlots = new int[3];
+            int pos = 0;
+            for (int index = 0; index < fullSlots.Length; index++)
+            {
+                if (fullSlots[index] != slot)
+                {
+                    remainingAuthoritySlots[pos++] = fullSlots[index];
+                }
+            }
+        }
 
-        // ① 抢杠账：base 取赢家移牌后的手牌口径（第 4 张已在手），七对 ×2；不置 SelfDrawn/NoJoker。
-        bool hasJoker = _jokerActive && ContainsTileType(winner.Hand.Items, _joker.Id);
-        int basePer = (hasJoker ? 2 : 4) * (sevenPairs ? 2 : 1);
-        _scores.ApplyRobbingKong(winnerSeat, robbedSeat, basePer, sevenPairs);
+        int[] concealedSlots = new int[4];
+        concealedSlots[0] = slot;
+        for (int index = 0; index < 3; index++)
+        {
+            int authoritySlot = remainingAuthoritySlots is not null ? remainingAuthoritySlots[index] : 0;
+            Tile authorityTile = remainingAuthoritySlots is not null ? player.Hand[authoritySlot] : Tile.Unknown;
+            yield return SyncRevealWithSlot(ZoneKind.Hand, seat, authoritySlot, authorityTile, RevealReason.MeldMaterial);
+            concealedSlots[index + 1] = _syncedSlot;
+        }
 
-        return SettleWinTail(roundNo, bankerSeat, winnerSeat, dealerStreak);
+        Array.Sort(concealedSlots);
+        Meld concealedMeld = _state.DeclareMeld(seat, MeldKind.KongConcealed, concealedSlots, Meld.NoTargetSeat, null);
+        _state.CurrentSeat = seat;
+        _presentation.OnMeld(seat, MeldKind.KongConcealed, concealedMeld.Tiles, Meld.NoTargetSeat);
+        _scores.ApplyKong(seat, MeldKind.KongConcealed);
+
+        yield return ActionState.Run(DrawAndReveal(seat, fromTail: true, RevealReason.KongDraw, DrawSource.KongConcealed));
     }
 
-    /// <summary>响应窗口胜者提交技能：碰不摸牌，明杠记杠分并取补牌。</summary>
-    private void CommitResponseSkill(byte winnerSeat, SkillId skill, Tile discard, byte discarderSeat)
+    /// <summary>响应窗口胜者提交碰或明杠：先通过 <see cref="SyncRevealWithSlot"/> 公开揭示参与副露的手牌材料，再执行 Commit。</summary>
+    private IEnumerator<ActionState> CommitResponseSkill(
+        byte winnerSeat,
+        SkillId skill,
+        Tile discard,
+        byte discarderSeat)
     {
         PlayerState player = _state.Players[winnerSeat];
+        int required = skill == SkillId.Kong ? 3 : 2;
+        int[]? authoritySlots = _channel.IsAuthority
+            ? FindHandSlotsOfType(player, discard.Type.Id, required)
+                ?? throw new InvalidOperationException($"响应窗口胜者座位 {winnerSeat} 缺少 {required} 张匹配手牌。")
+            : null;
+
+        for (int index = 0; index < required; index++)
+        {
+            int authoritySlot = authoritySlots is not null ? authoritySlots[index] : 0;
+            Tile authorityTile = authoritySlots is not null ? player.Hand[authoritySlot] : Tile.Unknown;
+            yield return SyncRevealWithSlot(ZoneKind.Hand, winnerSeat, authoritySlot, authorityTile, RevealReason.MeldMaterial);
+        }
+
         int meldsBefore = player.Melds.Count;
         var context = new SkillContext(_state, player, targetCard: discard, targetSeat: discarderSeat);
 
@@ -505,60 +665,42 @@ public sealed partial class GameSession
             _pongSkill.Commit(context);
             kind = MeldKind.Pong;
         }
-        else if (skill == SkillId.Kong)
+        else
         {
             _kongSkill.Commit(context);
             kind = MeldKind.KongExposed;
         }
-        else
-        {
-            throw new InvalidOperationException($"响应窗口胜者技能只能是碰或杠，实际为 {skill}。");
-        }
 
         Meld meld = player.Melds[meldsBefore];
-        long tick = _scheduler.Tick;
-        _events.EmitMeld(tick, winnerSeat, kind, meld.Tiles, discarderSeat);
+        _presentation.OnMeld(winnerSeat, kind, meld.Tiles, discarderSeat);
 
         if (kind == MeldKind.KongExposed)
         {
             _scores.ApplyKong(winnerSeat, kind, discarderSeat);
-            Tile supplement = player.Hand[player.Hand.Count - 1];
-            _lastDrawn = supplement;
+            int supplementSlot = player.Hand.Count - 1;
             _lastDrawSource = DrawSource.KongExposed;
-            _events.EmitDrew(tick, winnerSeat, supplement.Id, (ushort)_state.Wall.Count);
+            yield return SyncReveal(ZoneKind.Hand, winnerSeat, supplementSlot, player.Hand[supplementSlot], RevealReason.KongDraw, privateViewerSeat: winnerSeat);
+            _presentation.OnDrew(winnerSeat, _syncedTile, (ushort)_state.Wall.Count);
         }
         else
         {
-            _lastDrawn = null;
             _lastDrawSource = DrawSource.Normal;
         }
     }
 
-    /// <summary>
-    /// 自摸结算：第 1 步按单链优先级取一个承包者（杠上开花承包 &gt; 12 张落地承包 &gt; 常规自摸），
-    /// 七对走 <see cref="ScoreManager.ApplySevenPairsSelfDrawn"/>（不受其他家杠位影响）。
-    /// 承包只重定向 payer，赢家金额不变；非承包的普通自摸仍按「本回合最近一次摸牌是杠后补牌」置
-    /// <see cref="ScoreActionType.KongUpFlower"/>（补杠/暗杠补牌也算，但不承包）。
-    /// 结算顺序固定五步（T-2 §4）：①胡牌金额 → ②跟庄 → ③连庄奖励 → ④中马（T-4）→
-    /// ⑤取样 delta/actionType → Release → 写回镜像 → 产 RoundEnded；返回下一局庄家。
-    /// </summary>
-    /// <param name="roundNo">局号 1–8。</param>
-    /// <param name="bankerSeat">本局庄家座位 0–3，也是跟庄的付款方。</param>
-    /// <param name="winnerSeat">胡牌座位 0–3。</param>
-    /// <param name="dealerStreak">本局连庄次数，用于查连庄奖励表。</param>
-    private byte CompleteSelfDrawnWin(byte roundNo, byte bankerSeat, byte winnerSeat, byte dealerStreak)
+    private IEnumerator<ActionState> CompleteSelfDrawnWin(byte roundNo, byte bankerSeat, byte winnerSeat, byte dealerStreak)
     {
         PlayerState winner = _state.Players[winnerSeat];
         bool sevenPairs = _wins.IsSevenPairs(winner.Hand.Items, _joker);
         bool standard = _wins.IsWin(winner.Hand.Items, winner.Melds, _joker) && !sevenPairs;
         if (!sevenPairs && !standard)
         {
-            throw new InvalidOperationException("Win 请求结算时手牌既非七对也非常规胡。");
+            throw new InvalidOperationException("自摸结算时手牌既非七对也非常规胡。");
         }
 
-        // ① 胡牌金额：单链优先级，命中即返回，一次胡牌只取一个承包者。
         bool hasJoker = _jokerActive && ContainsTileType(winner.Hand.Items, _joker.Id);
         bool kongUpFlower = _lastDrawSource != DrawSource.Normal;
+
         if (sevenPairs)
         {
             _scores.ApplySevenPairsSelfDrawn(winnerSeat, hasJoker);
@@ -585,24 +727,43 @@ public sealed partial class GameSession
             _scores.ApplySelfDrawn(winnerSeat, hasJoker, sevenPairs: false, kongUpFlower);
         }
 
-        return SettleWinTail(roundNo, bankerSeat, winnerSeat, dealerStreak);
+        yield return ActionState.Run(SettleWinTail(roundNo, bankerSeat, winnerSeat, dealerStreak));
     }
 
-    /// <summary>
-    /// 自摸与抢杠共用的结算尾段（T-2 §4 第 2–5 步）：②跟庄 → ③连庄奖励 → ④中马 →
-    /// ⑤取样 delta/actionType → Release → 写回镜像 → 赢家摊牌(0x1B) → 产 RoundEnded；返回下一局庄家（= 赢家）。
-    /// 中马步：墙头取一张进 <see cref="GameState.Revealed"/>，同 tick 产 <see cref="SessionEventKind.HorseRevealed"/>；
-    /// 墙空或无变体时整步跳过；事件恒在 RoundEnded 之前、同 tick。
-    /// </summary>
-    private byte SettleWinTail(byte roundNo, byte bankerSeat, byte winnerSeat, byte dealerStreak)
+    private IEnumerator<ActionState> CompleteRobbingKongWin(
+        byte roundNo,
+        byte bankerSeat,
+        byte winnerSeat,
+        byte robbedSeat,
+        Tile fourthTile,
+        int robbedHandSlot,
+        byte dealerStreak)
     {
-        // ② 跟庄：赢家不是庄家且变体开启才付，庄家当场付给赢家，每局最多一次；抢杠胡同样算。
+        PlayerState robbed = _state.Players[robbedSeat];
+        PlayerState winner = _state.Players[winnerSeat];
+        if ((uint)robbedHandSlot >= (uint)robbed.Hand.Count || robbed.Hand[robbedHandSlot] != fourthTile)
+        {
+            throw new InvalidOperationException("抢杠结算时被抢的第 4 张不在补杠槽位上。");
+        }
+
+        Tile moved = robbed.Hand.RemoveAt(robbedHandSlot);
+        winner.Hand.Append(moved);
+
+        bool sevenPairs = _wins.IsSevenPairs(winner.Hand.Items, _joker);
+        bool hasJoker = _jokerActive && ContainsTileType(winner.Hand.Items, _joker.Id);
+        int basePer = BaseScorePer(hasJoker, sevenPairs);
+        _scores.ApplyRobbingKong(winnerSeat, robbedSeat, basePer, sevenPairs);
+
+        yield return ActionState.Run(SettleWinTail(roundNo, bankerSeat, winnerSeat, dealerStreak));
+    }
+
+    private IEnumerator<ActionState> SettleWinTail(byte roundNo, byte bankerSeat, byte winnerSeat, byte dealerStreak)
+    {
         if (winnerSeat != bankerSeat && _followingBanker > 0)
         {
             _scores.ApplyFollowingTheBanker(winnerSeat, bankerSeat, _followingBanker);
         }
 
-        // ③ 连庄奖励：赢家就是庄家且本局奖励金额大于 0 才付；第 8 局照常；抢杠胡同样算庄家胡。
         if (winnerSeat == bankerSeat)
         {
             int bonus = DealerStreakBonus(dealerStreak);
@@ -612,40 +773,411 @@ public sealed partial class GameSession
             }
         }
 
-        // ④ 中马：变体开启才翻；取牌前墙空则整步跳过（无事件、无支付、无区域变化）。
-        // 翻出的马牌从墙头取出并入公共揭示区，马座位 = 物理 id % 4；未命中不支付但仍产事件。
         if (_horseBonus > 0 && _state.TryRevealHorse(out Tile horse))
         {
-            byte horseSeat = (byte)(horse.Id % GameState.PlayerCount);
-            _events.EmitHorseRevealed(_scheduler.Tick, horseSeat, horse.Id);
+            int horseSlot = _state.Revealed.Count - 1;
+            yield return SyncReveal(ZoneKind.Revealed, ZoneId.PublicSeat, horseSlot, horse, RevealReason.Horse, privateViewerSeat: null);
+            Tile resolvedHorse = _syncedTile;
+            byte horseSeat = (byte)(resolvedHorse.Id % GameState.PlayerCount);
+            _presentation.OnHorseRevealed(horseSeat, resolvedHorse);
             if (horseSeat == winnerSeat)
             {
                 _scores.ApplyHorseBonus(winnerSeat, _horseBonus);
             }
         }
 
-        // ⑤ 收尾：D10 的结算 payload 统一经由公开的 RoundResult 构造，事件只从该快照取字段。
         short[] delta = CopyScores(_scores.RoundDelta);
         ScoreActionType actionType = _scores.RoundActionType;
         _scores.Release();
         WriteBackScores();
         RoundResult result = new(roundNo, bankerSeat, winnerSeat, actionType, delta, CopyScores(_scores.TotalScores));
+        _roundResults.Add(result);
 
-        // ⑤前：摊牌（0x1B）——同 tick、RoundEnded 之前，按赢家座位逐座给出手牌；公开事件，六条流同载荷。
-        _events.EmitReveal(_scheduler.Tick, winnerSeat, _state.Players[winnerSeat].Hand.Items);
-        _events.EmitRoundEnded(_scheduler.Tick, (sbyte)result.WinnerSeat, result.ScoreDelta, result.ActionType);
-        return result.WinnerSeat;
+        _presentation.OnTilesRevealed(winnerSeat, _state.Players[winnerSeat].Hand.Items);
+        _recorder?.OnRoundEnded(result);
+        _presentation.OnRoundEnded(result);
+        _settledNextBanker = result.WinnerSeat;
     }
 
-    /// <summary>每份基分：无鬼 4 / 有鬼 2，七对 ×2；三条承包与常规自摸共用同一口径。</summary>
+    private void CompleteDrawRound(byte roundNo, byte bankerSeat)
+    {
+        _scores.RollbackRound();
+        _scores.Release();
+        WriteBackScores();
+        RoundResult result = new(
+            roundNo,
+            bankerSeat,
+            RoundResult.NoWinnerSeat,
+            ScoreActionType.None,
+            new short[GameState.PlayerCount],
+            CopyScores(_scores.TotalScores));
+        _roundResults.Add(result);
+
+        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            _presentation.OnTilesRevealed(seat, _state.Players[seat].Hand.Items);
+        }
+
+        _recorder?.OnRoundEnded(result);
+        _presentation.OnRoundEnded(result);
+    }
+
+    // ------------------------------------------------------------------ 校验与仲裁
+
+    private bool TryValidateTurnCommand(
+        byte seat,
+        bool allowWinAndKong,
+        in GameCommand command,
+        out CommandVerb verb,
+        out ushort slot)
+    {
+        verb = default;
+        slot = 0;
+
+        if (command.Seat != seat)
+        {
+            return false;
+        }
+
+        PlayerState player = _state.Players[seat];
+        switch (command.Verb)
+        {
+            case CommandVerb.Discard:
+            {
+                if ((uint)command.Slot >= (uint)player.Hand.Count)
+                {
+                    return false;
+                }
+
+                Tile tile = player.Hand[command.Slot];
+                if (command.CardId != 0 && command.CardId != tile.Id)
+                {
+                    return false;
+                }
+
+                if (!_verifier.Verify(_state, player, skill: null, card: tile, targetCard: null))
+                {
+                    return false;
+                }
+
+                verb = CommandVerb.Discard;
+                slot = (ushort)command.Slot;
+                return true;
+            }
+
+            case CommandVerb.Win:
+            {
+                if (!allowWinAndKong || !CanWin(player))
+                {
+                    return false;
+                }
+
+                verb = CommandVerb.Win;
+                slot = 0;
+                return true;
+            }
+
+            case CommandVerb.Kong:
+            {
+                if (!allowWinAndKong || _state.IsWallEmpty)
+                {
+                    return false;
+                }
+
+                if (!TryResolveSelfKongSlot(player, command.Slot, command.CardId, out int resolvedSlot))
+                {
+                    return false;
+                }
+
+                verb = CommandVerb.Kong;
+                slot = (ushort)resolvedSlot;
+                return true;
+            }
+
+            default:
+                return false;
+        }
+    }
+
+    private static bool TryValidateDiscardResponseCommand(
+        byte seat,
+        bool canPong,
+        bool canKong,
+        in GameCommand command,
+        out CommandVerb verb)
+    {
+        verb = default;
+        if (command.Seat != seat)
+        {
+            return false;
+        }
+
+        switch (command.Verb)
+        {
+            case CommandVerb.Pass:
+                verb = CommandVerb.Pass;
+                return true;
+            case CommandVerb.Pong when canPong:
+                verb = CommandVerb.Pong;
+                return true;
+            case CommandVerb.Kong when canKong:
+                verb = CommandVerb.Kong;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static bool TryValidateRobbingKongCommand(
+        byte seat,
+        in GameCommand command,
+        out CommandVerb verb)
+    {
+        verb = default;
+        if (command.Seat != seat)
+        {
+            return false;
+        }
+
+        if (command.Verb is CommandVerb.Win or CommandVerb.Pass)
+        {
+            verb = command.Verb;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>弃牌响应仲裁：优先级（杠 &gt; 碰）→ 到达批次 arrivalTick 升序 → 座位号升序。</summary>
+    private static ActionAnswerPayload ArbitrateDiscardResponse(
+        long decisionId,
+        bool[] waiting,
+        bool[] answered,
+        CommandVerb[] verbs,
+        long[] arrivalTicks,
+        long authorityTick)
+    {
+        byte bestSeat = Meld.NoTargetSeat;
+        CommandVerb bestVerb = CommandVerb.Pass;
+        int bestPriority = 0;
+        long bestArrival = long.MaxValue;
+
+        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            if (!waiting[seat] || !answered[seat])
+            {
+                continue;
+            }
+
+            int priority = verbs[seat] switch
+            {
+                CommandVerb.Kong => 2,
+                CommandVerb.Pong => 1,
+                _ => 0,
+            };
+            if (priority == 0)
+            {
+                continue;
+            }
+
+            long arrival = arrivalTicks[seat];
+            if (priority > bestPriority
+                || (priority == bestPriority && arrival < bestArrival)
+                || (priority == bestPriority && arrival == bestArrival && seat < bestSeat))
+            {
+                bestSeat = seat;
+                bestVerb = verbs[seat];
+                bestPriority = priority;
+                bestArrival = arrival;
+            }
+        }
+
+        return bestSeat != Meld.NoTargetSeat
+            ? new ActionAnswerPayload(decisionId, bestSeat, bestVerb, 0, authorityTick)
+            : new ActionAnswerPayload(decisionId, Meld.NoTargetSeat, CommandVerb.Pass, 0, authorityTick);
+    }
+
+    private bool TryResolveSelfKongSlot(PlayerState player, int requestedSlot, ushort requestedCardId, out int resolvedSlot)
+    {
+        resolvedSlot = -1;
+        if (_state.IsWallEmpty)
+        {
+            return false;
+        }
+
+        if (requestedCardId != 0)
+        {
+            IReadOnlyList<Tile> hand = player.Hand.Items;
+            for (int slot = 0; slot < hand.Count; slot++)
+            {
+                if (hand[slot].Id == requestedCardId)
+                {
+                    if (IsSupplementKongSlot(player, slot))
+                    {
+                        resolvedSlot = slot;
+                        return true;
+                    }
+
+                    if (FindConcealedKongSlots(player, slot) is int[] concealedByCard)
+                    {
+                        resolvedSlot = concealedByCard[0];
+                        return true;
+                    }
+
+                    return false;
+                }
+            }
+
+            return false;
+        }
+
+        if (requestedSlot < 0 || requestedSlot >= player.Hand.Count)
+        {
+            return false;
+        }
+
+        if (IsSupplementKongSlot(player, requestedSlot))
+        {
+            resolvedSlot = requestedSlot;
+            return true;
+        }
+
+        if (FindConcealedKongSlots(player, requestedSlot) is int[] concealedBySlot)
+        {
+            resolvedSlot = concealedBySlot[0];
+            return true;
+        }
+
+        if (requestedSlot != 0)
+        {
+            return false;
+        }
+
+        for (int slot = 0; slot < player.Hand.Count; slot++)
+        {
+            if (IsSupplementKongSlot(player, slot))
+            {
+                resolvedSlot = slot;
+                return true;
+            }
+        }
+
+        for (int slot = 0; slot < player.Hand.Count; slot++)
+        {
+            if (FindConcealedKongSlots(player, slot) is int[] concealedScan)
+            {
+                resolvedSlot = concealedScan[0];
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsSupplementKongSlot(PlayerState player, int slot)
+    {
+        if ((uint)slot >= (uint)player.Hand.Count)
+        {
+            return false;
+        }
+
+        Tile tile = player.Hand[slot];
+        if (tile.IsUnknown || IsJoker(tile))
+        {
+            return false;
+        }
+
+        return HasPongOfType(player, tile.Type.Id);
+    }
+
+    private int[]? FindConcealedKongSlots(PlayerState player, int anchorSlot)
+    {
+        if ((uint)anchorSlot >= (uint)player.Hand.Count)
+        {
+            return null;
+        }
+
+        Tile tile = player.Hand[anchorSlot];
+        if (tile.IsUnknown || IsJoker(tile) || HasPongOfType(player, tile.Type.Id))
+        {
+            return null;
+        }
+
+        return FindHandSlotsOfType(player, tile.Type.Id, 4);
+    }
+
+    private static bool HasPongOfType(PlayerState player, ushort typeId)
+    {
+        IReadOnlyList<Meld> melds = player.Melds;
+        for (int index = 0; index < melds.Count; index++)
+        {
+            Meld meld = melds[index];
+            if (meld.Kind == MeldKind.Pong && meld.Tiles.Count > 0 && meld.Tiles[0].Type.Id == typeId)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private int[]? FindHandSlotsOfType(PlayerState player, ushort typeId, int requiredCount)
+    {
+        int[] slots = new int[requiredCount];
+        int found = 0;
+        IReadOnlyList<Tile> hand = player.Hand.Items;
+        for (int slot = 0; slot < hand.Count; slot++)
+        {
+            Tile tile = hand[slot];
+            if (tile.IsUnknown || IsJoker(tile) || tile.Type.Id != typeId)
+            {
+                continue;
+            }
+
+            slots[found++] = slot;
+            if (found == requiredCount)
+            {
+                return slots;
+            }
+        }
+
+        return null;
+    }
+
+    private bool CanWin(PlayerState player) =>
+        _verifier.Verify(_state, player, SkillId.SelfDrawnWith7Pairs, card: null, targetCard: null)
+        || _verifier.Verify(_state, player, SkillId.SelfDrawn, card: null, targetCard: null);
+
+    private bool CanRobbingKongWin(PlayerState player, Tile fourthTile)
+    {
+        IReadOnlyList<Tile> hand = player.Hand.Items;
+        Tile[] combined = new Tile[hand.Count + 1];
+        for (int index = 0; index < hand.Count; index++)
+        {
+            combined[index] = hand[index];
+        }
+
+        combined[hand.Count] = fourthTile;
+        return _wins.IsSevenPairs(combined, _joker) || _wins.IsWin(combined, player.Melds, _joker);
+    }
+
+    private int FindAutoDiscardSlot(PlayerState player)
+    {
+        IReadOnlyList<Tile> hand = player.Hand.Items;
+        for (int slot = 0; slot < hand.Count; slot++)
+        {
+            if (_verifier.Verify(_state, player, skill: null, card: hand[slot], targetCard: null))
+            {
+                return slot;
+            }
+        }
+
+        throw new InvalidOperationException($"座位 {player.Seat} 没有可自动打出的合法牌。");
+    }
+
     private static int BaseScorePer(bool hasJoker, bool sevenPairs) =>
         (hasJoker ? 2 : 4) * (sevenPairs ? 2 : 1);
 
-    /// <summary>
-    /// 杠上开花承包的 payer：变体开启、本回合最近一次摸牌来自明杠补牌，且该明杠有目标座位（放杠者）。
-    /// 只认明杠（<see cref="MeldKind.KongExposed"/>）：补杠/暗杠补牌自摸只置开花位、不承包。
-    /// 命中时返回赢家最后一条明杠的 <see cref="Meld.TargetSeat"/>。
-    /// </summary>
     private bool TryGetKongUpFlowerPayer(PlayerState winner, out byte payerSeat)
     {
         payerSeat = Meld.NoTargetSeat;
@@ -674,10 +1206,6 @@ public sealed partial class GameSession
         return false;
     }
 
-    /// <summary>
-    /// 12 张落地承包的 payer：变体开启、赢家恰 4 副露且全明（暗杠 <see cref="Meld.Opened"/> 为 false，直接排除）、
-    /// 第 4 副露（下标 3）有供牌者。补杠保留原碰的 <see cref="Meld.TargetSeat"/>，因此自动取原放牌者。
-    /// </summary>
     private bool TryGetTwelveCardsPayer(PlayerState winner, out byte payerSeat)
     {
         payerSeat = Meld.NoTargetSeat;
@@ -704,9 +1232,6 @@ public sealed partial class GameSession
         return true;
     }
 
-    /// <summary>
-    /// 本局连庄奖励金额：<c>dealerStreakBonus[min(streak, 表长) - 1]</c>；表为空（变体关闭）时为 0。
-    /// </summary>
     private int DealerStreakBonus(byte dealerStreak)
     {
         int count = _dealerStreakBonus.Count;
@@ -719,34 +1244,6 @@ public sealed partial class GameSession
         return index < 0 ? 0 : _dealerStreakBonus[index];
     }
 
-    /// <summary>
-    /// 流局结算：回滚本局暂存再 Release（净 0），写回镜像，四家摊牌(0x1B)，产 RoundEnded(-1, 全 0, None)。
-    /// 庄家与连庄次数都不变。
-    /// </summary>
-    private void CompleteDrawRound(byte roundNo, byte bankerSeat)
-    {
-        _scores.RollbackRound();
-        _scores.Release();
-        WriteBackScores();
-        RoundResult result = new(
-            roundNo,
-            bankerSeat,
-            RoundResult.NoWinnerSeat,
-            ScoreActionType.None,
-            new short[GameState.PlayerCount],
-            CopyScores(_scores.TotalScores));
-        sbyte emittedWinner = result.IsDraw ? (sbyte)-1 : (sbyte)result.WinnerSeat;
-
-        // 流局摊牌（0x1B）：四家全 emit，座位升序，同 tick、RoundEnded 之前；公开事件，六条流同载荷。
-        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
-        {
-            _events.EmitReveal(_scheduler.Tick, seat, _state.Players[seat].Hand.Items);
-        }
-
-        _events.EmitRoundEnded(_scheduler.Tick, emittedWinner, result.ScoreDelta, result.ActionType);
-    }
-
-    /// <summary>收集当前所有碰副露引用，用于补杠后定位被原地升级的那一组。</summary>
     private static List<Meld> CollectPongs(PlayerState player)
     {
         List<Meld> pongs = [];
@@ -761,7 +1258,6 @@ public sealed partial class GameSession
         return pongs;
     }
 
-    /// <summary>在 Commit 前的碰集合里找已升级为补杠的那一组。</summary>
     private static Meld FindUpgradedPong(List<Meld> pongsBefore)
     {
         foreach (Meld pong in pongsBefore)
@@ -775,7 +1271,6 @@ public sealed partial class GameSession
         throw new InvalidOperationException("补杠后找不到被升级的碰。");
     }
 
-    /// <summary>把权威总分写回 <see cref="PlayerState.Score"/> 镜像。</summary>
     private void WriteBackScores()
     {
         IReadOnlyList<short> totals = _scores.TotalScores;
@@ -785,7 +1280,6 @@ public sealed partial class GameSession
         }
     }
 
-    /// <summary>手牌中是否存在指定牌种。</summary>
     private static bool ContainsTileType(IReadOnlyList<Tile> hand, ushort typeId)
     {
         for (int index = 0; index < hand.Count; index++)
@@ -799,15 +1293,34 @@ public sealed partial class GameSession
         return false;
     }
 
-    /// <summary>把只读总分序列复制为独立数组，供事件 payload 快照。</summary>
-    private static short[] CopyScores(IReadOnlyList<short> scores)
+    private bool IsJoker(Tile tile) => _jokerActive && tile.Type.Id == _joker.Id;
+
+    private sealed class SelfKongOutcome
     {
-        short[] copy = new short[GameState.PlayerCount];
-        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        public bool RobbingKongWon { get; set; }
+
+        public byte WinnerSeat { get; set; } = Meld.NoTargetSeat;
+    }
+
+    /// <summary>当前未决决策点的内部跟踪状态，供座位托管切换与重连重置 deadline 使用。</summary>
+    private sealed class ActiveDecisionState
+    {
+        private readonly bool[] _participating;
+        private readonly bool[] _answered = new bool[GameState.PlayerCount];
+
+        public ActiveDecisionState(DecisionContext context, bool[] participating)
         {
-            copy[seat] = scores[seat];
+            Context = context;
+            _participating = participating;
         }
 
-        return copy;
+        public DecisionContext Context { get; private set; }
+
+        public bool IsPendingForSeat(byte seat) => _participating[seat] && !_answered[seat];
+
+        public void MarkAnswered(byte seat) => _answered[seat] = true;
+
+        public void ResetDeadline(long newDeadlineTick) =>
+            Context = Context with { DeadlineTick = newDeadlineTick };
     }
 }

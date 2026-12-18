@@ -14,7 +14,7 @@ public sealed class NetworkSessionAdapter
     /// <summary>每座幂等表容量上限：超限淘汰最早进入该座桶的 <c>decisionId</c>。</summary>
     internal const int MaxIdempotencyEntriesPerSeat = 256;
 
-    private readonly IsomorphicGameSession _session;
+    private readonly GameSession _session;
     private readonly SeatDirectory _seats;
     private readonly SpectatorDirectory _spectators;
     private readonly Func<long> _nextConnectionId;
@@ -30,7 +30,7 @@ public sealed class NetworkSessionAdapter
     /// <param name="nextConnectionId">宿主连接号源（<c>TcpSessionHost.NextConnectionId</c>），用于校验绑定号已分配。</param>
     /// <exception cref="ArgumentNullException">任一参数为 null。</exception>
     public NetworkSessionAdapter(
-        IsomorphicGameSession session,
+        GameSession session,
         SeatDirectory seats,
         SpectatorDirectory spectators,
         Func<long> nextConnectionId)
@@ -39,7 +39,7 @@ public sealed class NetworkSessionAdapter
     }
 
     internal NetworkSessionAdapter(
-        IsomorphicGameSession session,
+        GameSession session,
         SeatDirectory seats,
         SpectatorDirectory spectators,
         Func<long> nextConnectionId,

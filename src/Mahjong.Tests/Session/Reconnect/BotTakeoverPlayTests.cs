@@ -24,7 +24,7 @@ public sealed class BotTakeoverPlayTests
     public void BotTakeover_PlaysLegallyToGameOver_AndAdapterDropsHumanCommands()
     {
         SessionConfig config = new(HumanSeat: 0, BotCount: 3, TickRate: 10, GraceTicks: 5);
-        IsomorphicGameSession session = NetworkSessionFactory.Create(config, SessionTestSupport.Content, _fixture.Catalog, seed: 303);
+        GameSession session = NetworkSessionFactory.Create(config, SessionTestSupport.Content, _fixture.Catalog, seed: 303);
         session.Start();
 
         SeatDirectory seats = new();

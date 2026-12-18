@@ -121,8 +121,8 @@ public sealed class SessionAssemblyDependencyTests
         string[] files = SessionSourceFiles();
         Assert.True(files.Length >= 12, $"Session 源码文件数 {files.Length}，少于预期 12，扫描可能没覆盖真实源码。");
         Assert.Contains(files, path => Path.GetFileName(path) == "GameSession.cs");
-        Assert.Contains(files, path => Path.GetFileName(path) == "SessionEventBuffer.cs");
-        Assert.Contains(files, path => Path.GetFileName(path) == "SessionRequestRegistry.cs");
+        Assert.Contains(files, path => Path.GetFileName(path) == "SyncStreamHub.cs");
+        Assert.Contains(files, path => Path.GetFileName(path) == "MirrorSyncChannel.cs");
         Assert.Contains(files, IsNetworkSourcePath);
         Assert.Contains(files, path => !IsNetworkSourcePath(path));
 

@@ -65,6 +65,9 @@ public partial class Startup : Control
     /// <summary>触发无 UI 自动对局模式的命令行参数；优先级最高。</summary>
     private const string AutoplayArgument = "--autoplay";
 
+    /// <summary>跳过主界面直接进入本地单机对局场景的命令行参数。</summary>
+    internal const string LocalArgument = "--local";
+
     /// <summary>开启回放录制的命令行参数；紧随其后的 token 是回放目录。</summary>
     private const string RecordArgument = "--record";
 
@@ -252,6 +255,15 @@ public partial class Startup : Control
                 Callable.From(OpenNetworkLobby).CallDeferred();
                 return;
 
+            case StartupMode.Local:
+                if (!TryApplyRecord(parsed.Record))
+                {
+                    return;
+                }
+
+                Callable.From(OpenLocalGame).CallDeferred();
+                return;
+
             default:
                 if (!TryApplyRecord(parsed.Record))
                 {
@@ -320,7 +332,7 @@ public partial class Startup : Control
             SessionConfig config = new(null, 4, AutoplayTickRate);
             using ReplayRecorder? recorder = CreateRecorder(content, config, AutoplaySeed, out string replayId);
             AutoplayPresentationSink sink = new();
-            IsomorphicGameSession session = IsomorphicSessionFactory.CreateFourBots(
+            GameSession session = LocalSessionFactory.CreateFourBots(
                 content,
                 tables,
                 AutoplaySeed,
@@ -695,7 +707,12 @@ public partial class Startup : Control
             return StartupMode.Join;
         }
 
-        return parsed.Spectate.Present ? StartupMode.Spectate : StartupMode.Normal;
+        if (parsed.Spectate.Present)
+        {
+            return StartupMode.Spectate;
+        }
+
+        return parsed.Local ? StartupMode.Local : StartupMode.Normal;
     }
 
     /// <summary>对未被选中的模式与无效选项各打一行 stderr 警告，不退出（D-M2-54）。</summary>
@@ -709,6 +726,7 @@ public partial class Startup : Control
         WarnIfUnused(parsed.Host, HostArgument, mode == StartupMode.Host);
         WarnIfUnused(parsed.Join.Present, JoinArgument, mode == StartupMode.Join);
         WarnIfUnused(parsed.Spectate.Present, SpectateArgument, mode == StartupMode.Spectate);
+        WarnIfUnused(parsed.Local, LocalArgument, mode == StartupMode.Local);
         WarnIfUnused(
             parsed.Room.Present,
             RoomArgument,
@@ -722,8 +740,8 @@ public partial class Startup : Control
         bool networkMode = mode is StartupMode.Host or StartupMode.Join or StartupMode.Spectate;
         WarnIfUnused(parsed.GamePort.Present, GamePortArgument, networkMode);
 
-        // --record 只服务自动对局与普通本地对局（冒烟/回放/网络模式不建可录制的会话）。
-        bool recordable = mode is StartupMode.Autoplay or StartupMode.Normal;
+        // --record 只服务自动对局与本地对局（冒烟/回放/网络模式不建可录制的会话）。
+        bool recordable = mode is StartupMode.Autoplay or StartupMode.Local or StartupMode.Normal;
         WarnIfUnused(parsed.Record.Present, RecordArgument, recordable);
     }
 
@@ -751,6 +769,7 @@ public partial class Startup : Control
             HasAnyArgument(arguments, userArguments, HostArgument),
             FirstOption(arguments, userArguments, JoinArgument),
             FirstOption(arguments, userArguments, SpectateArgument),
+            HasAnyArgument(arguments, userArguments, LocalArgument),
             FirstOption(arguments, userArguments, RecordArgument),
             FirstOption(arguments, userArguments, RoomArgument),
             FirstOption(arguments, userArguments, DiscoveryPortArgument),
@@ -1044,6 +1063,16 @@ public partial class Startup : Control
         GetTree().Quit(0);
     }
 
+    /// <summary>单机直进启动：切换到本地对局场景。</summary>
+    private void OpenLocalGame()
+    {
+        Error sceneError = GetTree().ChangeSceneToFile(LocalGameScenePath);
+        if (sceneError != Error.Ok)
+        {
+            ReportSceneSwitchFailure(sceneError, LocalGameScenePath);
+        }
+    }
+
     /// <summary>回放启动：切换到只读回放播放器场景。</summary>
     private void OpenReplay()
     {
@@ -1096,26 +1125,29 @@ public partial class Startup : Control
     /// <summary>启动模式，按 D-M2-54 的优先级从高到低取值；一次启动只取首个命中。</summary>
     private enum StartupMode
     {
-        /// <summary>无网络模式：普通本地对局（可带 <c>--record</c>）。</summary>
+        /// <summary>无参数默认入口：打开主菜单（可带 <c>--record</c>）。</summary>
         Normal = 0,
 
+        /// <summary>跳过主菜单直进本地单机对局（可带 <c>--record</c>）。</summary>
+        Local = 1,
+
         /// <summary>观战直连。</summary>
-        Spectate = 1,
+        Spectate = 2,
 
         /// <summary>玩家直连。</summary>
-        Join = 2,
+        Join = 3,
 
         /// <summary>房主。</summary>
-        Host = 3,
+        Host = 4,
 
         /// <summary>回放播放。</summary>
-        Replay = 4,
+        Replay = 5,
 
         /// <summary>冒烟。</summary>
-        Smoke = 5,
+        Smoke = 6,
 
         /// <summary>无 UI 自动对局。</summary>
-        Autoplay = 6,
+        Autoplay = 7,
     }
 
     /// <summary>两条参数通道合并后的解析结果；选项出现即 Present，取值缺失时 MissingValue。</summary>
@@ -1125,6 +1157,7 @@ public partial class Startup : Control
     /// <param name="Host">是否给出 <c>--host</c>。</param>
     /// <param name="Join">加入选项。</param>
     /// <param name="Spectate">观战选项。</param>
+    /// <param name="Local">是否给出 <c>--local</c>。</param>
     /// <param name="Record">录制选项。</param>
     /// <param name="Room">房间码选项。</param>
     /// <param name="DiscoveryPort">发现端口选项。</param>
@@ -1136,6 +1169,7 @@ public partial class Startup : Control
         bool Host,
         OptionValue Join,
         OptionValue Spectate,
+        bool Local,
         OptionValue Record,
         OptionValue Room,
         OptionValue DiscoveryPort,

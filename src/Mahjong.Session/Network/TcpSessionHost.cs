@@ -54,7 +54,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
     private readonly Dictionary<long, HostedConnection> _connections = [];
     private readonly List<HostedConnection> _pumpScratch = [];
-    private IsomorphicGameSession? _session;
+    private GameSession? _session;
     private SessionConfig? _sessionConfig;
     private Thread? _pumpThread;
     private Task? _acceptTask;
@@ -133,7 +133,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     private ISessionHostFactory Sessions { get; }
 
     /// <summary>同构会话实例；由大厅 <c>Start</c> 创建，未创建时为 null。</summary>
-    private IsomorphicGameSession? Session
+    private GameSession? Session
     {
         get => _session;
         set => _session = value;
@@ -541,7 +541,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         }
     }
 
-    private void ReplaySpectatorFromSeq1(HostedConnection connection, IsomorphicGameSession session)
+    private void ReplaySpectatorFromSeq1(HostedConnection connection, GameSession session)
     {
         ISyncStream? stream = StreamFor(session, connection);
         if (stream is null)
@@ -679,7 +679,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     /// Resume 帧（D25）：不发第二次 Welcome，严格按
     /// <c>SeatControl(UiDetached)</c> → 从该流 <c>seq = 1</c> 全量历史 <c>SyncBatch</c> 至 <c>snapshotLastSeq</c>
     /// → <c>ResumeSeat</c> 切回真人代理并重置活跃决策 deadline → <c>SeatControl(UiAttached)</c> → 放行实时帧；
-    /// 严禁补发 <c>RequestOpened</c>。
+    /// 仅发送 SyncBatch 追赶批次，不补发任何询问类事件。
     /// </summary>
     private void PumpResume(HostedConnection connection, in InboundFrame frame)
     {
@@ -924,7 +924,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     /// 连接 → 视角流的选流口径：座位 0–3 取该座流；观战按槽位的全知标记取全景流（255）或身份盲流；
     /// 未加入（无座位、无观战槽）返回 null。
     /// </summary>
-    private ISyncStream? StreamFor(IsomorphicGameSession session, HostedConnection connection)
+    private ISyncStream? StreamFor(GameSession session, HostedConnection connection)
     {
         if (session.StreamHub is not { } hub)
         {
@@ -1010,7 +1010,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     internal NetworkSessionAdapter? Adapter => _adapter;
 
     /// <summary>当前活动同构会话；未开局为 null（供重连与托管测试核对）。</summary>
-    internal IsomorphicGameSession? ActiveSession => _session;
+    internal GameSession? ActiveSession => _session;
 
     /// <summary>
     /// 大厅设置：<c>spectatorLimit</c>/<c>omniscientSpectator</c> 仅 Waiting 期可改（T-2 §3、D-M2-45）。
@@ -1067,7 +1067,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             return true;
         }
 
-        LobbyCommandResult result = _lobby.HandleCommand(verb, seat, CreateLobbySession, out IsomorphicGameSession? started);
+        LobbyCommandResult result = _lobby.HandleCommand(verb, seat, CreateLobbySession, out GameSession? started);
         if (result == LobbyCommandResult.StartRequested && started is not null)
         {
             Session = started;
@@ -1208,7 +1208,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     }
 
     /// <summary>终局时保留各座 token，供终局后重连识别并返回关房状态。</summary>
-    private void CaptureGameEndedState(IsomorphicGameSession _)
+    private void CaptureGameEndedState(GameSession _)
     {
         for (byte seat = 0; seat < SeatDirectory.SeatCount; seat++)
         {
@@ -1258,12 +1258,12 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             Volatile.Read(ref _omniscientSpectator) != 0);
 
     /// <summary>大厅开局：按已加入座位派生 <see cref="SessionConfig"/> 并交给会话工厂；失败返回 null。</summary>
-    private IsomorphicGameSession? CreateLobbySession(LobbyStartPlan plan)
+    private GameSession? CreateLobbySession(LobbyStartPlan plan)
     {
         try
         {
             SessionConfig config = plan.ToSessionConfig(_options.Template);
-            IsomorphicGameSession session = Sessions.Create(config, _options.Content, _options.Tables, NextSessionSeed(), recorder: null, replayId: "");
+            GameSession session = Sessions.Create(config, _options.Content, _options.Tables, NextSessionSeed(), recorder: null, replayId: "");
             _sessionConfig = config;
             return session;
         }

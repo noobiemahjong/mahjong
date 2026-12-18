@@ -10,7 +10,7 @@ namespace Mahjong.Tests.Session.Replay;
 
 /// <summary>
 /// C4 录制失败隔离三路径：打开失败不装配、写失败停录并留 <c>flags.bit0 = 0</c> 或截断文件、
-/// 关闭段失败留下不可读文件。三路均不阻断同构 <see cref="IsomorphicGameSession"/> 跑完 8 局。
+/// 关闭段失败留下不可读文件。三路均不阻断同构 <see cref="GameSession"/> 跑完 8 局。
 /// </summary>
 [Collection("table-catalog")]
 public sealed class ReplayWriteFailureTests
@@ -29,7 +29,7 @@ public sealed class ReplayWriteFailureTests
         Assert.Throws<IOException>(() => ReplayWriter.Create(occupied, ReplayTestData.Header()));
         Assert.Equal(new byte[] { 0x00 }, File.ReadAllBytes(occupied));
 
-        IsomorphicGameSession session = IsomorphicSessionFactory.CreateFourBots(
+        GameSession session = LocalSessionFactory.CreateFourBots(
             SessionTestSupport.Content,
             _fixture.Catalog,
             7);
@@ -48,7 +48,7 @@ public sealed class ReplayWriteFailureTests
         string path = temp.PathOf("write-failure.mjr");
         FakeFileSink sink = new(path) { FailAtWrite = 2 };
         ReplayRecorder recorder = new(sink, ReplayTestData.Header());
-        IsomorphicGameSession session = IsomorphicSessionFactory.CreateFourBots(
+        GameSession session = LocalSessionFactory.CreateFourBots(
             SessionTestSupport.Content,
             _fixture.Catalog,
             7,
@@ -121,7 +121,7 @@ public sealed class ReplayWriteFailureTests
         string path = temp.PathOf("write-failure-permanent.mjr");
         FakeFileSink sink = new(path) { FailFromWrite = 2 };
         ReplayRecorder recorder = new(sink, ReplayTestData.Header());
-        IsomorphicGameSession session = IsomorphicSessionFactory.CreateFourBots(
+        GameSession session = LocalSessionFactory.CreateFourBots(
             SessionTestSupport.Content,
             _fixture.Catalog,
             7,
@@ -152,7 +152,7 @@ public sealed class ReplayWriteFailureTests
         string path = temp.PathOf("close-failure.mjr");
         FakeFileSink sink = new(path) { FailOnIndexWrite = true };
         ReplayRecorder recorder = new(sink, ReplayTestData.Header());
-        IsomorphicGameSession session = IsomorphicSessionFactory.CreateFourBots(
+        GameSession session = LocalSessionFactory.CreateFourBots(
             SessionTestSupport.Content,
             _fixture.Catalog,
             7,
@@ -174,7 +174,7 @@ public sealed class ReplayWriteFailureTests
         Assert.Throws<ReplayFormatException>(() => ReplayReader.Open(path));
     }
 
-    private static void RunToGameOver(IsomorphicGameSession session)
+    private static void RunToGameOver(GameSession session)
     {
         session.Start();
         int steps = 0;

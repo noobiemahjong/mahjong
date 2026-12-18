@@ -21,7 +21,7 @@ internal readonly record struct SyncBatchPlan(long Tick, long SeqBase, SyncBatch
 /// 取出的严格连续 <see cref="SyncRecord"/> 序列按帧字节上限（64KB）切批；空输入不产批。
 /// 发现序号不连续时立即抛 <see cref="InvalidOperationException"/>（每流独立连续 1..N，绝无合法跳号）。
 /// </summary>
-internal static class BatchAssembler
+public static class BatchAssembler
 {
     /// <summary>单批记录区可用字节上限（不含 5B 帧头与 18B 批头）。</summary>
     internal const int MaxRecordsPayloadBytes = SyncBatchCodec.MaxRecordsPayloadBytes;
@@ -120,7 +120,7 @@ internal static class BatchAssembler
     };
 
     /// <summary>将协议层 <see cref="SyncBatchRecord"/> 与序号还原为会话层 <see cref="SyncRecord"/>。</summary>
-    internal static SyncRecord FromWireRecord(in SyncBatchRecord wire, long seq) => wire.Kind switch
+    public static SyncRecord FromWireRecord(in SyncBatchRecord wire, long seq) => wire.Kind switch
     {
         SyncBatchRecordKind.SyncValue => SyncRecord.FromSyncValue(
             new SyncValuePayload((SyncTag)wire.Tag, wire.Value, wire.AuthorityTick),

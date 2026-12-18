@@ -70,6 +70,28 @@ public interface ISyncChannel
 }
 
 /// <summary>
+/// 镜像同步通道扩展契约：暴露视角、连续序号进度与待消费队列计数，供 <see cref="MirrorCatchupRunner"/>
+/// 与 <see cref="IsomorphicSessionFactory.CreateMirror"/> 统一驱动内存镜像与网络镜像通道。
+/// </summary>
+public interface IMirrorSyncChannel : ISyncChannel
+{
+    /// <summary>本镜像的观察视角。</summary>
+    SyncStreamViewer Viewer { get; }
+
+    /// <summary>最近入队的流序号（0 表示尚未入队任何带序号记录）。</summary>
+    long LastEnqueuedSeq { get; }
+
+    /// <summary>最近消费的流序号。</summary>
+    long LastAppliedSeq { get; }
+
+    /// <summary>队列中待消费的逻辑同步记录数（不含 <see cref="SyncKind.SeatControl"/>）。</summary>
+    int PendingCount { get; }
+
+    /// <summary>队列中待取出的座位控制记录数。</summary>
+    int PendingSeatControlCount { get; }
+}
+
+/// <summary>
 /// 表现层专用的倒计时估时器：基于最近批次头部的 <see cref="LastBatchAuthorityTick"/> 与外部传入的本地单调时钟增量计算估计 tick。
 /// 公式：<c>EstimatedTick = LastBatchAuthorityTick + (NowMono - LastBatchMono) * TickRate</c>。
 /// 本类型与 <see cref="ISyncChannel"/> 均不读取任何系统时钟，完全隔离逻辑层与本地时间。

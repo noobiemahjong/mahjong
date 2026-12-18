@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Text;
 using Godot;
 using Mahjong.Client.Audio;
@@ -10,44 +11,46 @@ using Mahjong.Client.View;
 using Mahjong.Core.Content;
 using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Flow;
+using Mahjong.Core.Protocol;
 using Mahjong.Core.Rules;
 using Mahjong.Session;
 using Mahjong.Session.Settings;
-using Mahjong.Session.Stream;
+using Mahjong.Session.Sync;
 
 namespace Mahjong.Client;
 
 /// <summary>
-/// 局域网对局宿主（T-2c §4 D4）：从 <see cref="LanMatch"/> 取已移交的连接，把批/Sync 排空后交给 <see cref="LiveView"/>，
-/// 每帧按「Build（仅新批/新 Sync 重建并缓存）→ BeginFrame → Render → RegisterOverlayButtons → DrainPointers → 倒计时」
-/// 六步刷新牌桌；点击先过 <see cref="TableViewProjection.IsAllowed"/> 再写成 <c>Command</c> 上行。
-/// 不读权威态、不预测/回滚/重发；seq 与 Ack 归 <see cref="LiveView"/>、读循环归 <see cref="LanConnection"/>。
-/// 按钮只经 <see cref="ClickRouter.Register"/> 生效，不连 <c>Pressed</c>；失步时关连接回大厅。
+/// 局域网对局宿主（M2.6 T-6）：直接运行镜像模式 <see cref="IsomorphicGameSession"/>（<c>IRandomSource == null</c>），
+/// 由 <see cref="NetworkSyncChannel"/> 消费 <see cref="LanConnection"/> 解码出的 <c>SyncBatch</c> 同步原语，
+/// <c>UiDetached</c> 追帧期复用 <see cref="MirrorCatchupRunner"/> 有界高速追帧至 <c>UiAttached</c>，
+/// 常态下与 <see cref="LocalGame"/> 共用同一套 <see cref="TableViewProjection.Project(IsomorphicGameSession, ContentCatalog, byte, ushort?, string, IReadOnlyList{CommandVerb}, IReadOnlyList{ushort}?, IReadOnlyList{string}?, IReadOnlyList{TileView}?, ushort?, int, string?, IReadOnlyList{IReadOnlyList{TileView}}?, IReadOnlyList{ushort?}?, IReadOnlyList{bool}?, TenpaiHintBuilder?, bool)"/>、
+/// <see cref="TenpaiHintBuilder"/> 与 <see cref="IPresentationSink"/>。
 /// </summary>
 public partial class LanGame : Control
 {
-    /// <summary>固定四座：只有 0–3 视角进本场景，观战（255）留在大厅。</summary>
-    private const int SeatCount = 4;
-
-    /// <summary>返回主菜单场景；结算层的默认去向（不设 Browse，避免房主加入自己的房）。</summary>
+    private const int SeatCount = GameState.PlayerCount;
+    private const int MaxLiveStepsPerFrame = 256;
     private const string StartupScenePath = "res://Startup.tscn";
-
-    /// <summary>连接丢失后的返回去向：回大厅重新加入。</summary>
     private const string LobbyScenePath = "res://UI/NetworkLobby.tscn";
-
-    /// <summary>失步结算层标题。</summary>
     private const string DesyncTitle = "同步失败";
-
-    /// <summary>连接断开结算层标题。</summary>
     private const string DisconnectedTitle = "连接已断开";
 
     private readonly MousePointerSource _mouse = new();
     private readonly TouchPointerSource _touch = new();
     private readonly ClickRouter _clickRouter = new();
+    private readonly List<(byte HorseSeat, ushort TileId)> _roundHorses = [];
+    private readonly List<ushort>[] _revealedIds = [[], [], [], []];
+    private readonly ushort?[] _lastDrawnTileIds = new ushort?[SeatCount];
+    private readonly bool[] _hasDrawnTile = new bool[SeatCount];
 
     private LanMatch? _match;
     private LanConnection? _connection;
-    private LiveView? _live;
+    private NetworkSyncChannel? _channel;
+    private LanUiPlayerProxy? _lanProxy;
+    private DetachablePresentationSink? _presentation;
+    private IsomorphicGameSession? _session;
+    private MirrorCatchupRunner? _catchup;
+    private TenpaiHintBuilder? _tenpaiBuilder;
 
     private Table _table = null!;
     private Control _overlay = null!;
@@ -61,20 +64,20 @@ public partial class LanGame : Control
     private byte _selfSeat;
     private bool _isSpectator;
     private string? _spectatorModeLabel;
-    private double _tickClock;
-    private long _answeredRequestId;
     private ushort? _selectedTileId;
+    private ushort _lastDiscardedCardId;
+    private sbyte _roundWinnerSeat = -1;
+    private byte _finishedRoundNo = 1;
+    private string _lastAction = "同步中";
+    private RoundResult? _roundResult;
+    private (IReadOnlyList<short> TotalScores, IReadOnlyList<byte> Ranking)? _gameResult;
     private bool _roundShown;
     private bool _gameOverShown;
     private bool _connectionLost;
     private bool _connectionClosed;
     private bool _returnToLobby;
 
-    /// <summary>
-    /// 取节点、取对局上下文并建立实时视图：先排空交接期的批/Sync（大厅已把连接移交过来），再订阅
-    /// <see cref="LanConnection.Closed"/>，最后按本座视角或观战视角（255）<see cref="LiveView.Build"/> 一次。
-    /// 无对局上下文或座位既不在 0–3 也不是 255 时打一行 stderr 后离开本场景。
-    /// </summary>
+    /// <summary>初始化镜像同构会话、网络同步通道与追帧器，并排空大厅移交期间已到达的批次。</summary>
     public override void _Ready()
     {
         UiFont.Apply(this);
@@ -106,6 +109,19 @@ public partial class LanGame : Control
             return;
         }
 
+        TableCatalog tables;
+        try
+        {
+            string tablesDirectory = Path.Combine(ClientContentPaths.Resolve(), "tables");
+            tables = TableCatalog.Load(tablesDirectory);
+        }
+        catch (Exception exception)
+        {
+            GD.PrintErr("LAN GAME FAILED: 查表加载失败: " + exception.GetType().Name + ": " + exception.Message);
+            LeaveTo(StartupScenePath);
+            return;
+        }
+
         _match = match;
         _selfSeat = match.SelfSeat;
         _isSpectator = _selfSeat == byte.MaxValue;
@@ -113,10 +129,47 @@ public partial class LanGame : Control
         _spectatorModeLabel = _isSpectator
             ? (_connection.IsOmniscientSpectator ? Spectator.OmniscientBannerText : Spectator.BlindBannerText)
             : null;
-        _live = new LiveView(match.Content, OnAckRequested, _isSpectator ? null : LoadTenpaiBuilder());
 
-        // 交接期不丢帧：先排空大厅阶段已入队的批，再订阅事件；顺序反了会丢掉第一批。
-        DrainConnection();
+        WinChecker winChecker = new(tables);
+        _tenpaiBuilder = _isSpectator ? null : new TenpaiHintBuilder(winChecker);
+
+        SyncStreamViewer viewer = _isSpectator
+            ? (_connection.IsOmniscientSpectator ? SyncStreamViewer.Panorama : SyncStreamViewer.Spectator)
+            : SyncStreamViewer.ForSeat(_selfSeat);
+
+        _channel = new NetworkSyncChannel(viewer, match.TickRate, OnAckRequested);
+        TileType joker = match.Content.Joker.Mode == JokerMode.FixedType && match.Content.Joker.Type.HasValue
+            ? match.Content.Joker.Type.GetValueOrDefault()
+            : default;
+
+        IPlayerProxy[] proxies = new IPlayerProxy[SeatCount];
+        for (byte seat = 0; seat < SeatCount; seat++)
+        {
+            if (!_isSpectator && seat == _selfSeat)
+            {
+                _lanProxy = new LanUiPlayerProxy(seat, winChecker, joker, OnSendCommand);
+                proxies[seat] = _lanProxy;
+            }
+            else
+            {
+                proxies[seat] = new SpectatorNullProxy(seat);
+            }
+        }
+
+        _presentation = new DetachablePresentationSink(new LanPresentationSink(this), initiallyDetached: false);
+        SessionConfig config = BuildSessionConfig(match.Welcome, _isSpectator ? null : _selfSeat);
+        _session = IsomorphicSessionFactory.CreateMirror(
+            config,
+            match.Content,
+            tables,
+            _channel,
+            proxies,
+            _presentation);
+        _session.Start();
+        _catchup = new MirrorCatchupRunner(_session, _channel, _presentation);
+
+        // 交接期不丢帧：先排空大厅阶段已入队的 SyncBatch 并推进镜像，再订阅事件。
+        DrainAndStep();
         _connection.Closed += OnConnectionClosed;
         ClientSettings.Changed += OnSettingsChanged;
         _cached = BuildSnapshot();
@@ -124,23 +177,15 @@ public partial class LanGame : Control
         GD.Print("LAN GAME READY seat=" + _selfSeat.ToString());
     }
 
-    /// <summary>把鼠标/触摸事件喂给两条指针源；由 <see cref="_Process"/> 每帧排空。</summary>
-    /// <param name="event">引擎原始输入事件。</param>
     public override void _UnhandledInput(InputEvent @event)
     {
         _mouse.Push(@event);
         _touch.Push(@event);
     }
 
-    /// <summary>
-    /// 每帧六步：<see cref="BuildFrame"/>（排空批/Sync，仅新批/新 Sync 才重建并缓存 <see cref="TableViewState"/>）→
-    /// <see cref="ClickRouter.BeginFrame"/> → <see cref="Table.Render"/> → 登记结算层按钮 → 排空指针 →
-    /// 推进倒计时时钟（下一帧的 <see cref="TableViewState.StatusLine"/> 由它给出剩余秒数）。
-    /// </summary>
-    /// <param name="delta">上一帧真实耗时（秒）。</param>
     public override void _Process(double delta)
     {
-        if (_match is null || _live is null)
+        if (_match is null || _session is null || _channel is null)
         {
             return;
         }
@@ -150,10 +195,8 @@ public partial class LanGame : Control
         _table.Render(state, _clickRouter, OnTile, OnAction);
         RegisterOverlayButtons();
         DrainPointers();
-        UpdateCountdown(delta);
     }
 
-    /// <summary>场景退出：停订阅并释放对局（关闭连接）；连接已释放时是空操作。</summary>
     public override void _ExitTree()
     {
         ClientSettings.Changed -= OnSettingsChanged;
@@ -168,75 +211,102 @@ public partial class LanGame : Control
         match?.Dispose();
     }
 
-    /// <summary>
-    /// 第一步：排空连接队列并投影。只有出现新批/新 Sync 才重建（<see cref="LiveView.Build"/> 会按视角旋转并读本座请求），
-    /// 其余帧复用缓存；重建后把倒计时写进返回快照的 <see cref="TableViewState.StatusLine"/> 与 <see cref="TableViewState.CountdownSeconds"/>。
-    /// </summary>
-    /// <returns>本帧要渲染的快照。</returns>
     private TableViewState BuildFrame()
     {
-        bool drained = DrainConnection();
-        LiveView live = _live!;
-        if (live.NeedsResync)
-        {
-            HandleDesync();
-        }
-
-        if (drained || _cached is null)
-        {
-            _cached = BuildSnapshot();
-        }
-
-        ApplyAnswerGate();
+        DrainAndStep();
         PruneSelection();
         RefreshResultOverlay();
-        return _cached with
-        {
-            SelectedTileId = _selectedTileId,
-            StatusLine = ComposeStatusLine(_cached.StatusLine),
-            CountdownSeconds = ComputeCountdownSeconds(),
-        };
+        _cached = BuildSnapshot();
+        return _cached;
     }
 
-    private void PruneSelection()
+    private void DrainAndStep()
     {
-        if (_selectedTileId is not { } selected)
+        LanConnection? connection = _connection;
+        NetworkSyncChannel? channel = _channel;
+        IsomorphicGameSession? session = _session;
+        MirrorCatchupRunner? catchup = _catchup;
+        DetachablePresentationSink? presentation = _presentation;
+        if (connection is null || channel is null || session is null || catchup is null || presentation is null)
         {
             return;
         }
 
-        if (_isSpectator
-            || _live?.OpenRequest is not { } request
-            || !TableViewProjection.IsAllowed(request.Allowed, CommandVerb.Discard))
+        double nowMono = NowMonoSeconds();
+        while (connection.TryDequeueBatch(out ReceivedSyncBatch batch))
         {
-            _selectedTileId = null;
-            return;
-        }
-
-        IReadOnlyList<HandTileView> hand = _live.SelfHand;
-        for (int index = 0; index < hand.Count; index++)
-        {
-            if (hand[index].Id == selected)
+            if (!channel.ApplyBatch(in batch, nowMono))
             {
-                return;
+                break;
             }
         }
 
-        _selectedTileId = null;
-    }
+        // 排空遗留大厅 Sync 快照，避免队列积压。
+        while (connection.TryDequeueSync(out _, out _))
+        {
+        }
 
-    /// <summary>加载查表并创建听牌构建器；失败只打印原因，牌桌照常运行但不显示听牌提示。</summary>
-    private static TenpaiHintBuilder? LoadTenpaiBuilder()
-    {
+        if (connection.NeedsResync || channel.NeedsResync)
+        {
+            HandleDesync();
+            return;
+        }
+
         try
         {
-            string tablesDirectory = Path.Combine(ClientContentPaths.Resolve(), "tables");
-            return new TenpaiHintBuilder(new WinChecker(TableCatalog.Load(tablesDirectory)));
+            if (channel.IsCatchupPending)
+            {
+                if (!catchup.IsCatchingUp)
+                {
+                    catchup.Begin();
+                }
+
+                catchup.StepFrame(out _);
+                if (channel.TryCompleteCatchup())
+                {
+                    presentation.ApplyUiAttachMode(UiAttachMode.Attached);
+                    _lastAction = "已同步";
+                }
+                else
+                {
+                    // 历史批次尚未收全或预算耗尽：保持表现层静默直至消费完 UiAttached 水位。
+                    presentation.ApplyUiAttachMode(UiAttachMode.Detached);
+                }
+            }
+            else
+            {
+                StepLiveMirror(session, channel);
+            }
         }
-        catch (Exception exception)
+        catch (SyncStreamMismatchException exception)
         {
-            GD.PrintErr("LAN GAME: 听牌提示不可用: " + exception.GetType().Name + ": " + exception.Message);
-            return null;
+            channel.MarkDesync(exception.Message);
+            HandleDesync();
+        }
+    }
+
+    private static void StepLiveMirror(IsomorphicGameSession session, NetworkSyncChannel channel)
+    {
+        for (int step = 0; step < MaxLiveStepsPerFrame; step++)
+        {
+            if (session.IsGameOver || (channel.PendingCount == 0 && channel.PendingSeatControlCount == 0))
+            {
+                return;
+            }
+
+            long appliedBefore = channel.LastAppliedSeq;
+            int pendingBefore = channel.PendingCount;
+            int controlsBefore = channel.PendingSeatControlCount;
+
+            session.Step(session.Tick + 1);
+
+            bool progressed = channel.LastAppliedSeq != appliedBefore
+                || channel.PendingCount != pendingBefore
+                || channel.PendingSeatControlCount != controlsBefore;
+            if (!progressed)
+            {
+                return;
+            }
         }
     }
 
@@ -251,100 +321,146 @@ public partial class LanGame : Control
             names[_selfSeat] = profile.PlayerName;
         }
 
-        return _live!.Build(
+        IReadOnlyList<CommandVerb> enabledActions = BuildEnabledActions();
+        int countdownSeconds = ComputeCountdownSeconds();
+        string statusLine = ComposeStatusLine(BuildBaseStatusLine(enabledActions), countdownSeconds);
+
+        return TableViewProjection.Project(
+            _session!,
+            _match!.Content,
             _selfSeat,
-            _spectatorModeLabel,
-            ComputeCountdownSeconds(),
+            _selectedTileId,
+            statusLine,
+            enabledActions,
             avatars,
-            names!);
+            names!,
+            BuildHorseViews(),
+            _lastDiscardedCardId == 0 ? null : _lastDiscardedCardId,
+            countdownSeconds,
+            _spectatorModeLabel,
+            BuildRevealedViews(),
+            _lastDrawnTileIds,
+            _hasDrawnTile,
+            _tenpaiBuilder,
+            tenpaiInRound: !_isSpectator && !_gameOverShown && !_roundShown && !_connectionLost);
+    }
+
+    private IReadOnlyList<CommandVerb> BuildEnabledActions()
+    {
+        if (!CanSend() || _lanProxy is null || !_lanProxy.IsPromptOpen)
+        {
+            return Array.Empty<CommandVerb>();
+        }
+
+        return TableViewProjection.MapAllowedActions(_lanProxy.AvailableVerbs);
+    }
+
+    private string BuildBaseStatusLine(IReadOnlyList<CommandVerb> enabledActions)
+    {
+        if (_channel is { IsCatchupPending: true })
+        {
+            return "同步中";
+        }
+
+        if (_gameOverShown)
+        {
+            return "牌局结束 - 返回";
+        }
+
+        if (_roundShown)
+        {
+            return $"第 {_finishedRoundNo} 局结束";
+        }
+
+        if (Contains(enabledActions, CommandVerb.Discard))
+        {
+            return _selectedTileId is null ? "轮到你 - 请选择一张牌" : "已选牌 - 再点一次或按出牌";
+        }
+
+        if (Contains(enabledActions, CommandVerb.Win))
+        {
+            return Contains(enabledActions, CommandVerb.Kong)
+                ? "赢牌可用 - 胡/杠/过"
+                : "赢牌可用 - 胡或过";
+        }
+
+        if (Contains(enabledActions, CommandVerb.Pong) || Contains(enabledActions, CommandVerb.Kong))
+        {
+            return "响应窗口 - 碰/杠/过";
+        }
+
+        return Contains(enabledActions, CommandVerb.Pass) ? "响应窗口 - 过" : _lastAction;
+    }
+
+    private int ComputeCountdownSeconds()
+    {
+        if (_channel is null || _session is null || _connectionLost || _gameOverShown)
+        {
+            return -1;
+        }
+
+        DecisionContext? activeDecision = _isSpectator
+            ? _session.ActiveDecision
+            : _lanProxy?.ActiveDecision;
+        if (activeDecision is not DecisionContext decision)
+        {
+            return -1;
+        }
+
+        if (!_channel.CountdownEstimator.HasAnchor)
+        {
+            return -1;
+        }
+
+        double remainingSeconds = _channel.CountdownEstimator.EstimateRemainingSeconds(
+            decision.DeadlineTick,
+            NowMonoSeconds());
+        return (int)Math.Ceiling(remainingSeconds);
+    }
+
+    private static string ComposeStatusLine(string baseLine, int countdownSeconds)
+    {
+        if (countdownSeconds < 0)
+        {
+            return baseLine;
+        }
+
+        string suffix = "  剩余 " + countdownSeconds.ToString() + "s";
+        return baseLine.Length == 0 ? suffix.TrimStart() : baseLine + suffix;
+    }
+
+    private void PruneSelection()
+    {
+        if (_selectedTileId is not { } selected)
+        {
+            return;
+        }
+
+        if (_isSpectator
+            || _session is null
+            || _lanProxy is null
+            || !_lanProxy.IsPromptOpen
+            || !TableViewProjection.IsAllowed(_lanProxy.AvailableVerbs, CommandVerb.Discard))
+        {
+            _selectedTileId = null;
+            return;
+        }
+
+        foreach (Tile tile in _session.State.Players[_selfSeat].Hand.Items)
+        {
+            if (!tile.IsUnknown && tile.Id == selected)
+            {
+                return;
+            }
+        }
+
+        _selectedTileId = null;
     }
 
     private void OnSettingsChanged(ClientSettingsData _) => _cached = null;
 
     private void OnSettingsPressed() => SettingsDialog.Open(this);
 
-    /// <summary>排空连接的两个队列：批交给 <see cref="LiveView.ApplyBatch"/>（Ack 由它在应用成功后发出），Sync 交给 <see cref="LiveView.ApplySync"/>。</summary>
-    /// <returns>取到过至少一批/一帧返回 true（据此决定是否重建快照）。</returns>
-    private bool DrainConnection()
-    {
-        LanConnection? connection = _connection;
-        LiveView? live = _live;
-        if (connection is null || live is null)
-        {
-            return false;
-        }
-
-        bool drained = false;
-        while (connection.TryDequeueBatch(out BatchFrame batch))
-        {
-            live.ApplyBatch(batch.Tick, batch.SeqBase, batch.Frames);
-
-            // 倒计时以服务端批 tick 为锚，帧间只做显示用的线性推进。
-            _tickClock = batch.Tick;
-
-            drained = true;
-        }
-
-        while (connection.TryDequeueSync(out byte kind, out ReadOnlyMemory<byte> payload))
-        {
-            live.ApplySync(kind, payload);
-            drained = true;
-        }
-
-        return drained;
-    }
-
-    /// <summary>把剩余响应时间写进状态行：剩余 tick = <c>DeadlineTick −</c> 本帧 tick 估计，向上取整到秒。</summary>
-    /// <param name="baseLine">视图给出的状态行（同步中时是「同步中」）。</param>
-    /// <returns>带剩余秒数的状态行；无本座请求时原样返回。</returns>
-    private int ComputeCountdownSeconds()
-    {
-        if (_live?.OpenRequest is not { } request)
-        {
-            return -1;
-        }
-
-        int tickRate = _match?.TickRate ?? 0;
-        if (tickRate <= 0)
-        {
-            return -1;
-        }
-
-        long remainingTicks = request.DeadlineTick - (long)_tickClock;
-        if (remainingTicks < 0)
-        {
-            remainingTicks = 0;
-        }
-
-        return (int)((remainingTicks + tickRate - 1) / tickRate);
-    }
-
-    private string ComposeStatusLine(string baseLine)
-    {
-        int seconds = ComputeCountdownSeconds();
-        if (seconds < 0)
-        {
-            return baseLine;
-        }
-
-        string suffix = "  剩余 " + seconds.ToString() + "s";
-        return baseLine.Length == 0 ? suffix.TrimStart() : baseLine + suffix;
-    }
-
-    /// <summary>第六步：按真实时间推进显示用 tick 时钟；服务端批到达时由 <see cref="DrainConnection"/> 重新对齐。</summary>
-    /// <param name="delta">上一帧真实耗时（秒）。</param>
-    private void UpdateCountdown(double delta)
-    {
-        int tickRate = _match?.TickRate ?? 0;
-        if (tickRate <= 0)
-        {
-            return;
-        }
-
-        _tickClock += delta * tickRate;
-    }
-
-    /// <summary>结算层可见时登记继续/返回；重开在局域网由宿主开新局，客户端不提供，故不登记也保持隐藏。</summary>
     private void RegisterOverlayButtons()
     {
         if (!_overlay.Visible)
@@ -359,7 +475,6 @@ public partial class LanGame : Control
         }
     }
 
-    /// <summary>第五步：排空两条指针源后逐条喂给点击路由。</summary>
     private void DrainPointers()
     {
         while (_mouse.TryRead(out PointerEvent mouseEvent))
@@ -373,68 +488,75 @@ public partial class LanGame : Control
         }
     }
 
-    /// <summary>
-    /// 手牌点击：只有本座请求允许 <see cref="CommandVerb.Discard"/> 且本请求未应答时才发出，
-    /// <c>slot</c> 取手牌域真实槽位、<c>cardId</c> 取物理牌 id。
-    /// </summary>
-    /// <param name="tile">被点的展示项。</param>
     private void OnTile(HandTileView tile)
     {
-        if (!CanSend() || _live?.OpenRequest is not { } request)
+        if (!CanSend() || _session is null || _lanProxy is null || !_lanProxy.IsPromptOpen)
         {
             return;
         }
 
-        if (_answeredRequestId == request.RequestId)
-        {
-            return;
-        }
-
-        if (!TableViewProjection.IsAllowed(request.Allowed, CommandVerb.Discard))
+        if (!TableViewProjection.IsAllowed(_lanProxy.AvailableVerbs, CommandVerb.Discard))
         {
             return;
         }
 
         if (_selectedTileId == tile.Id)
         {
-            // 二次点击同一张牌 = 出牌。
-            _selectedTileId = null;
-            SendCommand(request, CommandVerb.Discard, (ushort)tile.HandSlot, tile.Id);
+            if (_lanProxy.TrySubmitAction(
+                    _session.State,
+                    _session.Verifier,
+                    CommandVerb.Discard,
+                    (ushort)tile.HandSlot,
+                    tile.Id))
+            {
+                _selectedTileId = null;
+            }
+
             return;
         }
 
         _selectedTileId = tile.Id;
     }
 
-    /// <summary>动作按钮：先过 <see cref="TableViewProjection.IsAllowed"/> 门禁，通过后按动词取值发出（响应类动词 slot/cardId 为 0）。</summary>
-    /// <param name="verb">被点的动词。</param>
     private void OnAction(CommandVerb verb)
     {
-        if (!CanSend() || _live?.OpenRequest is not { } request)
+        if (!CanSend() || _session is null || _lanProxy is null || !_lanProxy.IsPromptOpen)
         {
             return;
         }
 
-        if (_answeredRequestId == request.RequestId)
+        if (!TableViewProjection.IsAllowed(_lanProxy.AvailableVerbs, verb))
         {
             return;
         }
 
-        if (!TableViewProjection.IsAllowed(request.Allowed, verb))
+        if (verb == CommandVerb.Discard)
         {
+            if (_selectedTileId is not { } selected || !TryFindHandSlot(selected, out int handSlot))
+            {
+                return;
+            }
+
+            if (_lanProxy.TrySubmitAction(
+                    _session.State,
+                    _session.Verifier,
+                    CommandVerb.Discard,
+                    (ushort)handSlot,
+                    selected))
+            {
+                _selectedTileId = null;
+            }
+
             return;
         }
 
-        _selectedTileId = null;
-        SendCommand(request, verb, 0, 0);
+        if (_lanProxy.TrySubmitAction(_session.State, _session.Verifier, verb, 0, 0))
+        {
+            _selectedTileId = null;
+        }
     }
 
-    /// <summary>写出一条命令并锁定本请求：同一 <c>requestId</c> 禁点至 <c>RequestClosed</c> 到达（以 <see cref="LiveView.OpenRequest"/> 清空为准）。</summary>
-    /// <param name="request">本座当前开放请求（提供 requestId 与被收窄的 Allowed）。</param>
-    /// <param name="verb">命令动词。</param>
-    /// <param name="slot">手牌槽位；响应类动词为 0。</param>
-    /// <param name="cardId">物理牌 id；响应类动词为 0。</param>
-    private void SendCommand(RequestOpenedPayload request, CommandVerb verb, ushort slot, ushort cardId)
+    private void OnSendCommand(long decisionId, CommandVerb verb, ushort slot, ushort cardId)
     {
         LanConnection? connection = _connection;
         if (connection is null)
@@ -442,9 +564,8 @@ public partial class LanGame : Control
             return;
         }
 
-        _answeredRequestId = request.RequestId;
         _ = connection.SendCommandAsync(
-            request.RequestId,
+            decisionId,
             connection.NextClientSeq(),
             verb,
             slot,
@@ -452,51 +573,51 @@ public partial class LanGame : Control
             CancellationToken.None);
     }
 
-    /// <summary>请求已关闭或被新请求替换时解除禁点；服务端拒绝同样以 RequestClosed 到达为准，不会锁死。</summary>
-    private void ApplyAnswerGate()
-    {
-        if (_answeredRequestId == 0)
-        {
-            return;
-        }
-
-        if (_live?.OpenRequest is not { } open || open.RequestId != _answeredRequestId)
-        {
-            _answeredRequestId = 0;
-        }
-    }
-
-    /// <summary>可发命令：非观战、连接在、没有失步、结算层未挡在前面。</summary>
-    /// <returns>可发送返回 true。</returns>
     private bool CanSend() =>
         !_isSpectator
         && !_connectionLost
         && !_overlay.Visible
         && _match is not null
-        && _live is { NeedsResync: false };
+        && _channel is { NeedsResync: false, IsCatchupPending: false };
 
-    /// <summary>按标量字段刷新结算层：<see cref="LiveView.GameResult"/> 优先于 <see cref="LiveView.RoundResult"/>，新局开始（两个都为 null）时收起。</summary>
+    private bool TryFindHandSlot(ushort tileId, out int handSlot)
+    {
+        if (_cached is not null)
+        {
+            for (int index = 0; index < _cached.Hand.Count; index++)
+            {
+                if (_cached.Hand[index].Id == tileId)
+                {
+                    handSlot = _cached.Hand[index].HandSlot;
+                    return true;
+                }
+            }
+        }
+
+        handSlot = -1;
+        return false;
+    }
+
     private void RefreshResultOverlay()
     {
-        LiveView? live = _live;
-        if (live is null || _connectionLost)
+        if (_connectionLost)
         {
             return;
         }
 
-        if (live.GameResult is { } game)
+        if (_gameResult is { } game)
         {
             if (!_gameOverShown)
             {
                 _gameOverShown = true;
-                ShowGameOver(game);
+                ShowGameOver(game.TotalScores, game.Ranking);
             }
 
             return;
         }
 
         _gameOverShown = false;
-        if (live.RoundResult is { } round)
+        if (_roundResult is { } round)
         {
             if (!_roundShown)
             {
@@ -514,25 +635,23 @@ public partial class LanGame : Control
         }
     }
 
-    /// <summary>一局结算：赢家、计分动作与四座本局净变化/总分（分数取本帧快照，不读权威态）。</summary>
-    /// <param name="payload">局结束载荷。</param>
-    private void ShowRoundResult(RoundEndedPayload payload)
+    private void ShowRoundResult(RoundResult result)
     {
-        int roundNo = _cached?.RoundNo ?? 0;
-        _title.Text = "第 " + roundNo.ToString() + " 局结束";
+        _title.Text = $"第 {_finishedRoundNo} 局结束";
 
         var body = new StringBuilder();
-        body.Append(payload.WinnerSeat < 0 ? "流局" : "赢家 " + SeatName((byte)payload.WinnerSeat));
-        body.Append('\n').Append("动作 ").Append(ActionName(payload.ActionType));
+        body.Append(result.IsDraw ? "流局" : "赢家 " + SeatName(result.WinnerSeat));
+        body.Append('\n').Append("动作 ").Append(ActionName(result.ActionType));
+        GameState state = _session!.State;
         for (int relativeSeat = 0; relativeSeat < SeatCount; relativeSeat++)
         {
             byte seat = SeatOfRelative(relativeSeat);
             body.Append('\n')
                 .Append(PlayerDisplayName(relativeSeat))
                 .Append(' ')
-                .Append(FormatSigned(payload.ScoreDelta[seat]))
+                .Append(FormatSigned(result.ScoreDelta[seat]))
                 .Append("  总分 ")
-                .Append(FormatSigned(ScoreOfRelative(relativeSeat)));
+                .Append(FormatSigned(state.Players[seat].Score));
         }
 
         _body.Text = body.ToString();
@@ -540,9 +659,7 @@ public partial class LanGame : Control
         ShowOverlay();
     }
 
-    /// <summary>整场结算：四座总分与名次；没有「继续」，只能返回。</summary>
-    /// <param name="payload">局终载荷。</param>
-    private void ShowGameOver(GameEndedPayload payload)
+    private void ShowGameOver(IReadOnlyList<short> totalScores, IReadOnlyList<byte> ranking)
     {
         _title.Text = "牌局结束";
 
@@ -552,16 +669,16 @@ public partial class LanGame : Control
             byte seat = SeatOfRelative(relativeSeat);
             body.Append(PlayerDisplayName(relativeSeat))
                 .Append(' ')
-                .Append(FormatSigned(payload.TotalScores[seat]))
+                .Append(FormatSigned(totalScores[seat]))
                 .Append('\n');
         }
 
-        for (int rank = 0; rank < payload.Ranking.Length; rank++)
+        for (int rank = 0; rank < ranking.Count; rank++)
         {
             body.Append("第")
                 .Append((rank + 1).ToString())
                 .Append("名 ")
-                .Append(SeatName(payload.Ranking[rank]))
+                .Append(SeatName(ranking[rank]))
                 .Append('\n');
         }
 
@@ -570,7 +687,6 @@ public partial class LanGame : Control
         ShowOverlay();
     }
 
-    /// <summary>失步出口：关连接（原因 <see cref="LanConnection.DesyncReason"/>）并显示「同步失败」，返回按钮回大厅。</summary>
     private void HandleDesync()
     {
         if (_connectionLost)
@@ -585,8 +701,6 @@ public partial class LanGame : Control
         ShowConnectionLost(DesyncTitle, "与宿主的同步中断，连接已关闭。");
     }
 
-    /// <summary>连接事件回主线程：读循环在网络线程触发，容器原地只做 <c>CallDeferred</c>。</summary>
-    /// <param name="reason">关闭原因。</param>
     private void OnConnectionClosed(string reason)
     {
         try
@@ -598,8 +712,6 @@ public partial class LanGame : Control
         }
     }
 
-    /// <summary>连接断开（失步已先行展示时不再覆盖）：显示原因并等待返回。</summary>
-    /// <param name="reason">关闭原因。</param>
     private void HandleConnectionClosed(string reason)
     {
         if (_connectionClosed)
@@ -616,16 +728,12 @@ public partial class LanGame : Control
         _connectionLost = true;
         if (_gameOverShown)
         {
-            // 终局结算已经展示：保留它，只把输入关掉；返回仍回主菜单。
             return;
         }
 
         ShowConnectionLost(DisconnectedTitle, "原因：" + reason + "。");
     }
 
-    /// <summary>连续/终局外的连接丢失层：无继续、有返回。</summary>
-    /// <param name="title">标题。</param>
-    /// <param name="detail">一行原因说明。</param>
     private void ShowConnectionLost(string title, string detail)
     {
         _returnToLobby = true;
@@ -635,7 +743,6 @@ public partial class LanGame : Control
         ShowOverlay();
     }
 
-    /// <summary>继续：收起结算层看牌桌；下一局由服务端 <c>RoundStarted</c> 驱动。</summary>
     private void OnContinuePressed()
     {
         if (_connectionLost || !_overlay.Visible)
@@ -646,14 +753,11 @@ public partial class LanGame : Control
         HideOverlay();
     }
 
-    /// <summary>返回：正常结束回主菜单；只有连接丢失层回大厅重新加入（对局已经开过的房主不回 Browse）。</summary>
     private void OnBackPressed()
     {
         GetTree().ChangeSceneToFile(_returnToLobby ? LobbyScenePath : StartupScenePath);
     }
 
-    /// <summary>Ack 出口：<see cref="LiveView"/> 整批应用成功后回调，只转交连接写出。</summary>
-    /// <param name="ackSeq">最后应用的 seq。</param>
     private void OnAckRequested(long ackSeq)
     {
         LanConnection? connection = _connection;
@@ -665,11 +769,24 @@ public partial class LanGame : Control
         _ = connection.SendAck(ackSeq);
     }
 
-    /// <summary>延迟离开本场景（无对局上下文/座位非法时）。</summary>
-    /// <param name="scenePath">目标场景。</param>
     private void LeaveTo(string scenePath)
     {
         Callable.From(() => GetTree().ChangeSceneToFile(scenePath)).CallDeferred();
+    }
+
+    private void ClearRoundVisuals()
+    {
+        _lastDiscardedCardId = 0;
+        _roundHorses.Clear();
+        _roundWinnerSeat = -1;
+        _roundResult = null;
+        foreach (List<ushort> revealed in _revealedIds)
+        {
+            revealed.Clear();
+        }
+
+        Array.Clear(_lastDrawnTileIds);
+        Array.Clear(_hasDrawnTile);
     }
 
     private void ShowOverlay()
@@ -698,13 +815,121 @@ public partial class LanGame : Control
     private string PlayerDisplayName(int relativeSeat) =>
         _isSpectator ? $"{relativeSeat + 1}号位" : TableViewProjection.RelativeName(relativeSeat);
 
-    private int ScoreOfRelative(int relativeSeat) => _cached is null ? 0 : _cached.Players[relativeSeat].Score;
+    private string TileLabel(ushort cardId) => TableViewProjection.LabelOfCardId(_match!.Content, cardId);
+
+    private TileType TileTypeOf(ushort cardId) => _match!.Content.GetTileType((ushort)((cardId - 1) / 4));
+
+    private bool IsJokerTile(ushort cardId) =>
+        _match?.Content.Joker.Type is { } jokerType && (ushort)((cardId - 1) / 4) == jokerType.Id;
+
+    private IReadOnlyList<TileView>? BuildHorseViews()
+    {
+        if (_roundHorses.Count == 0 || _match is null)
+        {
+            return null;
+        }
+
+        var list = new TileView[_roundHorses.Count];
+        for (int index = 0; index < _roundHorses.Count; index++)
+        {
+            (byte horseSeat, ushort tileId) = _roundHorses[index];
+            bool isWinning = _roundWinnerSeat >= 0 && horseSeat == _roundWinnerSeat;
+            list[index] = new TileView(
+                tileId,
+                TileLabel(tileId),
+                IsJokerTile(tileId),
+                TileTypeOf(tileId),
+                IsWinning: isWinning);
+        }
+
+        return list;
+    }
+
+    private IReadOnlyList<IReadOnlyList<TileView>> BuildRevealedViews()
+    {
+        var result = new IReadOnlyList<TileView>[SeatCount];
+        for (int seat = 0; seat < SeatCount; seat++)
+        {
+            List<ushort> ids = _revealedIds[seat];
+            if (ids.Count == 0 || _match is null)
+            {
+                result[seat] = Array.Empty<TileView>();
+                continue;
+            }
+
+            bool isWinner = _roundWinnerSeat >= 0 && seat == _roundWinnerSeat;
+            var views = new TileView[ids.Count];
+            for (int index = 0; index < ids.Count; index++)
+            {
+                ushort tileId = ids[index];
+                views[index] = new TileView(
+                    tileId,
+                    TileLabel(tileId),
+                    IsJokerTile(tileId),
+                    TileTypeOf(tileId),
+                    IsWinning: isWinner && index == ids.Count - 1);
+            }
+
+            result[seat] = views;
+        }
+
+        return result;
+    }
+
+    private static SessionConfig BuildSessionConfig(WelcomeMessage welcome, byte? humanSeat)
+    {
+        int tickRate = Math.Max(1, (int)welcome.TickRate);
+        SessionConfig defaults = new(
+            HumanSeat: humanSeat,
+            BotCount: (byte)(humanSeat is null ? SeatCount : SeatCount - 1),
+            TickRate: tickRate);
+        int turnTimeout = defaults.TurnTimeoutTicks;
+        int responseTimeout = defaults.ResponseTimeoutTicks;
+        if (welcome.Settings is not null)
+        {
+            for (int index = 0; index < welcome.Settings.Count; index++)
+            {
+                WelcomeSetting entry = welcome.Settings[index];
+                if (string.Equals(entry.Key, "turnTimeoutTicks", StringComparison.Ordinal)
+                    && int.TryParse(entry.Value, out int parsedTurn)
+                    && parsedTurn > 0)
+                {
+                    turnTimeout = parsedTurn;
+                }
+                else if (string.Equals(entry.Key, "responseTimeoutTicks", StringComparison.Ordinal)
+                    && int.TryParse(entry.Value, out int parsedResponse)
+                    && parsedResponse > 0)
+                {
+                    responseTimeout = parsedResponse;
+                }
+            }
+        }
+
+        return defaults with
+        {
+            TurnTimeoutTicks = turnTimeout,
+            ResponseTimeoutTicks = responseTimeout,
+        };
+    }
+
+    private static double NowMonoSeconds() =>
+        Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+
+    private static bool Contains(IReadOnlyList<CommandVerb> verbs, CommandVerb verb)
+    {
+        for (int index = 0; index < verbs.Count; index++)
+        {
+            if (verbs[index] == verb)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static string FormatSigned(int value) => value >= 0 ? "+" + value.ToString() : value.ToString();
 
-    /// <summary>计分动作位集转中文说明；与单机结算层同一套措辞，双进程牌桌文案一致。</summary>
-    /// <param name="type">计分动作位集。</param>
-    /// <returns>用「、」连接的说明；无动作时为「无」。</returns>
     private static string ActionName(ScoreActionType type)
     {
         if (type == ScoreActionType.None)
@@ -728,5 +953,126 @@ public partial class LanGame : Control
         if ((type & ScoreActionType.KongUpFlowerPayForEveryone) != 0) parts.Add("杠上开花包三家");
         if ((type & ScoreActionType.TwelveCardsConceded) != 0) parts.Add("12 张包三家");
         return string.Join("、", parts);
+    }
+
+    /// <summary>局域网表现接收器：与单机共口径，驱动状态行、摸牌提示、马牌、摊牌与单局/终局结算层。</summary>
+    private sealed class LanPresentationSink : IPresentationSink
+    {
+        private readonly LanGame _host;
+
+        internal LanPresentationSink(LanGame host) => _host = host;
+
+        public void OnRoundStarted(byte roundNo, byte bankerSeat, ushort wallCount, byte dealerStreak)
+        {
+            _host.ClearRoundVisuals();
+            _host._lastAction = $"第 {roundNo} 局开始";
+        }
+
+        public void OnDealt(byte seat, IReadOnlyList<Tile> tiles)
+        {
+        }
+
+        public void OnTurnStarted(byte seat, long deadlineTick)
+        {
+            _host._lastAction = !_host._isSpectator && seat == _host._selfSeat
+                ? "轮到你"
+                : $"{_host.SeatName(seat)}的回合";
+        }
+
+        public void OnDrew(byte seat, Tile tile, ushort wallCount)
+        {
+            if (seat < SeatCount)
+            {
+                _host._lastDrawnTileIds[seat] = tile.IsUnknown ? null : tile.Id;
+                _host._hasDrawnTile[seat] = true;
+            }
+
+            _host._lastAction = !_host._isSpectator && seat == _host._selfSeat
+                ? "你摸牌"
+                : $"{_host.SeatName(seat)} 摸牌";
+        }
+
+        public void OnDiscarded(byte seat, int slot, Tile tile)
+        {
+            if (seat < SeatCount)
+            {
+                _host._lastDrawnTileIds[seat] = null;
+                _host._hasDrawnTile[seat] = false;
+            }
+
+            _host._lastDiscardedCardId = tile.IsUnknown ? (ushort)0 : tile.Id;
+            _host._lastAction = $"{_host.SeatName(seat)} 打出 {_host.TileLabel(tile.Id)}";
+        }
+
+        public void OnMeld(byte seat, MeldKind kind, IReadOnlyList<Tile> tiles, byte targetSeat)
+        {
+            if (seat < SeatCount)
+            {
+                _host._lastDrawnTileIds[seat] = null;
+                _host._hasDrawnTile[seat] = false;
+            }
+
+            if (targetSeat != Meld.NoTargetSeat)
+            {
+                for (int index = 0; index < tiles.Count; index++)
+                {
+                    if (tiles[index].Id == _host._lastDiscardedCardId)
+                    {
+                        _host._lastDiscardedCardId = 0;
+                        break;
+                    }
+                }
+            }
+
+            _host._lastAction = $"{_host.SeatName(seat)} {TableViewProjection.MeldAbbreviation(kind)}";
+        }
+
+        public void OnHorseRevealed(byte horseSeat, Tile tile)
+        {
+            if (!tile.IsUnknown)
+            {
+                _host._roundHorses.Add((horseSeat, tile.Id));
+            }
+        }
+
+        public void OnTilesRevealed(byte seat, IReadOnlyList<Tile> tiles)
+        {
+            if (seat >= SeatCount)
+            {
+                return;
+            }
+
+            List<ushort> list = _host._revealedIds[seat];
+            list.Clear();
+            for (int index = 0; index < tiles.Count; index++)
+            {
+                if (!tiles[index].IsUnknown)
+                {
+                    list.Add(tiles[index].Id);
+                }
+            }
+        }
+
+        public void OnRoundEnded(RoundResult result)
+        {
+            _host._finishedRoundNo = _host._session?.State.RoundNo ?? _host._finishedRoundNo;
+            _host._roundWinnerSeat = result.IsDraw ? (sbyte)-1 : (sbyte)result.WinnerSeat;
+            _host._roundResult = result;
+            _host._lastAction = result.IsDraw ? "流局" : $"{_host.SeatName(result.WinnerSeat)} 胡牌";
+        }
+
+        public void OnGameEnded(IReadOnlyList<short> totalScores, IReadOnlyList<byte> ranking, string replayId)
+        {
+            _host._gameResult = (totalScores, ranking);
+            _host._lastAction = "牌局结束";
+        }
+
+        public void OnSeatStateChanged(byte seat, SeatState state)
+        {
+            if (state == SeatState.Bot)
+            {
+                _host._lastAction = $"{_host.SeatName(seat)} 托管中";
+            }
+        }
     }
 }

@@ -13,7 +13,7 @@ public sealed class MirrorCatchupRunner
     public const int DefaultMaxStepsPerFrame = 256;
 
     private readonly IsomorphicGameSession _session;
-    private readonly MirrorSyncChannel _channel;
+    private readonly IMirrorSyncChannel _channel;
     private readonly DetachablePresentationSink _presentation;
     private readonly int _maxStepsPerFrame;
     private long? _targetAuthorityTick;
@@ -29,7 +29,7 @@ public sealed class MirrorCatchupRunner
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxStepsPerFrame"/> 小于 1。</exception>
     public MirrorCatchupRunner(
         IsomorphicGameSession session,
-        MirrorSyncChannel channel,
+        IMirrorSyncChannel channel,
         DetachablePresentationSink presentation,
         int maxStepsPerFrame = DefaultMaxStepsPerFrame)
     {
@@ -43,7 +43,7 @@ public sealed class MirrorCatchupRunner
 
         if (!ReferenceEquals(session.Channel, channel))
         {
-            throw new ArgumentException("传入的 MirrorSyncChannel 必须与会话绑定的通道为同一实例。", nameof(channel));
+            throw new ArgumentException("传入的镜像同步通道必须与会话绑定的通道为同一实例。", nameof(channel));
         }
 
         if (maxStepsPerFrame < 1)

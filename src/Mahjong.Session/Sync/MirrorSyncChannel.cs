@@ -8,7 +8,7 @@ namespace Mahjong.Session.Sync;
 /// 队头字段或流序号不连续时立即抛 <see cref="SyncStreamMismatchException"/>，绝不静默跳过。
 /// 零本地时钟依赖、零线程阻塞。
 /// </summary>
-public sealed class MirrorSyncChannel : ISyncChannel
+public sealed class MirrorSyncChannel : IMirrorSyncChannel
 {
     private const ushort MaxPhysicalTileId = 136;
 

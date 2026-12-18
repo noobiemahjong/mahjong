@@ -64,7 +64,7 @@ public static class IsomorphicSessionFactory
         SessionConfig config,
         ContentCatalog content,
         TableCatalog tables,
-        MirrorSyncChannel channel,
+        IMirrorSyncChannel channel,
         IReadOnlyList<IPlayerProxy>? proxies = null,
         IPresentationSink? presentation = null,
         string replayId = "",

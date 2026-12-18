@@ -305,6 +305,11 @@ internal static class TableViewProjection
         int[] visible = new int[VisibleTileCounter.TileTypeCount];
         foreach (Tile tile in self.Hand.Items)
         {
+            if (tile.IsUnknown)
+            {
+                return null;
+            }
+
             VisibleTileCounter.Add(visible, tile.Type.Id);
         }
 
@@ -314,13 +319,19 @@ internal static class TableViewProjection
             {
                 foreach (Tile tile in meld.Tiles)
                 {
-                    VisibleTileCounter.Add(visible, tile.Type.Id);
+                    if (!tile.IsUnknown)
+                    {
+                        VisibleTileCounter.Add(visible, tile.Type.Id);
+                    }
                 }
             }
 
             foreach (Tile tile in player.Discards.Items)
             {
-                VisibleTileCounter.Add(visible, tile.Type.Id);
+                if (!tile.IsUnknown)
+                {
+                    VisibleTileCounter.Add(visible, tile.Type.Id);
+                }
             }
         }
 

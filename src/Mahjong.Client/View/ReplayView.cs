@@ -196,6 +196,7 @@ public sealed class ReplayView
         SessionConfig defaults = new(HumanSeat: null, BotCount: GameState.PlayerCount, TickRate: header.TickRate);
         int turnTimeout = defaults.TurnTimeoutTicks;
         int responseTimeout = defaults.ResponseTimeoutTicks;
+        int roundContinueTimeout = defaults.RoundContinueTimeoutTicks;
         foreach (ReplaySettingsEntry entry in header.Settings)
         {
             if (string.Equals(entry.Key, ReplayFormat.TurnTimeoutKey, StringComparison.Ordinal)
@@ -210,6 +211,11 @@ public sealed class ReplayView
             {
                 responseTimeout = parsedResponse;
             }
+            else if (string.Equals(entry.Key, ReplayFormat.RoundContinueTimeoutKey, StringComparison.Ordinal)
+                && int.TryParse(entry.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedContinue))
+            {
+                roundContinueTimeout = parsedContinue;
+            }
         }
 
         return new SessionConfig(
@@ -217,7 +223,8 @@ public sealed class ReplayView
             BotCount: GameState.PlayerCount,
             TickRate: header.TickRate,
             TurnTimeoutTicks: turnTimeout,
-            ResponseTimeoutTicks: responseTimeout);
+            ResponseTimeoutTicks: responseTimeout,
+            RoundContinueTimeoutTicks: roundContinueTimeout);
     }
 
     private static string PlayerName(byte seat) => "玩家" + (seat + 1).ToString(CultureInfo.InvariantCulture);

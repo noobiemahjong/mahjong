@@ -62,8 +62,8 @@ public sealed class LanHostOptions
     /// <summary>TCP 游戏端口。</summary>
     public int GamePort { get; }
 
-    /// <summary>房主缺省会话模板：四 Bot、无真人座位；大厅开局时按已加入座位派生最终配置。</summary>
-    internal static SessionConfig CreateTemplate() => new(null, 4, TickRate);
+    /// <summary>房主缺省会话模板：四 Bot、无真人座位，局间确认默认 150 tick（10Hz 下 15s）；大厅开局时按已加入座位派生最终配置。</summary>
+    internal static SessionConfig CreateTemplate() => new(null, 4, TickRate, RoundContinueTimeoutTicks: 150);
 
     /// <summary>校验房间码：空串或 6 个 0x20–0x7E 的可见 ASCII 字符。</summary>
     /// <param name="roomCode">待校验的房间码。</param>

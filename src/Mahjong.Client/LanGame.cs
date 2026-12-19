@@ -256,6 +256,7 @@ public partial class LanGame : Control
         {
             if (channel.IsCatchupPending)
             {
+                _table.SetAnimationsSuppressed(true);
                 if (!catchup.IsCatchingUp)
                 {
                     catchup.Begin();
@@ -265,6 +266,7 @@ public partial class LanGame : Control
                 if (channel.TryCompleteCatchup())
                 {
                     presentation.ApplyUiAttachMode(UiAttachMode.Attached);
+                    _table.SetAnimationsSuppressed(false);
                     _lastAction = "已同步";
                 }
                 else
@@ -275,6 +277,7 @@ public partial class LanGame : Control
             }
             else
             {
+                _table.SetAnimationsSuppressed(false);
                 StepLiveMirror(session, channel);
             }
         }
@@ -347,7 +350,10 @@ public partial class LanGame : Control
 
     private IReadOnlyList<CommandVerb> BuildEnabledActions()
     {
-        if (!CanSend() || _lanProxy is null || !_lanProxy.IsPromptOpen)
+        if (!CanSend()
+            || _lanProxy is null
+            || !_lanProxy.IsPromptOpen
+            || _lanProxy.ActiveDecision is { Kind: DecisionKind.RoundContinue })
         {
             return Array.Empty<CommandVerb>();
         }
@@ -516,6 +522,7 @@ public partial class LanGame : Control
         }
 
         _selectedTileId = tile.Id;
+        _table.PlaySelectSfx();
     }
 
     private void OnAction(CommandVerb verb)
@@ -655,7 +662,9 @@ public partial class LanGame : Control
         }
 
         _body.Text = body.ToString();
-        _continueButton.Visible = true;
+        _continueButton.Text = "继续";
+        _continueButton.Disabled = false;
+        _continueButton.Visible = !_isSpectator;
         ShowOverlay();
     }
 
@@ -747,6 +756,19 @@ public partial class LanGame : Control
     {
         if (_connectionLost || !_overlay.Visible)
         {
+            return;
+        }
+
+        if (!_isSpectator
+            && _session is not null
+            && _lanProxy is { ActiveDecision: { Kind: DecisionKind.RoundContinue } })
+        {
+            if (_lanProxy.TrySubmitAction(_session.State, _session.Verifier, CommandVerb.Pass, 0, 0))
+            {
+                _continueButton.Disabled = true;
+                _continueButton.Text = "已准备，等待其他玩家";
+            }
+
             return;
         }
 
@@ -885,6 +907,7 @@ public partial class LanGame : Control
             TickRate: tickRate);
         int turnTimeout = defaults.TurnTimeoutTicks;
         int responseTimeout = defaults.ResponseTimeoutTicks;
+        int roundContinueTimeout = defaults.RoundContinueTimeoutTicks;
         if (welcome.Settings is not null)
         {
             for (int index = 0; index < welcome.Settings.Count; index++)
@@ -902,6 +925,11 @@ public partial class LanGame : Control
                 {
                     responseTimeout = parsedResponse;
                 }
+                else if (string.Equals(entry.Key, "roundContinueTimeoutTicks", StringComparison.Ordinal)
+                    && int.TryParse(entry.Value, out int parsedContinue))
+                {
+                    roundContinueTimeout = parsedContinue;
+                }
             }
         }
 
@@ -909,6 +937,7 @@ public partial class LanGame : Control
         {
             TurnTimeoutTicks = turnTimeout,
             ResponseTimeoutTicks = responseTimeout,
+            RoundContinueTimeoutTicks = roundContinueTimeout,
         };
     }
 
@@ -964,6 +993,14 @@ public partial class LanGame : Control
 
         public void OnRoundStarted(byte roundNo, byte bankerSeat, ushort wallCount, byte dealerStreak)
         {
+            _host._table.ResetAnimations();
+            _host._roundResult = null;
+            _host._roundShown = false;
+            if (_host._overlay.Visible && !_host._connectionLost && !_host._gameOverShown)
+            {
+                _host.HideOverlay();
+            }
+
             _host.ClearRoundVisuals();
             _host._lastAction = $"第 {roundNo} 局开始";
         }
@@ -1001,6 +1038,11 @@ public partial class LanGame : Control
             }
 
             _host._lastDiscardedCardId = tile.IsUnknown ? (ushort)0 : tile.Id;
+            if (!tile.IsUnknown)
+            {
+                _host._table.PlayDiscardAudio(tile.Type);
+            }
+
             _host._lastAction = $"{_host.SeatName(seat)} 打出 {_host.TileLabel(tile.Id)}";
         }
 
@@ -1024,6 +1066,9 @@ public partial class LanGame : Control
                 }
             }
 
+            byte viewer = _host._isSpectator ? (byte)0 : _host._selfSeat;
+            byte relativeSeat = (byte)((seat - viewer + SeatCount) % SeatCount);
+            _host._table.PlaySkillFx(relativeSeat, kind == MeldKind.Pong ? SkillFxKind.Pong : SkillFxKind.Kong);
             _host._lastAction = $"{_host.SeatName(seat)} {TableViewProjection.MeldAbbreviation(kind)}";
         }
 
@@ -1055,6 +1100,13 @@ public partial class LanGame : Control
 
         public void OnRoundEnded(RoundResult result)
         {
+            if (!result.IsDraw && result.WinnerSeat < SeatCount)
+            {
+                byte viewer = _host._isSpectator ? (byte)0 : _host._selfSeat;
+                byte relativeSeat = (byte)((result.WinnerSeat - viewer + SeatCount) % SeatCount);
+                _host._table.PlaySkillFx(relativeSeat, SkillFxKind.Win);
+            }
+
             _host._finishedRoundNo = _host._session?.State.RoundNo ?? _host._finishedRoundNo;
             _host._roundWinnerSeat = result.IsDraw ? (sbyte)-1 : (sbyte)result.WinnerSeat;
             _host._roundResult = result;

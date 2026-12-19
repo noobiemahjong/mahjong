@@ -14,6 +14,9 @@ public enum DecisionKind : byte
 
     /// <summary>他人补杠后的抢杠响应窗口（胡/过）。</summary>
     RobbingKongResponse = 3,
+
+    /// <summary>第 1–7 局结算后的局间确认停顿点（仅允许 <see cref="CommandVerb.Pass"/>）。</summary>
+    RoundContinue = 4,
 }
 
 /// <summary>

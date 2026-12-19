@@ -16,6 +16,7 @@ namespace Mahjong.Session.Network;
 /// <param name="ResponseTimeoutTicks">响应窗口超时 tick，写进 settings。</param>
 /// <param name="SpectatorLimit">观战上限，写进 settings；实际满员判定归 <see cref="SpectatorDirectory"/>。</param>
 /// <param name="OmniscientSpectator">是否全知观战，写进 settings 并决定新观战槽位。</param>
+/// <param name="RoundContinueTimeoutTicks">第 1–7 局局间确认等待 tick；为 0 时不写入 settings 以兼容既有六键。</param>
 public readonly record struct HandshakeSettings(
     ReadOnlyMemory<byte> ContentHash,
     string RoomCode,
@@ -24,19 +25,36 @@ public readonly record struct HandshakeSettings(
     int TurnTimeoutTicks,
     int ResponseTimeoutTicks,
     int SpectatorLimit,
-    bool OmniscientSpectator)
+    bool OmniscientSpectator,
+    int RoundContinueTimeoutTicks = 0)
 {
-    /// <summary>组织 Welcome 的六键，顺序与 protocol §2 一致。</summary>
-    /// <returns>六个 settings 条目：rules、turnTimeoutTicks、responseTimeoutTicks、spectatorLimit、omniscientSpectator、roomCode。</returns>
-    public WelcomeSetting[] ToWelcomeSettings() =>
-    [
-        new(HandshakeSettingsKeys.Rules, RulesVersion.Value.ToString(CultureInfo.InvariantCulture)),
-        new(HandshakeSettingsKeys.TurnTimeoutTicks, TurnTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
-        new(HandshakeSettingsKeys.ResponseTimeoutTicks, ResponseTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
-        new(HandshakeSettingsKeys.SpectatorLimit, SpectatorLimit.ToString(CultureInfo.InvariantCulture)),
-        new(HandshakeSettingsKeys.OmniscientSpectator, OmniscientSpectator ? "1" : "0"),
-        new(HandshakeSettingsKeys.RoomCode, RoomCode),
-    ];
+    /// <summary>组织 Welcome 的 settings 条目，顺序与 protocol §2 一致；仅当 <see cref="RoundContinueTimeoutTicks"/> 非 0 时追加可选键。</summary>
+    public WelcomeSetting[] ToWelcomeSettings()
+    {
+        if (RoundContinueTimeoutTicks == 0)
+        {
+            return
+            [
+                new(HandshakeSettingsKeys.Rules, RulesVersion.Value.ToString(CultureInfo.InvariantCulture)),
+                new(HandshakeSettingsKeys.TurnTimeoutTicks, TurnTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
+                new(HandshakeSettingsKeys.ResponseTimeoutTicks, ResponseTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
+                new(HandshakeSettingsKeys.SpectatorLimit, SpectatorLimit.ToString(CultureInfo.InvariantCulture)),
+                new(HandshakeSettingsKeys.OmniscientSpectator, OmniscientSpectator ? "1" : "0"),
+                new(HandshakeSettingsKeys.RoomCode, RoomCode),
+            ];
+        }
+
+        return
+        [
+            new(HandshakeSettingsKeys.Rules, RulesVersion.Value.ToString(CultureInfo.InvariantCulture)),
+            new(HandshakeSettingsKeys.TurnTimeoutTicks, TurnTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
+            new(HandshakeSettingsKeys.ResponseTimeoutTicks, ResponseTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
+            new(HandshakeSettingsKeys.SpectatorLimit, SpectatorLimit.ToString(CultureInfo.InvariantCulture)),
+            new(HandshakeSettingsKeys.OmniscientSpectator, OmniscientSpectator ? "1" : "0"),
+            new(HandshakeSettingsKeys.RoomCode, RoomCode),
+            new(HandshakeSettingsKeys.RoundContinueTimeoutTicks, RoundContinueTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
+        ];
+    }
 
     /// <summary>按 protocol §2 的 Welcome 布局算整帧字节数，供写侧一次性申请缓冲。</summary>
     /// <param name="roomCode">欢迎帧回显的房间码。</param>
@@ -76,6 +94,9 @@ public static class HandshakeSettingsKeys
 
     /// <summary>房间码。</summary>
     public const string RoomCode = "roomCode";
+
+    /// <summary>局间确认停顿超时 tick（可选追加键；0 关闭，&gt;0 有限超时，&lt;0 无限等待）。</summary>
+    public const string RoundContinueTimeoutTicks = "roundContinueTimeoutTicks";
 }
 
 /// <summary>握手时看到的大厅状态：只读快照，供拒绝链判「Playing 新玩家落 3」与 Closed 直接断开。</summary>

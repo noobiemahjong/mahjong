@@ -117,12 +117,17 @@ public static class LocalSessionFactory
         IPresentationSink? presentation = null,
         string replayId = "",
         IDecisionTraceRecorder? traceRecorder = null,
-        ISyncRecorder? recorder = null)
+        ISyncRecorder? recorder = null,
+        int roundContinueTimeoutTicks = 0)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(tables);
 
-        SessionConfig config = new(HumanSeat: 0, BotCount: 3, TickRate: tickRate);
+        SessionConfig config = new(
+            HumanSeat: 0,
+            BotCount: 3,
+            TickRate: tickRate,
+            RoundContinueTimeoutTicks: roundContinueTimeoutTicks);
         if (humanProxy is null)
         {
             return CreateAuthority(config, content, tables, seed, proxies: null, presentation, replayId, traceRecorder, recorder);

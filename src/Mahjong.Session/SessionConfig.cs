@@ -11,6 +11,7 @@ namespace Mahjong.Session;
 /// <param name="ResponseTimeoutTicks">弃牌响应窗口超时 tick，至少 1。</param>
 /// <param name="GraceTicks">断线宽限 tick，默认 300（10Hz 下 30 秒）；<see cref="GameSession.SetSeatOffline"/> 未显式给值时按它计。</param>
 /// <param name="HumanSeats">多真人座位集合；<c>null</c> 由 <paramref name="HumanSeat"/> 推导，非 null 时必须与 <paramref name="HumanSeat"/> 一致。</param>
+/// <param name="RoundContinueTimeoutTicks">第 1–7 局局末停顿等待 tick：<c>0</c> 关闭（同 tick 切局），<c>&gt; 0</c> 有限超时，<c>&lt; 0</c> 无限等待真人提交 <c>Pass</c>。</param>
 public sealed record SessionConfig(
     byte? HumanSeat,
     byte BotCount,
@@ -18,4 +19,5 @@ public sealed record SessionConfig(
     int TurnTimeoutTicks = 600,
     int ResponseTimeoutTicks = 150,
     int GraceTicks = 300,
-    IReadOnlySet<byte>? HumanSeats = null);
+    IReadOnlySet<byte>? HumanSeats = null,
+    int RoundContinueTimeoutTicks = 0);

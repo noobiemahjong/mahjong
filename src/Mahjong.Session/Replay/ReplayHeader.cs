@@ -284,7 +284,7 @@ public sealed class ReplayHeader
 
         if (settings.Count > ReplayFormat.SettingsKeyCount)
         {
-            throw new ArgumentException("settings 最多三个键。", nameof(settings));
+            throw new ArgumentException("settings 最多四个键。", nameof(settings));
         }
 
         bool[] seen = new bool[ReplayFormat.SettingsKeyCount];
@@ -314,7 +314,7 @@ public sealed class ReplayHeader
 
             if (rank <= previousRank)
             {
-                throw new ArgumentException("settings 键必须按 rules、turnTimeoutTicks、responseTimeoutTicks 的固定序出现。", nameof(settings));
+                throw new ArgumentException("settings 键必须按 rules、turnTimeoutTicks、responseTimeoutTicks、roundContinueTimeoutTicks 的固定序出现。", nameof(settings));
             }
 
             seen[rank] = true;
@@ -333,6 +333,7 @@ public sealed class ReplayHeader
         ReplayFormat.RulesKey => 0,
         ReplayFormat.TurnTimeoutKey => 1,
         ReplayFormat.ResponseTimeoutKey => 2,
+        ReplayFormat.RoundContinueTimeoutKey => 3,
         _ => -1,
     };
 

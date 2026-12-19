@@ -448,12 +448,20 @@ public partial class Startup : Control
                 isBot);
         }
 
-        ReplaySettingsEntry[] settings =
-        [
-            new(ReplayFormat.RulesKey, RulesVersion.Value.ToString(CultureInfo.InvariantCulture)),
-            new(ReplayFormat.TurnTimeoutKey, config.TurnTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
-            new(ReplayFormat.ResponseTimeoutKey, config.ResponseTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
-        ];
+        ReplaySettingsEntry[] settings = config.RoundContinueTimeoutTicks == 0
+            ?
+            [
+                new(ReplayFormat.RulesKey, RulesVersion.Value.ToString(CultureInfo.InvariantCulture)),
+                new(ReplayFormat.TurnTimeoutKey, config.TurnTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
+                new(ReplayFormat.ResponseTimeoutKey, config.ResponseTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
+            ]
+            :
+            [
+                new(ReplayFormat.RulesKey, RulesVersion.Value.ToString(CultureInfo.InvariantCulture)),
+                new(ReplayFormat.TurnTimeoutKey, config.TurnTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
+                new(ReplayFormat.ResponseTimeoutKey, config.ResponseTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
+                new(ReplayFormat.RoundContinueTimeoutKey, config.RoundContinueTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
+            ];
 
         return new ReplayHeader(
             ProtocolVersion.Value,

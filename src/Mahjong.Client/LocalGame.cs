@@ -31,7 +31,7 @@ public partial class LocalGame : Control
     private const int MaxStepsPerFrame = 5;
     private const byte HumanSeat = 0;
 
-    private static readonly SessionConfig SinglePlayerConfig = new(HumanSeat, 3, SessionTickRate);
+    private static readonly SessionConfig SinglePlayerConfig = new(HumanSeat, 3, SessionTickRate, RoundContinueTimeoutTicks: -1);
 
     private readonly MousePointerSource _mouse = new();
     private readonly TouchPointerSource _touch = new();
@@ -264,6 +264,7 @@ public partial class LocalGame : Control
         }
 
         _selectedTileId = tile.Id;
+        _table.PlaySelectSfx();
     }
 
     private void OnActionClicked(CommandVerb verb)
@@ -299,6 +300,11 @@ public partial class LocalGame : Control
         if (_gameOver || !_overlay.Visible)
         {
             return;
+        }
+
+        if (_humanProxy is { ActiveDecision: { Kind: DecisionKind.RoundContinue } decision })
+        {
+            _humanProxy.SubmitFromUi(decision.DecisionId, CommandVerb.Pass);
         }
 
         HideOverlay();
@@ -355,7 +361,8 @@ public partial class LocalGame : Control
             humanProxy: _humanProxy,
             presentation: new LocalPresentationSink(this),
             replayId: replayId,
-            recorder: recorder);
+            recorder: recorder,
+            roundContinueTimeoutTicks: SinglePlayerConfig.RoundContinueTimeoutTicks);
         _inputRouter = new InputRouter(_humanProxy, _session.State);
 
         _accumulator = 0;
@@ -480,7 +487,11 @@ public partial class LocalGame : Control
 
     private IReadOnlyList<CommandVerb> BuildEnabledActions()
     {
-        if (_humanProxy is null || !_humanProxy.IsPromptOpen || _paused || _gameOver)
+        if (_humanProxy is null
+            || !_humanProxy.IsPromptOpen
+            || _humanProxy.ActiveDecision is { Kind: DecisionKind.RoundContinue }
+            || _paused
+            || _gameOver)
         {
             return Array.Empty<CommandVerb>();
         }
@@ -674,6 +685,7 @@ public partial class LocalGame : Control
 
         public void OnRoundStarted(byte roundNo, byte bankerSeat, ushort wallCount, byte dealerStreak)
         {
+            _host._table.ResetAnimations();
             if (!_host._paused && _host._pendingRoundResult is null)
             {
                 _host.ClearRoundVisuals();
@@ -721,6 +733,11 @@ public partial class LocalGame : Control
             }
 
             _host._lastDiscardedCardId = tile.IsUnknown ? (ushort)0 : tile.Id;
+            if (!tile.IsUnknown)
+            {
+                _host._table.PlayDiscardAudio(tile.Type);
+            }
+
             _host._lastAction = $"{_host.RelativeName(seat)} 打出 {_host.TileLabel(tile.Id)}";
         }
 
@@ -744,6 +761,8 @@ public partial class LocalGame : Control
                 }
             }
 
+            byte relativeSeat = (byte)((seat - HumanSeat + GameState.PlayerCount) % GameState.PlayerCount);
+            _host._table.PlaySkillFx(relativeSeat, kind == MeldKind.Pong ? SkillFxKind.Pong : SkillFxKind.Kong);
             _host._lastAction = $"{_host.RelativeName(seat)} {TableViewProjection.MeldAbbreviation(kind)}";
         }
 
@@ -776,10 +795,15 @@ public partial class LocalGame : Control
 
         public void OnRoundEnded(RoundResult result)
         {
+            if (!result.IsDraw && result.WinnerSeat < GameState.PlayerCount)
+            {
+                byte relativeSeat = (byte)((result.WinnerSeat - HumanSeat + GameState.PlayerCount) % GameState.PlayerCount);
+                _host._table.PlaySkillFx(relativeSeat, SkillFxKind.Win);
+            }
+
             _host._roundWinnerSeat = result.IsDraw ? (sbyte)-1 : (sbyte)result.WinnerSeat;
             _host._finishedRoundNo = result.RoundNo;
             _host._pendingRoundResult = result;
-            _host._paused = true;
         }
 
         public void OnGameEnded(IReadOnlyList<short> totalScores, IReadOnlyList<byte> ranking, string replayId)

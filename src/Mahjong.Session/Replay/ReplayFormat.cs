@@ -47,8 +47,8 @@ public static class ReplayFormat
     /// <summary>一条 settings 的固定开销：keyLen 2 + valLen 2。</summary>
     public const int SettingsEntryHeaderSize = 4;
 
-    /// <summary>settings 允许的键数上限；单机固定写满三键。</summary>
-    public const int SettingsKeyCount = 3;
+    /// <summary>settings 允许的键数上限；基础三键固定，可选第 4 键为 roundContinueTimeoutTicks。</summary>
+    public const int SettingsKeyCount = 4;
 
     /// <summary>单机样例 settings 总字节：计数 2 + 三组 (4 + key + value)，合计 62 字节。</summary>
     public const int SinglePlayerSettingsSize = 2 + (4 + 5 + 1) + (4 + 16 + 3) + (4 + 20 + 3);
@@ -88,6 +88,9 @@ public static class ReplayFormat
 
     /// <summary>settings 的响应超时键。</summary>
     public const string ResponseTimeoutKey = "responseTimeoutTicks";
+
+    /// <summary>settings 的局间确认停顿超时键（可选第 4 键；0 时省略以兼容既有三键金标）。</summary>
+    public const string RoundContinueTimeoutKey = "roundContinueTimeoutTicks";
 
     /// <summary>魔数的字节视图，供写入与读侧校验直接比较；由 <see cref="Magic"/> 派生，避免两处字面量。</summary>
     public static ReadOnlySpan<byte> MagicBytes => MagicByteArray;

@@ -42,8 +42,12 @@ public partial class Table : Control
     private static readonly Color ScoreTextColor = new(1f, 0.96f, 0.80f, 1f);
     private static readonly Color ScoreOutlineColor = new(0.06f, 0.08f, 0.05f, 0.95f);
     private static readonly Color HorseHighlightColor = new(1f, 0.85f, 0.25f, 0.88f);
-    private static readonly Color SelectedTileModulate = new(1.10f, 1.06f, 0.88f, 1f);
-    private static readonly Color SelectedBorderColor = new(1f, 0.84f, 0.24f, 0.96f);
+    private const float SelectedLiftY = -20f;
+    private const float SelectedLiftSeconds = 0.10f;
+    private const float DirLightMinAlpha = 0.32f;
+    private const float DirLightHalfPeriodSeconds = 0.50f;
+    private const float DiscardSignBouncePixels = 6f;
+    private const float DiscardSignHalfPeriodSeconds = 0.40f;
 
     /// <summary>用合法的哨兵牌种生成牌背路径（<see cref="TileArtPaths.RelativePath"/> 牌背下忽略牌种但仍校验合法性）。</summary>
     private static readonly TileType BackPlaceholderType = new(0, SuitType.Character, 1);
@@ -77,6 +81,11 @@ public partial class Table : Control
 
     private TableViewState? _lastState;
     private bool _forceActionsHidden;
+    private TableAnimationQueue _animations = null!;
+    private Control _skillFxLayer = null!;
+    private int _activeDirIndex = -1;
+    private Tween? _dirLightTween;
+    private ushort? _lastSelectedTileId;
 
     private const int TenpaiColumns = 7;
     private const float TenpaiFadeSeconds = 0.3f;
@@ -191,6 +200,64 @@ public partial class Table : Control
         }
 
         BuildTenpaiNodes();
+        BuildFxLayer();
+    }
+
+    /// <summary>退出场景树时彻底清理所有在途动画与特效节点。</summary>
+    public override void _ExitTree()
+    {
+        StopDirLightTween();
+        _animations?.KillAllTweens();
+    }
+
+    /// <summary>创建技能特效层并初始化 <see cref="TableAnimationQueue"/>。</summary>
+    private void BuildFxLayer()
+    {
+        Control boardRoot = GetNode<Control>("SafeArea/BoardRoot");
+        _skillFxLayer = new Control
+        {
+            Name = "SkillFxLayer",
+            MouseFilter = MouseFilterEnum.Ignore,
+            ZIndex = 10,
+        };
+        boardRoot.AddChild(_skillFxLayer);
+        _skillFxLayer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _animations = new TableAnimationQueue(_skillFxLayer, _textures);
+    }
+
+    /// <summary>设置是否抑制表现层动画与语音（回放倍速 &gt; 1.0x 或追帧时置 true）。</summary>
+    public void SetAnimationsSuppressed(bool suppressed)
+    {
+        if (_animations is null)
+        {
+            return;
+        }
+
+        _animations.Suppressed = suppressed;
+        if (suppressed)
+        {
+            _animations.FlushImmediate();
+        }
+    }
+
+    /// <summary>播放选牌音效。</summary>
+    public void PlaySelectSfx() => _animations?.PlaySelectSfx();
+
+    /// <summary>播放弃牌音效与牌名语音。</summary>
+    public void PlayDiscardAudio(TileType type) => _animations?.PlayDiscardAudio(type);
+
+    /// <summary>在对应相对座位上方播放碰/杠/自摸特效并联动语音。</summary>
+    public void PlaySkillFx(byte relativeSeat, SkillFxKind kind) => _animations?.PlaySkillFx(relativeSeat, kind);
+
+    /// <summary>瞬间完成并清空在途动效。</summary>
+    public void FlushAnimations() => _animations?.FlushImmediate();
+
+    /// <summary>跨局复位：清空全部在途动效、技能特效与方位呼吸灯。</summary>
+    public void ResetAnimations()
+    {
+        _lastSelectedTileId = null;
+        StopDirLightTween();
+        _animations?.KillAllTweens();
     }
 
     /// <summary>创建 <c>TenpaiPanel</c> 与 <c>TipsButton</c>：都挂在 BoardRoot 下，不拦截输入，点击由 ClickRouter 命中。</summary>
@@ -550,11 +617,7 @@ public partial class Table : Control
         _wallNum.Text = state.WallCount.ToString();
         _timerLabel.Text = state.CountdownSeconds >= 0 ? state.CountdownSeconds.ToString("D2") : "--";
 
-        for (int dir = 0; dir < SeatCount; dir++)
-        {
-            _dirLights[dir].Visible = false;
-        }
-
+        int activeDir = -1;
         for (int relativeSeat = 0; relativeSeat < Math.Min(SeatCount, state.Players.Count); relativeSeat++)
         {
             PlayerView player = state.Players[relativeSeat];
@@ -562,7 +625,7 @@ public partial class Table : Control
 
             if (player.IsCurrent)
             {
-                _dirLights[relativeSeat].Visible = true;
+                activeDir = relativeSeat;
             }
 
             widgets.Avatar.Texture = _textures.GetAvatar(player.AvatarId);
@@ -586,9 +649,57 @@ public partial class Table : Control
             }
         }
 
+        UpdateActiveDirLight(activeDir);
         ApplyHorses(state.HorseTiles);
         ApplyActions(state);
         ApplyTenpai(state);
+    }
+
+    private void UpdateActiveDirLight(int activeDir)
+    {
+        if (activeDir == _activeDirIndex && (activeDir < 0 || (_dirLightTween is not null && GodotObject.IsInstanceValid(_dirLightTween) && _dirLightTween.IsRunning())))
+        {
+            return;
+        }
+
+        StopDirLightTween();
+        _activeDirIndex = activeDir;
+        if (activeDir < 0 || activeDir >= SeatCount)
+        {
+            return;
+        }
+
+        TextureRect activeLight = _dirLights[activeDir];
+        activeLight.Visible = true;
+        activeLight.Modulate = Colors.White;
+
+        Tween tween = activeLight.CreateTween().SetLoops();
+        tween.TweenProperty(activeLight, "modulate:a", DirLightMinAlpha, DirLightHalfPeriodSeconds)
+            .SetTrans(Tween.TransitionType.Sine)
+            .SetEase(Tween.EaseType.InOut);
+        tween.TweenProperty(activeLight, "modulate:a", 1f, DirLightHalfPeriodSeconds)
+            .SetTrans(Tween.TransitionType.Sine)
+            .SetEase(Tween.EaseType.InOut);
+        _dirLightTween = tween;
+    }
+
+    private void StopDirLightTween()
+    {
+        if (_dirLightTween is not null && GodotObject.IsInstanceValid(_dirLightTween))
+        {
+            _dirLightTween.Kill();
+        }
+
+        _dirLightTween = null;
+        _activeDirIndex = -1;
+        for (int dir = 0; dir < SeatCount; dir++)
+        {
+            if (_dirLights[dir] is not null && GodotObject.IsInstanceValid(_dirLights[dir]))
+            {
+                _dirLights[dir].Visible = false;
+                _dirLights[dir].Modulate = Colors.White;
+            }
+        }
     }
 
     private static void ApplyOfflineState(PlayerWidgets widgets, PlayerView player)
@@ -666,6 +777,10 @@ public partial class Table : Control
         }
 
         bool drawGap = HasTailDrawGap(state.Hand, player0.LastDrawnTileId);
+        ushort? prevSelected = _lastSelectedTileId;
+        ushort? nextSelected = state.SelectedTileId;
+        bool selectionChanged = prevSelected != nextSelected;
+        _lastSelectedTileId = nextSelected;
         for (int index = 0; index < state.Hand.Count; index++)
         {
             if (drawGap && index == state.Hand.Count - 1)
@@ -674,15 +789,16 @@ public partial class Table : Control
             }
 
             HandTileView tile = state.Hand[index];
-            bool selected = state.SelectedTileId == tile.Id;
-            Control slot = CreateInteractiveSelfTile(tile, selected);
+            bool selected = nextSelected == tile.Id;
+            bool wasSelected = prevSelected == tile.Id;
+            (Control slot, Control hitTarget) = CreateInteractiveSelfTile(tile, selected, selectionChanged && (selected || wasSelected), wasSelected);
             if (state.Tenpai is { Phase: TenpaiPhase.Discarding } tenpai && tenpai.DiscardHints.ContainsKey(tile.Type.Id))
             {
-                AddTenpaiSign(slot);
+                AddTenpaiSign(hitTarget);
             }
 
             container.AddChild(slot);
-            _handWidgets.Add((slot, tile));
+            _handWidgets.Add((hitTarget, tile));
         }
 
         if (!drawGap && state.Hand.Count > 0)
@@ -1304,15 +1420,40 @@ public partial class Table : Control
         return cell;
     }
 
-    private Control CreateInteractiveSelfTile(HandTileView tile, bool selected)
+    private (Control Wrapper, Control HitTarget) CreateInteractiveSelfTile(HandTileView tile, bool selected, bool animate, bool wasSelected)
     {
-        return CreateTileNode(
+        var wrapper = new Control
+        {
+            CustomMinimumSize = SelfHandTileSize,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        Control inner = CreateTileNode(
             0,
             TileSpritePose.Standing,
             tile.Type,
             SelfHandTileSize,
             tile.IsJoker,
-            showSelectedHighlight: selected);
+            showSelectedHighlight: false);
+        inner.Size = SelfHandTileSize;
+        wrapper.AddChild(inner);
+
+        float targetY = selected ? SelectedLiftY : 0f;
+        if (animate && selected != wasSelected)
+        {
+            float startY = wasSelected ? SelectedLiftY : 0f;
+            inner.Position = new Vector2(0f, startY);
+            Tween tween = inner.CreateTween();
+            tween.TweenProperty(inner, "position:y", targetY, SelectedLiftSeconds)
+                .SetTrans(Tween.TransitionType.Cubic)
+                .SetEase(Tween.EaseType.Out);
+            inner.TreeExiting += tween.Kill;
+        }
+        else
+        {
+            inner.Position = new Vector2(0f, targetY);
+        }
+
+        return (wrapper, inner);
     }
 
     private Control CreateTileNode(
@@ -1332,10 +1473,7 @@ public partial class Table : Control
             MouseFilter = MouseFilterEnum.Ignore,
         };
 
-        if (showSelectedHighlight)
-        {
-            holder.Modulate = SelectedTileModulate;
-        }
+        _ = showSelectedHighlight;
 
         if (showHorseHighlight && _highlightTex is not null)
         {
@@ -1417,30 +1555,23 @@ public partial class Table : Control
             pin.OffsetTop = -18;
             pin.OffsetRight = 10;
             pin.OffsetBottom = 4;
-        }
 
-        if (showSelectedHighlight)
-        {
-            var border = new Panel
-            {
-                MouseFilter = MouseFilterEnum.Ignore,
-            };
-            var style = new StyleBoxFlat
-            {
-                DrawCenter = false,
-                BorderColor = SelectedBorderColor,
-                BorderWidthLeft = 2,
-                BorderWidthTop = 2,
-                BorderWidthRight = 2,
-                BorderWidthBottom = 2,
-                CornerRadiusTopLeft = 4,
-                CornerRadiusTopRight = 4,
-                CornerRadiusBottomLeft = 4,
-                CornerRadiusBottomRight = 4,
-            };
-            border.AddThemeStyleboxOverride("panel", style);
-            holder.AddChild(border);
-            border.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            float baseTop = pin.OffsetTop;
+            float baseBottom = pin.OffsetBottom;
+            Tween bounce = pin.CreateTween().SetLoops();
+            bounce.TweenProperty(pin, "offset_top", baseTop - DiscardSignBouncePixels, DiscardSignHalfPeriodSeconds)
+                .SetTrans(Tween.TransitionType.Sine)
+                .SetEase(Tween.EaseType.InOut);
+            bounce.Parallel().TweenProperty(pin, "offset_bottom", baseBottom - DiscardSignBouncePixels, DiscardSignHalfPeriodSeconds)
+                .SetTrans(Tween.TransitionType.Sine)
+                .SetEase(Tween.EaseType.InOut);
+            bounce.TweenProperty(pin, "offset_top", baseTop, DiscardSignHalfPeriodSeconds)
+                .SetTrans(Tween.TransitionType.Sine)
+                .SetEase(Tween.EaseType.InOut);
+            bounce.Parallel().TweenProperty(pin, "offset_bottom", baseBottom, DiscardSignHalfPeriodSeconds)
+                .SetTrans(Tween.TransitionType.Sine)
+                .SetEase(Tween.EaseType.InOut);
+            pin.TreeExiting += bounce.Kill;
         }
 
         return holder;

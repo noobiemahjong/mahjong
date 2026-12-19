@@ -137,6 +137,7 @@ public sealed class LocalUiPlayerProxy : IPlayerProxy
             DecisionKind.TurnAction => ComputeTurnActionVerbs(localState, player, verifier),
             DecisionKind.DiscardResponse => ComputeDiscardResponseVerbs(in context, localState, player, verifier),
             DecisionKind.RobbingKongResponse => ComputeRobbingKongVerbs(in context, localState, player),
+            DecisionKind.RoundContinue => AllowedVerbs.Pass,
             _ => AllowedVerbs.None,
         };
     }
@@ -345,6 +346,14 @@ public sealed class BotPlayerProxy : IPlayerProxy
 
         _hasPending = false;
         PlayerState player = localState.Players[Seat];
+
+        if (context.Kind == DecisionKind.RoundContinue)
+        {
+            _pendingCommand = new GameCommand(0, 0, Seat, CommandVerb.Pass, 0, 0, context.DecisionId);
+            _dueTick = context.StartTick;
+            _hasPending = true;
+            return;
+        }
 
         if (context.Kind == DecisionKind.TurnAction)
         {

@@ -314,6 +314,7 @@ public partial class ReplayPlayer : Control
 
         try
         {
+            _table.FlushAnimations();
             _view.SeekSilent(_source.SeekToFrame(target));
             _clock.MoveTo(target);
             _appliedFrame = target;
@@ -457,7 +458,9 @@ public partial class ReplayPlayer : Control
         }
 
         AudioManager.Instance?.PlaySfx(SfxKind.Button);
-        _clock.SetSpeed(Speeds[index]);
+        double speed = Speeds[index];
+        _clock.SetSpeed(speed);
+        _table.SetAnimationsSuppressed(speed > 1.0);
     }
 
     private void OnRoundSelected(long index)

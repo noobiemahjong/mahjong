@@ -127,6 +127,11 @@ public sealed partial class GameSession
                 yield return ActionState.Run(DrawAndReveal(seat, fromTail: false, RevealReason.Draw, DrawSource.Normal));
                 hasDrawn = true;
             }
+
+            if (roundNo < RoundController.TotalRounds && _config.RoundContinueTimeoutTicks != 0)
+            {
+                yield return ActionState.Run(AskRoundContinue());
+            }
         }
 
         short[] totals = CopyScores(_scores.TotalScores);
@@ -416,6 +421,120 @@ public sealed partial class GameSession
         }
 
         RecordDecisionTrace(decisionId, DecisionKind.DiscardResponse);
+    }
+
+    /// <summary>
+    /// 局间确认停顿点（D26）：第 1–7 局 <see cref="IPresentationSink.OnRoundEnded"/> 后按配置停顿等待真人确认。
+    /// 权威端仅等待当前处于 <see cref="SeatState.Online"/> 或 <see cref="SeatState.Grace"/> 的真人座提交 <see cref="CommandVerb.Pass"/>
+    /// （托管 Bot 与离线座不阻塞；中途转托管立即释放）；镜像端等待权威 <c>ActionAnswer</c>。
+    /// </summary>
+    private IEnumerator<ActionState> AskRoundContinue()
+    {
+        long decisionId = ++_decisionId;
+        long startTick = LogicalTick;
+        long deadlineTick = _config.RoundContinueTimeoutTicks < 0
+            ? long.MaxValue
+            : startTick + _config.RoundContinueTimeoutTicks;
+        DecisionContext context = new(decisionId, DecisionKind.RoundContinue, startTick, deadlineTick, TargetTile: null);
+
+        bool[] notifiedSeats = new bool[GameState.PlayerCount];
+        ActionAnswerPayload? authorityAnswer = null;
+
+        if (_channel.IsAuthority)
+        {
+            bool[] answered = new bool[GameState.PlayerCount];
+            int waitingCount = 0;
+            for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+            {
+                if (_humanSeats[seat] && _seatStates[seat].State is SeatState.Online or SeatState.Grace)
+                {
+                    notifiedSeats[seat] = true;
+                    waitingCount++;
+                }
+            }
+
+            if (waitingCount == 0)
+            {
+                authorityAnswer = new ActionAnswerPayload(decisionId, Meld.NoTargetSeat, CommandVerb.Pass, 0, _scheduler.Tick);
+            }
+            else
+            {
+                ActiveDecisionState active = new(context, notifiedSeats);
+                _activeDecision = active;
+
+                for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+                {
+                    if (notifiedSeats[seat])
+                    {
+                        _activeProxies[seat].BeginDecision(in context, _state, _verifier);
+                    }
+                }
+
+                while (true)
+                {
+                    bool anyPending = false;
+                    for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+                    {
+                        if (!notifiedSeats[seat] || answered[seat])
+                        {
+                            continue;
+                        }
+
+                        if (_seatStates[seat].State is not (SeatState.Online or SeatState.Grace))
+                        {
+                            answered[seat] = true;
+                            active.MarkAnswered(seat);
+                            continue;
+                        }
+
+                        if (_activeProxies[seat].TryPollSubmission(decisionId, out GameCommand cmd)
+                            && cmd.Seat == seat
+                            && cmd.Verb == CommandVerb.Pass)
+                        {
+                            answered[seat] = true;
+                            active.MarkAnswered(seat);
+                            continue;
+                        }
+
+                        anyPending = true;
+                    }
+
+                    if (!anyPending || _scheduler.Tick >= active.Context.DeadlineTick)
+                    {
+                        break;
+                    }
+
+                    yield return ActionState.WaitTicks(1);
+                }
+
+                authorityAnswer = new ActionAnswerPayload(decisionId, Meld.NoTargetSeat, CommandVerb.Pass, 0, _scheduler.Tick);
+            }
+        }
+        else
+        {
+            for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+            {
+                notifiedSeats[seat] = true;
+            }
+
+            _activeDecision = new ActiveDecisionState(context, notifiedSeats);
+            for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+            {
+                _activeProxies[seat].BeginDecision(in context, _state, _verifier);
+            }
+        }
+
+        yield return SyncAnswer(decisionId, authorityAnswer);
+        _activeDecision = null;
+        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            if (notifiedSeats[seat])
+            {
+                _activeProxies[seat].EndDecision(decisionId);
+            }
+        }
+
+        RecordDecisionTrace(decisionId, DecisionKind.RoundContinue);
     }
 
     /// <summary>

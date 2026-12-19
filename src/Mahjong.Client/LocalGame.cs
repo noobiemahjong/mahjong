@@ -30,6 +30,8 @@ public partial class LocalGame : Control
     private const double TickSeconds = 1.0 / SessionTickRate;
     private const int MaxStepsPerFrame = 5;
     private const byte HumanSeat = 0;
+    private const double SkillPauseSeconds = 0.95;
+    private const ulong DoubleClickWindowMsec = 350;
 
     private static readonly SessionConfig SinglePlayerConfig = new(HumanSeat, 3, SessionTickRate, RoundContinueTimeoutTicks: -1);
 
@@ -57,6 +59,8 @@ public partial class LocalGame : Control
     private double _accumulator;
     private byte _finishedRoundNo = 1;
     private ushort? _selectedTileId;
+    private ushort? _lastClickedTileId;
+    private ulong _lastClickTimeMsec;
     private ushort _lastDiscardedCardId;
     private bool _paused;
     private bool _gameOver;
@@ -70,6 +74,13 @@ public partial class LocalGame : Control
     private RoundResult? _pendingRoundResult;
     private (IReadOnlyList<short> TotalScores, IReadOnlyList<byte> Ranking)? _pendingGameResult;
     private bool _horseRevealPending;
+    private bool _dealAnimating;
+    private double _presentationPauseRemaining;
+
+    private bool IsPresentationBusy => _dealAnimating || _presentationPauseRemaining > 0;
+
+    private void RequestPresentationPause(double seconds) =>
+        _presentationPauseRemaining = Math.Max(_presentationPauseRemaining, seconds);
 
     /// <summary>取节点、加载内容与查表并启动第一局；内容失败打印原因并以 1 退出。</summary>
     public override void _Ready()
@@ -143,7 +154,7 @@ public partial class LocalGame : Control
             _tenpaiBuilder,
             !_paused && !_gameOver);
         _clickRouter.BeginFrame();
-        _table.Render(_view, _clickRouter, OnTileClicked, OnActionClicked);
+        _table.Render(_view, _clickRouter, OnTileClicked, OnActionClicked, OnTileSwipedUp);
         RegisterOverlayButtons();
         DrainPointers();
         AdvanceSession(delta);
@@ -175,7 +186,25 @@ public partial class LocalGame : Control
 
     private void AdvanceSession(double delta)
     {
-        if (_session is null || _paused || _gameOver || _session.IsGameOver)
+        if (_session is null || _paused || _gameOver)
+        {
+            _accumulator = 0;
+            return;
+        }
+
+        if (_presentationPauseRemaining > 0)
+        {
+            _presentationPauseRemaining = Math.Max(0, _presentationPauseRemaining - delta);
+        }
+
+        if (_dealAnimating || _presentationPauseRemaining > 0)
+        {
+            _accumulator = 0;
+            return;
+        }
+
+        FlushPendingSettlement();
+        if (_paused || _gameOver || _session.IsGameOver)
         {
             _accumulator = 0;
             return;
@@ -188,6 +217,12 @@ public partial class LocalGame : Control
             _accumulator -= TickSeconds;
             _session.Step(_session.Tick + 1);
             steps++;
+            if (_dealAnimating || _presentationPauseRemaining > 0)
+            {
+                _accumulator = 0;
+                break;
+            }
+
             FlushPendingSettlement();
             if (_paused || _gameOver)
             {
@@ -278,23 +313,44 @@ public partial class LocalGame : Control
 
     private void OnTileClicked(HandTileView tile)
     {
-        if (!CanAct() || !HasEnabled(CommandVerb.Discard))
+        if (!CanAct())
         {
             return;
         }
 
-        if (_selectedTileId == tile.Id)
+        ulong now = Time.GetTicksMsec();
+        bool isDoubleClick = _lastClickedTileId == tile.Id && (now - _lastClickTimeMsec) <= DoubleClickWindowMsec;
+        if (isDoubleClick && HasEnabled(CommandVerb.Discard))
         {
             if (_inputRouter is not null && _inputRouter.SubmitDiscard(tile.HandSlot))
             {
                 _selectedTileId = null;
+                _lastClickedTileId = null;
+                _lastClickTimeMsec = 0;
             }
 
             return;
         }
 
-        _selectedTileId = tile.Id;
+        _lastClickedTileId = tile.Id;
+        _lastClickTimeMsec = now;
+        _selectedTileId = _selectedTileId == tile.Id ? null : tile.Id;
         _table.PlaySelectSfx();
+    }
+
+    private void OnTileSwipedUp(HandTileView tile)
+    {
+        if (!CanAct() || !HasEnabled(CommandVerb.Discard))
+        {
+            return;
+        }
+
+        if (_inputRouter is not null && _inputRouter.SubmitDiscard(tile.HandSlot))
+        {
+            _selectedTileId = null;
+            _lastClickedTileId = null;
+            _lastClickTimeMsec = 0;
+        }
     }
 
     private void OnActionClicked(CommandVerb verb)
@@ -339,6 +395,8 @@ public partial class LocalGame : Control
 
         HideOverlay();
         ClearRoundVisuals();
+        _dealAnimating = false;
+        _presentationPauseRemaining = 0;
         _paused = false;
         _accumulator = 0;
     }
@@ -398,11 +456,15 @@ public partial class LocalGame : Control
 
         _accumulator = 0;
         _selectedTileId = null;
+        _lastClickedTileId = null;
+        _lastClickTimeMsec = 0;
         _paused = false;
         _gameOver = false;
         _pendingRoundResult = null;
         _pendingGameResult = null;
         _horseRevealPending = false;
+        _dealAnimating = false;
+        _presentationPauseRemaining = 0;
         _table.CancelHorseReveal();
         ClearRoundVisuals();
         _finishedRoundNo = 1;
@@ -414,6 +476,8 @@ public partial class LocalGame : Control
 
     private void ClearRoundVisuals()
     {
+        _lastClickedTileId = null;
+        _lastClickTimeMsec = 0;
         _lastDiscardedCardId = 0;
         _roundHorses.Clear();
         _roundWinnerSeat = -1;
@@ -524,7 +588,8 @@ public partial class LocalGame : Control
             || !_humanProxy.IsPromptOpen
             || _humanProxy.ActiveDecision is { Kind: DecisionKind.RoundContinue }
             || _paused
-            || _gameOver)
+            || _gameOver
+            || IsPresentationBusy)
         {
             return Array.Empty<CommandVerb>();
         }
@@ -546,7 +611,7 @@ public partial class LocalGame : Control
 
         if (Contains(enabledActions, CommandVerb.Discard))
         {
-            return _selectedTileId is null ? "轮到你 - 请选择一张牌" : "已选牌 - 再点一次或按出牌";
+            return _selectedTileId is null ? "轮到你 - 请选择一张牌" : "已选牌 - 双击或上滑出牌";
         }
 
         if (Contains(enabledActions, CommandVerb.Win))
@@ -598,7 +663,7 @@ public partial class LocalGame : Control
         return false;
     }
 
-    private bool CanAct() => _session is not null && !_paused && !_gameOver && !_session.IsGameOver;
+    private bool CanAct() => _session is not null && !_paused && !_gameOver && !_session.IsGameOver && !IsPresentationBusy;
 
     private byte SeatOfRelative(int relativeSeat) => (byte)((HumanSeat + relativeSeat) % GameState.PlayerCount);
 
@@ -719,6 +784,7 @@ public partial class LocalGame : Control
         public void OnRoundStarted(byte roundNo, byte bankerSeat, ushort wallCount, byte dealerStreak)
         {
             _host._horseRevealPending = false;
+            _host._presentationPauseRemaining = 0;
             _host._table.ResetAnimations();
             if (!_host._paused && _host._pendingRoundResult is null)
             {
@@ -726,6 +792,9 @@ public partial class LocalGame : Control
             }
 
             _host._lastAction = $"第 {roundNo} 局开始";
+            byte bankerRelativeSeat = (byte)((bankerSeat - HumanSeat + GameState.PlayerCount) % GameState.PlayerCount);
+            _host._dealAnimating = true;
+            _host._table.StartDealSequence(bankerRelativeSeat, () => _host._dealAnimating = false);
         }
 
         public void OnDealt(byte seat, IReadOnlyList<Tile> tiles)
@@ -754,6 +823,11 @@ public partial class LocalGame : Control
 
             if (!_host._paused && _host._pendingRoundResult is null)
             {
+                if (!_host._dealAnimating)
+                {
+                    _host._table.PlayDrawSfx();
+                }
+
                 _host._lastAction = seat == HumanSeat ? "你摸牌" : $"{_host.RelativeName(seat)} 摸牌";
             }
         }
@@ -797,6 +871,7 @@ public partial class LocalGame : Control
 
             byte relativeSeat = (byte)((seat - HumanSeat + GameState.PlayerCount) % GameState.PlayerCount);
             _host._table.PlaySkillFx(relativeSeat, kind == MeldKind.Pong ? SkillFxKind.Pong : SkillFxKind.Kong);
+            _host.RequestPresentationPause(SkillPauseSeconds);
             _host._lastAction = $"{_host.RelativeName(seat)} {TableViewProjection.MeldAbbreviation(kind)}";
         }
 
@@ -833,6 +908,7 @@ public partial class LocalGame : Control
             {
                 byte relativeSeat = (byte)((result.WinnerSeat - HumanSeat + GameState.PlayerCount) % GameState.PlayerCount);
                 _host._table.PlaySkillFx(relativeSeat, SkillFxKind.Win);
+                _host.RequestPresentationPause(SkillPauseSeconds);
             }
 
             _host._roundWinnerSeat = result.IsDraw ? (sbyte)-1 : (sbyte)result.WinnerSeat;

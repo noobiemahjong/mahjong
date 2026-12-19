@@ -30,7 +30,7 @@
 
 轮次驱动 `RoundController` 在无会话单测时跑完 8 局；会话侧的 8 局循环维护 `dealerStreak`，胡牌按胡牌金额→跟庄→连庄→中马→收尾五步结算，马牌落在 `Revealed`。
 
-Bot 决策在调度器之外：`SimpleBotPolicy.Decide` 只读 `BotContext` 返回 `BotDecision`；`BotPlayerProxy` 在决策打开后延迟 `max(1, ceil(TickRate × 300 / 1000))` 拍提交，非「过」选择先经 `CardAndSkillVerifier`。
+Bot 决策在调度器之外：`SimpleBotPolicy.Decide` 只读 `BotContext` 返回 `BotDecision`；`BotPlayerProxy` 在决策打开后延迟 `max(1, ceil(TickRate × 1000 / 1000))` 拍提交，非「过」选择先经 `CardAndSkillVerifier`。
 
 客户端单机：`LocalSessionFactory.CreateSinglePlayer` 装配权威 `GameSession`；`LocalGame` 按 10Hz 累加器调 `GameSession.Step`，每帧通过 `TableViewProjection.Project` 读取 `GameSession.State` 并调 `Table.Render`；`Startup` 的 `--smoke` 加载内容与查表、30 帧后退出，`--autoplay` 跑满四 Bot 8 局后打印 `GAME OK rounds=8` 退出；`LocalGame` 首帧完整渲染后打印一次 `LOCAL READY`。
 

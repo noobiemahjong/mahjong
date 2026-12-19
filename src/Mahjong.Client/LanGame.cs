@@ -30,6 +30,8 @@ public partial class LanGame : Control
 {
     private const int SeatCount = GameState.PlayerCount;
     private const int MaxLiveStepsPerFrame = 256;
+    private const double SkillPauseSeconds = 0.95;
+    private const ulong DoubleClickWindowMsec = 350;
     private const string StartupScenePath = "res://Startup.tscn";
     private const string LobbyScenePath = "res://UI/NetworkLobby.tscn";
     private const string DesyncTitle = "同步失败";
@@ -65,6 +67,8 @@ public partial class LanGame : Control
     private bool _isSpectator;
     private string? _spectatorModeLabel;
     private ushort? _selectedTileId;
+    private ushort? _lastClickedTileId;
+    private ulong _lastClickTimeMsec;
     private ushort _lastDiscardedCardId;
     private sbyte _roundWinnerSeat = -1;
     private byte _finishedRoundNo = 1;
@@ -74,9 +78,16 @@ public partial class LanGame : Control
     private bool _roundShown;
     private bool _gameOverShown;
     private bool _horseRevealPending;
+    private bool _dealAnimating;
+    private double _presentationPauseRemaining;
     private bool _connectionLost;
     private bool _connectionClosed;
     private bool _returnToLobby;
+
+    private bool IsPresentationBusy => _dealAnimating || _presentationPauseRemaining > 0;
+
+    private void RequestPresentationPause(double seconds) =>
+        _presentationPauseRemaining = Math.Max(_presentationPauseRemaining, seconds);
 
     /// <summary>初始化镜像同构会话、网络同步通道与追帧器，并排空大厅移交期间已到达的批次。</summary>
     public override void _Ready()
@@ -170,7 +181,7 @@ public partial class LanGame : Control
         _catchup = new MirrorCatchupRunner(_session, _channel, _presentation);
 
         // 交接期不丢帧：先排空大厅阶段已入队的 SyncBatch 并推进镜像，再订阅事件。
-        DrainAndStep();
+        DrainAndStep(0);
         _connection.Closed += OnConnectionClosed;
         ClientSettings.Changed += OnSettingsChanged;
         _cached = BuildSnapshot();
@@ -191,9 +202,9 @@ public partial class LanGame : Control
             return;
         }
 
-        TableViewState state = BuildFrame();
+        TableViewState state = BuildFrame(delta);
         _clickRouter.BeginFrame();
-        _table.Render(state, _clickRouter, OnTile, OnAction);
+        _table.Render(state, _clickRouter, OnTile, OnAction, OnTileSwipedUp);
         RegisterOverlayButtons();
         DrainPointers();
     }
@@ -213,16 +224,16 @@ public partial class LanGame : Control
         match?.Dispose();
     }
 
-    private TableViewState BuildFrame()
+    private TableViewState BuildFrame(double delta)
     {
-        DrainAndStep();
+        DrainAndStep(delta);
         PruneSelection();
         RefreshResultOverlay();
         _cached = BuildSnapshot();
         return _cached;
     }
 
-    private void DrainAndStep()
+    private void DrainAndStep(double delta)
     {
         LanConnection? connection = _connection;
         NetworkSyncChannel? channel = _channel;
@@ -258,6 +269,8 @@ public partial class LanGame : Control
         {
             if (channel.IsCatchupPending)
             {
+                _dealAnimating = false;
+                _presentationPauseRemaining = 0;
                 _table.SetAnimationsSuppressed(true);
                 if (!catchup.IsCatchingUp)
                 {
@@ -280,7 +293,15 @@ public partial class LanGame : Control
             else
             {
                 _table.SetAnimationsSuppressed(false);
-                StepLiveMirror(session, channel);
+                if (_presentationPauseRemaining > 0)
+                {
+                    _presentationPauseRemaining = Math.Max(0, _presentationPauseRemaining - delta);
+                }
+
+                if (!IsPresentationBusy)
+                {
+                    StepLiveMirror(session, channel);
+                }
             }
         }
         catch (SyncStreamMismatchException exception)
@@ -290,11 +311,11 @@ public partial class LanGame : Control
         }
     }
 
-    private static void StepLiveMirror(GameSession session, NetworkSyncChannel channel)
+    private void StepLiveMirror(GameSession session, NetworkSyncChannel channel)
     {
         for (int step = 0; step < MaxLiveStepsPerFrame; step++)
         {
-            if (session.IsGameOver || (channel.PendingCount == 0 && channel.PendingSeatControlCount == 0))
+            if (IsPresentationBusy || session.IsGameOver || (channel.PendingCount == 0 && channel.PendingSeatControlCount == 0))
             {
                 return;
             }
@@ -382,7 +403,7 @@ public partial class LanGame : Control
 
         if (Contains(enabledActions, CommandVerb.Discard))
         {
-            return _selectedTileId is null ? "轮到你 - 请选择一张牌" : "已选牌 - 再点一次或按出牌";
+            return _selectedTileId is null ? "轮到你 - 请选择一张牌" : "已选牌 - 双击或上滑出牌";
         }
 
         if (Contains(enabledActions, CommandVerb.Win))
@@ -503,12 +524,9 @@ public partial class LanGame : Control
             return;
         }
 
-        if (!TableViewProjection.IsAllowed(_lanProxy.AvailableVerbs, CommandVerb.Discard))
-        {
-            return;
-        }
-
-        if (_selectedTileId == tile.Id)
+        ulong now = Time.GetTicksMsec();
+        bool isDoubleClick = _lastClickedTileId == tile.Id && (now - _lastClickTimeMsec) <= DoubleClickWindowMsec;
+        if (isDoubleClick && TableViewProjection.IsAllowed(_lanProxy.AvailableVerbs, CommandVerb.Discard))
         {
             if (_lanProxy.TrySubmitAction(
                     _session.State,
@@ -518,13 +536,42 @@ public partial class LanGame : Control
                     tile.Id))
             {
                 _selectedTileId = null;
+                _lastClickedTileId = null;
+                _lastClickTimeMsec = 0;
             }
 
             return;
         }
 
-        _selectedTileId = tile.Id;
+        _lastClickedTileId = tile.Id;
+        _lastClickTimeMsec = now;
+        _selectedTileId = _selectedTileId == tile.Id ? null : tile.Id;
         _table.PlaySelectSfx();
+    }
+
+    private void OnTileSwipedUp(HandTileView tile)
+    {
+        if (!CanSend() || _session is null || _lanProxy is null || !_lanProxy.IsPromptOpen)
+        {
+            return;
+        }
+
+        if (!TableViewProjection.IsAllowed(_lanProxy.AvailableVerbs, CommandVerb.Discard))
+        {
+            return;
+        }
+
+        if (_lanProxy.TrySubmitAction(
+                _session.State,
+                _session.Verifier,
+                CommandVerb.Discard,
+                (ushort)tile.HandSlot,
+                tile.Id))
+        {
+            _selectedTileId = null;
+            _lastClickedTileId = null;
+            _lastClickTimeMsec = 0;
+        }
     }
 
     private void OnAction(CommandVerb verb)
@@ -586,6 +633,7 @@ public partial class LanGame : Control
         !_isSpectator
         && !_connectionLost
         && !_overlay.Visible
+        && !IsPresentationBusy
         && _match is not null
         && _channel is { NeedsResync: false, IsCatchupPending: false };
 
@@ -609,7 +657,7 @@ public partial class LanGame : Control
 
     private void RefreshResultOverlay()
     {
-        if (_connectionLost)
+        if (_connectionLost || _presentationPauseRemaining > 0)
         {
             return;
         }
@@ -828,6 +876,8 @@ public partial class LanGame : Control
 
     private void ClearRoundVisuals()
     {
+        _lastClickedTileId = null;
+        _lastClickTimeMsec = 0;
         _lastDiscardedCardId = 0;
         _roundHorses.Clear();
         _roundWinnerSeat = -1;
@@ -1024,6 +1074,7 @@ public partial class LanGame : Control
         public void OnRoundStarted(byte roundNo, byte bankerSeat, ushort wallCount, byte dealerStreak)
         {
             _host._horseRevealPending = false;
+            _host._presentationPauseRemaining = 0;
             _host._table.ResetAnimations();
             _host._roundResult = null;
             _host._roundShown = false;
@@ -1034,6 +1085,17 @@ public partial class LanGame : Control
 
             _host.ClearRoundVisuals();
             _host._lastAction = $"第 {roundNo} 局开始";
+            if (_host._channel is not { IsCatchupPending: true })
+            {
+                byte viewer = _host._isSpectator ? (byte)0 : _host._selfSeat;
+                byte bankerRelativeSeat = (byte)((bankerSeat - viewer + SeatCount) % SeatCount);
+                _host._dealAnimating = true;
+                _host._table.StartDealSequence(bankerRelativeSeat, () => _host._dealAnimating = false);
+            }
+            else
+            {
+                _host._dealAnimating = false;
+            }
         }
 
         public void OnDealt(byte seat, IReadOnlyList<Tile> tiles)
@@ -1053,6 +1115,11 @@ public partial class LanGame : Control
             {
                 _host._lastDrawnTileIds[seat] = tile.IsUnknown ? null : tile.Id;
                 _host._hasDrawnTile[seat] = true;
+            }
+
+            if (!_host._dealAnimating && _host._channel is not { IsCatchupPending: true })
+            {
+                _host._table.PlayDrawSfx();
             }
 
             _host._lastAction = !_host._isSpectator && seat == _host._selfSeat
@@ -1100,6 +1167,11 @@ public partial class LanGame : Control
             byte viewer = _host._isSpectator ? (byte)0 : _host._selfSeat;
             byte relativeSeat = (byte)((seat - viewer + SeatCount) % SeatCount);
             _host._table.PlaySkillFx(relativeSeat, kind == MeldKind.Pong ? SkillFxKind.Pong : SkillFxKind.Kong);
+            if (_host._channel is not { IsCatchupPending: true })
+            {
+                _host.RequestPresentationPause(SkillPauseSeconds);
+            }
+
             _host._lastAction = $"{_host.SeatName(seat)} {TableViewProjection.MeldAbbreviation(kind)}";
         }
 
@@ -1136,6 +1208,10 @@ public partial class LanGame : Control
                 byte viewer = _host._isSpectator ? (byte)0 : _host._selfSeat;
                 byte relativeSeat = (byte)((result.WinnerSeat - viewer + SeatCount) % SeatCount);
                 _host._table.PlaySkillFx(relativeSeat, SkillFxKind.Win);
+                if (_host._channel is not { IsCatchupPending: true })
+                {
+                    _host.RequestPresentationPause(SkillPauseSeconds);
+                }
             }
 
             _host._finishedRoundNo = _host._session?.State.RoundNo ?? _host._finishedRoundNo;

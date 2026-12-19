@@ -42,6 +42,7 @@ public partial class Table : Control
     private static readonly Color ScoreTextColor = new(1f, 0.96f, 0.80f, 1f);
     private static readonly Color ScoreOutlineColor = new(0.06f, 0.08f, 0.05f, 0.95f);
     private static readonly Color HorseHighlightColor = new(1f, 0.85f, 0.25f, 0.88f);
+    private static readonly Color MatchHighlightColor = new(0.25f, 0.58f, 1.0f, 0.42f);
     private const float SelectedLiftY = -20f;
     private const float SelectedLiftSeconds = 0.10f;
     private const float DirLightMinAlpha = 0.32f;
@@ -87,6 +88,11 @@ public partial class Table : Control
     private int _activeDirIndex = -1;
     private Tween? _dirLightTween;
     private ushort? _lastSelectedTileId;
+    private readonly int[] _dealVisibleCounts = new int[SeatCount];
+    private bool _dealActive;
+    private bool _dealShowBankerDraw;
+    private bool _dealDirty;
+    private Tween? _dealTween;
 
     private const int TenpaiColumns = 7;
     private const float TenpaiFadeSeconds = 0.3f;
@@ -208,6 +214,7 @@ public partial class Table : Control
     public override void _ExitTree()
     {
         StopDirLightTween();
+        StopDealSequence();
         _animations?.KillAllTweens();
         _horseRevealPanel?.Cancel();
     }
@@ -231,6 +238,9 @@ public partial class Table : Control
         _horseRevealPanel.Initialize(_textures);
     }
 
+    /// <summary>当前是否正在播放开局 4 张一批的分段发牌动画。</summary>
+    public bool IsDealing => _dealActive;
+
     /// <summary>设置是否抑制表现层动画与语音（回放倍速 &gt; 1.0x 或追帧时置 true）。</summary>
     public void SetAnimationsSuppressed(bool suppressed)
     {
@@ -242,6 +252,7 @@ public partial class Table : Control
         _animations.Suppressed = suppressed;
         if (suppressed)
         {
+            StopDealSequence();
             _animations.FlushImmediate();
         }
     }
@@ -249,15 +260,104 @@ public partial class Table : Control
     /// <summary>播放选牌音效。</summary>
     public void PlaySelectSfx() => _animations?.PlaySelectSfx();
 
+    /// <summary>播放发牌音效。</summary>
+    public void PlayDealSfx() => _animations?.PlayDealSfx();
+
+    /// <summary>播放摸牌音效。</summary>
+    public void PlayDrawSfx() => _animations?.PlayDrawSfx();
+
     /// <summary>播放弃牌音效与牌名语音。</summary>
     public void PlayDiscardAudio(TileType type) => _animations?.PlayDiscardAudio(type);
 
     /// <summary>在对应相对座位上方播放碰/杠/自摸特效并联动语音。</summary>
     public void PlaySkillFx(byte relativeSeat, SkillFxKind kind) => _animations?.PlaySkillFx(relativeSeat, kind);
 
+    /// <summary>启动从庄家开始的 4-4-4-1 分段发牌动画（末段补齐庄家第 14 张摸牌）。</summary>
+    public void StartDealSequence(byte bankerRelativeSeat, Action? onCompleted = null)
+    {
+        StopDealSequence();
+        if (_animations is { Suppressed: true })
+        {
+            onCompleted?.Invoke();
+            return;
+        }
+
+        int startSeat = bankerRelativeSeat % SeatCount;
+        Array.Clear(_dealVisibleCounts);
+        _dealShowBankerDraw = false;
+        _dealActive = true;
+        _dealDirty = true;
+
+        Tween tween = CreateTween();
+        for (int round = 0; round < 3; round++)
+        {
+            for (int offset = 0; offset < SeatCount; offset++)
+            {
+                int rel = (startSeat + offset) % SeatCount;
+                tween.TweenCallback(Callable.From(() =>
+                {
+                    _dealVisibleCounts[rel] += 4;
+                    _dealDirty = true;
+                    _animations?.PlayDealSfx();
+                }));
+                tween.TweenInterval(0.14f);
+            }
+        }
+
+        for (int offset = 0; offset < SeatCount; offset++)
+        {
+            int rel = (startSeat + offset) % SeatCount;
+            tween.TweenCallback(Callable.From(() =>
+            {
+                _dealVisibleCounts[rel] += 1;
+                _dealDirty = true;
+                _animations?.PlayDealSfx();
+            }));
+            tween.TweenInterval(0.10f);
+        }
+
+        tween.TweenCallback(Callable.From(() =>
+        {
+            _dealShowBankerDraw = true;
+            _dealDirty = true;
+            _animations?.PlayDrawSfx();
+        }));
+        tween.TweenInterval(0.18f);
+
+        tween.TweenCallback(Callable.From(() =>
+        {
+            _dealActive = false;
+            _dealShowBankerDraw = false;
+            _dealTween = null;
+            _dealDirty = true;
+            onCompleted?.Invoke();
+        }));
+
+        _dealTween = tween;
+    }
+
+    private void StopDealSequence()
+    {
+        if (_dealTween is not null && GodotObject.IsInstanceValid(_dealTween))
+        {
+            _dealTween.Kill();
+        }
+
+        _dealTween = null;
+        if (_dealActive || _dealShowBankerDraw)
+        {
+            _dealActive = false;
+            _dealShowBankerDraw = false;
+            _dealDirty = true;
+        }
+
+        Array.Clear(_dealVisibleCounts);
+    }
+
     /// <summary>瞬间完成并清空在途动效。</summary>
     public void FlushAnimations()
     {
+        StopDealSequence();
         _animations?.FlushImmediate();
         _horseRevealPanel?.FlushImmediate();
     }
@@ -267,6 +367,7 @@ public partial class Table : Control
     {
         _lastSelectedTileId = null;
         StopDirLightTween();
+        StopDealSequence();
         _animations?.KillAllTweens();
         _horseRevealPanel?.Cancel();
     }
@@ -374,15 +475,21 @@ public partial class Table : Control
     /// 渲染一帧并重新登记交互：内容不变时只重登记，避免每帧重建节点。
     /// 手牌与启用的动作按钮登记到 <paramref name="router"/>；不可见或禁用控件不登记。
     /// </summary>
-    public void Render(TableViewState state, ClickRouter router, Action<HandTileView> onTile, Action<CommandVerb> onAction)
+    public void Render(
+        TableViewState state,
+        ClickRouter router,
+        Action<HandTileView> onTile,
+        Action<CommandVerb> onAction,
+        Action<HandTileView>? onTileSwipeUp = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(router);
         ArgumentNullException.ThrowIfNull(onTile);
         ArgumentNullException.ThrowIfNull(onAction);
 
-        if (!SameContent(_lastState, state))
+        if (_dealDirty || !SameContent(_lastState, state))
         {
+            _dealDirty = false;
             Apply(state);
             _lastState = state;
         }
@@ -392,7 +499,14 @@ public partial class Table : Control
         foreach ((Control control, HandTileView view) in _handWidgets)
         {
             HandTileView captured = view;
-            router.Register(control, () => onTile(captured));
+            if (onTileSwipeUp is not null)
+            {
+                router.Register(control, () => onTile(captured), () => onTileSwipeUp(captured));
+            }
+            else
+            {
+                router.Register(control, () => onTile(captured));
+            }
         }
 
         if (_tipsInteractive && _tipsButton.Visible)
@@ -640,10 +754,17 @@ public partial class Table : Control
         }
 
         _roundNum.Text = Math.Clamp(9 - Math.Max(1, (int)state.RoundNo), 1, 8).ToString();
-        _wallNum.Text = state.WallCount.ToString();
         _timerLabel.Text = state.CountdownSeconds >= 0 ? state.CountdownSeconds.ToString("D2") : "--";
 
+        ushort? highlightedTypeId = !_dealActive
+            && state.ViewerSeat != byte.MaxValue
+            && state.SelectedTileId is { } selId
+            && FindHandType(state, selId) is { } selType
+            ? selType.Id
+            : null;
+
         int activeDir = -1;
+        int hiddenWallTiles = 0;
         for (int relativeSeat = 0; relativeSeat < Math.Min(SeatCount, state.Players.Count); relativeSeat++)
         {
             PlayerView player = state.Players[relativeSeat];
@@ -661,20 +782,30 @@ public partial class Table : Control
             widgets.BankerMark.Visible = player.IsBanker;
 
             ApplyOfflineState(widgets, player);
-            ApplyMelds((byte)relativeSeat, widgets.Melds, player);
-            ApplyDiscards((byte)relativeSeat, widgets.Discards, player.Discards, state.LastDiscardTileId);
+            ApplyMelds((byte)relativeSeat, widgets.Melds, player, highlightedTypeId);
+            ApplyDiscards((byte)relativeSeat, widgets.Discards, player.Discards, state.LastDiscardTileId, highlightedTypeId);
             ApplyRevealed((byte)relativeSeat, widgets.Revealed, player.RevealedTiles);
+
+            int fullCount = GetFullHandCount(relativeSeat, state, player);
+            int maxVisible = _dealActive
+                ? Math.Min(fullCount, _dealVisibleCounts[relativeSeat] + (_dealShowBankerDraw && player.IsBanker ? 1 : 0))
+                : fullCount;
+            if (_dealActive)
+            {
+                hiddenWallTiles += fullCount - maxVisible;
+            }
 
             if (relativeSeat == 0)
             {
-                ApplySeatZeroHand(state, player, widgets.Hand);
+                ApplySeatZeroHand(state, player, widgets.Hand, maxVisible);
             }
             else
             {
-                ApplyOtherSeatHand((byte)relativeSeat, player, widgets.Hand);
+                ApplyOtherSeatHand((byte)relativeSeat, player, widgets.Hand, maxVisible);
             }
         }
 
+        _wallNum.Text = (state.WallCount + hiddenWallTiles).ToString();
         UpdateActiveDirLight(activeDir);
         ApplyHorses(state.HorseTiles);
         ApplyActions(state);
@@ -752,21 +883,35 @@ public partial class Table : Control
         }
     }
 
-    private void ApplySeatZeroHand(TableViewState state, PlayerView player0, BoxContainer container)
+    private static int GetFullHandCount(int relativeSeat, TableViewState state, PlayerView player)
+    {
+        if (relativeSeat == 0 && state.ViewerSeat != byte.MaxValue)
+        {
+            return state.Hand.Count;
+        }
+
+        return player.HandTiles.Count > 0 ? player.HandTiles.Count : player.HandCount;
+    }
+
+    private void ApplySeatZeroHand(TableViewState state, PlayerView player0, BoxContainer container, int maxVisible)
     {
         ClearChildren(container);
         _handWidgets.Clear();
 
         int horzSpacer = DrawGapPixels - HorzHandSeparation;
+        bool dealShowDrawGap = _dealActive && _dealShowBankerDraw && player0.IsBanker;
         if (state.ViewerSeat == byte.MaxValue)
         {
             // 观战视角：全知显示 0 号位正面倒牌，身份盲显示 0 号位牌背。
             if (player0.HandTiles.Count > 0)
             {
-                bool hasDrawGap = HasTailDrawGap(player0.HandTiles, player0.LastDrawnTileId);
-                for (int index = 0; index < player0.HandTiles.Count; index++)
+                int count = Math.Min(player0.HandTiles.Count, maxVisible);
+                bool hasDrawGap = _dealActive
+                    ? (dealShowDrawGap && count == player0.HandTiles.Count && count >= 2)
+                    : HasTailDrawGap(player0.HandTiles, player0.LastDrawnTileId);
+                for (int index = 0; index < count; index++)
                 {
-                    if (hasDrawGap && index == player0.HandTiles.Count - 1)
+                    if (hasDrawGap && index == count - 1)
                     {
                         container.AddChild(CreateHorizontalSpacer(horzSpacer));
                     }
@@ -775,17 +920,20 @@ public partial class Table : Control
                     container.AddChild(CreateTileNode(0, TileSpritePose.Flat, tile.Type, SelfSpectatorTileSize, tile.IsJoker));
                 }
 
-                if (!hasDrawGap && player0.HandTiles.Count > 0)
+                if (!_dealActive && !hasDrawGap && count > 0)
                 {
                     AppendDrawSlotPlaceholder(container, vertical: false, horzSpacer, SelfSpectatorTileSize);
                 }
             }
             else
             {
-                bool hasDrawGap = player0.HasDrawnTile && player0.HandCount >= 2;
-                for (int index = 0; index < player0.HandCount; index++)
+                int count = Math.Min(player0.HandCount, maxVisible);
+                bool hasDrawGap = _dealActive
+                    ? (dealShowDrawGap && count == player0.HandCount && count >= 2)
+                    : (player0.HasDrawnTile && player0.HandCount >= 2);
+                for (int index = 0; index < count; index++)
                 {
-                    if (hasDrawGap && index == player0.HandCount - 1)
+                    if (hasDrawGap && index == count - 1)
                     {
                         container.AddChild(CreateHorizontalSpacer(horzSpacer));
                     }
@@ -793,7 +941,7 @@ public partial class Table : Control
                     container.AddChild(CreateTileNode(0, TileSpritePose.BackStanding, BackPlaceholderType, SelfSpectatorTileSize));
                 }
 
-                if (!hasDrawGap && player0.HandCount > 0)
+                if (!_dealActive && !hasDrawGap && count > 0)
                 {
                     AppendDrawSlotPlaceholder(container, vertical: false, horzSpacer, SelfSpectatorTileSize);
                 }
@@ -802,14 +950,17 @@ public partial class Table : Control
             return;
         }
 
-        bool drawGap = HasTailDrawGap(state.Hand, player0.LastDrawnTileId);
+        int selfCount = Math.Min(state.Hand.Count, maxVisible);
+        bool drawGap = _dealActive
+            ? (dealShowDrawGap && selfCount == state.Hand.Count && selfCount >= 2)
+            : HasTailDrawGap(state.Hand, player0.LastDrawnTileId);
         ushort? prevSelected = _lastSelectedTileId;
-        ushort? nextSelected = state.SelectedTileId;
+        ushort? nextSelected = _dealActive ? null : state.SelectedTileId;
         bool selectionChanged = prevSelected != nextSelected;
         _lastSelectedTileId = nextSelected;
-        for (int index = 0; index < state.Hand.Count; index++)
+        for (int index = 0; index < selfCount; index++)
         {
-            if (drawGap && index == state.Hand.Count - 1)
+            if (drawGap && index == selfCount - 1)
             {
                 container.AddChild(CreateHorizontalSpacer(horzSpacer));
             }
@@ -818,28 +969,32 @@ public partial class Table : Control
             bool selected = nextSelected == tile.Id;
             bool wasSelected = prevSelected == tile.Id;
             (Control slot, Control hitTarget) = CreateInteractiveSelfTile(tile, selected, selectionChanged && (selected || wasSelected), wasSelected);
-            if (state.Tenpai is { Phase: TenpaiPhase.Discarding } tenpai && tenpai.DiscardHints.ContainsKey(tile.Type.Id))
+            if (!_dealActive && state.Tenpai is { Phase: TenpaiPhase.Discarding } tenpai && tenpai.DiscardHints.ContainsKey(tile.Type.Id))
             {
                 AddTenpaiSign(hitTarget);
             }
 
             container.AddChild(slot);
-            _handWidgets.Add((hitTarget, tile));
+            if (!_dealActive)
+            {
+                _handWidgets.Add((hitTarget, tile));
+            }
         }
 
-        if (!drawGap && state.Hand.Count > 0)
+        if (!_dealActive && !drawGap && selfCount > 0)
         {
             AppendDrawSlotPlaceholder(container, vertical: false, horzSpacer, SelfHandTileSize);
         }
     }
 
-    private void ApplyOtherSeatHand(byte relativeSeat, PlayerView player, BoxContainer container)
+    private void ApplyOtherSeatHand(byte relativeSeat, PlayerView player, BoxContainer container, int maxVisible)
     {
         ClearChildren(container);
 
         bool vertical = relativeSeat is 1 or 3;
         bool drawAtHead = relativeSeat is 1 or 2;
         bool hasFaceUp = player.HandTiles.Count > 0;
+        bool dealShowDrawGap = _dealActive && _dealShowBankerDraw && player.IsBanker;
         int separation = vertical
             ? (hasFaceUp ? SideFlatSeparation : SideBackSeparation)
             : HorzHandSeparation;
@@ -853,21 +1008,24 @@ public partial class Table : Control
         {
             Vector2 size = vertical ? SideFlatTileSize : TopHandTileSize;
             IReadOnlyList<TileView> tiles = player.HandTiles;
-            bool drawGap = HasTailDrawGap(tiles, player.LastDrawnTileId);
-            if (drawAtHead && tiles.Count > 0)
+            int count = Math.Min(tiles.Count, maxVisible);
+            bool drawGap = _dealActive
+                ? (dealShowDrawGap && count == tiles.Count && count >= 2)
+                : HasTailDrawGap(tiles, player.LastDrawnTileId);
+            if (drawAtHead && count > 0)
             {
                 if (drawGap)
                 {
-                    TileView drawn = tiles[^1];
+                    TileView drawn = tiles[count - 1];
                     container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.Flat, drawn.Type, size, drawn.IsJoker));
                     container.AddChild(CreateGapSpacer(vertical, spacerExtent));
                 }
-                else
+                else if (!_dealActive)
                 {
                     PrependDrawSlotPlaceholder(container, vertical, spacerExtent, size);
                 }
 
-                int mainCount = drawGap ? tiles.Count - 1 : tiles.Count;
+                int mainCount = drawGap ? count - 1 : count;
                 for (int index = 0; index < mainCount; index++)
                 {
                     TileView tile = tiles[index];
@@ -877,9 +1035,9 @@ public partial class Table : Control
                 return;
             }
 
-            for (int index = 0; index < tiles.Count; index++)
+            for (int index = 0; index < count; index++)
             {
-                if (drawGap && index == tiles.Count - 1)
+                if (drawGap && index == count - 1)
                 {
                     container.AddChild(CreateGapSpacer(vertical, spacerExtent));
                 }
@@ -888,7 +1046,7 @@ public partial class Table : Control
                 container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.Flat, tile.Type, size, tile.IsJoker));
             }
 
-            if (!drawGap && tiles.Count > 0)
+            if (!_dealActive && !drawGap && count > 0)
             {
                 AppendDrawSlotPlaceholder(container, vertical, spacerExtent, size);
             }
@@ -896,20 +1054,23 @@ public partial class Table : Control
         else
         {
             Vector2 size = vertical ? SideBackTileSize : TopHandTileSize;
-            bool drawGap = player.HasDrawnTile && player.HandCount >= 2;
-            if (drawAtHead && player.HandCount > 0)
+            int count = Math.Min(player.HandCount, maxVisible);
+            bool drawGap = _dealActive
+                ? (dealShowDrawGap && count == player.HandCount && count >= 2)
+                : (player.HasDrawnTile && player.HandCount >= 2);
+            if (drawAtHead && count > 0)
             {
                 if (drawGap)
                 {
                     container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.BackStanding, BackPlaceholderType, size));
                     container.AddChild(CreateGapSpacer(vertical, spacerExtent));
                 }
-                else
+                else if (!_dealActive)
                 {
                     PrependDrawSlotPlaceholder(container, vertical, spacerExtent, size);
                 }
 
-                int mainCount = drawGap ? player.HandCount - 1 : player.HandCount;
+                int mainCount = drawGap ? count - 1 : count;
                 for (int index = 0; index < mainCount; index++)
                 {
                     container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.BackStanding, BackPlaceholderType, size));
@@ -918,9 +1079,9 @@ public partial class Table : Control
                 return;
             }
 
-            for (int index = 0; index < player.HandCount; index++)
+            for (int index = 0; index < count; index++)
             {
-                if (drawGap && index == player.HandCount - 1)
+                if (drawGap && index == count - 1)
                 {
                     container.AddChild(CreateGapSpacer(vertical, spacerExtent));
                 }
@@ -928,14 +1089,14 @@ public partial class Table : Control
                 container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.BackStanding, BackPlaceholderType, size));
             }
 
-            if (!drawGap && player.HandCount > 0)
+            if (!_dealActive && !drawGap && count > 0)
             {
                 AppendDrawSlotPlaceholder(container, vertical, spacerExtent, size);
             }
         }
     }
 
-    private void ApplyMelds(byte relativeSeat, BoxContainer container, PlayerView player)
+    private void ApplyMelds(byte relativeSeat, BoxContainer container, PlayerView player, ushort? highlightedTypeId)
     {
         ClearChildren(container);
 
@@ -947,7 +1108,7 @@ public partial class Table : Control
         {
             foreach (MeldGroupView group in groups)
             {
-                container.AddChild(BuildMeldGroupNode(relativeSeat, group, vertical, tileSize));
+                container.AddChild(BuildMeldGroupNode(relativeSeat, group, vertical, tileSize, highlightedTypeId));
             }
 
             return;
@@ -955,11 +1116,12 @@ public partial class Table : Control
 
         foreach (TileView tile in player.Melds)
         {
-            container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.Flat, tile.Type, tileSize, tile.IsJoker));
+            bool match = highlightedTypeId is { } hlId && tile.Type.Id == hlId;
+            container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.Flat, tile.Type, tileSize, tile.IsJoker, showMatchHighlight: match));
         }
     }
 
-    private Control BuildMeldGroupNode(byte relativeSeat, MeldGroupView group, bool vertical, Vector2 tileSize)
+    private Control BuildMeldGroupNode(byte relativeSeat, MeldGroupView group, bool vertical, Vector2 tileSize, ushort? highlightedTypeId)
     {
         int separation = vertical ? -14 : -1;
         if (group.Kind is MeldKind.KongExposed or MeldKind.KongSupplement && group.Tiles.Count == 4)
@@ -982,12 +1144,12 @@ public partial class Table : Control
             baseBox.Size = wrapperSize;
             for (int index = 0; index < 3; index++)
             {
-                baseBox.AddChild(CreateMeldTileNode(relativeSeat, group.Tiles[index], tileSize));
+                baseBox.AddChild(CreateMeldTileNode(relativeSeat, group.Tiles[index], tileSize, highlightedTypeId));
             }
 
             wrapper.AddChild(baseBox);
 
-            Control topTile = CreateMeldTileNode(relativeSeat, group.Tiles[3], tileSize);
+            Control topTile = CreateMeldTileNode(relativeSeat, group.Tiles[3], tileSize, highlightedTypeId);
             topTile.Size = tileSize;
             float lift = relativeSeat == 0 ? 12f : 9f;
             topTile.Position = vertical
@@ -1003,24 +1165,26 @@ public partial class Table : Control
         groupBox.AddThemeConstantOverride("separation", separation);
         foreach (TileView tile in group.Tiles)
         {
-            groupBox.AddChild(CreateMeldTileNode(relativeSeat, tile, tileSize));
+            groupBox.AddChild(CreateMeldTileNode(relativeSeat, tile, tileSize, highlightedTypeId));
         }
 
         return groupBox;
     }
 
-    private Control CreateMeldTileNode(byte relativeSeat, TileView tile, Vector2 tileSize)
+    private Control CreateMeldTileNode(byte relativeSeat, TileView tile, Vector2 tileSize, ushort? highlightedTypeId)
     {
         TileSpritePose pose = tile.IsBack ? TileSpritePose.BackFlat : TileSpritePose.Flat;
         TileType type = tile.IsBack ? BackPlaceholderType : tile.Type;
-        return CreateTileNode(relativeSeat, pose, type, tileSize, tile.IsJoker && !tile.IsBack);
+        bool match = !tile.IsBack && highlightedTypeId is { } hlId && tile.Type.Id == hlId;
+        return CreateTileNode(relativeSeat, pose, type, tileSize, tile.IsJoker && !tile.IsBack, showMatchHighlight: match);
     }
 
     private void ApplyDiscards(
         byte relativeSeat,
         Control container,
         IReadOnlyList<TileView> discards,
-        ushort? lastDiscardTileId)
+        ushort? lastDiscardTileId,
+        ushort? highlightedTypeId)
     {
         ClearChildren(container);
         if (relativeSeat == 0)
@@ -1043,13 +1207,15 @@ public partial class Table : Control
                 {
                     TileView tile = discards[index];
                     bool isLast = lastDiscardTileId is { } lastId && tile.Id == lastId;
+                    bool match = highlightedTypeId is { } hlId && tile.Type.Id == hlId;
                     row.AddChild(CreateTileNode(
                         relativeSeat,
                         TileSpritePose.Flat,
                         tile.Type,
                         HorzFlatTileSize,
                         tile.IsJoker,
-                        showDiscardMarker: isLast));
+                        showDiscardMarker: isLast,
+                        showMatchHighlight: match));
                 }
             }
 
@@ -1062,13 +1228,15 @@ public partial class Table : Control
             {
                 TileView tile = discards[index];
                 bool isLast = lastDiscardTileId is { } lastId && tile.Id == lastId;
+                bool match = highlightedTypeId is { } hlId && tile.Type.Id == hlId;
                 container.AddChild(CreateTileNode(
                     relativeSeat,
                     TileSpritePose.Flat,
                     tile.Type,
                     HorzFlatTileSize,
                     tile.IsJoker,
-                    showDiscardMarker: isLast));
+                    showDiscardMarker: isLast,
+                    showMatchHighlight: match));
             }
 
             return;
@@ -1095,13 +1263,15 @@ public partial class Table : Control
             {
                 TileView tile = discards[index];
                 bool isLast = lastDiscardTileId is { } lastId && tile.Id == lastId;
+                bool match = highlightedTypeId is { } hlId && tile.Type.Id == hlId;
                 Control node = CreateTileNode(
                     relativeSeat,
                     TileSpritePose.Flat,
                     tile.Type,
                     SideFlatTileSize,
                     tile.IsJoker,
-                    showDiscardMarker: isLast);
+                    showDiscardMarker: isLast,
+                    showMatchHighlight: match);
                 col.AddChild(node);
                 if (relativeSeat == 1)
                 {
@@ -1159,7 +1329,7 @@ public partial class Table : Control
 
     private void ApplyActions(TableViewState state)
     {
-        if (_forceActionsHidden || state.ViewerSeat == byte.MaxValue)
+        if (_forceActionsHidden || _dealActive || state.ViewerSeat == byte.MaxValue)
         {
             _actionsRoot.Visible = false;
             foreach (BaseButton button in _actionButtons.Values)
@@ -1208,6 +1378,15 @@ public partial class Table : Control
     /// <summary>按状态刷新胡牌助手弹框与灯泡按钮；显隐规则见听牌提示实施规格 §5。</summary>
     private void ApplyTenpai(TableViewState state)
     {
+        if (_dealActive)
+        {
+            _tenpaiState = null;
+            _tipsOpen = false;
+            SetTipsButtonShown(false);
+            _tenpaiPanel.Visible = false;
+            return;
+        }
+
         TenpaiHint? hint = state.ViewerSeat == byte.MaxValue ? null : state.Tenpai;
         _tenpaiState = hint;
 
@@ -1491,7 +1670,8 @@ public partial class Table : Control
         bool showDiscardMarker = false,
         bool showWinningMarker = false,
         bool showHorseHighlight = false,
-        bool showSelectedHighlight = false)
+        bool showSelectedHighlight = false,
+        bool showMatchHighlight = false)
     {
         var holder = new Control
         {
@@ -1528,6 +1708,17 @@ public partial class Table : Control
         };
         holder.AddChild(sprite);
         sprite.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        if (showMatchHighlight)
+        {
+            var blueOverlay = new ColorRect
+            {
+                Color = MatchHighlightColor,
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            holder.AddChild(blueOverlay);
+            blueOverlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        }
 
         if (isJoker && _jokerMarkTex is not null)
         {

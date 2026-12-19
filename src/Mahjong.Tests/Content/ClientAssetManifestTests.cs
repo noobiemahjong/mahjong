@@ -184,4 +184,20 @@ public sealed class ClientAssetManifestTests
             || k.StartsWith("fonts/", StringComparison.Ordinal)
             || k.StartsWith("audio/", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void ClientContentRulesAndManifest_MatchRootContent()
+    {
+        string clientContentDir = Path.GetFullPath(
+            Path.Combine(RepoPaths.ContentDirectory, "..", "src", "Mahjong.Client", "content"));
+        Assert.Equal(
+            File.ReadAllBytes(Path.Combine(RepoPaths.ContentDirectory, "rules.json")),
+            File.ReadAllBytes(Path.Combine(clientContentDir, "rules.json")));
+        Assert.Equal(
+            File.ReadAllBytes(Path.Combine(RepoPaths.ContentDirectory, "manifest.json")),
+            File.ReadAllBytes(Path.Combine(clientContentDir, "manifest.json")));
+
+        var catalog = ContentCatalog.Load(clientContentDir);
+        Assert.Equal(4, catalog.Variants.HorseCount);
+    }
 }

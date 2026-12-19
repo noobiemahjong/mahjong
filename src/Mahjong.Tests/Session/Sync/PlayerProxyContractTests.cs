@@ -145,11 +145,11 @@ public sealed class PlayerProxyContractTests
     }
 
     [Fact]
-    public void BotPlayerProxy_ReusesSimpleBotPolicy_WithThreeTickDelayAt10HzAndDeterminism()
+    public void BotPlayerProxy_ReusesSimpleBotPolicy_WithOneSecondDelayAt10HzAndDeterminism()
     {
-        Assert.Equal(3, BotPlayerProxy.ComputeDelayTicks(10));
+        Assert.Equal(10, BotPlayerProxy.ComputeDelayTicks(10));
         Assert.Equal(1, BotPlayerProxy.ComputeDelayTicks(1));
-        Assert.Equal(6, BotPlayerProxy.ComputeDelayTicks(20));
+        Assert.Equal(20, BotPlayerProxy.ComputeDelayTicks(20));
 
         var wins = new StubWinChecker(canWin: false);
         var verifier = new CardAndSkillVerifier(wins);
@@ -157,21 +157,21 @@ public sealed class PlayerProxyContractTests
         long currentTick = 10;
         var bot = new BotPlayerProxy(seat: 2, wins, verifier, tickRate: 10, () => currentTick);
         Assert.Equal((byte)2, bot.Seat);
-        Assert.Equal(3, bot.DelayTicks);
+        Assert.Equal(10, bot.DelayTicks);
 
         GameState state = BuildTurnActionScenario(activeSeat: 2);
         var turnCtx = new DecisionContext(DecisionId: 30, DecisionKind.TurnAction, StartTick: 10, DeadlineTick: 610, TargetTile: null);
         bot.BeginDecision(turnCtx, state, verifier);
 
-        // tick 10, 11, 12 均不到期
-        Assert.False(bot.TryPollSubmission(30, out _));
-        currentTick = 11;
-        Assert.False(bot.TryPollSubmission(30, out _));
-        currentTick = 12;
-        Assert.False(bot.TryPollSubmission(30, out _));
+        // tick 10..19 均不到期
+        for (long tick = 10; tick < 20; tick++)
+        {
+            currentTick = tick;
+            Assert.False(bot.TryPollSubmission(30, out _));
+        }
 
-        // tick 13（+3 tick）到期，按 SimpleBotPolicy 确定性打出 0 号槽位牌
-        currentTick = 13;
+        // tick 20（+10 tick = 1 秒）到期，按 SimpleBotPolicy 确定性打出 0 号槽位牌
+        currentTick = 20;
         Assert.True(bot.TryPollSubmission(30, out GameCommand firstRun));
         Assert.Equal((byte)2, firstRun.Seat);
         Assert.Equal(CommandVerb.Discard, firstRun.Verb);
@@ -183,7 +183,7 @@ public sealed class PlayerProxyContractTests
         long tick2 = 10;
         var bot2 = new BotPlayerProxy(seat: 2, wins, verifier, tickRate: 10, () => tick2);
         bot2.BeginDecision(turnCtx, state, verifier);
-        tick2 = 13;
+        tick2 = 20;
         Assert.True(bot2.TryPollSubmission(30, out GameCommand secondRun));
         Assert.Equal(firstRun, secondRun);
     }
@@ -214,7 +214,7 @@ public sealed class PlayerProxyContractTests
         Assert.Equal(validCmd, polled);
         remote.EndDecision(40);
 
-        // 切换托管：由 fallbackBot 在 takeoverTick + 3 后产出决策
+        // 切换托管：由 fallbackBot 在 takeoverTick + 10（10Hz = 1 秒）后产出决策
         var ctx2 = new DecisionContext(DecisionId: 41, DecisionKind.TurnAction, StartTick: 60, DeadlineTick: 660, TargetTile: null);
         tick = 65;
         remote.BeginDecision(ctx2, state, verifier);
@@ -222,9 +222,9 @@ public sealed class PlayerProxyContractTests
         Assert.True(remote.IsBotControlled);
         Assert.False(remote.EnqueueRemoteCommand(new GameCommand(2, 65, Seat: 3, CommandVerb.Discard, 0, 1, RequestId: 41)));
 
-        tick = 67;
+        tick = 74;
         Assert.False(remote.TryPollSubmission(41, out _));
-        tick = 68;
+        tick = 75;
         Assert.True(remote.TryPollSubmission(41, out GameCommand botCmd));
         Assert.Equal(CommandVerb.Discard, botCmd.Verb);
         Assert.Equal((byte)3, botCmd.Seat);

@@ -150,8 +150,9 @@ public sealed class IsomorphicAuthorityTimeoutAndSeatsTests
             .ToArray();
         Assert.Equal([SeatState.Online, SeatState.Grace, SeatState.Bot], seat0Transitions);
 
-        // Bot 接管后在 DelayTicks（10Hz=3 tick）内自动完成当前未决决策
-        for (int i = 0; i < 3; i++)
+        // Bot 接管后在 DelayTicks（10Hz=10 tick）内自动完成当前未决决策
+        int delayTicks = BotPlayerProxy.ComputeDelayTicks(10);
+        for (int i = 0; i < delayTicks; i++)
         {
             session.Step(session.Tick + 1);
         }

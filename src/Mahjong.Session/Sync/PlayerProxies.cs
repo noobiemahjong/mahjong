@@ -249,7 +249,7 @@ public sealed class LocalUiPlayerProxy : IPlayerProxy
 
 /// <summary>
 /// Bot 玩家代理：复用 <see cref="SimpleBotPolicy"/>（或任意 <see cref="IBotPolicy"/>），
-/// 按 <c>max(1, ceil(TickRate * 300 / 1000))</c> tick（10Hz = 3 tick）延迟产出确定性命令。
+/// 按 <c>max(1, ceil(TickRate * 1000 / 1000))</c> tick（10Hz = 10 tick）延迟产出确定性命令。
 /// 不读墙钟、不消费随机源。
 /// </summary>
 public sealed class BotPlayerProxy : IPlayerProxy
@@ -318,7 +318,7 @@ public sealed class BotPlayerProxy : IPlayerProxy
     /// <inheritdoc />
     public byte Seat { get; }
 
-    /// <summary>Bot 应答延迟（tick）：<c>max(1, ceil(TickRate * 300 / 1000))</c>，10Hz 下为 3。</summary>
+    /// <summary>Bot 应答延迟（tick）：<c>max(1, ceil(TickRate * 1000 / 1000))</c>，10Hz 下为 10。</summary>
     public int DelayTicks { get; }
 
     /// <summary>计算指定 tick 率下的 Bot 应答延迟 tick 数。</summary>
@@ -329,7 +329,7 @@ public sealed class BotPlayerProxy : IPlayerProxy
             throw new ArgumentOutOfRangeException(nameof(tickRate), tickRate, "TickRate 必须至少为 1。");
         }
 
-        long delay = (((long)tickRate * 300) + 999) / 1000;
+        long delay = (((long)tickRate * 1000) + 999) / 1000;
         if (delay < 1)
         {
             delay = 1;

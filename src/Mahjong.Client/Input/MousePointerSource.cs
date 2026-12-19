@@ -29,7 +29,8 @@ public sealed class MousePointerSource : IPointerSource
                     button.Position));
                 break;
             case InputEventMouseMotion motion:
-                _events.Enqueue(new PointerEvent(PointerPhase.Move, 0, motion.Position));
+                int index = (motion.ButtonMask & MouseButtonMask.Left) != 0 ? (int)MouseButton.Left : 0;
+                _events.Enqueue(new PointerEvent(PointerPhase.Move, index, motion.Position));
                 break;
         }
     }

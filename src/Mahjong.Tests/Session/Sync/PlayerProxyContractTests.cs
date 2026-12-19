@@ -244,6 +244,29 @@ public sealed class PlayerProxyContractTests
         spectator.EndDecision(1);
     }
 
+    [Fact]
+    public void LocalUiPlayerProxy_DisallowsWinAndKong_WhenAllowWinAndKongIsFalse()
+    {
+        var wins = new StubWinChecker(canWin: true);
+        var verifier = new CardAndSkillVerifier(wins);
+        var proxy = new LocalUiPlayerProxy(seat: 0, wins);
+
+        GameState state = BuildTurnActionScenario(activeSeat: 0);
+        var ctx = new DecisionContext(
+            DecisionId: 99,
+            DecisionKind.TurnAction,
+            StartTick: 1,
+            DeadlineTick: 601,
+            TargetTile: null,
+            AllowWinAndKong: false);
+
+        proxy.BeginDecision(ctx, state, verifier);
+        Assert.True(proxy.IsPromptOpen);
+        Assert.True((proxy.AvailableVerbs & AllowedVerbs.Discard) != 0);
+        Assert.False((proxy.AvailableVerbs & AllowedVerbs.Win) != 0);
+        Assert.False((proxy.AvailableVerbs & AllowedVerbs.Kong) != 0);
+    }
+
     private sealed class StubWinChecker(bool canWin) : IWinChecker
     {
         public bool IsWin(IReadOnlyList<Tile> hand, IReadOnlyList<Meld> melds, TileType joker = default) => canWin;

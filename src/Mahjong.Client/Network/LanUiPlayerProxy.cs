@@ -137,15 +137,16 @@ public sealed class LanUiPlayerProxy : IPlayerProxy
                 && verifier.Verify(localState, player, SkillId.Pong, null, pongTarget),
             CommandVerb.Kong => active.Kind switch
             {
-                DecisionKind.TurnAction => verifier.Verify(localState, player, SkillId.Kong, null, null),
+                DecisionKind.TurnAction => active.AllowWinAndKong && verifier.Verify(localState, player, SkillId.Kong, null, null),
                 DecisionKind.DiscardResponse => active.TargetTile is Tile kongTarget
                     && verifier.Verify(localState, player, SkillId.Kong, null, kongTarget),
                 _ => false,
             },
             CommandVerb.Win => active.Kind switch
             {
-                DecisionKind.TurnAction => verifier.Verify(localState, player, SkillId.SelfDrawnWith7Pairs, null, null)
-                    || verifier.Verify(localState, player, SkillId.SelfDrawn, null, null),
+                DecisionKind.TurnAction => active.AllowWinAndKong
+                    && (verifier.Verify(localState, player, SkillId.SelfDrawnWith7Pairs, null, null)
+                        || verifier.Verify(localState, player, SkillId.SelfDrawn, null, null)),
                 DecisionKind.RobbingKongResponse => (_local.AvailableVerbs & AllowedVerbs.Win) != 0,
                 _ => false,
             },

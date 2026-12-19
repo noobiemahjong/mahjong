@@ -134,7 +134,7 @@ public sealed class LocalUiPlayerProxy : IPlayerProxy
         PlayerState player = localState.Players[Seat];
         return context.Kind switch
         {
-            DecisionKind.TurnAction => ComputeTurnActionVerbs(localState, player, verifier),
+            DecisionKind.TurnAction => ComputeTurnActionVerbs(in context, localState, player, verifier),
             DecisionKind.DiscardResponse => ComputeDiscardResponseVerbs(in context, localState, player, verifier),
             DecisionKind.RobbingKongResponse => ComputeRobbingKongVerbs(in context, localState, player),
             DecisionKind.RoundContinue => AllowedVerbs.Pass,
@@ -142,7 +142,11 @@ public sealed class LocalUiPlayerProxy : IPlayerProxy
         };
     }
 
-    private AllowedVerbs ComputeTurnActionVerbs(GameState localState, PlayerState player, ICardAndSkillVerifier verifier)
+    private AllowedVerbs ComputeTurnActionVerbs(
+        in DecisionContext context,
+        GameState localState,
+        PlayerState player,
+        ICardAndSkillVerifier verifier)
     {
         if (localState.CurrentSeat != Seat)
         {
@@ -150,15 +154,18 @@ public sealed class LocalUiPlayerProxy : IPlayerProxy
         }
 
         AllowedVerbs verbs = AllowedVerbs.None;
-        if (verifier.Verify(localState, player, SkillId.SelfDrawnWith7Pairs, null, null)
-            || verifier.Verify(localState, player, SkillId.SelfDrawn, null, null))
+        if (context.AllowWinAndKong)
         {
-            verbs |= AllowedVerbs.Win;
-        }
+            if (verifier.Verify(localState, player, SkillId.SelfDrawnWith7Pairs, null, null)
+                || verifier.Verify(localState, player, SkillId.SelfDrawn, null, null))
+            {
+                verbs |= AllowedVerbs.Win;
+            }
 
-        if (verifier.Verify(localState, player, SkillId.Kong, null, null))
-        {
-            verbs |= AllowedVerbs.Kong;
+            if (verifier.Verify(localState, player, SkillId.Kong, null, null))
+            {
+                verbs |= AllowedVerbs.Kong;
+            }
         }
 
         IReadOnlyList<Tile> hand = player.Hand.Items;
@@ -362,7 +369,11 @@ public sealed class BotPlayerProxy : IPlayerProxy
                 return;
             }
 
-            var botContext = new BotContext(localState, player, TurnSkills, ForbiddenRandom);
+            var botContext = new BotContext(
+                localState,
+                player,
+                context.AllowWinAndKong ? TurnSkills : Array.Empty<SkillId>(),
+                ForbiddenRandom);
             BotDecision decision = _policy.Decide(botContext);
             _pendingCommand = ConvertDecision(player, context.DecisionId, decision);
             _dueTick = context.StartTick + DelayTicks;

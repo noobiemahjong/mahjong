@@ -261,7 +261,7 @@ public sealed partial class GameSession
         long decisionId = ++_decisionId;
         long startTick = LogicalTick;
         long deadlineTick = startTick + _config.TurnTimeoutTicks;
-        DecisionContext context = new(decisionId, DecisionKind.TurnAction, startTick, deadlineTick, TargetTile: null);
+        DecisionContext context = new(decisionId, DecisionKind.TurnAction, startTick, deadlineTick, TargetTile: null, AllowWinAndKong: allowWinAndKong);
 
         bool[] participating = new bool[GameState.PlayerCount];
         participating[seat] = true;

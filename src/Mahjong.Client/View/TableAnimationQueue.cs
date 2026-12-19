@@ -27,7 +27,7 @@ public enum SkillFxKind : byte
 /// </summary>
 public sealed class TableAnimationQueue
 {
-    private const float SkillScaleFactor = 1.25f;
+    private const float SkillScaleFactor = 0.85f;
     private const float SkillTotalSeconds = 0.767f;
     private const float NormalHoldStartSeconds = 0.133f;
     private const float NormalFadeInSeconds = 0.084f;   // 0.133 → 0.217

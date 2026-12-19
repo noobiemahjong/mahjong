@@ -31,7 +31,7 @@ public partial class LanGame : Control
     private const int SeatCount = GameState.PlayerCount;
     private const int MaxLiveStepsPerFrame = 256;
     private const double SkillPauseSeconds = 0.95;
-    private const ulong DoubleClickWindowMsec = 350;
+    private const ulong DoubleClickWindowMsec = 600;
     private const string StartupScenePath = "res://Startup.tscn";
     private const string LobbyScenePath = "res://UI/NetworkLobby.tscn";
     private const string DesyncTitle = "同步失败";

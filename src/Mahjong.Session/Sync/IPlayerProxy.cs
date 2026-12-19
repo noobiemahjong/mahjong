@@ -27,12 +27,14 @@ public enum DecisionKind : byte
 /// <param name="StartTick">进入该决策点时的逻辑 tick。</param>
 /// <param name="DeadlineTick">超时截止逻辑 tick（仅权威端用于超时裁决，表现层用于倒计时展示）。</param>
 /// <param name="TargetTile">目标牌（弃牌响应为目标弃牌，抢杠响应为第 4 张牌，己方回合为 <c>null</c>）。</param>
+/// <param name="AllowWinAndKong">己方回合是否允许自摸胡与暗/补杠（碰后直接出牌为 <c>false</c>，其余情形为 <c>true</c>）。</param>
 public readonly record struct DecisionContext(
     long DecisionId,
     DecisionKind Kind,
     long StartTick,
     long DeadlineTick,
-    Tile? TargetTile);
+    Tile? TargetTile,
+    bool AllowWinAndKong = true);
 
 /// <summary>
 /// 每座独立的玩家代理契约：每个实例绑定单一固定 <see cref="Seat"/>，会话持有长度为 4 的数组、循环内零模式分支。

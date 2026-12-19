@@ -93,6 +93,12 @@ public partial class Table : Control
     private bool _dealShowBankerDraw;
     private bool _dealDirty;
     private Tween? _dealTween;
+    private const float ActionsFlyInOffsetX = 140f;
+    private const float ActionsFlyInSeconds = 0.22f;
+    private float _actionsRestOffsetLeft;
+    private float _actionsRestOffsetRight;
+    private bool _actionsWereVisible;
+    private Tween? _actionsTween;
 
     private const int TenpaiColumns = 7;
     private const float TenpaiFadeSeconds = 0.3f;
@@ -157,6 +163,8 @@ public partial class Table : Control
         _wallNum = GetNode<Label>("%WallNum");
         _horseZone = GetNode<HBoxContainer>("%HorseZone");
         _actionsRoot = GetNode<Control>("%Actions");
+        _actionsRestOffsetLeft = _actionsRoot.OffsetLeft;
+        _actionsRestOffsetRight = _actionsRoot.OffsetRight;
 
         for (int dir = 0; dir < SeatCount; dir++)
         {
@@ -215,6 +223,7 @@ public partial class Table : Control
     {
         StopDirLightTween();
         StopDealSequence();
+        StopActionsTween();
         _animations?.KillAllTweens();
         _horseRevealPanel?.Cancel();
     }
@@ -358,6 +367,7 @@ public partial class Table : Control
     public void FlushAnimations()
     {
         StopDealSequence();
+        StopActionsTween();
         _animations?.FlushImmediate();
         _horseRevealPanel?.FlushImmediate();
     }
@@ -368,6 +378,7 @@ public partial class Table : Control
         _lastSelectedTileId = null;
         StopDirLightTween();
         StopDealSequence();
+        StopActionsTween();
         _animations?.KillAllTweens();
         _horseRevealPanel?.Cancel();
     }
@@ -1327,10 +1338,28 @@ public partial class Table : Control
         }
     }
 
+    private void StopActionsTween()
+    {
+        if (_actionsTween is not null && GodotObject.IsInstanceValid(_actionsTween))
+        {
+            _actionsTween.Kill();
+        }
+
+        _actionsTween = null;
+        _actionsWereVisible = false;
+        if (_actionsRoot is not null && GodotObject.IsInstanceValid(_actionsRoot))
+        {
+            _actionsRoot.OffsetLeft = _actionsRestOffsetLeft;
+            _actionsRoot.OffsetRight = _actionsRestOffsetRight;
+            _actionsRoot.Modulate = Colors.White;
+        }
+    }
+
     private void ApplyActions(TableViewState state)
     {
         if (_forceActionsHidden || _dealActive || state.ViewerSeat == byte.MaxValue)
         {
+            StopActionsTween();
             _actionsRoot.Visible = false;
             foreach (BaseButton button in _actionButtons.Values)
             {
@@ -1350,7 +1379,41 @@ public partial class Table : Control
             anyVisible |= enabled;
         }
 
-        _actionsRoot.Visible = anyVisible;
+        if (!anyVisible)
+        {
+            StopActionsTween();
+            _actionsRoot.Visible = false;
+            return;
+        }
+
+        bool becameVisible = !_actionsWereVisible;
+        _actionsWereVisible = true;
+        _actionsRoot.Visible = true;
+        if (!becameVisible || _animations is { Suppressed: true })
+        {
+            return;
+        }
+
+        if (_actionsTween is not null && GodotObject.IsInstanceValid(_actionsTween))
+        {
+            _actionsTween.Kill();
+        }
+
+        _actionsRoot.OffsetLeft = _actionsRestOffsetLeft + ActionsFlyInOffsetX;
+        _actionsRoot.OffsetRight = _actionsRestOffsetRight + ActionsFlyInOffsetX;
+        _actionsRoot.Modulate = new Color(1f, 1f, 1f, 0f);
+
+        Tween tween = _actionsRoot.CreateTween().SetParallel(true);
+        tween.TweenProperty(_actionsRoot, "offset_left", _actionsRestOffsetLeft, ActionsFlyInSeconds)
+            .SetTrans(Tween.TransitionType.Cubic)
+            .SetEase(Tween.EaseType.Out);
+        tween.TweenProperty(_actionsRoot, "offset_right", _actionsRestOffsetRight, ActionsFlyInSeconds)
+            .SetTrans(Tween.TransitionType.Cubic)
+            .SetEase(Tween.EaseType.Out);
+        tween.TweenProperty(_actionsRoot, "modulate:a", 1f, ActionsFlyInSeconds)
+            .SetTrans(Tween.TransitionType.Cubic)
+            .SetEase(Tween.EaseType.Out);
+        _actionsTween = tween;
     }
 
     /// <summary>在牌上缘居中叠听牌标记，0.5s 往返上下浮动；Tween 绑定在标记节点上，节点释放时终止。</summary>

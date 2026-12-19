@@ -31,7 +31,7 @@ public partial class LocalGame : Control
     private const int MaxStepsPerFrame = 5;
     private const byte HumanSeat = 0;
     private const double SkillPauseSeconds = 0.95;
-    private const ulong DoubleClickWindowMsec = 350;
+    private const ulong DoubleClickWindowMsec = 600;
 
     private static readonly SessionConfig SinglePlayerConfig = new(HumanSeat, 3, SessionTickRate, RoundContinueTimeoutTicks: -1);
 

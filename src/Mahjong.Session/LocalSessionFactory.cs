@@ -1,3 +1,4 @@
+using Mahjong.Core.Bot;
 using Mahjong.Core.Content;
 using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Rules;
@@ -23,8 +24,9 @@ public static class LocalSessionFactory
         IPresentationSink? presentation = null,
         string replayId = "",
         IDecisionTraceRecorder? traceRecorder = null,
-        ISyncRecorder? recorder = null) =>
-        CreateAuthority(config, content, tables, seed, proxies, presentation, replayId, traceRecorder, recorder);
+        ISyncRecorder? recorder = null,
+        IBotPolicy? botPolicy = null) =>
+        CreateAuthority(config, content, tables, seed, proxies, presentation, replayId, traceRecorder, recorder, botPolicy);
 
     /// <summary>
     /// 创建同构权威会话；不调用 <see cref="GameSession.Start"/>。
@@ -40,20 +42,24 @@ public static class LocalSessionFactory
         IPresentationSink? presentation = null,
         string replayId = "",
         IDecisionTraceRecorder? traceRecorder = null,
-        ISyncRecorder? recorder = null)
+        ISyncRecorder? recorder = null,
+        IBotPolicy? botPolicy = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(tables);
 
         var wins = new WinChecker(tables);
+        TileType joker = ResolveJoker(content);
+        var verifier = new CardAndSkillVerifier(wins, joker);
+        IBotPolicy resolvedPolicy = botPolicy ?? new TableBotPolicy(tables, wins, verifier, joker);
         var rng = new Pcg32(seed);
         var hub = new SyncStreamHub();
         var channel = new AuthoritySyncChannel(hub);
 
         GameSession? session = null;
         IReadOnlyList<IPlayerProxy> resolvedProxies = proxies
-            ?? BuildDefaultProxies(config, content, wins, () => session is null ? 0 : session.CurrentStepTick);
+            ?? BuildDefaultProxies(config, wins, joker, resolvedPolicy, () => session is null ? 0 : session.CurrentStepTick);
 
         session = new GameSession(
             config,
@@ -66,7 +72,8 @@ public static class LocalSessionFactory
             hub,
             replayId,
             traceRecorder,
-            recorder);
+            recorder,
+            resolvedPolicy);
         return session;
     }
 
@@ -118,7 +125,8 @@ public static class LocalSessionFactory
         string replayId = "",
         IDecisionTraceRecorder? traceRecorder = null,
         ISyncRecorder? recorder = null,
-        int roundContinueTimeoutTicks = 0)
+        int roundContinueTimeoutTicks = 0,
+        IBotPolicy? botPolicy = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(tables);
@@ -130,7 +138,7 @@ public static class LocalSessionFactory
             RoundContinueTimeoutTicks: roundContinueTimeoutTicks);
         if (humanProxy is null)
         {
-            return CreateAuthority(config, content, tables, seed, proxies: null, presentation, replayId, traceRecorder, recorder);
+            return CreateAuthority(config, content, tables, seed, proxies: null, presentation, replayId, traceRecorder, recorder, botPolicy);
         }
 
         if (humanProxy.Seat != 0)
@@ -141,6 +149,8 @@ public static class LocalSessionFactory
         var wins = new WinChecker(tables);
         TileType joker = ResolveJoker(content);
         var verifier = new CardAndSkillVerifier(wins, joker);
+        IBotPolicy resolvedPolicy = botPolicy ?? new TableBotPolicy(tables, wins, verifier, joker);
+        Func<PlayerState, Tile, bool> robbingKongPredicate = LocalUiPlayerProxy.CreateRobbingKongPredicate(wins, joker);
         var rng = new Pcg32(seed);
         var hub = new SyncStreamHub();
         var channel = new AuthoritySyncChannel(hub);
@@ -150,9 +160,9 @@ public static class LocalSessionFactory
         IPlayerProxy[] proxies =
         [
             humanProxy,
-            new BotPlayerProxy(1, wins, verifier, tickRate, tickProvider, joker),
-            new BotPlayerProxy(2, wins, verifier, tickRate, tickProvider, joker),
-            new BotPlayerProxy(3, wins, verifier, tickRate, tickProvider, joker),
+            new BotPlayerProxy(1, resolvedPolicy, tickRate, tickProvider, robbingKongPredicate),
+            new BotPlayerProxy(2, resolvedPolicy, tickRate, tickProvider, robbingKongPredicate),
+            new BotPlayerProxy(3, resolvedPolicy, tickRate, tickProvider, robbingKongPredicate),
         ];
 
         session = new GameSession(
@@ -166,7 +176,8 @@ public static class LocalSessionFactory
             hub,
             replayId,
             traceRecorder,
-            recorder);
+            recorder,
+            resolvedPolicy);
         return session;
     }
 
@@ -179,7 +190,8 @@ public static class LocalSessionFactory
         IPresentationSink? presentation = null,
         string replayId = "",
         IDecisionTraceRecorder? traceRecorder = null,
-        ISyncRecorder? recorder = null) =>
+        ISyncRecorder? recorder = null,
+        IBotPolicy? botPolicy = null) =>
         CreateAuthority(
             new SessionConfig(HumanSeat: null, BotCount: 4, TickRate: tickRate),
             content,
@@ -189,7 +201,8 @@ public static class LocalSessionFactory
             presentation,
             replayId,
             traceRecorder,
-            recorder);
+            recorder,
+            botPolicy);
 
     private static IPlayerProxy[] BuildMirrorProxies(
         SyncStreamViewer viewer,
@@ -210,19 +223,19 @@ public static class LocalSessionFactory
 
     private static IPlayerProxy[] BuildDefaultProxies(
         SessionConfig config,
-        ContentCatalog content,
         IWinChecker wins,
+        TileType joker,
+        IBotPolicy botPolicy,
         Func<long> tickProvider)
     {
-        TileType joker = ResolveJoker(content);
-        var verifier = new CardAndSkillVerifier(wins, joker);
         bool[] humanSeats = ResolveHumanSeats(config);
+        Func<PlayerState, Tile, bool> robbingKongPredicate = LocalUiPlayerProxy.CreateRobbingKongPredicate(wins, joker);
         IPlayerProxy[] proxies = new IPlayerProxy[GameState.PlayerCount];
         for (byte seat = 0; seat < GameState.PlayerCount; seat++)
         {
             proxies[seat] = humanSeats[seat]
                 ? new LocalUiPlayerProxy(seat, wins, joker)
-                : new BotPlayerProxy(seat, wins, verifier, config.TickRate, tickProvider, joker);
+                : new BotPlayerProxy(seat, botPolicy, config.TickRate, tickProvider, robbingKongPredicate);
         }
 
         return proxies;

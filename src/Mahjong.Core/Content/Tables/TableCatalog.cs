@@ -133,26 +133,31 @@ public sealed class TableCatalog
         for (int index = 0; index < keyCount; index++)
         {
             ulong key = reader.ReadUInt64("key");
-            reader.Label = $"{path} (key {key})";
-            int rowCount = reader.ReadArrayHeader("rows");
-            if (rowCount == 0)
+            try
             {
-                throw new InvalidDataException($"{reader.Label}: key has an empty row list");
-            }
+                int rowCount = reader.ReadArrayHeader("rows");
+                if (rowCount == 0)
+                {
+                    throw new InvalidDataException($"{path} (key {key}): key has an empty row list");
+                }
 
-            WinRow[] rows = new WinRow[rowCount];
-            for (int rowIndex = 0; rowIndex < rowCount; rowIndex++)
-            {
-                rows[rowIndex] = ReadWinRow(reader, rankCount);
-            }
+                WinRow[] rows = new WinRow[rowCount];
+                for (int rowIndex = 0; rowIndex < rowCount; rowIndex++)
+                {
+                    rows[rowIndex] = ReadWinRow(reader, rankCount);
+                }
 
-            if (!rowsByKey.TryAdd(key, rows))
+                if (!rowsByKey.TryAdd(key, rows))
+                {
+                    throw new InvalidDataException($"{path} (key {key}): duplicate key at map index {index}");
+                }
+            }
+            catch (InvalidDataException ex) when (!ex.Message.Contains(" (key ", StringComparison.Ordinal))
             {
-                throw new InvalidDataException($"{reader.Label}: duplicate key at map index {index}");
+                throw new InvalidDataException($"{path} (key {key}): {ex.Message}", ex);
             }
         }
 
-        reader.Label = path;
         reader.EnsureEnd();
         return rowsByKey;
     }
@@ -165,26 +170,31 @@ public sealed class TableCatalog
         for (int index = 0; index < keyCount; index++)
         {
             ulong key = reader.ReadUInt64("key");
-            reader.Label = $"{path} (key {key})";
-            int rowCount = reader.ReadArrayHeader("rows");
-            if (rowCount == 0)
+            try
             {
-                throw new InvalidDataException($"{reader.Label}: key has an empty row list");
-            }
+                int rowCount = reader.ReadArrayHeader("rows");
+                if (rowCount == 0)
+                {
+                    throw new InvalidDataException($"{path} (key {key}): key has an empty row list");
+                }
 
-            AiRow[] rows = new AiRow[rowCount];
-            for (int rowIndex = 0; rowIndex < rowCount; rowIndex++)
-            {
-                rows[rowIndex] = ReadAiRow(reader);
-            }
+                AiRow[] rows = new AiRow[rowCount];
+                for (int rowIndex = 0; rowIndex < rowCount; rowIndex++)
+                {
+                    rows[rowIndex] = ReadAiRow(reader);
+                }
 
-            if (!rowsByKey.TryAdd(key, rows))
+                if (!rowsByKey.TryAdd(key, rows))
+                {
+                    throw new InvalidDataException($"{path} (key {key}): duplicate key at map index {index}");
+                }
+            }
+            catch (InvalidDataException ex) when (!ex.Message.Contains(" (key ", StringComparison.Ordinal))
             {
-                throw new InvalidDataException($"{reader.Label}: duplicate key at map index {index}");
+                throw new InvalidDataException($"{path} (key {key}): {ex.Message}", ex);
             }
         }
 
-        reader.Label = path;
         reader.EnsureEnd();
         return rowsByKey;
     }
@@ -228,7 +238,7 @@ public sealed class TableCatalog
                 $"{reader.Label}: win row at offset {rowOffset} must list {rankCount} winning rank(s) for this suit, found {winningRankCount}");
         }
 
-        int[] winningRanks = new int[winningRankCount];
+        int[] winningRanks = winningRankCount == 0 ? Array.Empty<int>() : new int[winningRankCount];
         for (int index = 0; index < winningRanks.Length; index++)
         {
             int count = reader.ReadInt32("winningRanks");

@@ -7,7 +7,8 @@
 - `BotDecision(SkillId? Skill, Tile? Card)` 是 `readonly record struct`，只承载选择、不校验合法性。`Skill != null` 是技能动作，`Card` 为 null，目标弃牌由 `BotContext.TargetCard` 提供；`Skill == null && Card != null` 是出牌；两者皆 null 是「过」，只在弃牌响应窗口合法。策略不返回 `Skill` 与 `Card` 同时非 null 的组合。
 - `BotContext` 是一次决策的只读输入：权威 `GameState`、`PlayerState Self`、`AvailableSkills`、`IRandomSource Random`、可选 `TargetCard`/`LastDrawn`。`Hand` 是 `Self.Hand.Items` 的实时只读视图（不复制、不排序）；`AvailableSkills` 是构造时复制的只读快照；`TargetCard`/`LastDrawn` 原样保存，构造不校验物理 id 或是否在区域。实例创建后不可变。
 - `IBotPolicy` 只有 `BotDecision Decide(BotContext context)`：实现不得读时钟、sleep、做 IO、持有跨调用可变状态，也不得改局面。
-- `SimpleBotPolicy` 是 M0.2 的「合法即可」实现，构造接收 `IWinChecker wins` 与 `ICardAndSkillVerifier verifier`，只保存 verifier。
+- `SimpleBotPolicy` 是「合法即可」基线实现，构造接收 `IWinChecker wins` 与 `ICardAndSkillVerifier verifier`，只保存 verifier。
+- `TableBotPolicy` 是默认对局策略实现，构造接收 `TableCatalog tables`、`IWinChecker wins`、`ICardAndSkillVerifier verifier` 与可选 `TileType joker`；仅统计公共可见牌（本座手牌 + 四家副露 + 四家弃牌），决策基于 `ai_dictionary_*` 跨花色 2 状态 DP（恰含 1 将最优概率和）、七对 1 向听加分、听牌剩余张数加权与零假阴性剪枝。
 
 ## 2. 决策顺序
 
@@ -50,9 +51,9 @@
 - 动作合法性唯一权威是 `ICardAndSkillVerifier`，它内部已注入 `IWinChecker` 与鬼牌牌种；策略的胡牌/鬼牌判断全部经它完成。
 - 该口径与 [T-4](../milestones/M0.2/T-4-Bot.md) §1、[Note](../../.agents/notes/implemented/feature/2026-10-31-simple-bot-policy.md) 一致。
 
-## 6. 与 T-5 的接缝
+## 6. 与 Session 的接缝
 
-- `GameSession` 构造 `new SimpleBotPolicy(wins, verifier)`；非真人座位在请求打开后按 `max(1, ceil(TickRate × 300 / 1000))` tick 挂起（10Hz = 3 tick），`Step` 开头按 requestId 升序决策并走与人类相同的 `Submit` 路径，请求已被宿主代答时跳过。
-- 会话按请求种类构造 `BotContext`：Win 请求 `AvailableSkills = [SelfDrawn, SelfDrawnWith7Pairs]`、`LastDrawn` = 本回合摸牌；自己回合 Discard 请求 `AvailableSkills` 为空、`LastDrawn` 同上；响应窗口 `AvailableSkills = [Pong, Kong]`、`TargetCard` = 窗口弃牌、`LastDrawn = null`；`Random` 用会话随机源但策略不消费。
-- `BotDecision` → `GameCommand` 由会话转换：技能映射动词（Pong/Kong/SelfDrawn 或 SelfDrawnWith7Pairs），出牌映射 `slot = hand.IndexOf(card)` 与物理牌 id，两者皆 null 映射 Pass；两者皆非空或决策被拒视为 bug 抛 `InvalidOperationException`。
-- 4 Bot 8 局驱动、超时托管与座位过滤归会话；策略只做单次同步决策，不等待、不驱动循环。M4 强策略实现 `IBotPolicy` 即可替换并消费 `BotContext.Random`，`SimpleBotPolicy` 保留为合法基线。
+- `LocalSessionFactory` 与 `NetworkSessionFactory` 默认装配 `TableBotPolicy` 并同步传入 `GameSession` 的托管兜底（支持通过可选参数 `botPolicy` 注入 `SimpleBotPolicy` 或自定义实现）；`BotPlayerProxy` 在决策打开后按 `max(1, ceil(TickRate × 1000 / 1000))` tick 延迟提交，自己回合 `TurnSkills` 含 `[SelfDrawn, SelfDrawnWith7Pairs, Kong]`，响应窗口 `ResponseSkills` 含 `[Pong, Kong]`。
+- `TableBotPolicy` 自己回合按 七对自摸 → 普通自摸 → 有益补/暗杠（不拆活听且 `afterKong >= bestDiscard - 0.15`）→ 最优出牌 决策；响应窗口按 有益明杠 → 有益碰（`bestAfterPong > current + 0.001`）→ 过 决策；死听（剩余为 0）分值低于活听。
+- `SimpleBotPolicy` 保留为合法基线（忽略自己回合 `Kong`），用于基线单测与回放金标 `20261031.mjr` 权威重录兼容；两种实现均不消费 `BotContext.Random`、不改 `GameState`、所有非「过」选择均先经 `ICardAndSkillVerifier` 校验。
+- 4 Bot 8 局驱动、超时托管与座位过滤归会话；策略只做单次同步决策，不等待、不驱动循环。

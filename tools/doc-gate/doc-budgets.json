@@ -158,6 +158,10 @@
       "limitBytes": 8192
     },
     {
+      "path": ".agents/notes/implemented/feature/2026-12-19-table-bot-policy.md",
+      "limitBytes": 8192
+    },
+    {
       "path": ".agents/notes/implemented/process/2026-10-28-design-baseline-and-change-procedure.md",
       "limitBytes": 8192
     },
@@ -592,6 +596,10 @@
     {
       "path": "docs/milestones/M2.5/T-5-对局动效层.md",
       "limitBytes": 16384
+    },
+    {
+      "path": "docs/milestones/M2.5/T-5b-Bot牌效与基线优化.md",
+      "limitBytes": 14336
     },
     {
       "path": "docs/milestones/M2.5/T-6-局间确认与结算面板.md",

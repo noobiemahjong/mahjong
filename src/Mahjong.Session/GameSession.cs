@@ -1,3 +1,4 @@
+using Mahjong.Core.Bot;
 using Mahjong.Core.Content;
 using Mahjong.Core.Flow;
 using Mahjong.Core.Rules;
@@ -69,6 +70,7 @@ public sealed partial class GameSession
     /// <param name="replayId">回放标识；不录制时为空串。</param>
     /// <param name="traceRecorder">可选决策轨迹记录器；生产默认 <c>null</c> 零分配。</param>
     /// <param name="recorder">可选全景同步流录制器（仅权威模式挂接至 <paramref name="streamHub"/>）。</param>
+    /// <param name="fallbackBotPolicy">可选托管 Bot 策略；未传入时使用 <see cref="SimpleBotPolicy"/>。</param>
     public GameSession(
         SessionConfig config,
         ContentCatalog content,
@@ -80,7 +82,8 @@ public sealed partial class GameSession
         SyncStreamHub? streamHub = null,
         string replayId = "",
         IDecisionTraceRecorder? traceRecorder = null,
-        ISyncRecorder? recorder = null)
+        ISyncRecorder? recorder = null,
+        IBotPolicy? fallbackBotPolicy = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(content);
@@ -137,6 +140,12 @@ public sealed partial class GameSession
         _kongSkill = new KongSkill(_joker);
         _scheduler = new ActionScheduler(NullRequestRegistry.Instance);
 
+        IBotPolicy? resolvedFallbackPolicy = channel.IsAuthority
+            ? fallbackBotPolicy ?? new SimpleBotPolicy(_wins, _verifier)
+            : null;
+        Func<PlayerState, Tile, bool>? robbingKongPredicate = channel.IsAuthority
+            ? LocalUiPlayerProxy.CreateRobbingKongPredicate(_wins, _joker)
+            : null;
         for (byte seat = 0; seat < GameState.PlayerCount; seat++)
         {
             _originalProxies[seat] = proxies[seat];
@@ -145,11 +154,10 @@ public sealed partial class GameSession
             {
                 _fallbackBots[seat] = new BotPlayerProxy(
                     seat,
-                    _wins,
-                    _verifier,
+                    resolvedFallbackPolicy!,
                     _config.TickRate,
                     () => _currentStepTick,
-                    _joker);
+                    robbingKongPredicate);
             }
         }
 

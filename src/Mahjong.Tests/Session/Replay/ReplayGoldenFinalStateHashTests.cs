@@ -1,4 +1,6 @@
 using System.Globalization;
+using Mahjong.Core.Bot;
+using Mahjong.Core.Content;
 using Mahjong.Core.Flow;
 using Mahjong.Core.Protocol;
 using Mahjong.Core.Rules;
@@ -39,13 +41,20 @@ public sealed class ReplayGoldenFinalStateHashTests
         using ReplayTempDirectory temp = new();
         string rerecordedPath = temp.PathOf("rerecord-" + RerecordReplayId + ".mjr");
         using ReplayRecorder recorder = new(ReplayWriter.Create(rerecordedPath, BuildHeader()));
+        var goldenWins = new WinChecker(ReplayGoldenFixture.Tables);
+        TileType goldenJoker = ReplayGoldenFixture.Content.Joker.Mode == JokerMode.FixedType
+            && ReplayGoldenFixture.Content.Joker.Type.HasValue
+            ? ReplayGoldenFixture.Content.Joker.Type.GetValueOrDefault()
+            : default;
+        var goldenPolicy = new SimpleBotPolicy(goldenWins, new CardAndSkillVerifier(goldenWins, goldenJoker));
         GameSession authority = LocalSessionFactory.CreateFourBots(
             ReplayGoldenFixture.Content,
             ReplayGoldenFixture.Tables,
             ReplayGoldenFixture.Seed,
             ReplayGoldenFixture.TickRate,
             replayId: RerecordReplayId,
-            recorder: recorder);
+            recorder: recorder,
+            botPolicy: goldenPolicy);
         authority.Start();
 
         int steps = 0;

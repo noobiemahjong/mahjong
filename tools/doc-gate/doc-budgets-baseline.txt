@@ -36,6 +36,7 @@
 .agents/notes/implemented/feature/2026-11-12-room-identity-endpoint-aggregation.md	8192
 .agents/notes/implemented/feature/2026-11-30-m2t3-reconnect-and-bot-takeover.md	8192
 .agents/notes/implemented/feature/2026-11-30-m2t4-spectator.md	8192
+.agents/notes/implemented/feature/2026-12-19-table-bot-policy.md	8192
 .agents/notes/implemented/process/2026-10-28-design-baseline-and-change-procedure.md	8192
 .agents/notes/implemented/process/2026-10-28-governance-and-doc-tiers.md	8192
 .agents/notes/implemented/process/2026-10-29-aot-smoke-tool.md	8192
@@ -146,6 +147,7 @@ docs/milestones/M2.5/T-2-音频设置与档案.md	16384
 docs/milestones/M2.5/T-3-主界面与局域网大厅.md	16384
 docs/milestones/M2.5/T-4-牌桌四朝向与观战回放.md	16384
 docs/milestones/M2.5/T-5-对局动效层.md	16384
+docs/milestones/M2.5/T-5b-Bot牌效与基线优化.md	14336
 docs/milestones/M2.5/T-6-局间确认与结算面板.md	16384
 docs/milestones/M2.5/T-7-验收与AOT收口.md	16384
 docs/milestones/M2.6-同构架构重构.md	16384

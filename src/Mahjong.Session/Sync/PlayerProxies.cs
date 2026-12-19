@@ -261,7 +261,7 @@ public sealed class LocalUiPlayerProxy : IPlayerProxy
 /// </summary>
 public sealed class BotPlayerProxy : IPlayerProxy
 {
-    private static readonly SkillId[] TurnSkills = [SkillId.SelfDrawn, SkillId.SelfDrawnWith7Pairs];
+    private static readonly SkillId[] TurnSkills = [SkillId.SelfDrawn, SkillId.SelfDrawnWith7Pairs, SkillId.Kong];
     private static readonly SkillId[] ResponseSkills = [SkillId.Pong, SkillId.Kong];
     private static readonly IRandomSource ForbiddenRandom = new ForbiddenRandomSource();
 

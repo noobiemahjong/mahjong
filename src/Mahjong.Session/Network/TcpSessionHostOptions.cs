@@ -1,3 +1,4 @@
+using Mahjong.Core.Bot;
 using Mahjong.Core.Content;
 using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Rules;
@@ -63,7 +64,8 @@ public static class NetworkSessionFactory
         TableCatalog tables,
         ulong seed,
         ISyncRecorder? recorder = null,
-        string replayId = "")
+        string replayId = "",
+        IBotPolicy? botPolicy = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(content);
@@ -74,6 +76,8 @@ public static class NetworkSessionFactory
             ? content.Joker.Type.GetValueOrDefault()
             : default;
         var verifier = new CardAndSkillVerifier(wins, joker);
+        IBotPolicy resolvedPolicy = botPolicy ?? new TableBotPolicy(tables, wins, verifier, joker);
+        Func<PlayerState, Tile, bool> robbingKongPredicate = LocalUiPlayerProxy.CreateRobbingKongPredicate(wins, joker);
         var rng = new Pcg32(seed);
         var hub = new SyncStreamHub();
         var channel = new AuthoritySyncChannel(hub);
@@ -87,7 +91,7 @@ public static class NetworkSessionFactory
         {
             proxies[seat] = humanSeats[seat]
                 ? new RemotePlayerProxy(seat)
-                : new BotPlayerProxy(seat, wins, verifier, config.TickRate, tickProvider, joker);
+                : new BotPlayerProxy(seat, resolvedPolicy, config.TickRate, tickProvider, robbingKongPredicate);
         }
 
         session = new GameSession(
@@ -101,7 +105,8 @@ public static class NetworkSessionFactory
             streamHub: hub,
             replayId: replayId,
             traceRecorder: null,
-            recorder: recorder);
+            recorder: recorder,
+            fallbackBotPolicy: resolvedPolicy);
         return session;
     }
 

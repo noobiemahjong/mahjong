@@ -239,4 +239,40 @@ public sealed class TenpaiAnalyzerTests
 
         Assert.Equal([17], Ids(result[33]));
     }
+
+    [Fact]
+    public void IsAnyTileWait_WithKongAndSingleJoker_ReturnsTrueFor33Waits()
+    {
+        // 3 组面子（含 1 组 1万 暗杠占满 4 张）+ 1 组 123筒 + 1 组 456筒 + 1 张红中鬼牌 = 折算 13 张，摸任意可摸牌种（33 种）均成胡。
+        List<Meld> melds =
+        [
+            new Meld(MeldKind.KongConcealed, [RulesTestData.Physical(0, 0), RulesTestData.Physical(0, 1), RulesTestData.Physical(0, 2), RulesTestData.Physical(0, 3)], false, Meld.NoTargetSeat),
+            WinCheckerTestData.Pong(9),
+            WinCheckerTestData.Pong(18),
+        ];
+        List<Tile> hand = WinCheckerTestData.Hand(1, 2, 3, WinCheckerTestData.JokerTypeId);
+
+        IReadOnlyList<TileType> waits = _analyzer.GetWaits(hand, melds, WinCheckerTestData.Joker);
+
+        Assert.Equal(33, waits.Count);
+        Assert.True(TenpaiAnalyzer.IsAnyTileWait(hand, melds, waits));
+    }
+
+    [Fact]
+    public void IsAnyTileWaitAfterDiscard_DetectsAnyTileAndRejectsPartialWait()
+    {
+        List<Meld> melds =
+        [
+            new Meld(MeldKind.KongConcealed, [RulesTestData.Physical(0, 0), RulesTestData.Physical(0, 1), RulesTestData.Physical(0, 2), RulesTestData.Physical(0, 3)], false, Meld.NoTargetSeat),
+            WinCheckerTestData.Pong(9),
+            WinCheckerTestData.Pong(18),
+        ];
+        List<Tile> hand = WinCheckerTestData.Hand(1, 2, 3, WinCheckerTestData.JokerTypeId, 33);
+
+        IReadOnlyDictionary<ushort, IReadOnlyList<TileType>> discardWaits =
+            _analyzer.GetDiscardWaits(hand, melds, WinCheckerTestData.Joker);
+
+        Assert.True(TenpaiAnalyzer.IsAnyTileWaitAfterDiscard(hand, melds, 33, discardWaits[33]));
+        Assert.False(TenpaiAnalyzer.IsAnyTileWaitAfterDiscard(hand, melds, 33, [RulesTestData.TypeOf(1)]));
+    }
 }

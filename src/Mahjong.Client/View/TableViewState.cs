@@ -86,4 +86,6 @@ public sealed record TenpaiHint(
     TenpaiPhase Phase,
     IReadOnlyDictionary<ushort, IReadOnlyList<TenpaiWait>> DiscardHints,
     IReadOnlyList<TenpaiWait> Waits,
-    int Signature);
+    int Signature,
+    bool IsAnyWait = false,
+    IReadOnlySet<ushort>? AnyDiscardTypes = null);

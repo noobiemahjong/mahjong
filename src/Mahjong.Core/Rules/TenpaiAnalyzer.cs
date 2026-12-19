@@ -115,4 +115,92 @@ public sealed class TenpaiAnalyzer
 
         return result;
     }
+
+    /// <summary>
+    /// 判断 13 张折算手牌的听牌集合是否覆盖全部物理可摸牌种（在 <paramref name="hand"/> 与 <paramref name="melds"/> 中不足 4 张的牌种）。
+    /// 持杠或同牌种已占满 4 张时可摸牌种数小于 34，仍视为「任意牌」。
+    /// </summary>
+    /// <param name="hand">13 张折算手牌；只读。</param>
+    /// <param name="melds">己方副露；只读。</param>
+    /// <param name="waits">该手牌对应的听牌集合。</param>
+    /// <exception cref="ArgumentNullException">任一参数为 null。</exception>
+    public static bool IsAnyTileWait(
+        IReadOnlyList<Tile> hand,
+        IReadOnlyList<Meld> melds,
+        IReadOnlyList<TileType> waits)
+    {
+        ArgumentNullException.ThrowIfNull(hand);
+        ArgumentNullException.ThrowIfNull(melds);
+        ArgumentNullException.ThrowIfNull(waits);
+
+        return IsAnyTileWaitInternal(hand, melds, hasDiscard: false, discardTypeId: 0, waits);
+    }
+
+    /// <summary>
+    /// 判断 14 张折算手牌打出 <paramref name="discardTypeId"/> 后，听牌集合是否覆盖全部物理可摸牌种。
+    /// </summary>
+    /// <param name="hand">14 张折算手牌；只读。</param>
+    /// <param name="melds">己方副露；只读。</param>
+    /// <param name="discardTypeId">模拟打出的牌种 Id。</param>
+    /// <param name="waits">打出该牌种后的听牌集合。</param>
+    /// <exception cref="ArgumentNullException">任一参数为 null。</exception>
+    public static bool IsAnyTileWaitAfterDiscard(
+        IReadOnlyList<Tile> hand,
+        IReadOnlyList<Meld> melds,
+        ushort discardTypeId,
+        IReadOnlyList<TileType> waits)
+    {
+        ArgumentNullException.ThrowIfNull(hand);
+        ArgumentNullException.ThrowIfNull(melds);
+        ArgumentNullException.ThrowIfNull(waits);
+
+        return IsAnyTileWaitInternal(hand, melds, hasDiscard: true, discardTypeId, waits);
+    }
+
+    private static bool IsAnyTileWaitInternal(
+        IReadOnlyList<Tile> hand,
+        IReadOnlyList<Meld> melds,
+        bool hasDiscard,
+        ushort discardTypeId,
+        IReadOnlyList<TileType> waits)
+    {
+        Span<byte> counts = stackalloc byte[TileTypeCount];
+        for (int index = 0; index < hand.Count; index++)
+        {
+            ushort id = hand[index].Type.Id;
+            if (!hand[index].IsUnknown && id < TileTypeCount)
+            {
+                counts[id]++;
+            }
+        }
+
+        for (int meldIndex = 0; meldIndex < melds.Count; meldIndex++)
+        {
+            IReadOnlyList<Tile> tiles = melds[meldIndex].Tiles;
+            for (int tileIndex = 0; tileIndex < tiles.Count; tileIndex++)
+            {
+                ushort id = tiles[tileIndex].Type.Id;
+                if (!tiles[tileIndex].IsUnknown && id < TileTypeCount)
+                {
+                    counts[id]++;
+                }
+            }
+        }
+
+        if (hasDiscard && discardTypeId < TileTypeCount && counts[discardTypeId] > 0)
+        {
+            counts[discardTypeId]--;
+        }
+
+        int drawableTypes = 0;
+        for (int typeId = 0; typeId < TileTypeCount; typeId++)
+        {
+            if (counts[typeId] < 4)
+            {
+                drawableTypes++;
+            }
+        }
+
+        return drawableTypes > 0 && waits.Count >= drawableTypes;
+    }
 }

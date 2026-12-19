@@ -81,9 +81,10 @@ public sealed class TenpaiHintBuilder
         if (phase == TenpaiPhase.Waiting)
         {
             IReadOnlyList<TenpaiWait> waits = ToWaits(_cachedWaits!, remaining, joker, jokerActive);
+            bool isAny = TenpaiAnalyzer.IsAnyTileWait(selfHand, selfMelds, _cachedWaits!);
             return waits.Count == 0
                 ? null
-                : new TenpaiHint(phase, EmptyHints, waits, Sign(phase, null, waits));
+                : new TenpaiHint(phase, EmptyHints, waits, Sign(phase, null, waits, isAny, null), IsAnyWait: isAny);
         }
 
         if (_cachedDiscard!.Count == 0)
@@ -92,12 +93,24 @@ public sealed class TenpaiHintBuilder
         }
 
         var hints = new Dictionary<ushort, IReadOnlyList<TenpaiWait>>(_cachedDiscard.Count);
+        HashSet<ushort>? anyDiscardTypes = null;
         foreach (KeyValuePair<ushort, IReadOnlyList<TileType>> pair in _cachedDiscard)
         {
             hints[pair.Key] = ToWaits(pair.Value, remaining, joker, jokerActive);
+            if (TenpaiAnalyzer.IsAnyTileWaitAfterDiscard(selfHand, selfMelds, pair.Key, pair.Value))
+            {
+                anyDiscardTypes ??= [];
+                anyDiscardTypes.Add(pair.Key);
+            }
         }
 
-        return new TenpaiHint(phase, hints, [], Sign(phase, hints, []));
+        return new TenpaiHint(
+            phase,
+            hints,
+            [],
+            Sign(phase, hints, [], isAnyWait: false, anyDiscardTypes),
+            IsAnyWait: false,
+            AnyDiscardTypes: anyDiscardTypes);
     }
 
     private static readonly IReadOnlyDictionary<ushort, IReadOnlyList<TenpaiWait>> EmptyHints =
@@ -125,11 +138,13 @@ public sealed class TenpaiHintBuilder
     private static int Sign(
         TenpaiPhase phase,
         IReadOnlyDictionary<ushort, IReadOnlyList<TenpaiWait>>? hints,
-        IReadOnlyList<TenpaiWait> waits)
+        IReadOnlyList<TenpaiWait> waits,
+        bool isAnyWait,
+        IReadOnlySet<ushort>? anyDiscardTypes)
     {
         unchecked
         {
-            int hash = (int)2166136261 ^ (int)phase;
+            int hash = (int)2166136261 ^ (int)phase ^ (isAnyWait ? 1 : 0) ^ ((anyDiscardTypes?.Count ?? 0) * 397);
             if (hints is not null)
             {
                 foreach (ushort key in hints.Keys.Order())

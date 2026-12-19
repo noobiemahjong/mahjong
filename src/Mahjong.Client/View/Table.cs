@@ -1542,16 +1542,19 @@ public partial class Table : Control
         SetTipsButtonShown(tipsWanted);
 
         IReadOnlyList<TenpaiWait>? shown = null;
+        bool isAny = false;
         if (hint is { Phase: TenpaiPhase.Discarding } discarding
             && state.SelectedTileId is { } selectedId
             && FindHandType(state, selectedId) is { } selectedType
             && discarding.DiscardHints.TryGetValue(selectedType.Id, out IReadOnlyList<TenpaiWait>? hints))
         {
             shown = hints;
+            isAny = discarding.AnyDiscardTypes is not null && discarding.AnyDiscardTypes.Contains(selectedType.Id);
         }
         else if (hint is { Phase: TenpaiPhase.Waiting } waiting && _tipsOpen)
         {
             shown = waiting.Waits;
+            isAny = waiting.IsAnyWait;
         }
 
         if (shown is null)
@@ -1560,7 +1563,7 @@ public partial class Table : Control
             return;
         }
 
-        RebuildTenpaiPanel(shown);
+        RebuildTenpaiPanel(shown, isAny);
         _tenpaiPanel.Visible = true;
         _tenpaiPanel.ResetSize();
         _tenpaiPanel.OffsetBottom = -134;
@@ -1629,8 +1632,8 @@ public partial class Table : Control
         }
     }
 
-    /// <summary>每次显示前清空重建：标题、网格（每行最多 7 张）与汇总文案；覆盖 34 牌种时只显示「任意牌」。</summary>
-    private void RebuildTenpaiPanel(IReadOnlyList<TenpaiWait> waits)
+    /// <summary>每次显示前清空重建：标题、网格（每行最多 7 张）与汇总文案；覆盖全部可摸牌种时只显示「任意牌」。</summary>
+    private void RebuildTenpaiPanel(IReadOnlyList<TenpaiWait> waits, bool isAny = false)
     {
         ClearChildren(_tenpaiBody);
 
@@ -1644,7 +1647,7 @@ public partial class Table : Control
         title.AddThemeColorOverride("font_color", ActiveNameColor);
         _tenpaiBody.AddChild(title);
 
-        bool any = waits.Count >= 34;
+        bool any = isAny || waits.Count >= 34;
         var grid = new GridContainer
         {
             Columns = any ? 1 : TenpaiColumns,
@@ -1720,13 +1723,14 @@ public partial class Table : Control
 
         if (wait.IsJoker && _jokerMarkTex is not null)
         {
+            // 2.5D 立牌贴图顶部约 20% 为绿色牌背与斜面，角标内移至白色牌面左上角。
             var joker = new TextureRect
             {
                 Texture = _jokerMarkTex,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
                 MouseFilter = MouseFilterEnum.Ignore,
-                Position = new Vector2(1, 1),
+                Position = new Vector2(MathF.Round(TenpaiCellSize.X * 0.04f), MathF.Round(TenpaiCellSize.Y * 0.20f)),
                 Size = new Vector2(16, 16),
             };
             cell.AddChild(joker);
@@ -1866,6 +1870,10 @@ public partial class Table : Control
         if (isJoker && _jokerMarkTex is not null)
         {
             float markSize = MathF.Max(14f, MathF.Min(size.X, size.Y) * 0.42f);
+            bool selfStanding = relativeSeat == 0 && pose == TileSpritePose.Standing;
+            // 己方 2.5D 立牌顶部约 20% 为绿色牌背与斜面，角标内移至白色牌面左上角。
+            float offsetLeft = selfStanding ? MathF.Round(size.X * 0.04f) : 1f;
+            float offsetTop = selfStanding ? MathF.Round(size.Y * 0.20f) : 1f;
             var joker = new TextureRect
             {
                 Texture = _jokerMarkTex,
@@ -1875,10 +1883,10 @@ public partial class Table : Control
             };
             holder.AddChild(joker);
             joker.SetAnchorsPreset(LayoutPreset.TopLeft);
-            joker.OffsetLeft = 1;
-            joker.OffsetTop = 1;
-            joker.OffsetRight = 1 + markSize;
-            joker.OffsetBottom = 1 + markSize;
+            joker.OffsetLeft = offsetLeft;
+            joker.OffsetTop = offsetTop;
+            joker.OffsetRight = offsetLeft + markSize;
+            joker.OffsetBottom = offsetTop + markSize;
         }
 
         if (showWinningMarker && _winningMarkTex is not null)

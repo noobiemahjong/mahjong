@@ -10,19 +10,18 @@ namespace Mahjong.Client.View;
 /// <summary>
 /// 胡牌翻马面板（T-5 §4 第 5 项）：纯表现层，零外部火焰贴图依赖，AOT 安全。
 /// 按实际翻马张数横排牌背，用程序化 Godot <c>canvas_item</c> Shader 从下至上逐张错峰灼烧揭开牌面；
-/// 中马牌叠金色闪烁框呼吸高亮；全部动画完成后停留 1.0 秒自动收起并回调进入局间确认画面。
+/// 中马牌在完全揭开后启动四周金色光粒；全部动画完成后停留 1.4 秒自动收起并回调进入局间确认画面。
 /// </summary>
 public partial class HorseRevealPanel : Control
 {
     private const float StaggerSeconds = 0.20f;
     private const float BurnDurationSeconds = 0.45f;
-    private const float HoldAfterRevealSeconds = 1.0f;
-    private const float WinBorderHalfPeriodSeconds = 0.35f;
-    private const float WinBorderMinAlpha = 0.35f;
+    private const float HoldAfterRevealSeconds = 1.4f;
+    private const float ParticleBorderPad = 2f;
+    private const int PointsPerEdge = 16;
 
     private static readonly Vector2 CardSize = new(76, 118);
     private static readonly Color BackdropColor = new(0f, 0f, 0f, 0.64f);
-    private static readonly Color WinBorderColor = new(1f, 0.84f, 0.20f, 1f);
     private static readonly Color TitleColor = new(1f, 0.92f, 0.60f, 1f);
     private static readonly TileType BackPlaceholderType = new(0, SuitType.Character, 1);
 
@@ -62,6 +61,11 @@ void fragment() {
 
     private TileTextureCatalog _textures = null!;
     private Shader? _burnShader;
+    private ImageTexture? _sparkTexture;
+    private CanvasItemMaterial? _additiveMaterial;
+    private Gradient? _goldGradient;
+    private Vector2[] _borderPoints = [];
+    private Vector2[] _borderNormals = [];
     private HBoxContainer _cardRow = null!;
     private readonly List<Tween> _tweens = [];
     private Action? _onCompleted;
@@ -73,6 +77,10 @@ void fragment() {
         ArgumentNullException.ThrowIfNull(textures);
         _textures = textures;
         _burnShader = new Shader { Code = BurnShaderCode };
+        _sparkTexture = CreateSparkTexture();
+        _additiveMaterial = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
+        _goldGradient = CreateGoldGradient();
+        BuildPerimeterEmission(CardSize, ParticleBorderPad, PointsPerEdge, out _borderPoints, out _borderNormals);
 
         Visible = false;
         MouseFilter = MouseFilterEnum.Stop;
@@ -145,7 +153,7 @@ void fragment() {
         for (int index = 0; index < horses.Count; index++)
         {
             TileView horse = horses[index];
-            Control card = CreateHorseCard(horse, backTex, out ShaderMaterial? material, out Panel? winBorder);
+            Control card = CreateHorseCard(horse, backTex, out ShaderMaterial? material, out CpuParticles2D? winParticles);
             _cardRow.AddChild(card);
 
             double delay = index * StaggerSeconds;
@@ -179,10 +187,10 @@ void fragment() {
                 cardTween.TweenInterval(BurnDurationSeconds);
             }
 
-            if (horse.IsWinning && winBorder is not null)
+            if (horse.IsWinning && winParticles is not null)
             {
-                Panel capturedBorder = winBorder;
-                cardTween.TweenCallback(Callable.From(() => StartWinBorderPulse(capturedBorder)));
+                CpuParticles2D capturedParticles = winParticles;
+                cardTween.TweenCallback(Callable.From(() => StartWinParticles(capturedParticles)));
             }
         }
 
@@ -238,7 +246,7 @@ void fragment() {
         TileView horse,
         Texture2D? backTex,
         out ShaderMaterial? material,
-        out Panel? winBorder)
+        out CpuParticles2D? winParticles)
     {
         var holder = new Control
         {
@@ -273,55 +281,119 @@ void fragment() {
 
         if (horse.IsWinning)
         {
-            winBorder = new Panel
+            winParticles = new CpuParticles2D
             {
                 Visible = false,
-                MouseFilter = MouseFilterEnum.Ignore,
+                Emitting = false,
+                ZIndex = 2,
+                Position = CardSize * 0.5f,
+                Texture = _sparkTexture,
+                Material = _additiveMaterial,
+                Amount = 48,
+                Lifetime = 0.65,
+                EmissionShape = CpuParticles2D.EmissionShapeEnum.DirectedPoints,
+                EmissionPoints = _borderPoints,
+                EmissionNormals = _borderNormals,
+                Spread = 35f,
+                InitialVelocityMin = 8f,
+                InitialVelocityMax = 24f,
+                Gravity = new Vector2(0f, -18f),
+                ScaleAmountMin = 0.35f,
+                ScaleAmountMax = 0.85f,
+                ColorRamp = _goldGradient,
             };
-            var style = new StyleBoxFlat
-            {
-                DrawCenter = false,
-                BorderColor = WinBorderColor,
-                CornerRadiusTopLeft = 6,
-                CornerRadiusTopRight = 6,
-                CornerRadiusBottomLeft = 6,
-                CornerRadiusBottomRight = 6,
-            };
-            style.SetBorderWidthAll(4);
-            winBorder.AddThemeStyleboxOverride("panel", style);
-            holder.AddChild(winBorder);
-            winBorder.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-            winBorder.OffsetLeft = -4;
-            winBorder.OffsetTop = -4;
-            winBorder.OffsetRight = 4;
-            winBorder.OffsetBottom = 4;
+            holder.AddChild(winParticles);
         }
         else
         {
-            winBorder = null;
+            winParticles = null;
         }
 
         return holder;
     }
 
-    private void StartWinBorderPulse(Panel border)
+    private static void StartWinParticles(CpuParticles2D particles)
     {
-        if (!GodotObject.IsInstanceValid(border))
+        if (!GodotObject.IsInstanceValid(particles))
         {
             return;
         }
 
-        border.Visible = true;
-        border.Modulate = Colors.White;
-        Tween pulse = border.CreateTween().SetLoops();
-        pulse.TweenProperty(border, "modulate:a", WinBorderMinAlpha, WinBorderHalfPeriodSeconds)
-            .SetTrans(Tween.TransitionType.Sine)
-            .SetEase(Tween.EaseType.InOut);
-        pulse.TweenProperty(border, "modulate:a", 1f, WinBorderHalfPeriodSeconds)
-            .SetTrans(Tween.TransitionType.Sine)
-            .SetEase(Tween.EaseType.InOut);
-        _tweens.Add(pulse);
-        border.TreeExiting += pulse.Kill;
+        particles.Visible = true;
+        particles.Emitting = true;
+    }
+
+    private static ImageTexture CreateSparkTexture()
+    {
+        const int size = 16;
+        Image img = Image.CreateEmpty(size, size, useMipmaps: false, Image.Format.Rgba8);
+        float half = (size - 1) * 0.5f;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x - half) / half;
+                float dy = (y - half) / half;
+                float dist = MathF.Sqrt((dx * dx) + (dy * dy));
+                float alpha = MathF.Max(0f, 1f - dist);
+                alpha *= alpha;
+                img.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+            }
+        }
+
+        return ImageTexture.CreateFromImage(img);
+    }
+
+    private static Gradient CreateGoldGradient()
+    {
+        var gradient = new Gradient();
+        gradient.SetColor(0, new Color(1f, 0.96f, 0.65f, 0.95f));
+        gradient.SetColor(1, new Color(1f, 0.48f, 0.05f, 0f));
+        gradient.AddPoint(0.45f, new Color(1f, 0.78f, 0.16f, 0.90f));
+        return gradient;
+    }
+
+    private static void BuildPerimeterEmission(
+        Vector2 cardSize,
+        float pad,
+        int pointsPerEdge,
+        out Vector2[] points,
+        out Vector2[] normals)
+    {
+        int total = pointsPerEdge * 4;
+        points = new Vector2[total];
+        normals = new Vector2[total];
+
+        float hw = (cardSize.X * 0.5f) + pad;
+        float hh = (cardSize.Y * 0.5f) + pad;
+        int cursor = 0;
+        for (int i = 0; i < pointsPerEdge; i++)
+        {
+            float t = i / (float)pointsPerEdge;
+            points[cursor] = new Vector2(Mathf.Lerp(-hw, hw, t), -hh);
+            normals[cursor++] = new Vector2(0f, -1f);
+        }
+
+        for (int i = 0; i < pointsPerEdge; i++)
+        {
+            float t = i / (float)pointsPerEdge;
+            points[cursor] = new Vector2(hw, Mathf.Lerp(-hh, hh, t));
+            normals[cursor++] = new Vector2(1f, 0f);
+        }
+
+        for (int i = 0; i < pointsPerEdge; i++)
+        {
+            float t = i / (float)pointsPerEdge;
+            points[cursor] = new Vector2(Mathf.Lerp(hw, -hw, t), hh);
+            normals[cursor++] = new Vector2(0f, 1f);
+        }
+
+        for (int i = 0; i < pointsPerEdge; i++)
+        {
+            float t = i / (float)pointsPerEdge;
+            points[cursor] = new Vector2(-hw, Mathf.Lerp(hh, -hh, t));
+            normals[cursor++] = new Vector2(-1f, 0f);
+        }
     }
 
     private void CompleteAndClose()

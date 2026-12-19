@@ -74,6 +74,7 @@ public partial class LocalGame : Control
     private RoundResult? _pendingRoundResult;
     private (IReadOnlyList<short> TotalScores, IReadOnlyList<byte> Ranking)? _pendingGameResult;
     private bool _horseRevealPending;
+    private bool _horsesRevealedOnTable;
     private bool _dealAnimating;
     private double _presentationPauseRemaining;
 
@@ -145,7 +146,7 @@ public partial class LocalGame : Control
             enabledActions,
             avatarIds,
             playerNames,
-            BuildHorseViews(),
+            _horsesRevealedOnTable ? BuildHorseViews() : null,
             _lastDiscardedCardId == 0 ? null : _lastDiscardedCardId,
             BuildCountdownSeconds(),
             null,
@@ -256,11 +257,13 @@ public partial class LocalGame : Control
                 _table.ShowHorseReveal(finalHorses, () =>
                 {
                     _horseRevealPending = false;
+                    _horsesRevealedOnTable = true;
                     ShowGameOver(gameResult.TotalScores, gameResult.Ranking);
                 });
                 return;
             }
 
+            _horsesRevealedOnTable = true;
             ShowGameOver(gameResult.TotalScores, gameResult.Ranking);
             return;
         }
@@ -275,11 +278,13 @@ public partial class LocalGame : Control
                 _table.ShowHorseReveal(horses, () =>
                 {
                     _horseRevealPending = false;
+                    _horsesRevealedOnTable = true;
                     ShowRoundResult(roundResult);
                 });
                 return;
             }
 
+            _horsesRevealedOnTable = true;
             ShowRoundResult(roundResult);
         }
     }
@@ -474,6 +479,7 @@ public partial class LocalGame : Control
         _pendingRoundResult = null;
         _pendingGameResult = null;
         _horseRevealPending = false;
+        _horsesRevealedOnTable = false;
         _dealAnimating = false;
         _presentationPauseRemaining = 0;
         _table.CancelHorseReveal();
@@ -490,6 +496,7 @@ public partial class LocalGame : Control
         _lastClickedTileId = null;
         _lastClickTimeMsec = 0;
         _lastDiscardedCardId = 0;
+        _horsesRevealedOnTable = false;
         _roundHorses.Clear();
         _roundWinnerSeat = -1;
         foreach (List<ushort> revealed in _revealedIds)

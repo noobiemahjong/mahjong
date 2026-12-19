@@ -78,6 +78,7 @@ public partial class LanGame : Control
     private bool _roundShown;
     private bool _gameOverShown;
     private bool _horseRevealPending;
+    private bool _horsesRevealedOnTable;
     private bool _dealAnimating;
     private double _presentationPauseRemaining;
     private bool _connectionLost;
@@ -361,7 +362,7 @@ public partial class LanGame : Control
             enabledActions,
             avatars,
             names!,
-            BuildHorseViews(),
+            _horsesRevealedOnTable ? BuildHorseViews() : null,
             _lastDiscardedCardId == 0 ? null : _lastDiscardedCardId,
             countdownSeconds,
             _spectatorModeLabel,
@@ -684,12 +685,14 @@ public partial class LanGame : Control
                     _table.ShowHorseReveal(finalHorses, () =>
                     {
                         _horseRevealPending = false;
+                        _horsesRevealedOnTable = true;
                         _gameOverShown = true;
                         ShowGameOver(game.TotalScores, game.Ranking);
                     });
                     return;
                 }
 
+                _horsesRevealedOnTable = true;
                 _gameOverShown = true;
                 ShowGameOver(game.TotalScores, game.Ranking);
             }
@@ -709,12 +712,14 @@ public partial class LanGame : Control
                     _table.ShowHorseReveal(horses, () =>
                     {
                         _horseRevealPending = false;
+                        _horsesRevealedOnTable = true;
                         _roundShown = true;
                         ShowRoundResult(round);
                     });
                     return;
                 }
 
+                _horsesRevealedOnTable = true;
                 _roundShown = true;
                 ShowRoundResult(round);
             }
@@ -890,6 +895,7 @@ public partial class LanGame : Control
         _lastClickedTileId = null;
         _lastClickTimeMsec = 0;
         _lastDiscardedCardId = 0;
+        _horsesRevealedOnTable = false;
         _roundHorses.Clear();
         _roundWinnerSeat = -1;
         _roundResult = null;

@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Threading.Channels;
+using Mahjong.Core.Crypto;
 using Mahjong.Core.Protocol;
 using Mahjong.Core.Rules;
 using Mahjong.Session.Sync;
@@ -1276,7 +1277,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
 
     /// <summary>会话随机种子：服务端唯一随机源，只在这里取一次。</summary>
     private static ulong NextSessionSeed() =>
-        BinaryPrimitives.ReadUInt64LittleEndian(RandomNumberGenerator.GetBytes(sizeof(ulong)));
+        BinaryPrimitives.ReadUInt64LittleEndian(EntropySource.GetBytes(sizeof(ulong)));
 
     /// <summary><c>GameEnded</c> 后关房：清空两目录并断开全部连接（含观战，D-M2-44）。</summary>
     private void CloseLobbyConnections()

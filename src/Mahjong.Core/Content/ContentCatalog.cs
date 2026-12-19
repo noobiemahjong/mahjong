@@ -1,7 +1,7 @@
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Mahjong.Core.Crypto;
 using Mahjong.Core.Rules;
 
 namespace Mahjong.Core.Content;
@@ -633,7 +633,7 @@ public sealed class ContentCatalog
             var bytes = cachedFiles.TryGetValue(relativePath, out var cached)
                 ? cached
                 : ReadRequiredFile(root, relativePath);
-            var actualHex = Convert.ToHexStringLower(SHA256.HashData(bytes));
+            var actualHex = Convert.ToHexStringLower(ManagedSha256.HashData(bytes));
             var declaredHex = files[relativePath];
             if (!string.Equals(declaredHex, actualHex, StringComparison.Ordinal))
             {
@@ -645,7 +645,7 @@ public sealed class ContentCatalog
             contentHashInput.Append(relativePath).Append('=').Append(actualHex).Append('\n');
         }
 
-        var computedHash = SHA256.HashData(Encoding.UTF8.GetBytes(contentHashInput.ToString()));
+        var computedHash = ManagedSha256.HashData(Encoding.UTF8.GetBytes(contentHashInput.ToString()));
         var declaredContentHash = manifest.ContentHash;
         if (!IsLowercaseHex(declaredContentHash, Sha256HexLength))
         {

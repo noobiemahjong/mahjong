@@ -1,12 +1,12 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Net;
-using RandomNumberGenerator = System.Security.Cryptography.RandomNumberGenerator;
 using Godot;
 using Mahjong.Client.Audio;
 using Mahjong.Client.UI;
 using Mahjong.Client.View;
 using Mahjong.Core.Content;
+using Mahjong.Core.Crypto;
 using Mahjong.Session.Network.Discovery;
 
 namespace Mahjong.Client.Network;
@@ -485,7 +485,7 @@ public partial class RoomList : Control
             string.Empty,
             TimeProvider.System.GetTimestamp())
         {
-            RoomId = RandomNumberGenerator.GetBytes(16),
+            RoomId = EntropySource.GetBytes(16),
             EndPoints = new[] { endPoint },
         };
     }

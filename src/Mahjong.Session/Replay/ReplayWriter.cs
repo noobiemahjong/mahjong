@@ -1,5 +1,5 @@
 using System.Buffers.Binary;
-using System.Security.Cryptography;
+using Mahjong.Core.Crypto;
 using Mahjong.Core.Rules;
 using Mahjong.Session.Sync;
 
@@ -20,7 +20,7 @@ public sealed class ReplayWriter : IDisposable
 
     private readonly IFileSink _sink;
     private readonly ReplayHeader _header;
-    private readonly IncrementalHash _bodyHash;
+    private readonly ManagedSha256 _bodyHash;
     private readonly List<RoundState> _rounds = new(ReplayFormat.MaxRounds);
     private List<SyncRecord> _pending = [];
     private long _pendingTick;
@@ -36,7 +36,7 @@ public sealed class ReplayWriter : IDisposable
     {
         _sink = sink;
         _header = header;
-        _bodyHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        _bodyHash = new ManagedSha256();
         _sink.Write(header.Encode());
     }
 

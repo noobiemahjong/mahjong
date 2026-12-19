@@ -1,7 +1,7 @@
 using System.Net;
-using RandomNumberGenerator = System.Security.Cryptography.RandomNumberGenerator;
 using Godot;
 using Mahjong.Core.Content;
+using Mahjong.Core.Crypto;
 using Mahjong.Core.Protocol;
 using Mahjong.Client.Settings;
 using Mahjong.Session.Network;
@@ -372,7 +372,7 @@ public sealed class NetworkLobby : IAsyncDisposable
             string.Empty,
             TimeProvider.System.GetTimestamp())
         {
-            RoomId = RandomNumberGenerator.GetBytes(16),
+            RoomId = EntropySource.GetBytes(16),
             EndPoints = new[] { endPoint },
         };
     }

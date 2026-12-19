@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+using Mahjong.Core.Crypto;
 
 namespace Mahjong.Session.Settings;
 
@@ -34,7 +34,7 @@ public static class PlayerNamePool
     /// 随机抽取一个昵称；传入 <paramref name="exclude"/> 时尽量避开当前昵称，保证点击骰子总能换出新名字。
     /// </summary>
     /// <param name="exclude">希望避开的当前昵称；可为 null。</param>
-    /// <param name="rng">随机数源；null 时使用加密随机源 <see cref="RandomNumberGenerator.GetInt32(int)"/>。</param>
+    /// <param name="rng">随机数源；null 时使用操作系统熵源 <see cref="EntropySource.GetInt32(int)"/>。</param>
     public static string PickRandom(string? exclude = null, Random? rng = null)
     {
         if (Names.Count <= 1 || string.IsNullOrEmpty(exclude))
@@ -62,5 +62,5 @@ public static class PlayerNamePool
     }
 
     private static int NextIndex(int count, Random? rng) =>
-        rng is not null ? rng.Next(count) : RandomNumberGenerator.GetInt32(count);
+        rng is not null ? rng.Next(count) : EntropySource.GetInt32(count);
 }

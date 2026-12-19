@@ -389,7 +389,7 @@ public partial class LocalGame : Control
     private static ulong GenerateSessionSeed()
     {
         Span<byte> buffer = stackalloc byte[sizeof(ulong)];
-        System.Security.Cryptography.RandomNumberGenerator.Fill(buffer);
+        Mahjong.Core.Crypto.EntropySource.Fill(buffer);
         ulong seed = BinaryPrimitives.ReadUInt64LittleEndian(buffer);
         return seed == 0 ? 1UL : seed;
     }

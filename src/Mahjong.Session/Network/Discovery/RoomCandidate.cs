@@ -106,7 +106,7 @@ public sealed record RoomCandidate(
             string.Empty,
             TimeProvider.System.GetTimestamp())
         {
-            RoomId = System.Security.Cryptography.RandomNumberGenerator.GetBytes(RoomIdByteLength),
+            RoomId = Mahjong.Core.Crypto.EntropySource.GetBytes(RoomIdByteLength),
             EndPoints = new[] { endPoint },
         };
     }

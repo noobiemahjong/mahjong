@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <!-- NativeAOT 仅用于同 OS 桌面发布；Windows 主机交叉编译 android-arm64 时 ILCompiler 不支持跨 OS，Android 走标准 .NET 运行时。 -->
+    <!-- 桌面端与 Android linux-bionic-* 走 NativeAOT；传统 android-* 走标准 .NET 运行时。 -->
     <PublishAot Condition="!$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('android'))">true</PublishAot>
     <!-- Godot.NET.Sdk 以带 Version 的隐式 PackageReference 注入 GodotSharp，与中央包管理冲突 -->
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
@@ -10,6 +10,16 @@
          保持为告警以免全局 TreatWarningsAsErrors 把 NativeAOT 发布判红。 -->
     <WarningsNotAsErrors>IL2104;IL3053</WarningsNotAsErrors>
   </PropertyGroup>
+
+  <!-- Android NativeAOT（linux-bionic-*）所需的实验性编译与 NDK 链接参数，不影响桌面端或标准 android-* 构建 -->
+  <PropertyGroup Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux-bionic'))">
+    <DisableUnsupportedError>true</DisableUnsupportedError>
+    <PublishAotUsingRuntimePack>true</PublishAotUsingRuntimePack>
+  </PropertyGroup>
+
+  <ItemGroup Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux-bionic'))">
+    <LinkerArg Include="-Wl,--undefined-version" />
+  </ItemGroup>
 
   <!-- PublishAot 由 SDK 隐式注入 Microsoft.DotNet.ILCompiler（SDK 10.0.401 解析到 10.0.12）；
        10.0.12 受 GHSA-p3jp-9v83-76w9（CVE-2026-111497，Brotli 越界写，high）影响并判 NU1903。

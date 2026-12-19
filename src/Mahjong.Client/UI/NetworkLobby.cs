@@ -1,12 +1,12 @@
 using System.Globalization;
 using System.Net;
-using RandomNumberGenerator = System.Security.Cryptography.RandomNumberGenerator;
 using Godot;
 using Mahjong.Client.Audio;
 using Mahjong.Client.Network;
 using Mahjong.Client.Settings;
 using Mahjong.Client.View;
 using Mahjong.Core.Content;
+using Mahjong.Core.Crypto;
 using Mahjong.Core.Protocol;
 using Mahjong.Session.Network;
 using Mahjong.Session.Network.Discovery;
@@ -679,7 +679,7 @@ public partial class NetworkLobby : Control
     private static string CreateRandomRoomCode()
     {
         Span<byte> bytes = stackalloc byte[RoomCodeLength];
-        RandomNumberGenerator.Fill(bytes);
+        EntropySource.Fill(bytes);
         var characters = new char[RoomCodeLength];
         for (int index = 0; index < characters.Length; index++)
         {

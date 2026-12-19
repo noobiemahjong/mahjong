@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
-using System.Security.Cryptography;
+using Mahjong.Core.Crypto;
 
 namespace Mahjong.Session.Network.Discovery;
 
@@ -99,7 +99,7 @@ public sealed class LanDiscoveryResponder : IDisposable
         }
     }
 
-    private static int DefaultJitterMs() => RandomNumberGenerator.GetInt32(0, 51);
+    private static int DefaultJitterMs() => EntropySource.GetInt32(0, 51);
 
     private static DiscoveryStartError MapSocketError(SocketException exception) => exception.SocketErrorCode switch
     {

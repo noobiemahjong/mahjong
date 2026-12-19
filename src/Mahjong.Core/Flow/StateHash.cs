@@ -1,5 +1,5 @@
 using System.Buffers.Binary;
-using System.Security.Cryptography;
+using Mahjong.Core.Crypto;
 using Mahjong.Core.Rules;
 
 namespace Mahjong.Core.Flow;
@@ -66,7 +66,7 @@ public static class StateHash
         WriteU8(span, ref offset, state.CurrentSeat);
         WriteU16(span, ref offset, state.RoundNo);
 
-        return Convert.ToHexString(SHA256.HashData(buffer)).ToLowerInvariant();
+        return Convert.ToHexString(ManagedSha256.HashData(buffer)).ToLowerInvariant();
     }
 
     /// <summary>
@@ -124,7 +124,7 @@ public static class StateHash
         WriteU8(span, ref offset, state.CurrentSeat);
         WriteU16(span, ref offset, state.RoundNo);
 
-        return Convert.ToHexString(SHA256.HashData(buffer)).ToLowerInvariant();
+        return Convert.ToHexString(ManagedSha256.HashData(buffer)).ToLowerInvariant();
     }
 
     private static bool ShouldEncodeHandTiles(byte seat, byte viewerSeat) =>

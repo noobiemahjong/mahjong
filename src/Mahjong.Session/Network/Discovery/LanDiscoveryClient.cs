@@ -2,8 +2,8 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
-using System.Security.Cryptography;
 using Mahjong.Core.Content;
+using Mahjong.Core.Crypto;
 
 namespace Mahjong.Session.Network.Discovery;
 
@@ -222,7 +222,7 @@ public sealed class LanDiscoveryClient : IDisposable
 
     private static uint CreateNonce()
     {
-        byte[] bytes = RandomNumberGenerator.GetBytes(4);
+        byte[] bytes = EntropySource.GetBytes(4);
         return BinaryPrimitives.ReadUInt32LittleEndian(bytes);
     }
 

@@ -1,6 +1,6 @@
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using Mahjong.Core.Crypto;
 
 namespace Mahjong.Session.Replay;
 
@@ -92,7 +92,7 @@ public static partial class ReplayPaths
 
     /// <summary>生成新的回放 id。</summary>
     /// <returns>16 位小写十六进制字符串；随机生成，不读时钟。</returns>
-    public static string NewReplayId() => RandomNumberGenerator.GetHexString(ReplayIdLength, lowercase: true);
+    public static string NewReplayId() => EntropySource.GetHexString(ReplayIdLength, lowercase: true);
 
     private static string ToAbsolutePath(string path) => Path.GetFullPath(path);
 

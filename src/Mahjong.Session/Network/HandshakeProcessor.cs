@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Mahjong.Core.Crypto;
 using Mahjong.Core.Protocol;
 
 namespace Mahjong.Session.Network;
@@ -199,7 +200,7 @@ public sealed class HandshakeProcessor
                 continue;
             }
 
-            byte[] playerToken = RandomNumberGenerator.GetBytes(HandshakeCodec.PlayerTokenBytes);
+            byte[] playerToken = EntropySource.GetBytes(HandshakeCodec.PlayerTokenBytes);
             _seats.TryBind(seat, connectionId, playerToken, out _);
             return HandshakeDecision.CreateWelcome(seat, hello.Role, playerToken, in settings, false, 0);
         }

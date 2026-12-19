@@ -1,6 +1,6 @@
-using RandomNumberGenerator = System.Security.Cryptography.RandomNumberGenerator;
 using Godot;
 using Mahjong.Core.Content;
+using Mahjong.Core.Crypto;
 using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Protocol;
 using Mahjong.Session;
@@ -310,7 +310,7 @@ internal sealed class ClientRoomAdvertisement : IRoomAdvertisement
         RoomName = roomName;
         HostName = hostName;
         ContentHash = content.ContentHash;
-        RoomId = RandomNumberGenerator.GetBytes(16);
+        RoomId = EntropySource.GetBytes(16);
     }
 
     /// <summary>房间身份的 16 字节原始值；不透明、不展示。</summary>

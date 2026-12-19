@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
-using System.Security.Cryptography;
+using Mahjong.Core.Crypto;
 using Mahjong.Core.Protocol;
 
 namespace Mahjong.Session.Replay;
@@ -266,7 +266,7 @@ internal static class ReplayValidation
     private static void ValidateBodyHash(byte[] data, int bodyStart, ReplayTrailer trailer)
     {
         int bodyLength = (int)(trailer.IndexOffset - bodyStart);
-        byte[] actual = SHA256.HashData(data.AsSpan(bodyStart, bodyLength));
+        byte[] actual = ManagedSha256.HashData(data.AsSpan(bodyStart, bodyLength));
         if (!actual.AsSpan().SequenceEqual(trailer.BodyHash.Span))
         {
             throw ReplayFormatException.At(

@@ -986,7 +986,7 @@ public partial class LanGame : Control
                 toSort[index] = new Tile(id, TileTypeOf(id));
             }
 
-            IReadOnlyList<Tile> sorted = HandOrdering.SortedForDisplay(toSort, _match.Content.Joker);
+            IReadOnlyList<Tile> sorted = TableViewProjection.OrderForTableDisplay(toSort, _match.Content.Joker, lastDrawnTileId: null);
             var views = new TileView[ids.Count];
             for (int index = 0; index < sortableCount; index++)
             {

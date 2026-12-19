@@ -1870,16 +1870,38 @@ public partial class Table : Control
         if (isJoker && _jokerMarkTex is not null)
         {
             float markSize = MathF.Max(14f, MathF.Min(size.X, size.Y) * 0.42f);
-            bool selfStanding = relativeSeat == 0 && pose == TileSpritePose.Standing;
-            // 己方 2.5D 立牌顶部约 20% 为绿色牌背与斜面，角标内移至白色牌面左上角。
-            float offsetLeft = selfStanding ? MathF.Round(size.X * 0.04f) : 1f;
-            float offsetTop = selfStanding ? MathF.Round(size.Y * 0.20f) : 1f;
+            float offsetLeft = 1f;
+            float offsetTop = 1f;
+            float rotationDegrees = 0f;
+            if (relativeSeat == 0 && pose == TileSpritePose.Standing)
+            {
+                // 己方 2.5D 立牌顶部约 20% 为绿色牌背与斜面，角标内移至白色牌面左上角。
+                offsetLeft = MathF.Round(size.X * 0.04f);
+                offsetTop = MathF.Round(size.Y * 0.20f);
+            }
+            else if (relativeSeat == 1 && pose == TileSpritePose.Flat)
+            {
+                // 右家倒牌逆时针旋转 90°，白色牌面位于顶部约 64%，角标旋转贴合左下角。
+                rotationDegrees = -90f;
+                offsetLeft = 2f;
+                offsetTop = MathF.Max(1f, MathF.Round(size.Y * 0.64f) - markSize);
+            }
+            else if (relativeSeat == 3 && pose == TileSpritePose.Flat)
+            {
+                // 左家倒牌顺时针旋转 90°，角标旋转贴合白色牌面右上角。
+                rotationDegrees = 90f;
+                offsetLeft = MathF.Max(1f, size.X - markSize - 2f);
+                offsetTop = 2f;
+            }
+
             var joker = new TextureRect
             {
                 Texture = _jokerMarkTex,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
                 MouseFilter = MouseFilterEnum.Ignore,
+                PivotOffset = new Vector2(markSize * 0.5f, markSize * 0.5f),
+                RotationDegrees = rotationDegrees,
             };
             holder.AddChild(joker);
             joker.SetAnchorsPreset(LayoutPreset.TopLeft);

@@ -742,7 +742,7 @@ public partial class LocalGame : Control
                 toSort[index] = new Tile(id, TileTypeOf(id));
             }
 
-            IReadOnlyList<Tile> sorted = HandOrdering.SortedForDisplay(toSort, _content.Joker);
+            IReadOnlyList<Tile> sorted = TableViewProjection.OrderForTableDisplay(toSort, _content.Joker, lastDrawnTileId: null);
             var views = new TileView[ids.Count];
             for (int index = 0; index < sortableCount; index++)
             {

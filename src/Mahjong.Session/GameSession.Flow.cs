@@ -63,7 +63,11 @@ public sealed partial class GameSession
 
                 if (turnAnswer.Verb == CommandVerb.Win)
                 {
-                    yield return ActionState.Run(RevealAllHandSlots(seat, RevealReason.Showdown, privateViewerSeat: null));
+                    for (byte revealSeat = 0; revealSeat < GameState.PlayerCount; revealSeat++)
+                    {
+                        yield return ActionState.Run(RevealAllHandSlots(revealSeat, RevealReason.Showdown, privateViewerSeat: null));
+                    }
+
                     yield return ActionState.Run(CompleteSelfDrawnWin(roundNo, bankerSeat, seat, dealerStreak));
                     dealerStreak = seat == bankerSeat ? (byte)(dealerStreak + 1) : (byte)1;
                     bankerSeat = _settledNextBanker;
@@ -696,7 +700,11 @@ public sealed partial class GameSession
                 if (robAnswer.Verb == CommandVerb.Win)
                 {
                     byte winnerSeat = robAnswer.Seat;
-                    yield return ActionState.Run(RevealAllHandSlots(winnerSeat, RevealReason.Showdown, privateViewerSeat: null));
+                    for (byte revealSeat = 0; revealSeat < GameState.PlayerCount; revealSeat++)
+                    {
+                        yield return ActionState.Run(RevealAllHandSlots(revealSeat, RevealReason.Showdown, privateViewerSeat: null));
+                    }
+
                     outcome.RobbingKongWon = true;
                     outcome.WinnerSeat = winnerSeat;
                     yield return ActionState.Run(CompleteRobbingKongWin(roundNo, bankerSeat, winnerSeat, seat, resolvedAnchor, slot, dealerStreak));
@@ -920,7 +928,11 @@ public sealed partial class GameSession
         RoundResult result = new(roundNo, bankerSeat, winnerSeat, actionType, delta, CopyScores(_scores.TotalScores));
         _roundResults.Add(result);
 
-        _presentation.OnTilesRevealed(winnerSeat, _state.Players[winnerSeat].Hand.Items);
+        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            _presentation.OnTilesRevealed(seat, _state.Players[seat].Hand.Items);
+        }
+
         _recorder?.OnRoundEnded(result);
         _presentation.OnRoundEnded(result);
         _settledNextBanker = result.WinnerSeat;

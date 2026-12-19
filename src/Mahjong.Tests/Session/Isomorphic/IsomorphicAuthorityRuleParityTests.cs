@@ -759,6 +759,73 @@ public sealed class IsomorphicAuthorityRuleParityTests
         }
     }
 
+    [Fact]
+    public void C4_WinRound_RevealsAllFourHandsPubliclyOnAuthorityAndMirror()
+    {
+        var authoritySink = new RecordingPresentationSink();
+        var config = new SessionConfig(HumanSeat: null, BotCount: GameState.PlayerCount, TickRate: 10);
+        GameSession authority = LocalSessionFactory.CreateAuthority(
+            config,
+            SessionTestSupport.Content,
+            _fixture.Catalog,
+            seed: 20261031UL,
+            presentation: authoritySink);
+        authority.Start();
+
+        var mirrorSink = new RecordingPresentationSink();
+        var mirrorChannel = new MirrorSyncChannel(SyncStreamViewer.ForSeat(0));
+        GameSession mirror = LocalSessionFactory.CreateMirror(
+            config,
+            SessionTestSupport.Content,
+            _fixture.Catalog,
+            mirrorChannel,
+            presentation: mirrorSink);
+        mirror.Start();
+
+        long nextSeq = 1;
+        int steps = 0;
+        while (authority.RoundResults.Count == 0 && steps < 20_000)
+        {
+            authority.Step(authority.Tick + 1);
+            IReadOnlyList<SyncRecord> delta = authority.StreamHub!.ForSeat(0).GetRecordsFrom(nextSeq);
+            foreach (SyncRecord record in delta)
+            {
+                mirrorChannel.Enqueue(record);
+                nextSeq = record.Seq + 1;
+            }
+
+            while (mirrorSink.RoundsEnded.Count == 0 && mirrorChannel.PendingCount > 0)
+            {
+                mirror.Step(mirror.Tick + 1);
+            }
+
+            steps++;
+        }
+
+        Assert.NotEmpty(authority.RoundResults);
+        RoundResult winRound = authority.RoundResults[0];
+        Assert.False(winRound.IsDraw);
+
+        IReadOnlyList<SyncRecord> panorama = authority.StreamHub!.ForPanorama().GetRecordsFrom(1);
+        HashSet<byte> revealedSeats = panorama
+            .Where(r => r.Kind == SyncKind.CardReveal && r.CardReveal.Reason == RevealReason.Showdown)
+            .Select(r => r.CardReveal.Seat)
+            .ToHashSet();
+        Assert.Equal(GameState.PlayerCount, revealedSeats.Count);
+
+        Assert.Equal(
+            [0, 1, 2, 3],
+            authoritySink.TilesRevealed.Select(entry => entry.Seat).Order().ToArray());
+        Assert.Equal(
+            [0, 1, 2, 3],
+            mirrorSink.TilesRevealed.Select(entry => entry.Seat).Order().ToArray());
+
+        foreach ((byte _, Tile[] tiles) in mirrorSink.TilesRevealed)
+        {
+            Assert.DoesNotContain(tiles, tile => tile.IsUnknown);
+        }
+    }
+
     // ------------------------------------------------------------------ Helpers
 
     private IsomorphicHarness CreateAdapterHarness(

@@ -30,7 +30,7 @@ internal static class ReplayGoldenFixture
     internal const int FrameCount = 707;
 
     /// <summary>同步批展开后的全景记录总数。</summary>
-    internal const int ExpandedFrameCount = 3413;
+    internal const int ExpandedFrameCount = 3446;
 
     /// <summary>最后一个顶层帧序号。</summary>
     internal const int LastFrameIndex = 706;

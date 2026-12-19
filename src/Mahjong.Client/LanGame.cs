@@ -31,6 +31,7 @@ public partial class LanGame : Control
     private const int SeatCount = GameState.PlayerCount;
     private const int MaxLiveStepsPerFrame = 256;
     private const double SkillPauseSeconds = 0.95;
+    private const double RoundRevealPauseSeconds = 1.0;
     private const ulong DoubleClickWindowMsec = 600;
     private const string StartupScenePath = "res://Startup.tscn";
     private const string LobbyScenePath = "res://UI/NetworkLobby.tscn";
@@ -977,16 +978,36 @@ public partial class LanGame : Control
             }
 
             bool isWinner = _roundWinnerSeat >= 0 && seat == _roundWinnerSeat;
-            var views = new TileView[ids.Count];
-            for (int index = 0; index < ids.Count; index++)
+            int sortableCount = isWinner ? ids.Count - 1 : ids.Count;
+            var toSort = new Tile[sortableCount];
+            for (int index = 0; index < sortableCount; index++)
             {
-                ushort tileId = ids[index];
+                ushort id = ids[index];
+                toSort[index] = new Tile(id, TileTypeOf(id));
+            }
+
+            IReadOnlyList<Tile> sorted = HandOrdering.SortedForDisplay(toSort, _match.Content.Joker);
+            var views = new TileView[ids.Count];
+            for (int index = 0; index < sortableCount; index++)
+            {
+                Tile tile = sorted[index];
                 views[index] = new TileView(
-                    tileId,
-                    TileLabel(tileId),
-                    IsJokerTile(tileId),
-                    TileTypeOf(tileId),
-                    IsWinning: isWinner && index == ids.Count - 1);
+                    tile.Id,
+                    TileLabel(tile.Id),
+                    IsJokerTile(tile.Id),
+                    tile.Type,
+                    IsWinning: false);
+            }
+
+            if (isWinner)
+            {
+                ushort winningId = ids[ids.Count - 1];
+                views[ids.Count - 1] = new TileView(
+                    winningId,
+                    TileLabel(winningId),
+                    IsJokerTile(winningId),
+                    TileTypeOf(winningId),
+                    IsWinning: true);
             }
 
             result[seat] = views;
@@ -1220,15 +1241,17 @@ public partial class LanGame : Control
 
         public void OnRoundEnded(RoundResult result)
         {
+            if (_host._channel is not { IsCatchupPending: true })
+            {
+                AudioManager.Instance?.PlaySfx(SfxKind.CardDown);
+                _host.RequestPresentationPause(RoundRevealPauseSeconds);
+            }
+
             if (!result.IsDraw && result.WinnerSeat < SeatCount)
             {
                 byte viewer = _host._isSpectator ? (byte)0 : _host._selfSeat;
                 byte relativeSeat = (byte)((result.WinnerSeat - viewer + SeatCount) % SeatCount);
                 _host._table.PlaySkillFx(relativeSeat, SkillFxKind.Win);
-                if (_host._channel is not { IsCatchupPending: true })
-                {
-                    _host.RequestPresentationPause(SkillPauseSeconds);
-                }
             }
 
             _host._finishedRoundNo = _host._session?.State.RoundNo ?? _host._finishedRoundNo;

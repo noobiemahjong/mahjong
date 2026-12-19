@@ -795,7 +795,23 @@ public partial class Table : Control
             ApplyOfflineState(widgets, player);
             ApplyMelds((byte)relativeSeat, widgets.Melds, player, highlightedTypeId);
             ApplyDiscards((byte)relativeSeat, widgets.Discards, player.Discards, state.LastDiscardTileId, highlightedTypeId);
-            ApplyRevealed((byte)relativeSeat, widgets.Revealed, player.RevealedTiles);
+
+            if (player.RevealedTiles.Count > 0)
+            {
+                ClearChildren(widgets.Revealed);
+                widgets.Revealed.Visible = false;
+                if (relativeSeat == 0)
+                {
+                    _handWidgets.Clear();
+                    _lastSelectedTileId = null;
+                }
+
+                ApplyRevealedInHand((byte)relativeSeat, widgets.Hand, player.RevealedTiles);
+                continue;
+            }
+
+            ClearChildren(widgets.Revealed);
+            widgets.Revealed.Visible = false;
 
             int fullCount = GetFullHandCount(relativeSeat, state, player);
             int maxVisible = _dealActive
@@ -1292,19 +1308,83 @@ public partial class Table : Control
         }
     }
 
-    private void ApplyRevealed(byte relativeSeat, BoxContainer container, IReadOnlyList<TileView> revealed)
+    private void ApplyRevealedInHand(byte relativeSeat, BoxContainer container, IReadOnlyList<TileView> revealed)
     {
         ClearChildren(container);
-        container.Visible = revealed.Count > 0;
         if (revealed.Count == 0)
         {
             return;
         }
 
-        bool vertical = relativeSeat is 1 or 3;
-        Vector2 tileSize = vertical ? SideFlatTileSize : HorzFlatTileSize;
-        foreach (TileView tile in revealed)
+        bool hasWinningTail = revealed.Count >= 2 && revealed[revealed.Count - 1].IsWinning;
+        if (relativeSeat == 0)
         {
+            int horzSpacer = DrawGapPixels - HorzHandSeparation;
+            for (int index = 0; index < revealed.Count; index++)
+            {
+                if (hasWinningTail && index == revealed.Count - 1)
+                {
+                    container.AddChild(CreateHorizontalSpacer(horzSpacer));
+                }
+
+                TileView tile = revealed[index];
+                container.AddChild(CreateTileNode(
+                    relativeSeat,
+                    TileSpritePose.Flat,
+                    tile.Type,
+                    SelfMeldTileSize,
+                    tile.IsJoker,
+                    showWinningMarker: tile.IsWinning));
+            }
+
+            return;
+        }
+
+        bool vertical = relativeSeat is 1 or 3;
+        bool drawAtHead = relativeSeat is 1 or 2;
+        int separation = vertical ? SideFlatSeparation : HorzHandSeparation;
+        if (vertical)
+        {
+            container.AddThemeConstantOverride("separation", separation);
+        }
+
+        Vector2 tileSize = vertical ? SideFlatTileSize : TopHandTileSize;
+        int spacerExtent = DrawGapPixels - separation;
+
+        if (hasWinningTail && drawAtHead)
+        {
+            TileView winning = revealed[revealed.Count - 1];
+            container.AddChild(CreateTileNode(
+                relativeSeat,
+                TileSpritePose.Flat,
+                winning.Type,
+                tileSize,
+                winning.IsJoker,
+                showWinningMarker: true));
+            container.AddChild(CreateGapSpacer(vertical, spacerExtent));
+            for (int index = 0; index < revealed.Count - 1; index++)
+            {
+                TileView tile = revealed[index];
+                container.AddChild(CreateTileNode(
+                    relativeSeat,
+                    TileSpritePose.Flat,
+                    tile.Type,
+                    tileSize,
+                    tile.IsJoker,
+                    showWinningMarker: tile.IsWinning));
+            }
+
+            return;
+        }
+
+        for (int index = 0; index < revealed.Count; index++)
+        {
+            if (hasWinningTail && index == revealed.Count - 1)
+            {
+                container.AddChild(CreateGapSpacer(vertical, spacerExtent));
+            }
+
+            TileView tile = revealed[index];
             container.AddChild(CreateTileNode(
                 relativeSeat,
                 TileSpritePose.Flat,

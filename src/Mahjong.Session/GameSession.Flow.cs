@@ -892,16 +892,24 @@ public sealed partial class GameSession
             }
         }
 
-        if (_horseBonus > 0 && _state.TryRevealHorse(out Tile horse))
+        if (_horseBonus > 0 && _horseCount > 0)
         {
-            int horseSlot = _state.Revealed.Count - 1;
-            yield return SyncReveal(ZoneKind.Revealed, ZoneId.PublicSeat, horseSlot, horse, RevealReason.Horse, privateViewerSeat: null);
-            Tile resolvedHorse = _syncedTile;
-            byte horseSeat = (byte)(resolvedHorse.Id % GameState.PlayerCount);
-            _presentation.OnHorseRevealed(horseSeat, resolvedHorse);
-            if (horseSeat == winnerSeat)
+            for (int horseIndex = 0; horseIndex < _horseCount; horseIndex++)
             {
-                _scores.ApplyHorseBonus(winnerSeat, _horseBonus);
+                if (!_state.TryRevealHorse(out Tile horse))
+                {
+                    break;
+                }
+
+                int horseSlot = _state.Revealed.Count - 1;
+                yield return SyncReveal(ZoneKind.Revealed, ZoneId.PublicSeat, horseSlot, horse, RevealReason.Horse, privateViewerSeat: null);
+                Tile resolvedHorse = _syncedTile;
+                byte horseSeat = (byte)((bankerSeat + (resolvedHorse.Type.Rank - 1)) % GameState.PlayerCount);
+                _presentation.OnHorseRevealed(horseSeat, resolvedHorse);
+                if (horseSeat == winnerSeat)
+                {
+                    _scores.ApplyHorseBonus(winnerSeat, _horseBonus);
+                }
             }
         }
 

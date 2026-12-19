@@ -14,7 +14,7 @@ namespace Mahjong.Core.Content;
 public sealed class ContentVariants
 {
     /// <summary>全部变体关闭时的取值：空连庄表、数值 0、布尔 false。</summary>
-    public static ContentVariants Disabled { get; } = new([], 0, 0, false, false, false);
+    public static ContentVariants Disabled { get; } = new([], 0, 0, false, false, false, horseCount: 0);
 
     internal ContentVariants(
         int[] dealerStreakBonus,
@@ -22,11 +22,13 @@ public sealed class ContentVariants
         int horseBonus,
         bool robbingKong,
         bool kongFlowerContract,
-        bool twelveCardsContract)
+        bool twelveCardsContract,
+        int horseCount = 1)
     {
         DealerStreakBonus = Array.AsReadOnly(dealerStreakBonus);
         FollowingBanker = followingBanker;
         HorseBonus = horseBonus;
+        HorseCount = horseCount;
         RobbingKong = robbingKong;
         KongFlowerContract = kongFlowerContract;
         TwelveCardsContract = twelveCardsContract;
@@ -43,6 +45,9 @@ public sealed class ContentVariants
 
     /// <summary>中马金额：每命中一匹马的支付分；0 表示关闭。</summary>
     public int HorseBonus { get; }
+
+    /// <summary>每局胡牌后最多翻马张数；0 表示关闭。</summary>
+    public int HorseCount { get; }
 
     /// <summary>是否启用抢杠：补杠的第 4 张被他人成胡时，由被抢杠者承包。</summary>
     public bool RobbingKong { get; }
@@ -547,13 +552,19 @@ public sealed class ContentCatalog
             }
         }
 
+        int horseBonus = ParseVariantAmount(document.HorseBonus, "variants.horseBonus", path);
+        int horseCount = document.HorseCount is null
+            ? (horseBonus > 0 ? 1 : 0)
+            : ParseVariantAmount(document.HorseCount, "variants.horseCount", path);
+
         return new ContentVariants(
             dealerStreakBonus,
             ParseVariantAmount(document.FollowingBanker, "variants.followingBanker", path),
-            ParseVariantAmount(document.HorseBonus, "variants.horseBonus", path),
+            horseBonus,
             document.RobbingKong ?? false,
             document.KongFlowerContract ?? false,
-            document.TwelveCardsContract ?? false);
+            document.TwelveCardsContract ?? false,
+            horseCount);
     }
 
     private static int ParseVariantAmount(int? value, string fieldPath, string path)

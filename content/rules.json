@@ -5,6 +5,7 @@
     "dealerStreakBonus": [0, 1, 2, 3],
     "followingBanker": 1,
     "horseBonus": 1,
+    "horseCount": 4,
     "robbingKong": true,
     "kongFlowerContract": true,
     "twelveCardsContract": true

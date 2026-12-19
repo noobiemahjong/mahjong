@@ -320,7 +320,7 @@ public sealed class IsomorphicAuthorityRuleParityTests
         Assert.Equal(RobbingBits, round.ActionType & ~ScoreActionType.HorseWinner);
         Assert.DoesNotContain(sink.Melds, m => m.Kind == MeldKind.KongSupplement);
 
-        int horseHit = (round.ActionType & ScoreActionType.HorseWinner) != 0 ? 1 : 0;
+        int horseHit = sink.HorsesRevealed.Count(h => h.HorseSeat == winner);
         int[] expected = new int[GameState.PlayerCount];
         expected[winner] += 12;
         expected[kongSeat] -= 12;
@@ -357,8 +357,8 @@ public sealed class IsomorphicAuthorityRuleParityTests
 
             if (request.Kind == RequestKind.RobbingKong)
             {
-                // 确保马不中，精确核对 +6/-6
-                MoveHorseTileToWallHead(harness.Session.State, Next(winner, 1));
+                // 确保全部 4 张马都不中，精确核对 +6/-6
+                MoveHorseTilesToWallHead(harness.Session.State, banker, [Next(winner, 1), Next(winner, 1), Next(winner, 1), Next(winner, 1)]);
                 return new GameCommand(0, 0, request.Seat, CommandVerb.Win, 0, 0, request.DecisionId);
             }
 
@@ -415,7 +415,7 @@ public sealed class IsomorphicAuthorityRuleParityTests
 
             if (request.Kind == RequestKind.Win && request.Seat == kongSeat)
             {
-                MoveHorseTileToWallHead(harness.Session.State, Next(kongSeat, 1));
+                MoveHorseTilesToWallHead(harness.Session.State, banker, [Next(kongSeat, 1), Next(kongSeat, 1), Next(kongSeat, 1), Next(kongSeat, 1)]);
                 return new GameCommand(0, 0, kongSeat, CommandVerb.Win, 0, 0, request.DecisionId);
             }
 
@@ -477,7 +477,7 @@ public sealed class IsomorphicAuthorityRuleParityTests
 
             if (request.Kind == RequestKind.Win && request.Seat == kongSeat)
             {
-                MoveHorseTileToWallHead(harness.Session.State, Next(kongSeat, 1));
+                MoveHorseTilesToWallHead(harness.Session.State, banker, [Next(kongSeat, 1), Next(kongSeat, 1), Next(kongSeat, 1), Next(kongSeat, 1)]);
                 return new GameCommand(0, 0, kongSeat, CommandVerb.Win, 0, 0, request.DecisionId);
             }
 
@@ -531,7 +531,8 @@ public sealed class IsomorphicAuthorityRuleParityTests
 
             if (request.Kind == RequestKind.RobbingKong)
             {
-                MoveHorseTileToWallHead(harness.Session.State, expectedWinner);
+                byte missSeat = Next(expectedWinner, 1);
+                MoveHorseTilesToWallHead(harness.Session.State, banker, [expectedWinner, missSeat, missSeat, missSeat]);
                 return new GameCommand(0, 0, request.Seat, CommandVerb.Win, 0, 0, request.DecisionId);
             }
 
@@ -553,7 +554,7 @@ public sealed class IsomorphicAuthorityRuleParityTests
                 && r.CardReveal.Zone == ZoneKind.Revealed
                 && r.CardReveal.Seat == ZoneId.PublicSeat
                 && r.CardReveal.Reason == RevealReason.Horse);
-        Assert.Single(sink.HorsesRevealed);
+        Assert.Equal(4, sink.HorsesRevealed.Count);
         Assert.Equal(expectedWinner, sink.HorsesRevealed[0].HorseSeat);
 
         int[] expected = new int[GameState.PlayerCount];
@@ -599,7 +600,7 @@ public sealed class IsomorphicAuthorityRuleParityTests
 
             if (request.Kind == RequestKind.Win && request.Seat == winner)
             {
-                MoveHorseTileToWallHead(harness.Session.State, Next(winner, 1));
+                MoveHorseTilesToWallHead(harness.Session.State, banker, [Next(winner, 1), Next(winner, 1), Next(winner, 1), Next(winner, 1)]);
                 return new GameCommand(0, 0, winner, CommandVerb.Win, 0, 0, request.DecisionId);
             }
 
@@ -646,7 +647,7 @@ public sealed class IsomorphicAuthorityRuleParityTests
 
             if (request.Kind == RequestKind.Win && request.Seat == winner)
             {
-                MoveHorseTileToWallHead(harness.Session.State, Next(winner, 1));
+                MoveHorseTilesToWallHead(harness.Session.State, banker, [Next(winner, 1), Next(winner, 1), Next(winner, 1), Next(winner, 1)]);
                 return new GameCommand(0, 0, winner, CommandVerb.Win, 0, 0, request.DecisionId);
             }
 
@@ -1011,20 +1012,31 @@ public sealed class IsomorphicAuthorityRuleParityTests
         state.Wall.Append(chosen);
     }
 
-    private static void MoveHorseTileToWallHead(GameState state, byte targetSeat)
+    private static void MoveHorseTilesToWallHead(GameState state, byte bankerSeat, byte[] targetSeats)
     {
-        for (int i = 0; i < state.Wall.Count; i++)
+        for (int index = targetSeats.Length - 1; index >= 0; index--)
         {
-            if (state.Wall[i].Id % GameState.PlayerCount == targetSeat)
+            byte targetSeat = targetSeats[index];
+            int placedCount = targetSeats.Length - 1 - index;
+            bool moved = false;
+            for (int i = placedCount; i < state.Wall.Count; i++)
             {
-                Tile found = state.Wall.RemoveAt(i);
-                MoveTileToWallHeadExact(state, found);
-                return;
+                if ((byte)((bankerSeat + (state.Wall[i].Type.Rank - 1)) % GameState.PlayerCount) == targetSeat)
+                {
+                    Tile found = state.Wall.RemoveAt(i);
+                    MoveTileToWallHeadExact(state, found);
+                    moved = true;
+                    break;
+                }
+            }
+
+            if (!moved)
+            {
+                byte rankOffset = (byte)((targetSeat - bankerSeat + GameState.PlayerCount) % GameState.PlayerCount);
+                Tile fallback = MakeTile(rankOffset, 0);
+                MoveTileToWallHeadExact(state, fallback);
             }
         }
-
-        Tile fallback = MakeTile(0, (byte)((targetSeat + 3) % 4));
-        MoveTileToWallHeadExact(state, fallback);
     }
 
     private static Tile MakeTile(ushort typeId, byte copy)

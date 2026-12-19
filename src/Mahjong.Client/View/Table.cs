@@ -83,6 +83,7 @@ public partial class Table : Control
     private bool _forceActionsHidden;
     private TableAnimationQueue _animations = null!;
     private Control _skillFxLayer = null!;
+    private HorseRevealPanel _horseRevealPanel = null!;
     private int _activeDirIndex = -1;
     private Tween? _dirLightTween;
     private ushort? _lastSelectedTileId;
@@ -208,9 +209,10 @@ public partial class Table : Control
     {
         StopDirLightTween();
         _animations?.KillAllTweens();
+        _horseRevealPanel?.Cancel();
     }
 
-    /// <summary>创建技能特效层并初始化 <see cref="TableAnimationQueue"/>。</summary>
+    /// <summary>创建技能特效层并初始化 <see cref="TableAnimationQueue"/> 与 <see cref="HorseRevealPanel"/>。</summary>
     private void BuildFxLayer()
     {
         Control boardRoot = GetNode<Control>("SafeArea/BoardRoot");
@@ -223,6 +225,10 @@ public partial class Table : Control
         boardRoot.AddChild(_skillFxLayer);
         _skillFxLayer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _animations = new TableAnimationQueue(_skillFxLayer, _textures);
+
+        _horseRevealPanel = new HorseRevealPanel { Name = "HorseRevealPanel" };
+        AddChild(_horseRevealPanel);
+        _horseRevealPanel.Initialize(_textures);
     }
 
     /// <summary>设置是否抑制表现层动画与语音（回放倍速 &gt; 1.0x 或追帧时置 true）。</summary>
@@ -250,15 +256,35 @@ public partial class Table : Control
     public void PlaySkillFx(byte relativeSeat, SkillFxKind kind) => _animations?.PlaySkillFx(relativeSeat, kind);
 
     /// <summary>瞬间完成并清空在途动效。</summary>
-    public void FlushAnimations() => _animations?.FlushImmediate();
+    public void FlushAnimations()
+    {
+        _animations?.FlushImmediate();
+        _horseRevealPanel?.FlushImmediate();
+    }
 
-    /// <summary>跨局复位：清空全部在途动效、技能特效与方位呼吸灯。</summary>
+    /// <summary>跨局复位：清空全部在途动效、技能特效、翻马面板与方位呼吸灯。</summary>
     public void ResetAnimations()
     {
         _lastSelectedTileId = null;
         StopDirLightTween();
         _animations?.KillAllTweens();
+        _horseRevealPanel?.Cancel();
     }
+
+    /// <summary>展示胡牌翻马灼烧揭牌面板；全部动画结束停留 1 秒后自动关闭并调用 <paramref name="onCompleted"/>。</summary>
+    public void ShowHorseReveal(IReadOnlyList<TileView> horses, Action onCompleted)
+    {
+        if (_horseRevealPanel is null)
+        {
+            onCompleted();
+            return;
+        }
+
+        _horseRevealPanel.ShowHorses(horses, onCompleted);
+    }
+
+    /// <summary>取消并隐藏在途翻马面板。</summary>
+    public void CancelHorseReveal() => _horseRevealPanel?.Cancel();
 
     /// <summary>创建 <c>TenpaiPanel</c> 与 <c>TipsButton</c>：都挂在 BoardRoot 下，不拦截输入，点击由 ClickRouter 命中。</summary>
     private void BuildTenpaiNodes()

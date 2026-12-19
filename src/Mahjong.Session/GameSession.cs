@@ -29,6 +29,7 @@ public sealed partial class GameSession
     private readonly IReadOnlyList<int> _dealerStreakBonus;
     private readonly int _followingBanker;
     private readonly int _horseBonus;
+    private readonly int _horseCount;
     private readonly bool _robbingKong;
     private readonly bool _kongFlowerContract;
     private readonly bool _twelveCardsContract;
@@ -126,6 +127,7 @@ public sealed partial class GameSession
         _dealerStreakBonus = content.Variants.DealerStreakBonus;
         _followingBanker = content.Variants.FollowingBanker;
         _horseBonus = content.Variants.HorseBonus;
+        _horseCount = content.Variants.HorseCount;
         _robbingKong = content.Variants.RobbingKong;
         _kongFlowerContract = content.Variants.KongFlowerContract;
         _twelveCardsContract = content.Variants.TwelveCardsContract;

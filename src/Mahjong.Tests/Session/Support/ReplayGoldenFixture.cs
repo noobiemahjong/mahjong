@@ -30,13 +30,13 @@ internal static class ReplayGoldenFixture
     internal const int FrameCount = 707;
 
     /// <summary>同步批展开后的全景记录总数。</summary>
-    internal const int ExpandedFrameCount = 3410;
+    internal const int ExpandedFrameCount = 3413;
 
     /// <summary>最后一个顶层帧序号。</summary>
     internal const int LastFrameIndex = 706;
 
     /// <summary>夹具 Trailer 的全景终态哈希（64 位小写 hex），即 <c>StateHash.ComputePublicView(state, 255)</c>。</summary>
-    internal const string FinalStateHash = "496214c5281a99e3616d80450a177a43b560bd6de57baa34626ce3fd748f74fc";
+    internal const string FinalStateHash = "d390f7259fa3183a4bef8363cad8b884c6af866b36754472dc5fc59c6b1710e7";
 
     /// <summary>8 局局首帧序号（Index 顺序，roundNo 1–8）。</summary>
     internal static readonly long[] StartTicks = [1, 96, 189, 282, 375, 468, 524, 615];
@@ -52,7 +52,7 @@ internal static class ReplayGoldenFixture
         [0, 0, 0, 0],
         [0, 0, 0, 0],
         [0, 0, 0, 0],
-        [10, -3, -4, -3],
+        [7, -2, -3, -2],
         [0, 0, 0, 0],
         [0, 0, 0, 0],
     ];

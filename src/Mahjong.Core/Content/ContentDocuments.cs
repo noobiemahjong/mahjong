@@ -87,6 +87,8 @@ internal sealed class VariantsDocument
 
     public int? HorseBonus { get; set; }
 
+    public int? HorseCount { get; set; }
+
     public bool? RobbingKong { get; set; }
 
     public bool? KongFlowerContract { get; set; }

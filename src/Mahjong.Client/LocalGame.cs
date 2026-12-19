@@ -69,6 +69,7 @@ public partial class LocalGame : Control
     private sbyte _roundWinnerSeat = -1;
     private RoundResult? _pendingRoundResult;
     private (IReadOnlyList<short> TotalScores, IReadOnlyList<byte> Ranking)? _pendingGameResult;
+    private bool _horseRevealPending;
 
     /// <summary>取节点、加载内容与查表并启动第一局；内容失败打印原因并以 1 退出。</summary>
     public override void _Ready()
@@ -203,10 +204,27 @@ public partial class LocalGame : Control
 
     private void FlushPendingSettlement()
     {
+        if (_horseRevealPending)
+        {
+            return;
+        }
+
         if (_pendingGameResult is { } gameResult)
         {
             _pendingGameResult = null;
             _pendingRoundResult = null;
+            IReadOnlyList<TileView>? finalHorses = _roundWinnerSeat >= 0 ? BuildHorseViews() : null;
+            if (finalHorses is { Count: > 0 })
+            {
+                _horseRevealPending = true;
+                _table.ShowHorseReveal(finalHorses, () =>
+                {
+                    _horseRevealPending = false;
+                    ShowGameOver(gameResult.TotalScores, gameResult.Ranking);
+                });
+                return;
+            }
+
             ShowGameOver(gameResult.TotalScores, gameResult.Ranking);
             return;
         }
@@ -214,6 +232,18 @@ public partial class LocalGame : Control
         if (_pendingRoundResult is { } roundResult)
         {
             _pendingRoundResult = null;
+            IReadOnlyList<TileView>? horses = !roundResult.IsDraw ? BuildHorseViews() : null;
+            if (horses is { Count: > 0 })
+            {
+                _horseRevealPending = true;
+                _table.ShowHorseReveal(horses, () =>
+                {
+                    _horseRevealPending = false;
+                    ShowRoundResult(roundResult);
+                });
+                return;
+            }
+
             ShowRoundResult(roundResult);
         }
     }
@@ -331,6 +361,7 @@ public partial class LocalGame : Control
 
     public override void _ExitTree()
     {
+        _table?.CancelHorseReveal();
         ReleaseRecorder();
     }
 
@@ -371,6 +402,8 @@ public partial class LocalGame : Control
         _gameOver = false;
         _pendingRoundResult = null;
         _pendingGameResult = null;
+        _horseRevealPending = false;
+        _table.CancelHorseReveal();
         ClearRoundVisuals();
         _finishedRoundNo = 1;
         _lastAction = "发牌中";
@@ -685,6 +718,7 @@ public partial class LocalGame : Control
 
         public void OnRoundStarted(byte roundNo, byte bankerSeat, ushort wallCount, byte dealerStreak)
         {
+            _host._horseRevealPending = false;
             _host._table.ResetAnimations();
             if (!_host._paused && _host._pendingRoundResult is null)
             {

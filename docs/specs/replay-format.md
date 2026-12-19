@@ -17,7 +17,7 @@
 | magic | 4B | `MJR1` |
 | formatVersion | u16 | 2 |
 | protocolVersion | u16 | 2（当前 `ProtocolVersion.Value`） |
-| rulesVersion | u16 | 3（当前 `RulesVersion.Value`） |
+| rulesVersion | u16 | 4（当前 `RulesVersion.Value`） |
 | contentHash | 32B | 内容哈希原始字节 |
 | tickRate | u8 | 10 |
 | seed | i64 | 审计用，不参与播放重建 |
@@ -65,7 +65,7 @@ Index 位于 Body 之后、Trailer 之前：
 - 全景：播放器展示四家已揭示真牌面，UI 标注「全景回放」；回放只读，不产生输入。
 - 未完成回放：`flags bit0=0`；播放器提示「未完成」，只播到最后一个完整局。
 - 帧驱动口径：顶层帧序号从 0 递增；`Index.startTick` 记该局首顶层帧号，`firstFrameOffset` 相对 Body 起点指该局首帧 `u32 length` 字段首字节。
-- settings 的 `turnTimeoutTicks` 与 `responseTimeoutTicks` 写十进制串，`rules` 写规则版本的十进制串。
+- settings 的 `turnTimeoutTicks` 与 `responseTimeoutTicks` 写十进制串，`rules` 写规则版本的十进制串；可选第 4 键 `roundContinueTimeoutTicks` 仅在非 0 时写入十进制串（`-1` 无限等待、`> 0` 超时 tick）。
 
 ## 6. 兼容
 

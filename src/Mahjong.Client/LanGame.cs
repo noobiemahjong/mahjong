@@ -73,6 +73,7 @@ public partial class LanGame : Control
     private (IReadOnlyList<short> TotalScores, IReadOnlyList<byte> Ranking)? _gameResult;
     private bool _roundShown;
     private bool _gameOverShown;
+    private bool _horseRevealPending;
     private bool _connectionLost;
     private bool _connectionClosed;
     private bool _returnToLobby;
@@ -199,6 +200,7 @@ public partial class LanGame : Control
 
     public override void _ExitTree()
     {
+        _table?.CancelHorseReveal();
         ClientSettings.Changed -= OnSettingsChanged;
         if (_connection is not null)
         {
@@ -614,8 +616,21 @@ public partial class LanGame : Control
 
         if (_gameResult is { } game)
         {
-            if (!_gameOverShown)
+            if (!_gameOverShown && !_horseRevealPending)
             {
+                IReadOnlyList<TileView>? finalHorses = _roundWinnerSeat >= 0 && _channel is { IsCatchupPending: false } ? BuildHorseViews() : null;
+                if (finalHorses is { Count: > 0 })
+                {
+                    _horseRevealPending = true;
+                    _table.ShowHorseReveal(finalHorses, () =>
+                    {
+                        _horseRevealPending = false;
+                        _gameOverShown = true;
+                        ShowGameOver(game.TotalScores, game.Ranking);
+                    });
+                    return;
+                }
+
                 _gameOverShown = true;
                 ShowGameOver(game.TotalScores, game.Ranking);
             }
@@ -626,8 +641,21 @@ public partial class LanGame : Control
         _gameOverShown = false;
         if (_roundResult is { } round)
         {
-            if (!_roundShown)
+            if (!_roundShown && !_horseRevealPending)
             {
+                IReadOnlyList<TileView>? horses = !round.IsDraw && _channel is { IsCatchupPending: false } ? BuildHorseViews() : null;
+                if (horses is { Count: > 0 })
+                {
+                    _horseRevealPending = true;
+                    _table.ShowHorseReveal(horses, () =>
+                    {
+                        _horseRevealPending = false;
+                        _roundShown = true;
+                        ShowRoundResult(round);
+                    });
+                    return;
+                }
+
                 _roundShown = true;
                 ShowRoundResult(round);
             }
@@ -636,6 +664,8 @@ public partial class LanGame : Control
         }
 
         _roundShown = false;
+        _horseRevealPending = false;
+        _table.CancelHorseReveal();
         if (_overlay.Visible)
         {
             HideOverlay();
@@ -993,6 +1023,7 @@ public partial class LanGame : Control
 
         public void OnRoundStarted(byte roundNo, byte bankerSeat, ushort wallCount, byte dealerStreak)
         {
+            _host._horseRevealPending = false;
             _host._table.ResetAnimations();
             _host._roundResult = null;
             _host._roundShown = false;

@@ -89,6 +89,7 @@ public partial class LocalGame : Control
         _table = GetNode<Table>("Table");
         _table.SettingsPressed += OnSettingsPressed;
         _table.MenuPressed += OnMenuPressed;
+        _clickRouter.EmptyClicked += OnEmptyClicked;
         _overlay = GetNode<Control>("ResultOverlay");
         _title = GetNode<Label>("%Title");
         _body = GetNode<Label>("%Body");
@@ -308,6 +309,16 @@ public partial class LocalGame : Control
         if (!_gameOver)
         {
             _clickRouter.Register(_continueButton, OnContinuePressed);
+        }
+    }
+
+    private void OnEmptyClicked()
+    {
+        if (_selectedTileId is not null)
+        {
+            _selectedTileId = null;
+            _lastClickedTileId = null;
+            _lastClickTimeMsec = 0;
         }
     }
 

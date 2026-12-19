@@ -19,6 +19,9 @@ public sealed class ClickRouter
     private readonly Dictionary<int, Vector2> _downPositions = [];
     private readonly HashSet<int> _swipeConsumed = [];
 
+    /// <summary>指针在未登记的空白区域按下并抬起时触发。</summary>
+    public event Action? EmptyClicked;
+
     /// <summary>登记一个可点击控件与回调；同一帧内重复登记以最后一次为准（命中后取最早登记项）。</summary>
     /// <param name="target">命中判定用的控件。</param>
     /// <param name="onClick">Down/Up 命中同一控件时调用一次。</param>
@@ -83,8 +86,18 @@ public sealed class ClickRouter
                 bool hadTarget = _downTargets.Remove(pointerEvent.Index, out Control? downTarget);
                 bool hadPos = _downPositions.Remove(pointerEvent.Index, out Vector2 downPos);
                 bool wasConsumed = _swipeConsumed.Remove(pointerEvent.Index);
-                if (wasConsumed || !hadTarget || downTarget is null)
+                if (wasConsumed || !hadTarget)
                 {
+                    return;
+                }
+
+                if (downTarget is null)
+                {
+                    if (HitTest(pointerEvent.Position) is null)
+                    {
+                        EmptyClicked?.Invoke();
+                    }
+
                     return;
                 }
 

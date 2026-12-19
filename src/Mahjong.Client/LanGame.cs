@@ -96,6 +96,7 @@ public partial class LanGame : Control
         _table = GetNode<Table>("Table");
         _table.SettingsPressed += OnSettingsPressed;
         _table.MenuPressed += OnBackPressed;
+        _clickRouter.EmptyClicked += OnEmptyClicked;
         _overlay = GetNode<Control>("ResultOverlay");
         _title = GetNode<Label>("%Title");
         _body = GetNode<Label>("%Body");
@@ -514,6 +515,16 @@ public partial class LanGame : Control
         while (_touch.TryRead(out PointerEvent touchEvent))
         {
             _clickRouter.Feed(touchEvent);
+        }
+    }
+
+    private void OnEmptyClicked()
+    {
+        if (_selectedTileId is not null)
+        {
+            _selectedTileId = null;
+            _lastClickedTileId = null;
+            _lastClickTimeMsec = 0;
         }
     }
 

@@ -42,11 +42,13 @@
 | D23 | 牌墙与发牌 | **单牌墙**：正常摸头、杠补墙尾、无预留区；每人 13 张，庄家首回合摸第 14；中马从墙头翻 | 规则/流程 |
 | D24 | 听牌提示 | 己方出牌回合标记可听牌的打法、弹框列出听牌与剩余张数；仅客户端推导，观战/回放无 | 表现层/规则 |
 | D25 | 同构镜像与零 Ask | 单机/联机/观战/回放共用同构 `GameSession`；无 `RequestOpen`/`RequestClosed` 下发；响应窗口恒开窗 + 服务端隐式自动 Pass；流仅承载四类同步原语（`SyncValue`/`CardReveal`/`ActionAnswer`/`SeatControl`），回放 Trailer 存 `ComputePublicView(255)` | 全项目 |
+| D26 | 多张翻马与同构局间确认 | 翻马张数配置化（`variants.horseCount`，默认 `4`，墙空即停），映射为 `(bankerSeat + (tile.Type.Rank - 1)) % 4` 线性叠加，`RulesVersion` 升至 4；第 1–7 局 `OnRoundEnded` 后以 `DecisionKind.RoundContinue` + `SessionConfig.RoundContinueTimeoutTicks` 停顿等待确认（默认 `0` 关闭，单机 `-1`，联机 `150`），经 Settings 键值透传，`ProtocolVersion` 不变 | 规则/会话/表现层 |
 
 > 本表只保留结论；每条决策的 why、放弃的方案与后果见 [.agents/notes/](../.agents/notes/README.md)。
 
-D1–D25 的推论：
+D1–D26 的推论：
 
+- D26 决定了多张翻马与局末停顿均在权威与镜像同构流内闭环：`horseCount` 与庄家起数映射改变规则语义（`RulesVersion` 3→4、`contentHash` 更新），局间确认复用 `DecisionKind` + `ActionAnswer` 而不新增协议帧（`ProtocolVersion` 保持 2）；提案见 [D26 Note](../.agents/notes/proposed/feature/2026-12-19-multi-horse-and-round-continue.md)。
 - D25 决定了客户端与服务端同步走到同一 `DecisionId` 决策点，不再存在 `RequestOpen`/`RequestClosed` 与客户端事件记账本 `EventViewCore`；牌面身份唯一由 `CardReveal` 承载，牌墙不下发未摸牌序；规格见 [M2.6 同构架构重构](milestones/M2.6-同构架构重构.md) 与 [D25 Note](../.agents/notes/implemented/architecture/2026-12-01-sgs-isomorphic-flow-refactor.md)。
 - D24 决定了听牌提示只在客户端由己方可见信息推导：Core 提供纯函数，协议与服务端不新增帧，观战/回放不出现；规格见 [M2.5 T-4b](milestones/M2.5/T-4b-听牌提示.md)。
 

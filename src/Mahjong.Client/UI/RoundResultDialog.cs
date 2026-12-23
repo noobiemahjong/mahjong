@@ -434,7 +434,7 @@ public partial class RoundResultDialog : Control
                 Texture = _jokerMarkTex,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-                Position = new Vector2(width - markSize - 1, 1),
+                Position = new Vector2(1f, 1f),
                 Size = new Vector2(markSize, markSize),
             };
             holder.AddChild(jokerMark);
@@ -442,14 +442,15 @@ public partial class RoundResultDialog : Control
 
         if (isWinning && _winningMarkTex is not null)
         {
-            float markW = Mathf.Round(width * 0.58f);
+            float markW = Mathf.Round(width * 0.48f);
             float markH = Mathf.Round(markW * 0.88f);
+            float faceBottom = Mathf.Round(height * 0.78f);
             var winMark = new TextureRect
             {
                 Texture = _winningMarkTex,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-                Position = new Vector2(width - markW + 2, -6),
+                Position = new Vector2(width - markW - 1f, faceBottom - markH),
                 Size = new Vector2(markW, markH),
             };
             holder.AddChild(winMark);

@@ -1914,6 +1914,9 @@ public partial class Table : Control
         if (showWinningMarker && _winningMarkTex is not null)
         {
             float markSize = MathF.Max(14f, MathF.Min(size.X, size.Y) * 0.42f);
+            float baseInset = (relativeSeat == 0 && pose == TileSpritePose.Flat)
+                ? MathF.Round(size.Y * 0.22f)
+                : 1f;
             var winMark = new TextureRect
             {
                 Texture = _winningMarkTex,
@@ -1924,9 +1927,9 @@ public partial class Table : Control
             holder.AddChild(winMark);
             winMark.SetAnchorsPreset(LayoutPreset.BottomRight);
             winMark.OffsetLeft = -markSize - 1;
-            winMark.OffsetTop = -markSize - 1;
+            winMark.OffsetTop = -baseInset - markSize;
             winMark.OffsetRight = -1;
-            winMark.OffsetBottom = -1;
+            winMark.OffsetBottom = -baseInset;
         }
 
         if (showDiscardMarker && _discardMarkTex is not null)

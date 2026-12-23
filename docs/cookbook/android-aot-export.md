@@ -30,7 +30,7 @@
 
 2. 4 个反射/宿主入口程序集（`Mahjong.Client`、`Mahjong.Session`、`Mahjong.Core`、`GodotSharp`）均保留在 `<TrimmerRootAssembly>` 中，防止 NativeAOT 裁剪掉 Godot 绑定元数据。
 
-3. 导出预设 `src/Mahjong.Client/export_presets.cfg` 的 `Android` 预设按以下选项配置：
+3. 导出预设 `src/Mahjong.Client/export_presets.cfg` 包含两个 Android 预设：`Android`（列于 `[runnable_presets]`，供编辑器一键推真机调试）与 `Android Release`（不列于 `[runnable_presets]`，专供 CLI `--export-release`，默认输出 `build/android/Mahjong-aot.apk`）。关键选项如下：
 
 | 选项 | 取值 |
 |---|---|
@@ -61,14 +61,41 @@ clang --version
   --export-debug "Android" "E:\learn\mahjong\build\android\Mahjong-aot-debug.apk"
 ```
 
-3. 导出正式签名 APK 时，先用 `keytool` 生成密钥库并在 Godot 导出预设 `Keystore -> Release` 填入路径、别名与密码，再执行 `--export-release`：
+3. 导出正式签名 APK 时，先用 `keytool` 生成密钥库（本机私有路径与凭据约定可写在 `.git/info/exclude` 排除的 `CLAUDE.local.md`，仓库内禁止写入明文密码），再通过环境变量传入签名凭据并使用 `Android Release` 预设执行 `--export-release`。同时设置 `GRADLE_OPTS=-Dorg.gradle.daemon=false` 避免 Gradle Daemon 占住输出句柄。
 
 ```powershell
+# 仅首次创建密钥库时执行
 keytool -v -genkey -keystore E:\learn\mahjong\build\android\release.keystore -alias mahjong -keyalg RSA -keysize 2048 -validity 10000
 
-& "D:\Program Files\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe" `
-  --headless --path "E:\learn\mahjong\src\Mahjong.Client" `
-  --export-release "Android" "E:\learn\mahjong\build\android\Mahjong-aot.apk"
+$env:GODOT_ANDROID_KEYSTORE_RELEASE_PATH = "<keystore 绝对路径>"
+$env:GODOT_ANDROID_KEYSTORE_RELEASE_USER = "<alias>"
+$env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD = "<password>"
+$env:GRADLE_OPTS = "-Dorg.gradle.daemon=false"
+
+$godot = "D:\Program Files\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
+$apk = "E:\learn\mahjong\build\android\Mahjong-aot.apk"
+New-Item -ItemType Directory -Force (Split-Path $apk) | Out-Null
+$startTime = Get-Date
+$log = Join-Path (Split-Path $apk) "export.log"
+
+$proc = Start-Process -FilePath $godot -PassThru -NoNewWindow `
+  -ArgumentList @("--headless", "--path", "E:\learn\mahjong\src\Mahjong.Client", "--export-release", "Android Release", $apk) `
+  -RedirectStandardOutput $log -RedirectStandardError ($log + ".err")
+
+# 等待导出完成：Godot 4.7.2 在 [ DONE ] export 后可能卡在退出清理阶段
+$doneAt = $null
+while (-not $proc.HasExited) {
+    Start-Sleep -Seconds 2
+    if (-not $doneAt -and (Test-Path $apk) -and (Get-Item $apk).LastWriteTime -ge $startTime `
+        -and (Select-String -Path $log -SimpleMatch "[ DONE ] export" -Quiet -ErrorAction SilentlyContinue)) {
+        $doneAt = Get-Date
+    }
+    if ($doneAt -and ((Get-Date) - $doneAt).TotalSeconds -ge 10) {
+        Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+        break
+    }
+}
+Get-Content $log -Tail 20
 ```
 
 ## 3. 产物断言与真机验证
@@ -111,6 +138,7 @@ adb logcat -d -b crash | Out-File E:\learn\mahjong\build\android\crash-buffer.lo
 |---|---|
 | `clang --version` 无 `Android` 字样或链接报不识别参数 | NDK 路径未排在系统其它 LLVM 之前；重新在当前终端将 NDK 27 `bin` 置顶到 `Path` |
 | NDK 29 下 NativeAOT 链接报符号或 `libc++` 冲突 | 切换当前会话 `Path` 指向 NDK 27 的 `toolchains\llvm\prebuilt\windows-x86_64\bin` |
-| `--export-release` 报 `找不到发布密钥库` | 在导出预设补齐 Release Keystore，或临时改用 `--export-debug` 验证 |
+| `--export-release` 报 `找不到发布密钥库` | 核对环境变量 `GODOT_ANDROID_KEYSTORE_RELEASE_PATH` / `_USER` / `_PASSWORD`（或本机 `CLAUDE.local.md` 约定），临时验证可改用 `--export-debug` |
+| `[ DONE ] export` 后报 `EditorSettings not instantiated yet when getting setting "export/android/shutdown_adb_on_exit"` 并卡住 | Godot 4.7.2 无头退出阶段竞态（即使使用非 runnable 预设也会触发），此时 APK 已写入并签名；按 §2 包装脚本结束本次 Godot 子进程 PID，再按 §3 校验 APK `.so` 与无托管 `.dll` |
 | 真机启动闪退，`crash` 日志出现 `libc.so (abort)` | 检查崩溃前最后一条 `godot` 日志定位业务入口，排查是否新增了依赖 OpenSSL 的 `System.Security.Cryptography` 或 .NET HTTPS 调用 |
 | `logcat` 出现 `libmonosgen-2.0.so not found` 但游戏正常运行 | Godot 回退 NativeAOT 的预期日志，无需处理 |

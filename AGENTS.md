@@ -4,6 +4,7 @@
 
 ## 开工读序
 
+0. `CLAUDE.local.md`（若存在，本地私有路径与打包约定，不入库）。
 1. 本文件。
 2. [docs/handbook.md](docs/handbook.md)：新成员入口（环境、跑起来、工作方式、找东西）。
 3. [docs/AGENTS.md](docs/AGENTS.md)：文档标准、tier、预算、门禁。

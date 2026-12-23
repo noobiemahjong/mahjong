@@ -1914,22 +1914,45 @@ public partial class Table : Control
         if (showWinningMarker && _winningMarkTex is not null)
         {
             float markSize = MathF.Max(14f, MathF.Min(size.X, size.Y) * 0.42f);
-            float baseInset = (relativeSeat == 0 && pose == TileSpritePose.Flat)
-                ? MathF.Round(size.Y * 0.22f)
-                : 1f;
+            float offsetLeft = MathF.Max(1f, size.X - markSize - 1f);
+            float offsetTop = MathF.Max(1f, size.Y - markSize - 1f);
+            float rotationDegrees = 0f;
+            if (relativeSeat == 1 && pose == TileSpritePose.Flat)
+            {
+                // 右家倒牌逆时针旋转 90°，牌面右下角位于图片右上角。
+                rotationDegrees = -90f;
+                offsetLeft = MathF.Max(1f, size.X - markSize - 2f);
+                offsetTop = 2f;
+            }
+            else if (relativeSeat == 3 && pose == TileSpritePose.Flat)
+            {
+                // 左家倒牌顺时针旋转 90°，白色牌面位于顶部约 64%，牌面右下角位于白面左下角。
+                rotationDegrees = 90f;
+                offsetLeft = 2f;
+                offsetTop = MathF.Max(1f, MathF.Round(size.Y * 0.64f) - markSize);
+            }
+            else if ((relativeSeat == 0 || relativeSeat == 2) && pose == TileSpritePose.Flat)
+            {
+                // 己方与对家倒牌正立，白色牌面位于顶部约 76%，避开底部绿色 2.5D 底座。
+                offsetLeft = MathF.Max(1f, size.X - markSize - 1f);
+                offsetTop = MathF.Max(1f, MathF.Round(size.Y * 0.76f) - markSize);
+            }
+
             var winMark = new TextureRect
             {
                 Texture = _winningMarkTex,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
                 MouseFilter = MouseFilterEnum.Ignore,
+                PivotOffset = new Vector2(markSize * 0.5f, markSize * 0.5f),
+                RotationDegrees = rotationDegrees,
             };
             holder.AddChild(winMark);
-            winMark.SetAnchorsPreset(LayoutPreset.BottomRight);
-            winMark.OffsetLeft = -markSize - 1;
-            winMark.OffsetTop = -baseInset - markSize;
-            winMark.OffsetRight = -1;
-            winMark.OffsetBottom = -baseInset;
+            winMark.SetAnchorsPreset(LayoutPreset.TopLeft);
+            winMark.OffsetLeft = offsetLeft;
+            winMark.OffsetTop = offsetTop;
+            winMark.OffsetRight = offsetLeft + markSize;
+            winMark.OffsetBottom = offsetTop + markSize;
         }
 
         if (showDiscardMarker && _discardMarkTex is not null)

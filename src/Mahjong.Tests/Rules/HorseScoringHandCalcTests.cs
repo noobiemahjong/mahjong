@@ -23,12 +23,12 @@ public sealed class HorseScoringHandCalcTests
 
         AssertRound(scores, new short[] { 15, -5, -5, -5 }, Standard | ScoreActionType.HorseWinner);
 
-        // 512 是第 7 位，且已进 AllActionTypes 掩码：Apply 接受该位，不接受未定义的 32768。
+        // 512 是第 7 位，且 32768（FollowDiscard）已进 AllActionTypes 掩码。
         Assert.Equal(512, (int)ScoreActionType.HorseWinner);
+        Assert.Equal(32768, (int)ScoreActionType.FollowDiscard);
         ScoreManager mask = new();
-        mask.Apply(seat: 0, delta: 0, type: ScoreActionType.HorseWinner);
-        Assert.Equal(ScoreActionType.HorseWinner, mask.RoundActionType);
-        Assert.Throws<ArgumentOutOfRangeException>(() => mask.Apply(0, 0, (ScoreActionType)32768));
+        mask.Apply(seat: 0, delta: 0, type: ScoreActionType.HorseWinner | ScoreActionType.FollowDiscard);
+        Assert.Equal(ScoreActionType.HorseWinner | ScoreActionType.FollowDiscard, mask.RoundActionType);
     }
 
     /// <summary>M-02 非庄自摸·无鬼·马不中（tileId=9→座1，赢家座2）：自摸 +12/−4、跟庄 +1/−1，马不中无支付无位。</summary>

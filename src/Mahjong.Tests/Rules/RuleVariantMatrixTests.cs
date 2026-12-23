@@ -55,12 +55,12 @@ public sealed class RuleVariantMatrixTests
         paid.ApplyDealerStreak(bankerSeat: 0, bonus: StreakThreeBonus);
         AssertLedger(paid, new short[] { 6, -2, -2, -2 }, ScoreActionType.DealerStreak);
 
-        // 128 是已发布位值且已进 AllActionTypes 掩码：Apply 接受该位、拒绝未定义的 32768。
+        // 128 与 32768（FollowDiscard）均已进 AllActionTypes 掩码。
         Assert.Equal(128, (int)ScoreActionType.DealerStreak);
+        Assert.Equal(32768, (int)ScoreActionType.FollowDiscard);
         ScoreManager mask = new();
-        mask.Apply(seat: 1, delta: 1, type: ScoreActionType.DealerStreak);
-        Assert.Equal(ScoreActionType.DealerStreak, mask.RoundActionType);
-        Assert.Throws<ArgumentOutOfRangeException>(() => mask.Apply(0, 0, (ScoreActionType)32768));
+        mask.Apply(seat: 1, delta: 1, type: ScoreActionType.DealerStreak | ScoreActionType.FollowDiscard);
+        Assert.Equal(ScoreActionType.DealerStreak | ScoreActionType.FollowDiscard, mask.RoundActionType);
     }
 
     /// <summary>R2 跟庄：256 进掩码；非庄胡庄家付 1；庄家胡与流局不付、不置位。</summary>

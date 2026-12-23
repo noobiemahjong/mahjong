@@ -338,6 +338,386 @@ public sealed class SevenWayVariantsParityTests
     }
 
     [Fact]
+    public void C3_C4_FirstRoundFollowDiscard_TriggersOnce_AndBreaksOnMismatchOrPongOrRoundTwo()
+    {
+        // 1. 首轮四家连续打出 5条(typeId=22)，第二轮座 0 自摸（有鬼红中 +6/-2，4 张马牌均为 2万 映射座 1 不中座 0）
+        //    预期总 delta = 跟庄[-3, 1, 1, 1] + 自摸[6, -2, -2, -2] = [3, -1, -1, -1]
+        ushort[] seat0Waiting =
+        [
+            PhysicalId(0, 0), PhysicalId(1, 0), PhysicalId(2, 0),
+            PhysicalId(3, 0), PhysicalId(4, 0), PhysicalId(5, 0),
+            PhysicalId(6, 0), PhysicalId(7, 0), PhysicalId(8, 0),
+            PhysicalId(9, 0), PhysicalId(9, 1), PhysicalId(9, 2),
+            PhysicalId(10, 0),
+        ];
+        ushort[] triggerDeckFixed = AssembleDeck(
+            seat0Hand: seat0Waiting,
+            seat1Hand: [PhysicalId(22, 1)],
+            seat2Hand: [PhysicalId(22, 2)],
+            seat3Hand: [PhysicalId(22, 3)],
+            wallHead:
+            [
+                PhysicalId(22, 0), // 0 座首摸 5条 并打出
+                PhysicalId(12, 0), // 1 座摸
+                PhysicalId(13, 0), // 2 座摸
+                PhysicalId(14, 0), // 3 座摸
+                PhysicalId(31, 0), // 0 座二轮摸红中鬼牌，自摸！
+                PhysicalId(1, 1), PhysicalId(1, 2), PhysicalId(1, 3), PhysicalId(2, 1),
+            ]);
+
+        RunRiggedSingleRoundAndVerify(
+            SessionTestSupport.Content,
+            triggerDeckFixed,
+            scriptedAction: (session, req) =>
+            {
+                PlayerState player = session.State.Players[req.Seat];
+                if (req.Kind == RequestKind.Win && (req.Allowed & AllowedVerbs.Win) != 0)
+                {
+                    return new GameCommand(1, 0, req.Seat, CommandVerb.Win, 0, 0, req.DecisionId);
+                }
+
+                if (req.Kind == RequestKind.Pong)
+                {
+                    return new GameCommand(1, 0, req.Seat, CommandVerb.Pass, 0, 0, req.DecisionId);
+                }
+
+                int slot5Bamboo = FindSlotByType(player, 22);
+                if (slot5Bamboo >= 0)
+                {
+                    return new GameCommand(1, 0, req.Seat, CommandVerb.Discard, slot5Bamboo, 0, req.DecisionId);
+                }
+
+                return new GameCommand(1, 0, req.Seat, CommandVerb.Discard, FindFirstNonJokerSlot(player), 0, req.DecisionId);
+            },
+            assertRoundResult: res =>
+            {
+                Assert.Equal((byte)0, res.WinnerSeat);
+                Assert.Equal(new short[] { 3, -1, -1, -1 }, res.ScoreDelta.ToArray());
+                Assert.Equal(ScoreActionType.FollowDiscard | ScoreActionType.SelfDrawn, res.ActionType);
+                Assert.Equal(ScoreActionType.FollowDiscard | ScoreActionType.SelfDrawn, res.SeatActionTypes[0]);
+            });
+
+        // 2. 首轮有人打出不同牌种 -> 不触发 FollowDiscard
+        ushort[] mismatchDeck = AssembleDeck(
+            seat0Hand: seat0Waiting,
+            seat1Hand: [PhysicalId(23, 0)], // 6条，打断跟庄
+            seat2Hand: [PhysicalId(22, 2)],
+            seat3Hand: [PhysicalId(22, 3)],
+            wallHead:
+            [
+                PhysicalId(22, 0),
+                PhysicalId(12, 0),
+                PhysicalId(13, 0),
+                PhysicalId(14, 0),
+                PhysicalId(31, 0),
+                PhysicalId(1, 1), PhysicalId(1, 2), PhysicalId(1, 3), PhysicalId(2, 1),
+            ]);
+
+        RunRiggedSingleRoundAndVerify(
+            SessionTestSupport.Content,
+            mismatchDeck,
+            scriptedAction: (session, req) =>
+            {
+                PlayerState player = session.State.Players[req.Seat];
+                if (req.Kind == RequestKind.Win && (req.Allowed & AllowedVerbs.Win) != 0)
+                {
+                    return new GameCommand(1, 0, req.Seat, CommandVerb.Win, 0, 0, req.DecisionId);
+                }
+
+                if (req.Kind == RequestKind.Pong)
+                {
+                    return new GameCommand(1, 0, req.Seat, CommandVerb.Pass, 0, 0, req.DecisionId);
+                }
+
+                if (req.Seat == 1)
+                {
+                    int slot6Bamboo = FindSlotByType(player, 23);
+                    if (slot6Bamboo >= 0)
+                    {
+                        return new GameCommand(1, 0, 1, CommandVerb.Discard, slot6Bamboo, 0, req.DecisionId);
+                    }
+                }
+
+                int slot5Bamboo = FindSlotByType(player, 22);
+                if (slot5Bamboo >= 0)
+                {
+                    return new GameCommand(1, 0, req.Seat, CommandVerb.Discard, slot5Bamboo, 0, req.DecisionId);
+                }
+
+                return new GameCommand(1, 0, req.Seat, CommandVerb.Discard, FindFirstNonJokerSlot(player), 0, req.DecisionId);
+            },
+            assertRoundResult: res =>
+            {
+                Assert.Equal((byte)0, res.WinnerSeat);
+                Assert.Equal(new short[] { 6, -2, -2, -2 }, res.ScoreDelta.ToArray());
+                Assert.Equal(ScoreActionType.SelfDrawn, res.ActionType);
+            });
+
+        // 3. 首轮有人碰牌打断 -> 不触发 FollowDiscard
+        ushort[] pongBreakDeck = AssembleDeck(
+            seat0Hand: seat0Waiting,
+            seat1Hand: [PhysicalId(22, 1), PhysicalId(22, 2)], // 碰掉 0 座的 5条
+            seat2Hand: [PhysicalId(22, 3)],
+            seat3Hand:
+            [
+                PhysicalId(11, 0), PhysicalId(14, 0), PhysicalId(16, 0),
+                PhysicalId(18, 0), PhysicalId(20, 0), PhysicalId(23, 0), PhysicalId(25, 0),
+                PhysicalId(27, 0), PhysicalId(28, 0), PhysicalId(29, 0), PhysicalId(30, 0),
+                PhysicalId(32, 0), PhysicalId(33, 0),
+            ],
+            wallHead:
+            [
+                PhysicalId(22, 0), // 0 座首摸 5条 并打出 -> 1 座碰（不摸牌，直接弃）
+                PhysicalId(12, 0), // 2 座摸
+                PhysicalId(13, 0), // 3 座摸
+                PhysicalId(31, 0), // 0 座二轮摸红中鬼牌，自摸！
+                PhysicalId(1, 1), PhysicalId(1, 2), PhysicalId(1, 3), PhysicalId(2, 1),
+            ]);
+
+        bool ponged = false;
+        RunRiggedSingleRoundAndVerify(
+            SessionTestSupport.Content,
+            pongBreakDeck,
+            scriptedAction: (session, req) =>
+            {
+                PlayerState player = session.State.Players[req.Seat];
+                if (req.Seat == 0 && req.Kind == RequestKind.Win && (req.Allowed & AllowedVerbs.Win) != 0)
+                {
+                    return new GameCommand(1, 0, 0, CommandVerb.Win, 0, 0, req.DecisionId);
+                }
+
+                if (req.Seat == 1 && req.Kind == RequestKind.Pong && (req.Allowed & AllowedVerbs.Pong) != 0)
+                {
+                    ponged = true;
+                    return new GameCommand(1, 0, 1, CommandVerb.Pong, 0, 0, req.DecisionId);
+                }
+
+                if (req.Kind == RequestKind.Pong || req.Kind == RequestKind.Win)
+                {
+                    return new GameCommand(1, 0, req.Seat, CommandVerb.Pass, 0, 0, req.DecisionId);
+                }
+
+                int slot5Bamboo = FindSlotByType(player, 22);
+                if (slot5Bamboo >= 0)
+                {
+                    return new GameCommand(1, 0, req.Seat, CommandVerb.Discard, slot5Bamboo, 0, req.DecisionId);
+                }
+
+                return new GameCommand(1, 0, req.Seat, CommandVerb.Discard, FindFirstNonJokerSlot(player), 0, req.DecisionId);
+            },
+            assertRoundResult: res =>
+            {
+                Assert.True(ponged);
+                Assert.Equal((byte)0, res.WinnerSeat);
+                Assert.Equal(ScoreActionType.None, res.ActionType & ScoreActionType.FollowDiscard);
+            });
+
+        // 4. 第二轮才四家同牌 -> 不触发 FollowDiscard（只算第一轮）
+        ushort[] secondRoundDeck = AssembleDeck(
+            seat0Hand: seat0Waiting,
+            seat1Hand: [PhysicalId(21, 0), PhysicalId(22, 1)],
+            seat2Hand: [PhysicalId(23, 0), PhysicalId(22, 2)],
+            seat3Hand: [PhysicalId(24, 0), PhysicalId(22, 3)],
+            wallHead:
+            [
+                PhysicalId(20, 0), // 0 座首轮摸 3条 并打出
+                PhysicalId(12, 0),
+                PhysicalId(13, 0),
+                PhysicalId(14, 0),
+                PhysicalId(22, 0), // 0 座第二轮摸 5条 并打出
+                PhysicalId(12, 1),
+                PhysicalId(13, 1),
+                PhysicalId(14, 1),
+                PhysicalId(31, 0), // 0 座第三轮摸红中鬼牌自摸
+                PhysicalId(1, 1), PhysicalId(1, 2), PhysicalId(1, 3), PhysicalId(2, 1),
+            ]);
+
+        int[] turns = new int[4];
+        RunRiggedSingleRoundAndVerify(
+            SessionTestSupport.Content,
+            secondRoundDeck,
+            scriptedAction: (session, req) =>
+            {
+                PlayerState player = session.State.Players[req.Seat];
+                if (req.Kind == RequestKind.Win && (req.Allowed & AllowedVerbs.Win) != 0)
+                {
+                    return new GameCommand(1, 0, req.Seat, CommandVerb.Win, 0, 0, req.DecisionId);
+                }
+
+                if (req.Kind == RequestKind.Pong)
+                {
+                    return new GameCommand(1, 0, req.Seat, CommandVerb.Pass, 0, 0, req.DecisionId);
+                }
+
+                int turn = turns[req.Seat]++;
+                ushort targetType = turn == 0
+                    ? (ushort)(req.Seat switch { 0 => 20, 1 => 21, 2 => 23, _ => 24 })
+                    : (ushort)22;
+                int slot = FindSlotByType(player, targetType);
+                if (slot >= 0)
+                {
+                    return new GameCommand(1, 0, req.Seat, CommandVerb.Discard, slot, 0, req.DecisionId);
+                }
+
+                return new GameCommand(1, 0, req.Seat, CommandVerb.Discard, FindFirstNonJokerSlot(player), 0, req.DecisionId);
+            },
+            assertRoundResult: res =>
+            {
+                Assert.Equal((byte)0, res.WinnerSeat);
+                Assert.Equal(ScoreActionType.None, res.ActionType & ScoreActionType.FollowDiscard);
+            });
+    }
+
+    [Fact]
+    public void C3_C4_JokerHorseTile_AlwaysHitsNonBankerWinner_AndNoJokerModeDoesNot()
+    {
+        // 非庄家（座 1）自摸（无鬼 +12/-4 + 跟庄 +1/-1），翻出 1 张鬼牌（红中 typeId=31）+ 3 张 3万（映射座 2）
+        // 有鬼模式：红中直接算赢家座 1 中马（+3/-1），总 delta = [-5, 16, -5, -5]？核算：
+        // 自摸无鬼：[-4, 12, -4, -4]；跟庄：[-1, +1, 0, 0]；中马 1 张：[-1, +3, -1, -1] => [-6, 16, -5, -5]
+        ushort[] deck = AssembleDeck(
+            seat0Hand: [PhysicalId(20, 0)],
+            seat1Hand:
+            [
+                PhysicalId(0, 0), PhysicalId(1, 0), PhysicalId(2, 0),
+                PhysicalId(3, 0), PhysicalId(4, 0), PhysicalId(5, 0),
+                PhysicalId(6, 0), PhysicalId(7, 0), PhysicalId(8, 0),
+                PhysicalId(9, 0), PhysicalId(9, 1), PhysicalId(9, 2),
+                PhysicalId(10, 0),
+            ],
+            seat2Hand: [],
+            seat3Hand: [],
+            wallHead:
+            [
+                PhysicalId(21, 0), // 0 座首摸（打 3条）
+                PhysicalId(10, 1), // 1 座摸 2筒，无鬼自摸！
+                PhysicalId(31, 0), // 马 1：红中（鬼牌）
+                PhysicalId(2, 1),  // 马 2：3万 -> 座 2
+                PhysicalId(2, 2),  // 马 3：3万 -> 座 2
+                PhysicalId(2, 3),  // 马 4：3万 -> 座 2
+            ]);
+
+        RunRiggedSingleRoundAndVerify(
+            SessionTestSupport.Content,
+            deck,
+            scriptedAction: (session, req) =>
+            {
+                if (req.Kind == RequestKind.Win && (req.Allowed & AllowedVerbs.Win) != 0)
+                {
+                    return new GameCommand(1, 0, req.Seat, CommandVerb.Win, 0, 0, req.DecisionId);
+                }
+
+                if (req.Kind == RequestKind.Pong)
+                {
+                    return new GameCommand(1, 0, req.Seat, CommandVerb.Pass, 0, 0, req.DecisionId);
+                }
+
+                return new GameCommand(1, 0, req.Seat, CommandVerb.Discard, FindFirstNonJokerSlot(session.State.Players[req.Seat]), 0, req.DecisionId);
+            },
+            assertRoundResult: res =>
+            {
+                Assert.Equal((byte)1, res.WinnerSeat);
+                Assert.Equal(new short[] { -6, 16, -5, -5 }, res.ScoreDelta.ToArray());
+                Assert.True((res.ActionType & ScoreActionType.HorseWinner) != 0);
+                Assert.True((res.SeatActionTypes[1] & ScoreActionType.HorseWinner) != 0);
+            });
+
+        // 无鬼模式：红中按普通牌 Rank=1 映射到庄家座 0，不自动中非庄家座 1；delta = [-5, 13, -4, -4]
+        string tempDir = Path.Combine(Path.GetTempPath(), "mahjong-nojoker-horse-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(tempDir, "tables"));
+            foreach (string name in new[] { "tiles.json", "suits.json", "skills.json" })
+            {
+                File.Copy(Path.Combine(Mahjong.Tests.Support.RepoPaths.ContentDirectory, name), Path.Combine(tempDir, name));
+            }
+
+            foreach (string file in Directory.GetFiles(Mahjong.Tests.Support.RepoPaths.TablesDirectory))
+            {
+                File.Copy(file, Path.Combine(tempDir, "tables", Path.GetFileName(file)));
+            }
+
+            const string rulesJson = """
+                {
+                  "version": 1,
+                  "joker": { "mode": "None" },
+                  "variants": {
+                    "dealerStreakBonus": [0, 1, 2, 3],
+                    "followingBanker": 1,
+                    "horseBonus": 1,
+                    "horseCount": 4,
+                    "robbingKong": true,
+                    "kongFlowerContract": true,
+                    "twelveCardsContract": true
+                  }
+                }
+                """;
+            File.WriteAllText(Path.Combine(tempDir, "rules.json"), rulesJson);
+            string[] relPaths =
+            [
+                "rules.json",
+                "skills.json",
+                "suits.json",
+                "tables/ai_dictionary_dragon.bytes",
+                "tables/ai_dictionary_normal.bytes",
+                "tables/ai_dictionary_wind.bytes",
+                "tables/dictionary_dragon.bytes",
+                "tables/dictionary_normal.bytes",
+                "tables/dictionary_wind.bytes",
+                "tiles.json",
+            ];
+            Array.Sort(relPaths, StringComparer.Ordinal);
+            var sb = new System.Text.StringBuilder("v1\n");
+            var entries = new List<string>();
+            foreach (string rel in relPaths)
+            {
+                byte[] bytes = File.ReadAllBytes(Path.Combine(tempDir, rel.Replace('/', Path.DirectorySeparatorChar)));
+                string hex = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+                sb.Append(rel).Append('=').Append(hex).Append('\n');
+                entries.Add($"    \"{rel}\": \"{hex}\"");
+            }
+
+            string contentHash = Convert.ToHexStringLower(
+                System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(sb.ToString())));
+            string manifest = "{\n  \"version\": 1,\n  \"files\": {\n"
+                + string.Join(",\n", entries)
+                + "\n  },\n  \"contentHash\": \"" + contentHash + "\"\n}\n";
+            File.WriteAllText(Path.Combine(tempDir, "manifest.json"), manifest);
+            ContentCatalog noJokerContent = ContentCatalog.Load(tempDir);
+
+            RunRiggedSingleRoundAndVerify(
+                noJokerContent,
+                deck,
+                scriptedAction: (session, req) =>
+                {
+                    if (req.Kind == RequestKind.Win && (req.Allowed & AllowedVerbs.Win) != 0)
+                    {
+                        return new GameCommand(1, 0, req.Seat, CommandVerb.Win, 0, 0, req.DecisionId);
+                    }
+
+                    if (req.Kind == RequestKind.Pong)
+                    {
+                        return new GameCommand(1, 0, req.Seat, CommandVerb.Pass, 0, 0, req.DecisionId);
+                    }
+
+                    return new GameCommand(1, 0, req.Seat, CommandVerb.Discard, FindFirstNonJokerSlot(session.State.Players[req.Seat]), 0, req.DecisionId);
+                },
+                assertRoundResult: res =>
+                {
+                    Assert.Equal((byte)1, res.WinnerSeat);
+                    Assert.Equal(new short[] { -5, 13, -4, -4 }, res.ScoreDelta.ToArray());
+                    Assert.Equal(ScoreActionType.None, res.ActionType & ScoreActionType.HorseWinner);
+                });
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void C3_C4_DualPongExplicitSupplementKongSlot_And_ConcealedKong_SevenWayParity()
     {
         // 真实经发牌与碰牌构建双碰：

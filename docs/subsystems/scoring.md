@@ -34,8 +34,9 @@
 | `KongUpFlowerPayForEveryone` | 4096 | 杠上开花包三家 |
 | `TwelveCardsConceded` | 8192 | 12 张落地承包 |
 | `ThirteenOrphans` | 16384 | 十三幺（国士无双） |
+| `FollowDiscard` | 32768 | 首轮跟庄（庄家赔三家） |
 
-- 未定义位由 `Apply` 拒绝：`AllActionTypes` 为上表非 `None` 15 位并集，含未定义位（如 32768）抛 `ArgumentOutOfRangeException`；具名入口不做掩码校验。
+- `AllActionTypes` 为上表非 `None` 16 位并集（`ushort` 全部定义）；具名入口不做掩码校验。
 - 一位规则两侧同置；二位规则正位进赢家、负位进 payer；杠上开花赢家笔置 `SelfDrawn | KongUpFlower`；`RoundActionType` 取并集。
 - `KongActions` 为三杠位并集，仅服务七对/杠上开花组合校验。
 - 金额与 payer 的唯一家是 [T-1 §2](../milestones/M0.3/T-1-规则表与数值定稿.md#2-支付与叠加口径)，位值总表见 [T-1 §4](../milestones/M0.3/T-1-规则表与数值定稿.md#4-事件协议回放字段总表)。
@@ -97,7 +98,8 @@
 
 - `RoundResult` 构造器公开：会话在 `Release` 之后用 `RoundResult` 构造 `RoundEnded` payload（`winnerSeat`/`scoreDelta`/`actionType`）；`RoundRanking.Rank` 是终局名次唯一实现，`RoundController.Rank` 委托同一实现。
 - `ApplySevenPairsSelfDrawn(winnerSeat, hasJoker)` 只结算七对：每家付 `(hasJoker ? 2 : 4) * 2`、赢家收三份，置位 `SelfDrawn | SevenPairs`（无鬼再置 `NoJoker`），不检查本局其他座位的杠位。
-- `ApplyThirteenOrphansSelfDrawn(winnerSeat, hasJoker)` 只结算十三幺：每家付 `(hasJoker ? 2 : 4) * 13`（有鬼 26 / 赢家 +78，无鬼 52 / 赢家 +156），置位 `SelfDrawn | ThirteenOrphans`（无鬼再置 `NoJoker`），不检查本局其他座位的杠位。
+- `ApplyFirstRoundFollowDiscard(bankerSeat, amount)`：庄家 `-3*amount`、其余三座 `+amount`，置 `FollowDiscard`（记庄家与聚合）；`amount=0` 不置位。
+- `ApplyThirteenOrphansSelfDrawn(winnerSeat, hasJoker)`：每家付 `(hasJoker ? 2 : 4) * 13`（有鬼 26/+78，无鬼 52/+156），置 `SelfDrawn | ThirteenOrphans`（无鬼加 `NoJoker`），不查他家杠位。
 - `ApplyRobbingKong` 支持可选参数 `thirteenOrphans = false`：抢杠十三幺按 13 倍基分由被抢杠者包三家，置 `RobbingTheKong | ThirteenOrphans`（不置 `SelfDrawn`/`NoJoker`）。
 - 杠分：会话在杠 `Commit` 之后调 `ApplyKong(seat, kind, sourceSeat)`；`kongUpFlower` 精确口径是「赢家本回合最近一次摸牌来自明杠补牌」，最近摸牌来源由会话按四值枚举 `DrawSource`（普通/明杠补/补杠补/暗杠补）跟踪，不使用局内杠位聚合（其他家的杠不算），七对恒不适用。
 - 结算顺序：会话先取样 `RoundDelta` 与 `RoundActionType` → `Release` → 写回 `PlayerState.Score` 镜像 → 构造 `RoundResult` → 产 `RoundEnded`；流局 `RollbackRound` + `Release` 后同样写回镜像。

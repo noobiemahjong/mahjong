@@ -52,6 +52,9 @@ public sealed partial class GameSession
             _presentation.OnTurnStarted(seat, LogicalTick + _config.TurnTimeoutTicks);
             yield return ActionState.Run(DrawAndReveal(seat, fromTail: false, RevealReason.Draw, DrawSource.Normal));
             bool hasDrawn = true;
+            bool firstRoundTracking = true;
+            int firstRoundDiscardCount = 0;
+            ushort firstRoundTileTypeId = 0;
 
             while (true)
             {
@@ -76,6 +79,7 @@ public sealed partial class GameSession
 
                 if (turnAnswer.Verb == CommandVerb.Kong)
                 {
+                    firstRoundTracking = false;
                     SelfKongOutcome kongOutcome = new();
                     yield return ActionState.Run(ExecuteSelfKong(seat, turnAnswer.Slot, roundNo, bankerSeat, dealerStreak, kongOutcome));
                     if (kongOutcome.RobbingKongWon)
@@ -98,18 +102,42 @@ public sealed partial class GameSession
                 _presentation.OnDiscarded(seat, player.Discards.Count - 1, resolvedDiscard);
                 hasDrawn = false;
 
+                if (firstRoundTracking)
+                {
+                    if (firstRoundDiscardCount == 0)
+                    {
+                        firstRoundTileTypeId = resolvedDiscard.Type.Id;
+                        firstRoundDiscardCount = 1;
+                    }
+                    else if (resolvedDiscard.Type.Id == firstRoundTileTypeId)
+                    {
+                        firstRoundDiscardCount++;
+                    }
+                    else
+                    {
+                        firstRoundTracking = false;
+                    }
+                }
+
                 // B. 弃牌响应点：恒开窗 + 服务端隐式自动 Pass（无候选时 0 延迟产出 Pass）
                 yield return ActionState.Run(AskDiscardResponse(seat, resolvedDiscard));
                 ActionAnswerPayload responseAnswer = _syncedAnswer;
 
                 if (responseAnswer.Verb is CommandVerb.Pong or CommandVerb.Kong)
                 {
+                    firstRoundTracking = false;
                     byte responderSeat = responseAnswer.Seat;
                     SkillId skill = responseAnswer.Verb == CommandVerb.Kong ? SkillId.Kong : SkillId.Pong;
                     yield return ActionState.Run(CommitResponseSkill(responderSeat, skill, resolvedDiscard, seat));
                     seat = responderSeat;
                     hasDrawn = skill == SkillId.Kong;
                     continue;
+                }
+
+                if (firstRoundTracking && firstRoundDiscardCount == GameState.PlayerCount)
+                {
+                    _scores.ApplyFirstRoundFollowDiscard(bankerSeat, amount: 1);
+                    firstRoundTracking = false;
                 }
 
                 // C. 无人响应：墙空即流局，否则下家摸牌开始新回合
@@ -918,7 +946,9 @@ public sealed partial class GameSession
                 int horseSlot = _state.Revealed.Count - 1;
                 yield return SyncReveal(ZoneKind.Revealed, ZoneId.PublicSeat, horseSlot, horse, RevealReason.Horse, privateViewerSeat: null);
                 Tile resolvedHorse = _syncedTile;
-                byte horseSeat = (byte)((bankerSeat + (resolvedHorse.Type.Rank - 1)) % GameState.PlayerCount);
+                byte horseSeat = IsJoker(resolvedHorse)
+                    ? winnerSeat
+                    : (byte)((bankerSeat + (resolvedHorse.Type.Rank - 1)) % GameState.PlayerCount);
                 _presentation.OnHorseRevealed(horseSeat, resolvedHorse);
                 if (horseSeat == winnerSeat)
                 {

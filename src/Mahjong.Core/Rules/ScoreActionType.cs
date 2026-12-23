@@ -79,4 +79,7 @@ public enum ScoreActionType : ushort
 
     /// <summary>十三幺（国士无双）。</summary>
     ThirteenOrphans = 16384,
+
+    /// <summary>首轮四家连续打出同牌种，由庄家赔三家（各 1 分，庄家 -3）。</summary>
+    FollowDiscard = 32768,
 }

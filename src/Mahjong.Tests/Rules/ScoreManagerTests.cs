@@ -74,22 +74,16 @@ public sealed class ScoreManagerTests
         Assert.Equal(before, RoundTestSupport.Book(scores));
     }
 
-    [Theory]
-    [InlineData(32768)]
-    [InlineData(32769)]
-    [InlineData(49152)]
-    public void Apply_UndefinedFlagBits_ThrowsAndLeavesStateUnchanged(int rawType)
+    [Fact]
+    public void Apply_FollowDiscardFlag_IsAcceptedAndRecorded()
     {
-        // 未定义位取 32768 及其组合（含「已定义位 + 未定义位」的混用：32769 = 1 + 32768、
-        // 49152 = 16384 + 32768）。128–256 与 1024–16384 已是规则位，定义后不再是非法输入。
+        // ushort 全部 16 位均已定义（32768 = FollowDiscard）。
+        Assert.Equal(32768, (int)ScoreActionType.FollowDiscard);
         ScoreManager scores = new();
-        scores.Apply(3, 4, ScoreActionType.NoJoker);
-        string before = RoundTestSupport.Book(scores);
+        scores.Apply(1, 1, ScoreActionType.FollowDiscard);
 
-        Assert.Throws<ArgumentOutOfRangeException>(
-            () => scores.Apply(1, 1, (ScoreActionType)rawType));
-
-        Assert.Equal(before, RoundTestSupport.Book(scores));
+        Assert.Equal(ScoreActionType.FollowDiscard, scores.RoundActionType);
+        Assert.Equal(ScoreActionType.FollowDiscard, scores.SeatActionTypes[1]);
     }
 
     [Fact]

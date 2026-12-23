@@ -44,11 +44,13 @@
 | D25 | 同构镜像与零 Ask | 单机/联机/观战/回放共用同构 `GameSession`；无 `RequestOpen`/`RequestClosed` 下发；响应窗口恒开窗 + 服务端隐式自动 Pass；流仅承载四类同步原语（`SyncValue`/`CardReveal`/`ActionAnswer`/`SeatControl`），回放 Trailer 存 `ComputePublicView(255)` | 全项目 |
 | D26 | 多张翻马与同构局间确认 | 翻马张数配置化（`variants.horseCount`，默认 `4`，墙空即停），映射为 `(bankerSeat + (tile.Type.Rank - 1)) % 4` 线性叠加，`RulesVersion` 升至 4；第 1–7 局 `OnRoundEnded` 后以 `DecisionKind.RoundContinue` + `SessionConfig.RoundContinueTimeoutTicks` 停顿等待确认（默认 `0` 关闭，单机 `-1`，联机 `150`），经 Settings 键值透传，`ProtocolVersion` 不变 | 规则/会话/表现层 |
 | D27 | 十三幺与 13 倍计分 | 新增十三幺判定/听牌、`SkillId.SelfDrawnWith13Orphans = 5`、`ScoreActionType.ThirteenOrphans = 16384`，优先级 十三幺 > 七对 > 常规胡；自摸与抢杠均按 13 倍基分（有鬼每份 26、无鬼 52），`RulesVersion` 升至 5，`ProtocolVersion` 保持 2 | 规则/内容/会话/表现层 |
+| D28 | 首轮跟庄与鬼牌中马 | 新增 `ScoreActionType.FollowDiscard = 32768`，首轮四家连续打出同牌种且无碰杠时庄家赔三家各 1 分（保留 `FollowingTheBanker`）；翻马翻到本局鬼牌直接算赢家中马，`RulesVersion` 升至 6 | 规则/会话/表现层 |
 
 > 本表只保留结论；每条决策的 why、放弃的方案与后果见 [.agents/notes/](../.agents/notes/README.md)。
 
 D1–D26 的推论：
 
+- D28 决定了首轮跟庄独立于 `FollowingTheBanker` 并随本局暂存结算/回滚，翻马鬼牌直接把 `horseSeat` 映射到 `winnerSeat`（`RulesVersion` 5→6，`ProtocolVersion` 保持 2，`contentHash` 不变）；见 [D28 Note](../.agents/notes/implemented/feature/2026-12-23-first-round-follow-discard-and-joker-horse.md)。
 - D27 决定了十三幺独立为 `SkillId.SelfDrawnWith13Orphans` 与 `ScoreActionType.ThirteenOrphans`，鬼牌万能补位且 0 副露，按固定 13 倍结算（`RulesVersion` 4→5、`contentHash` 更新、`ProtocolVersion` 保持 2）；见 [D27 Note](../.agents/notes/implemented/feature/2026-12-23-thirteen-orphans.md)。
 - D26 决定了多张翻马与局末停顿均在权威与镜像同构流内闭环：`horseCount` 与庄家起数映射改变规则语义（`RulesVersion` 3→4、`contentHash` 更新），局间确认复用 `DecisionKind` + `ActionAnswer` 而不新增协议帧（`ProtocolVersion` 保持 2）；见 [D26 Note](../.agents/notes/implemented/feature/2026-12-19-multi-horse-and-round-continue.md)。
 - D25 决定了客户端与服务端同步走到同一 `DecisionId` 决策点，不再存在 `RequestOpen`/`RequestClosed` 与客户端事件记账本 `EventViewCore`；牌面身份唯一由 `CardReveal` 承载，牌墙不下发未摸牌序；规格见 [M2.6 同构架构重构](milestones/M2.6-同构架构重构.md) 与 [D25 Note](../.agents/notes/implemented/architecture/2026-12-01-sgs-isomorphic-flow-refactor.md)。

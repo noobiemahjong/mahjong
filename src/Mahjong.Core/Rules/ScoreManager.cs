@@ -39,7 +39,8 @@ public sealed class ScoreManager
         | ScoreActionType.RobbingTheKongPayForEveryone
         | ScoreActionType.KongUpFlowerPayForEveryone
         | ScoreActionType.TwelveCardsConceded
-        | ScoreActionType.ThirteenOrphans;
+        | ScoreActionType.ThirteenOrphans
+        | ScoreActionType.FollowDiscard;
 
     /// <summary>三种杠位的并集，用于「七对须 0 副露」与「杠上开花须有杠」的判定。</summary>
     private const ScoreActionType KongActions =
@@ -446,6 +447,48 @@ public sealed class ScoreManager
         _roundDelta[bankerSeat] = (short)(_roundDelta[bankerSeat] - amount);
         _roundActionType |= ScoreActionType.FollowingTheBanker;
         _seatActionTypes[winnerSeat] |= ScoreActionType.FollowingTheBanker;
+    }
+
+    /// <summary>
+    /// 首轮跟庄结算：庄家 <c>-3*amount</c>、其余三家各 <c>+amount</c>，四座 delta 之和为 0。
+    /// 置位 <see cref="ScoreActionType.FollowDiscard"/>（记在庄家与本局聚合上）；
+    /// <paramref name="amount"/> 为 0 时不改暂存、不置位。
+    /// </summary>
+    /// <param name="bankerSeat">本局庄家座位 0–3。</param>
+    /// <param name="amount">赔给其余三家各家的金额，非负。</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="bankerSeat"/> 不在 0–3，或 <paramref name="amount"/> 为负。</exception>
+    public void ApplyFirstRoundFollowDiscard(byte bankerSeat, int amount)
+    {
+        if (bankerSeat >= SeatCount)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(bankerSeat),
+                bankerSeat,
+                $"Seat must be within 0-{SeatCount - 1}.");
+        }
+
+        if (amount < 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(amount),
+                amount,
+                "First-round follow-discard amount must not be negative.");
+        }
+
+        if (amount == 0)
+        {
+            return;
+        }
+
+        for (byte seat = 0; seat < SeatCount; seat++)
+        {
+            _roundDelta[seat] = seat == bankerSeat
+                ? (short)(_roundDelta[seat] - (amount * 3))
+                : (short)(_roundDelta[seat] + amount);
+        }
+
+        _roundActionType |= ScoreActionType.FollowDiscard;
+        _seatActionTypes[bankerSeat] |= ScoreActionType.FollowDiscard;
     }
 
     /// <summary>

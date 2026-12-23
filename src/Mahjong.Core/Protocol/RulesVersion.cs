@@ -4,5 +4,5 @@ namespace Mahjong.Core.Protocol;
 public static class RulesVersion
 {
     /// <summary>规则语义版本。</summary>
-    public const ushort Value = 5;
+    public const ushort Value = 6;
 }

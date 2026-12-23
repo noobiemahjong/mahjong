@@ -154,6 +154,11 @@ public static class SettlementTagBuilder
             tags.Add(new SettlementActionTag("12张包三家", SettlementTagTone.Penalty));
         }
 
+        if ((seatFlags & ScoreActionType.FollowDiscard) != 0)
+        {
+            tags.Add(new SettlementActionTag("被跟庄", SettlementTagTone.Penalty));
+        }
+
         return tags;
     }
 

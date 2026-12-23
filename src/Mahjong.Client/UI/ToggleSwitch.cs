@@ -9,14 +9,14 @@ namespace Mahjong.Client.UI;
 [GlobalClass]
 public partial class ToggleSwitch : BaseButton
 {
-    private static readonly Color TrackOn = new(0.22f, 0.72f, 0.49f, 1f);
-    private static readonly Color TrackOnHover = new(0.28f, 0.79f, 0.56f, 1f);
-    private static readonly Color TrackOff = new(0.25f, 0.34f, 0.31f, 1f);
-    private static readonly Color TrackOffHover = new(0.31f, 0.41f, 0.38f, 1f);
-    private static readonly Color BorderOn = new(0.45f, 0.88f, 0.67f, 0.85f);
-    private static readonly Color BorderOff = new(0.42f, 0.54f, 0.50f, 0.75f);
-    private static readonly Color KnobColor = new(0.98f, 0.99f, 0.98f, 1f);
-    private static readonly Color KnobShadow = new(0f, 0f, 0f, 0.28f);
+    private static readonly Color TrackOn = new(0.106f, 0.478f, 0.345f, 1f);
+    private static readonly Color TrackOnHover = new(0.145f, 0.569f, 0.416f, 1f);
+    private static readonly Color TrackOff = new(0.769f, 0.839f, 0.808f, 1f);
+    private static readonly Color TrackOffHover = new(0.690f, 0.780f, 0.741f, 1f);
+    private static readonly Color BorderOn = new(0.067f, 0.420f, 0.294f, 0.95f);
+    private static readonly Color BorderOff = new(0.620f, 0.725f, 0.682f, 0.90f);
+    private static readonly Color KnobColor = new(1f, 1f, 1f, 1f);
+    private static readonly Color KnobShadow = new(0.04f, 0.16f, 0.12f, 0.22f);
 
     private float _progress;
     private Tween? _tween;

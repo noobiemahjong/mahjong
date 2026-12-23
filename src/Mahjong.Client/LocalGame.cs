@@ -816,6 +816,11 @@ public partial class LocalGame : Control
             }
 
             _host._lastAction = $"第 {roundNo} 局开始";
+            if (roundNo == 1)
+            {
+                _host._table.PlayOpeningSfx();
+            }
+
             byte bankerRelativeSeat = (byte)((bankerSeat - HumanSeat + GameState.PlayerCount) % GameState.PlayerCount);
             _host._dealAnimating = true;
             _host._table.StartDealSequence(bankerRelativeSeat, () => _host._dealAnimating = false);
@@ -847,11 +852,6 @@ public partial class LocalGame : Control
 
             if (!_host._paused && _host._pendingRoundResult is null)
             {
-                if (!_host._dealAnimating)
-                {
-                    _host._table.PlayDrawSfx();
-                }
-
                 _host._lastAction = seat == HumanSeat ? "你摸牌" : $"{_host.RelativeName(seat)} 摸牌";
             }
         }
@@ -928,13 +928,17 @@ public partial class LocalGame : Control
 
         public void OnRoundEnded(RoundResult result)
         {
-            AudioManager.Instance?.PlaySfx(SfxKind.CardDown);
-            _host.RequestPresentationPause(RoundRevealPauseSeconds);
-
             if (!result.IsDraw && result.WinnerSeat < GameState.PlayerCount)
             {
                 byte relativeSeat = (byte)((result.WinnerSeat - HumanSeat + GameState.PlayerCount) % GameState.PlayerCount);
                 _host._table.PlaySkillFx(relativeSeat, SkillFxKind.Win);
+                _host._table.PlayRevealHandSfx(0.75f);
+                _host.RequestPresentationPause(RoundRevealPauseSeconds + 0.75);
+            }
+            else
+            {
+                _host._table.PlayRevealHandSfx(0f);
+                _host.RequestPresentationPause(RoundRevealPauseSeconds);
             }
 
             _host._roundWinnerSeat = result.IsDraw ? (sbyte)-1 : (sbyte)result.WinnerSeat;

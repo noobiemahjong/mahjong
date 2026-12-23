@@ -105,8 +105,10 @@ public partial class Table : Control
     private static readonly Vector2 TenpaiCellSize = new(40, 62);
     private static readonly Vector2 TenpaiSignSize = new(28, 38);
     private static readonly Color TenpaiGreyModulate = new(0.52f, 0.52f, 0.52f, 1f);
-    private static readonly Color TenpaiPanelFill = new(0.05f, 0.16f, 0.10f, 0.92f);
-    private static readonly Color TenpaiPanelBorder = new(0.95f, 0.78f, 0.30f, 0.95f);
+    private static readonly Color TenpaiPanelFill = new(0.973f, 0.988f, 0.980f, 0.97f);
+    private static readonly Color TenpaiPanelBorder = new(0.400f, 0.890f, 0.933f, 0.95f);
+    private static readonly Color TenpaiTitleColor = new(0.067f, 0.420f, 0.294f, 1f);
+    private static readonly Color TenpaiSummaryColor = new(0.150f, 0.320f, 0.250f, 1f);
 
     private PanelContainer _tenpaiPanel = null!;
     private VBoxContainer _tenpaiBody = null!;
@@ -272,10 +274,13 @@ public partial class Table : Control
     /// <summary>播放发牌音效。</summary>
     public void PlayDealSfx() => _animations?.PlayDealSfx();
 
-    /// <summary>播放摸牌音效。</summary>
-    public void PlayDrawSfx() => _animations?.PlayDrawSfx();
+    /// <summary>播放开局音效。</summary>
+    public void PlayOpeningSfx() => _animations?.PlayOpeningSfx();
 
-    /// <summary>播放弃牌音效与牌名语音。</summary>
+    /// <summary>播放局末摊牌/揭示手牌音效，支持延迟以错开胡牌语音。</summary>
+    public void PlayRevealHandSfx(float delaySeconds = 0f) => _animations?.PlayRevealHandSfx(delaySeconds);
+
+    /// <summary>播放弃牌音效并在 0.15s 后播报牌名语音。</summary>
     public void PlayDiscardAudio(TileType type) => _animations?.PlayDiscardAudio(type);
 
     /// <summary>在对应相对座位上方播放碰/杠/自摸特效并联动语音。</summary>
@@ -329,7 +334,6 @@ public partial class Table : Control
         {
             _dealShowBankerDraw = true;
             _dealDirty = true;
-            _animations?.PlayDrawSfx();
         }));
         tween.TweenInterval(0.18f);
 
@@ -417,14 +421,17 @@ public partial class Table : Control
         {
             BgColor = TenpaiPanelFill,
             BorderColor = TenpaiPanelBorder,
-            CornerRadiusTopLeft = 12,
-            CornerRadiusTopRight = 12,
-            CornerRadiusBottomLeft = 12,
-            CornerRadiusBottomRight = 12,
+            CornerRadiusTopLeft = 14,
+            CornerRadiusTopRight = 14,
+            CornerRadiusBottomLeft = 14,
+            CornerRadiusBottomRight = 14,
             ContentMarginLeft = 14,
             ContentMarginRight = 14,
             ContentMarginTop = 8,
             ContentMarginBottom = 10,
+            ShadowColor = new Color(0.027f, 0.141f, 0.110f, 0.28f),
+            ShadowSize = 12,
+            ShadowOffset = new Vector2(0, 4),
         };
         style.SetBorderWidthAll(2);
         _tenpaiPanel.AddThemeStyleboxOverride("panel", style);
@@ -1644,7 +1651,7 @@ public partial class Table : Control
             MouseFilter = MouseFilterEnum.Ignore,
         };
         title.AddThemeFontSizeOverride("font_size", 20);
-        title.AddThemeColorOverride("font_color", ActiveNameColor);
+        title.AddThemeColorOverride("font_color", TenpaiTitleColor);
         _tenpaiBody.AddChild(title);
 
         bool any = isAny || waits.Count >= 34;
@@ -1699,7 +1706,7 @@ public partial class Table : Control
             MouseFilter = MouseFilterEnum.Ignore,
         };
         summary.AddThemeFontSizeOverride("font_size", 18);
-        summary.AddThemeColorOverride("font_color", ScoreTextColor);
+        summary.AddThemeColorOverride("font_color", TenpaiSummaryColor);
         _tenpaiBody.AddChild(summary);
     }
 

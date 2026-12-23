@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://UI/LobbySeatSlot.cs" id="1_script"]
 [ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
@@ -6,29 +6,12 @@
 [ext_resource type="Texture2D" path="res://content/art/ui/ui_avatar_border.png" id="4_border"]
 [ext_resource type="Texture2D" path="res://content/art/ui/ui_blanker.png" id="5_host"]
 [ext_resource type="Texture2D" path="res://content/art/ui/ui_tick.png" id="6_tick"]
-[ext_resource type="Texture2D" path="res://content/art/ui/ui_name_bg.png" id="7_name_bg"]
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_Slot"]
-content_margin_left = 14.0
-content_margin_top = 14.0
-content_margin_right = 14.0
-content_margin_bottom = 14.0
-bg_color = Color(0.086, 0.165, 0.141, 0.92)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.788, 0.643, 0.361, 0.72)
-corner_radius_top_left = 14
-corner_radius_top_right = 14
-corner_radius_bottom_right = 14
-corner_radius_bottom_left = 14
 
 [node name="LobbySeatSlot" type="PanelContainer"]
 custom_minimum_size = Vector2(220, 236)
 size_flags_horizontal = 3
 theme = ExtResource("2_theme")
-theme_override_styles/panel = SubResource("StyleBox_Slot")
+theme_type_variation = &"WhiteRowCard"
 script = ExtResource("1_script")
 
 [node name="VBox" type="VBoxContainer" parent="."]
@@ -43,7 +26,7 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.95, 0.87, 0.66, 1)
+theme_override_colors/font_color = Color(0.067, 0.420, 0.294, 1)
 theme_override_font_sizes/font_size = 18
 text = "座位 1（东）"
 
@@ -110,26 +93,15 @@ texture = ExtResource("6_tick")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="NamePlate" type="NinePatchRect" parent="VBox"]
+[node name="NamePlate" type="PanelContainer" parent="VBox"]
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
-texture = ExtResource("7_name_bg")
-patch_margin_left = 20
-patch_margin_top = 6
-patch_margin_right = 20
-patch_margin_bottom = 6
+theme_type_variation = &"SubCard"
 
 [node name="NameLabel" type="Label" parent="VBox/NamePlate"]
 unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 8.0
-offset_right = -8.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_colors/font_color = Color(0.98, 0.96, 0.9, 1)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.094, 0.220, 0.173, 1)
 theme_override_font_sizes/font_size = 18
 text = "空位"
 horizontal_alignment = 1
@@ -139,7 +111,7 @@ text_overrun_behavior = 3
 [node name="StatusLabel" type="Label" parent="VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.68, 0.76, 0.72, 1)
+theme_override_colors/font_color = Color(0.357, 0.510, 0.451, 1)
 theme_override_font_sizes/font_size = 16
 text = "等待加入 / Bot 补位"
 horizontal_alignment = 1

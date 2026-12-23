@@ -25,7 +25,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 0
-color = Color(0.02, 0.04, 0.03, 0.68)
+color = Color(0.025, 0.11, 0.085, 0.64)
 
 [node name="SafeArea" type="MarginContainer" parent="."]
 layout_mode = 1
@@ -45,113 +45,112 @@ BaseBottom = 10
 layout_mode = 2
 mouse_filter = 2
 
-[node name="CardStack" type="Control" parent="SafeArea/Center"]
-custom_minimum_size = Vector2(1080, 628)
-layout_mode = 2
-mouse_filter = 2
-
-[node name="Card" type="PanelContainer" parent="SafeArea/Center/CardStack"]
+[node name="Card" type="PanelContainer" parent="SafeArea/Center"]
 unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_top = 56.0
-grow_horizontal = 2
-grow_vertical = 2
+custom_minimum_size = Vector2(1080, 0)
+layout_mode = 2
 mouse_filter = 0
 
-[node name="Body" type="VBoxContainer" parent="SafeArea/Center/CardStack/Card"]
+[node name="ShellVBox" type="VBoxContainer" parent="SafeArea/Center/Card"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 0
 
-[node name="BannerGap" type="Control" parent="SafeArea/Center/CardStack/Card/Body"]
-custom_minimum_size = Vector2(0, 32)
+[node name="HeaderBar" type="PanelContainer" parent="SafeArea/Center/Card/ShellVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 68)
+layout_mode = 2
+theme_type_variation = &"EmeraldHeader"
+
+[node name="Header" type="HBoxContainer" parent="SafeArea/Center/Card/ShellVBox/HeaderBar"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="HeaderSpacer" type="Control" parent="SafeArea/Center/Card/ShellVBox/HeaderBar/Header"]
+custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
 mouse_filter = 2
 
-[node name="PlayerRows" type="VBoxContainer" parent="SafeArea/Center/CardStack/Card/Body"]
+[node name="BannerTitle" type="Label" parent="SafeArea/Center/Card/ShellVBox/HeaderBar/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TitleLabel"
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 32
+text = "本局结算"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RoundBadge" type="Label" parent="SafeArea/Center/Card/ShellVBox/HeaderBar/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.96, 0.84, 0.95)
+theme_override_font_sizes/font_size = 20
+text = "第 1 局"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="BodyMargin" type="MarginContainer" parent="SafeArea/Center/Card/ShellVBox"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 16
+
+[node name="Body" type="VBoxContainer" parent="SafeArea/Center/Card/ShellVBox/BodyMargin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="PlayerRows" type="VBoxContainer" parent="SafeArea/Center/Card/ShellVBox/BodyMargin/Body"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 8
 
-[node name="BottomBar" type="HBoxContainer" parent="SafeArea/Center/CardStack/Card/Body"]
+[node name="BottomBar" type="HBoxContainer" parent="SafeArea/Center/Card/ShellVBox/BodyMargin/Body"]
 layout_mode = 2
-theme_override_constants/separation = 24
+theme_override_constants/separation = 20
 alignment = 1
 
-[node name="HorseSummary" type="HBoxContainer" parent="SafeArea/Center/CardStack/Card/Body/BottomBar"]
+[node name="HorseSummary" type="HBoxContainer" parent="SafeArea/Center/Card/ShellVBox/BodyMargin/Body/BottomBar"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 8
 alignment = 1
 
-[node name="HorseLabel" type="Label" parent="SafeArea/Center/CardStack/Card/Body/BottomBar/HorseSummary"]
+[node name="HorseLabel" type="Label" parent="SafeArea/Center/Card/ShellVBox/BodyMargin/Body/BottomBar/HorseSummary"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.45, 0.25, 0.08, 1)
+theme_override_colors/font_color = Color(0.067, 0.420, 0.294, 1)
 theme_override_font_sizes/font_size = 20
 text = "翻马"
 vertical_alignment = 1
 
-[node name="HorseTiles" type="HBoxContainer" parent="SafeArea/Center/CardStack/Card/Body/BottomBar/HorseSummary"]
+[node name="HorseTiles" type="HBoxContainer" parent="SafeArea/Center/Card/ShellVBox/BodyMargin/Body/BottomBar/HorseSummary"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="FooterSpacer" type="Control" parent="SafeArea/Center/CardStack/Card/Body/BottomBar"]
+[node name="FooterSpacer" type="Control" parent="SafeArea/Center/Card/ShellVBox/BodyMargin/Body/BottomBar"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 
-[node name="CountdownLabel" type="Label" parent="SafeArea/Center/CardStack/Card/Body/BottomBar"]
+[node name="CountdownLabel" type="Label" parent="SafeArea/Center/Card/ShellVBox/BodyMargin/Body/BottomBar"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_type_variation = &"TimerLabel"
-theme_override_colors/font_color = Color(0.68, 0.22, 0.08, 1)
+theme_override_colors/font_color = Color(0.910, 0.329, 0.267, 1)
 theme_override_font_sizes/font_size = 34
 text = "15s"
 vertical_alignment = 1
 
-[node name="ContinueButton" type="Button" parent="SafeArea/Center/CardStack/Card/Body/BottomBar"]
+[node name="ContinueButton" type="Button" parent="SafeArea/Center/Card/ShellVBox/BodyMargin/Body/BottomBar"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(180, 62)
+custom_minimum_size = Vector2(180, 56)
 layout_mode = 2
-theme_type_variation = &"GreenBigButton"
+theme_type_variation = &"GoldButton"
 theme_override_font_sizes/font_size = 24
 text = "继续"
-
-[node name="Banner" type="TextureRect" parent="SafeArea/Center/CardStack"]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -210.0
-offset_top = 0.0
-offset_right = 210.0
-offset_bottom = 112.0
-grow_horizontal = 2
-mouse_filter = 2
-expand_mode = 1
-stretch_mode = 5
-
-[node name="RoundBadge" type="Label" parent="SafeArea/Center/CardStack"]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -150.0
-offset_top = 68.0
-offset_right = -24.0
-offset_bottom = 98.0
-grow_horizontal = 0
-mouse_filter = 2
-theme_override_colors/font_color = Color(0.45, 0.28, 0.12, 0.9)
-theme_override_font_sizes/font_size = 18
-text = "第 1 局"
-horizontal_alignment = 2
-vertical_alignment = 1

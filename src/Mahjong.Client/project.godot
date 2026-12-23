@@ -13,6 +13,7 @@ config_version=5
 config/name="Mahjong"
 config/version="0.2.5"
 run/main_scene="res://Startup.tscn"
+config/icon="res://content/art/ui/icon.png"
 config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
 
 [audio]

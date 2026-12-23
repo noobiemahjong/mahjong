@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://Startup.cs" id="1_startup"]
 [ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
-[ext_resource type="Texture2D" path="res://content/art/ui/ui_bg_mainmenu.jpg" id="3_bg"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_game_room_bg.png" id="3_bg"]
 [ext_resource type="Script" path="res://UI/SafeAreaContainer.cs" id="4_safe"]
 [ext_resource type="Texture2D" path="res://content/art/avatars/avatar01.png" id="5_avatar"]
 [ext_resource type="Texture2D" path="res://content/art/ui/ui_avatar_border.png" id="6_border"]
@@ -13,52 +13,52 @@ content_margin_left = 12.0
 content_margin_top = 8.0
 content_margin_right = 18.0
 content_margin_bottom = 8.0
-bg_color = Color(0.067, 0.133, 0.114, 0.86)
+bg_color = Color(0.051, 0.259, 0.192, 0.76)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.82, 0.67, 0.37, 0.85)
-corner_radius_top_left = 14
-corner_radius_top_right = 14
-corner_radius_bottom_right = 14
-corner_radius_bottom_left = 14
+border_color = Color(0.478, 0.910, 0.659, 0.48)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
 
 [sub_resource type="StyleBoxFlat" id="StyleBox_ProfileHover"]
 content_margin_left = 12.0
 content_margin_top = 8.0
 content_margin_right = 18.0
 content_margin_bottom = 8.0
-bg_color = Color(0.102, 0.196, 0.168, 0.92)
+bg_color = Color(0.086, 0.365, 0.275, 0.88)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.95, 0.8, 0.46, 0.96)
-corner_radius_top_left = 14
-corner_radius_top_right = 14
-corner_radius_bottom_right = 14
-corner_radius_bottom_left = 14
+border_color = Color(0.400, 0.890, 0.933, 0.92)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
 
 [sub_resource type="StyleBoxFlat" id="StyleBox_CircleNormal"]
-bg_color = Color(0.067, 0.133, 0.114, 0.88)
+bg_color = Color(0.051, 0.259, 0.192, 0.76)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.82, 0.67, 0.37, 0.88)
+border_color = Color(0.478, 0.910, 0.659, 0.48)
 corner_radius_top_left = 28
 corner_radius_top_right = 28
 corner_radius_bottom_right = 28
 corner_radius_bottom_left = 28
 
 [sub_resource type="StyleBoxFlat" id="StyleBox_CircleHover"]
-bg_color = Color(0.54, 0.18, 0.16, 0.95)
+bg_color = Color(0.910, 0.329, 0.267, 0.96)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.98, 0.82, 0.48, 0.98)
+border_color = Color(1, 0.88, 0.84, 0.95)
 corner_radius_top_left = 28
 corner_radius_top_right = 28
 corner_radius_bottom_right = 28
@@ -102,18 +102,18 @@ mouse_filter = 2
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = -1
-anchor_left = 0.24
-anchor_top = 0.03
-anchor_right = 0.76
-anchor_bottom = 0.22
+anchor_left = 0.18
+anchor_top = 0.08
+anchor_right = 0.82
+anchor_bottom = 0.27
 grow_horizontal = 2
 theme_type_variation = &"TitleLabel"
-theme_override_colors/font_color = Color(0.84, 0.2, 0.14, 1)
-theme_override_colors/font_outline_color = Color(0.98, 0.92, 0.74, 0.96)
-theme_override_colors/font_shadow_color = Color(0.32, 0.12, 0.04, 0.55)
-theme_override_constants/outline_size = 6
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.047, 0.263, 0.192, 0.96)
+theme_override_colors/font_shadow_color = Color(0.02, 0.14, 0.10, 0.48)
+theme_override_constants/outline_size = 7
 theme_override_constants/shadow_offset_x = 0
-theme_override_constants/shadow_offset_y = 3
+theme_override_constants/shadow_offset_y = 4
 theme_override_font_sizes/font_size = 54
 text = "中国传统文化交流"
 horizontal_alignment = 1
@@ -124,7 +124,7 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = 80.0
+offset_top = 130.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
@@ -132,60 +132,66 @@ mouse_filter = 2
 [node name="LeftSpacer" type="Control" parent="SafeArea/Content/Columns"]
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_stretch_ratio = 1.35
+size_flags_stretch_ratio = 0.5
 mouse_filter = 2
 
 [node name="MenuWrap" type="CenterContainer" parent="SafeArea/Content/Columns"]
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_stretch_ratio = 1.0
+size_flags_stretch_ratio = 1.2
 mouse_filter = 2
 
 [node name="Menu" type="VBoxContainer" parent="SafeArea/Content/Columns/MenuWrap"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(300, 0)
+custom_minimum_size = Vector2(320, 0)
 layout_mode = 2
 theme_override_constants/separation = 16
 
 [node name="SingleButton" type="Button" parent="SafeArea/Content/Columns/MenuWrap/Menu"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(300, 72)
+custom_minimum_size = Vector2(320, 72)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_type_variation = &"GreenBigButton"
+theme_type_variation = &"GoldButton"
 theme_override_font_sizes/font_size = 28
 text = "单机游玩"
 
 [node name="LanButton" type="Button" parent="SafeArea/Content/Columns/MenuWrap/Menu"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(300, 72)
+custom_minimum_size = Vector2(320, 64)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_type_variation = &"OrangeBigButton"
-theme_override_font_sizes/font_size = 28
+theme_type_variation = &"EmeraldButton"
+theme_override_font_sizes/font_size = 26
 text = "局域网联机"
 
 [node name="ReplayButton" type="Button" parent="SafeArea/Content/Columns/MenuWrap/Menu"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(300, 64)
+custom_minimum_size = Vector2(320, 64)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_type_variation = &"BlueLongButton"
-theme_override_font_sizes/font_size = 25
+theme_type_variation = &"EmeraldButton"
+theme_override_font_sizes/font_size = 26
 text = "本地回放"
 
 [node name="SettingsButton" type="Button" parent="SafeArea/Content/Columns/MenuWrap/Menu"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(300, 64)
+custom_minimum_size = Vector2(320, 58)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_type_variation = &"YellowLongButton"
-theme_override_font_sizes/font_size = 25
+theme_type_variation = &"FrostedButton"
+theme_override_font_sizes/font_size = 24
 text = "设置"
+
+[node name="RightSpacer" type="Control" parent="SafeArea/Content/Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.5
+mouse_filter = 2
 
 [node name="ProfileBar" type="Button" parent="SafeArea/Content"]
 unique_name_in_owner = true
@@ -259,14 +265,14 @@ theme_override_constants/separation = 2
 [node name="PlayerNameLabel" type="Label" parent="SafeArea/Content/ProfileBar/HBox/Info"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.98, 0.94, 0.82, 1)
+theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 22
 text = "玩家"
 text_overrun_behavior = 3
 
 [node name="EditHint" type="Label" parent="SafeArea/Content/ProfileBar/HBox/Info"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.66, 0.78, 0.73, 1)
+theme_override_colors/font_color = Color(0.722, 0.941, 0.847, 1)
 theme_override_font_sizes/font_size = 14
 text = "点击修改档案与设置"
 

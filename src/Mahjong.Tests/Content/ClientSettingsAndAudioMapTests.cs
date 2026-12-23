@@ -1,4 +1,5 @@
 using Mahjong.Core.Content;
+using Mahjong.Core.Rules;
 using Mahjong.Session.Settings;
 using Mahjong.Tests.Support;
 using Xunit;
@@ -78,10 +79,21 @@ public sealed class ClientSettingsAndAudioMapTests
             Assert.True(File.Exists(Path.Combine(RepoPaths.ContentDirectory, path.Replace('/', Path.DirectorySeparatorChar))), $"missing {path}");
         }
 
-        // 牌种到序号的公式覆盖 1..34 且无重复。
+        // 牌种到序号的公式覆盖 1..34 且无重复，且筒/条与音频文件顺序一致。
         var tiles = ContentCatalog.Load(RepoPaths.ContentDirectory).TileTypes;
         var indices = tiles.Select(AudioPaths.TileVoiceIndex).Order().ToList();
         Assert.Equal(Enumerable.Range(1, 34), indices);
+        Assert.Equal(1, AudioPaths.TileVoiceIndex(new TileType(0, SuitType.Character, 1)));
+        Assert.Equal(9, AudioPaths.TileVoiceIndex(new TileType(8, SuitType.Character, 9)));
+        Assert.Equal(10, AudioPaths.TileVoiceIndex(new TileType(9, SuitType.Dot, 1)));
+        Assert.Equal(18, AudioPaths.TileVoiceIndex(new TileType(17, SuitType.Dot, 9)));
+        Assert.Equal(19, AudioPaths.TileVoiceIndex(new TileType(18, SuitType.Bamboo, 1)));
+        Assert.Equal(27, AudioPaths.TileVoiceIndex(new TileType(26, SuitType.Bamboo, 9)));
+        Assert.Equal(28, AudioPaths.TileVoiceIndex(new TileType(27, SuitType.Wind, 1)));
+        Assert.Equal(31, AudioPaths.TileVoiceIndex(new TileType(30, SuitType.Wind, 4)));
+        Assert.Equal(32, AudioPaths.TileVoiceIndex(new TileType(31, SuitType.Dragon, 1)));
+        Assert.Equal(34, AudioPaths.TileVoiceIndex(new TileType(33, SuitType.Dragon, 3)));
+        Assert.Equal("audio/bgm/openning.mp3", AudioPaths.Sfx(SfxKind.Opening));
     }
 
     [Fact]

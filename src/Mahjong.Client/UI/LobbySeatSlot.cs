@@ -10,9 +10,9 @@ namespace Mahjong.Client.UI;
 public partial class LobbySeatSlot : PanelContainer
 {
     private static readonly string[] SeatWinds = ["东", "南", "西", "北"];
-    private static readonly Color OccupiedStatusColor = new(0.45f, 0.88f, 0.64f, 1f);
-    private static readonly Color EmptyStatusColor = new(0.68f, 0.76f, 0.72f, 1f);
-    private static readonly Color EmptyModulate = new(0.65f, 0.70f, 0.68f, 0.65f);
+    private static readonly Color OccupiedStatusColor = new(0.106f, 0.478f, 0.345f, 1f);
+    private static readonly Color EmptyStatusColor = new(0.357f, 0.510f, 0.451f, 1f);
+    private static readonly Color EmptyModulate = new(0.75f, 0.80f, 0.78f, 0.58f);
 
     private readonly TileTextureCatalog _textures = new();
 

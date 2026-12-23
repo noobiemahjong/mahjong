@@ -18,10 +18,11 @@ public partial class LocalReplayPicker : Control
     private const string StartupScenePath = "res://Startup.tscn";
     private const string UserReplaysDir = "user://replays";
 
-    private static readonly Color CompatibleTextColor = new(0.95f, 0.96f, 0.93f, 1f);
-    private static readonly Color CompatibleMetaColor = new(0.68f, 0.84f, 0.76f, 1f);
-    private static readonly Color IncompatibleTextColor = new(0.58f, 0.62f, 0.60f, 0.85f);
-    private static readonly Color IncompatibleReasonColor = new(0.92f, 0.56f, 0.46f, 0.95f);
+    private static readonly Color CompatibleTextColor = new(0.094f, 0.220f, 0.173f, 1f);
+    private static readonly Color CompatibleMetaColor = new(0.298f, 0.478f, 0.412f, 1f);
+    private static readonly Color CompatibleActionColor = new(0.106f, 0.478f, 0.345f, 1f);
+    private static readonly Color IncompatibleTextColor = new(0.45f, 0.52f, 0.49f, 0.85f);
+    private static readonly Color IncompatibleReasonColor = new(0.788f, 0.239f, 0.184f, 1f);
 
     private VBoxContainer _rows = null!;
     private Label _emptyHint = null!;
@@ -193,7 +194,7 @@ public partial class LocalReplayPicker : Control
             MouseFilter = MouseFilterEnum.Ignore,
         };
         detailLabel.AddThemeFontSizeOverride("font_size", 15);
-        detailLabel.AddThemeColorOverride("font_color", item.IsCompatible ? new Color(0.95f, 0.82f, 0.46f, 1f) : IncompatibleReasonColor);
+        detailLabel.AddThemeColorOverride("font_color", item.IsCompatible ? CompatibleActionColor : IncompatibleReasonColor);
         right.AddChild(detailLabel);
 
         if (item.IsCompatible)
@@ -268,14 +269,14 @@ public partial class LocalReplayPicker : Control
     private void InitRowStyles()
     {
         _rowNormalStyle = MakeRowStyle(
-            new Color(0.086f, 0.165f, 0.141f, 0.90f),
-            new Color(0.24f, 0.42f, 0.36f, 0.85f));
+            Colors.White,
+            new Color(0.796f, 0.898f, 0.855f, 1f));
         _rowHoverStyle = MakeRowStyle(
-            new Color(0.125f, 0.235f, 0.200f, 0.96f),
-            new Color(0.84f, 0.69f, 0.38f, 0.95f));
+            new Color(0.941f, 0.988f, 0.976f, 1f),
+            new Color(0.400f, 0.890f, 0.933f, 1f));
         _rowDisabledStyle = MakeRowStyle(
-            new Color(0.09f, 0.12f, 0.11f, 0.65f),
-            new Color(0.22f, 0.26f, 0.25f, 0.55f));
+            new Color(0.945f, 0.960f, 0.953f, 0.85f),
+            new Color(0.830f, 0.875f, 0.855f, 0.8f));
     }
 
     private static StyleBoxFlat MakeRowStyle(Color bg, Color border) => new()

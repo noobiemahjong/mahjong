@@ -5,14 +5,11 @@ namespace Mahjong.Core.Content;
 /// <summary>背景音乐曲目。</summary>
 public enum BgmKind : byte
 {
-    /// <summary>开场。</summary>
-    Opening = 0,
-
     /// <summary>主界面。</summary>
-    MainMenu = 1,
+    MainMenu = 0,
 
     /// <summary>房间/牌桌。</summary>
-    Room = 2,
+    Room = 1,
 }
 
 /// <summary>界面与牌桌音效。</summary>
@@ -35,6 +32,9 @@ public enum SfxKind : byte
 
     /// <summary>选牌。</summary>
     SelectTile = 5,
+
+    /// <summary>开局。</summary>
+    Opening = 6,
 }
 
 /// <summary>技能语音。</summary>
@@ -63,7 +63,6 @@ public static class AudioPaths
     /// <exception cref="ArgumentOutOfRangeException">曲目未知。</exception>
     public static string Bgm(BgmKind kind) => kind switch
     {
-        BgmKind.Opening => "audio/bgm/openning.mp3",
         BgmKind.MainMenu => "audio/bgm/main_menu.mp3",
         BgmKind.Room => "audio/bgm/room.mp3",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "unknown bgm"),
@@ -79,11 +78,12 @@ public static class AudioPaths
         SfxKind.Discard => "audio/sfx/discard.mp3",
         SfxKind.GameDeal => "audio/sfx/game_deal.mp3",
         SfxKind.SelectTile => "audio/sfx/select_mahjong.mp3",
+        SfxKind.Opening => "audio/bgm/openning.mp3",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "unknown sfx"),
     };
 
     /// <summary>
-    /// 牌名语音序号：1–9 万、10–18 条、19–27 筒、28–31 东南西北、32–34 中发白。
+    /// 牌名语音序号：1–9 万、10–18 筒、19–27 条、28–31 东南西北、32–34 中发白。
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">花色未知或 rank 越界。</exception>
     public static int TileVoiceIndex(TileType type)
@@ -93,8 +93,8 @@ public static class AudioPaths
         return type.Suit switch
         {
             SuitType.Character => type.Rank,
-            SuitType.Bamboo => 9 + type.Rank,
-            SuitType.Dot => 18 + type.Rank,
+            SuitType.Dot => 9 + type.Rank,
+            SuitType.Bamboo => 18 + type.Rank,
             SuitType.Wind => 27 + type.Rank,
             _ => 31 + type.Rank,
         };

@@ -6,22 +6,19 @@ using Mahjong.Core.Content;
 namespace Mahjong.Client.UI;
 
 /// <summary>
-/// 第 8 局终局大结算弹窗（M2.5 T-6）：4 张竖版结果卡片按名次降序并排展示
-/// （正分 `ui_end_game_result_positive.png`、负分 `ui_end_game_result_negative.png`），
-/// 含名次、头像、昵称、`num.ttf` 总分与第 1 名 `ui_big_winner.png` 大赢家标。
+/// 第 8 局终局大结算弹窗：清翠瓷玉外框 + 翡翠顶栏 + 4 张瓷白名次卡片
+/// （第 1 名金色高亮与大赢家徽章），含名次、头像、昵称与 `num.ttf` 总分。
 /// 单机显示「再来一局」与「返回主界面」；联机仅显示「返回主界面」。
 /// </summary>
 public partial class GameResultDialog : Control
 {
-    private const string PositiveCardPath = "art/ui/ui_end_game_result_positive.png";
-    private const string NegativeCardPath = "art/ui/ui_end_game_result_negative.png";
     private const string AvatarBorderPath = "art/ui/ui_avatar_border.png";
-    private const string BigWinnerPath = "art/ui/ui_big_winner.png";
 
-    private static readonly Color ScorePositiveColor = new(1.000f, 0.875f, 0.285f, 1f);
-    private static readonly Color ScoreNegativeColor = new(0.760f, 0.870f, 0.980f, 1f);
-    private static readonly Color NameColor = new(1f, 0.975f, 0.920f, 1f);
-    private static readonly Color RankColor = new(0.985f, 0.900f, 0.620f, 1f);
+    private static readonly Color ScorePositiveColor = new(0.910f, 0.329f, 0.267f, 1f);
+    private static readonly Color ScoreNegativeColor = new(0.106f, 0.478f, 0.345f, 1f);
+    private static readonly Color NameColor = new(0.094f, 0.220f, 0.173f, 1f);
+    private static readonly Color RankColor = new(0.298f, 0.478f, 0.412f, 1f);
+    private static readonly Color FirstRankColor = new(0.702f, 0.506f, 0.063f, 1f);
 
     private readonly TileTextureCatalog _textures = new();
 
@@ -30,10 +27,7 @@ public partial class GameResultDialog : Control
     private Button _restartButton = null!;
     private Button _backButton = null!;
 
-    private Texture2D? _positiveTex;
-    private Texture2D? _negativeTex;
     private Texture2D? _avatarBorderTex;
-    private Texture2D? _bigWinnerTex;
 
     /// <summary>用户点击「再来一局」时触发（仅单机可见）。</summary>
     public event Action? RestartPressed;
@@ -49,10 +43,7 @@ public partial class GameResultDialog : Control
         _restartButton = GetNode<Button>("%RestartButton");
         _backButton = GetNode<Button>("%BackButton");
 
-        _positiveTex = _textures.Get(PositiveCardPath);
-        _negativeTex = _textures.Get(NegativeCardPath);
         _avatarBorderTex = _textures.Get(AvatarBorderPath);
-        _bigWinnerTex = _textures.Get(BigWinnerPath);
 
         _restartButton.Pressed += OnRestartClicked;
         _backButton.Pressed += OnBackClicked;
@@ -64,10 +55,7 @@ public partial class GameResultDialog : Control
     {
         ArgumentNullException.ThrowIfNull(data);
 
-        _summaryTitle.Text = data.IsPositive ? "牌局结束 · 满载而归" : "牌局结束 · 再接再厉";
-        _summaryTitle.AddThemeColorOverride(
-            "font_color",
-            data.IsPositive ? ScorePositiveColor : ScoreNegativeColor);
+        _summaryTitle.Text = data.IsPositive ? "终局结算 · 满载而归" : "终局结算 · 再接再厉";
 
         foreach (Node child in _rankCards.GetChildren())
         {
@@ -106,44 +94,80 @@ public partial class GameResultDialog : Control
     private Control BuildRankCard(GameSettlementRow row)
     {
         bool positive = row.TotalScore >= 0;
-        var card = new Control
+        bool isFirst = row.Rank == 1;
+        var card = new PanelContainer
         {
-            CustomMinimumSize = new Vector2(248, 348),
+            CustomMinimumSize = new Vector2(236, 308),
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
-
-        var bg = new TextureRect
+        var cardStyle = new StyleBoxFlat
         {
-            Texture = positive ? _positiveTex : _negativeTex,
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.Scale,
-            Position = Vector2.Zero,
-            Size = new Vector2(248, 348),
+            BgColor = isFirst ? new Color(1.000f, 0.992f, 0.961f, 1f) : Colors.White,
+            BorderColor = isFirst ? new Color(0.949f, 0.788f, 0.298f, 1f) : new Color(0.816f, 0.902f, 0.863f, 1f),
+            CornerRadiusTopLeft = 14,
+            CornerRadiusTopRight = 14,
+            CornerRadiusBottomLeft = 14,
+            CornerRadiusBottomRight = 14,
+            ContentMarginLeft = 16,
+            ContentMarginRight = 16,
+            ContentMarginTop = 18,
+            ContentMarginBottom = 18,
+            ShadowColor = new Color(0.03f, 0.16f, 0.12f, isFirst ? 0.16f : 0.08f),
+            ShadowSize = isFirst ? 10 : 4,
+            ShadowOffset = new Vector2(0, 3),
         };
-        card.AddChild(bg);
+        cardStyle.SetBorderWidthAll(isFirst ? 3 : 2);
+        card.AddThemeStyleboxOverride("panel", cardStyle);
 
         var content = new VBoxContainer
         {
-            Position = new Vector2(18, 22),
-            Size = new Vector2(212, 304),
             Alignment = BoxContainer.AlignmentMode.Center,
         };
         content.AddThemeConstantOverride("separation", 10);
         card.AddChild(content);
+
+        if (isFirst)
+        {
+            var crownBadge = new PanelContainer
+            {
+                SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+            };
+            var crownStyle = new StyleBoxFlat
+            {
+                BgColor = new Color(0.949f, 0.788f, 0.298f, 1f),
+                CornerRadiusTopLeft = 10,
+                CornerRadiusTopRight = 10,
+                CornerRadiusBottomLeft = 10,
+                CornerRadiusBottomRight = 10,
+                ContentMarginLeft = 12,
+                ContentMarginRight = 12,
+                ContentMarginTop = 2,
+                ContentMarginBottom = 2,
+            };
+            crownBadge.AddThemeStyleboxOverride("panel", crownStyle);
+            var crownLabel = new Label
+            {
+                Text = "👑 大赢家",
+                HorizontalAlignment = HorizontalAlignment.Center,
+            };
+            crownLabel.AddThemeFontSizeOverride("font_size", 15);
+            crownLabel.AddThemeColorOverride("font_color", new Color(0.290f, 0.192f, 0.016f, 1f));
+            crownBadge.AddChild(crownLabel);
+            content.AddChild(crownBadge);
+        }
 
         var rankLabel = new Label
         {
             Text = row.IsSelf ? $"第 {row.Rank} 名 · 你" : $"第 {row.Rank} 名",
             HorizontalAlignment = HorizontalAlignment.Center,
         };
-        rankLabel.AddThemeFontSizeOverride("font_size", 22);
-        rankLabel.AddThemeColorOverride("font_color", RankColor);
-        rankLabel.AddThemeColorOverride("font_outline_color", new Color(0.16f, 0.10f, 0.04f, 0.9f));
-        rankLabel.AddThemeConstantOverride("outline_size", 3);
+        rankLabel.AddThemeFontSizeOverride("font_size", 20);
+        rankLabel.AddThemeColorOverride("font_color", isFirst ? FirstRankColor : RankColor);
         content.AddChild(rankLabel);
 
         var avatarHost = new Control
         {
-            CustomMinimumSize = new Vector2(96, 96),
+            CustomMinimumSize = new Vector2(92, 92),
             SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
         };
         content.AddChild(avatarHost);
@@ -153,8 +177,8 @@ public partial class GameResultDialog : Control
             Texture = _textures.GetAvatar(row.AvatarId),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-            Position = new Vector2(7, 7),
-            Size = new Vector2(82, 82),
+            Position = new Vector2(6, 6),
+            Size = new Vector2(80, 80),
         };
         avatarHost.AddChild(avatar);
 
@@ -166,7 +190,7 @@ public partial class GameResultDialog : Control
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.Scale,
                 Position = Vector2.Zero,
-                Size = new Vector2(96, 96),
+                Size = new Vector2(92, 92),
             };
             avatarHost.AddChild(border);
         }
@@ -180,8 +204,6 @@ public partial class GameResultDialog : Control
         };
         nameLabel.AddThemeFontSizeOverride("font_size", 20);
         nameLabel.AddThemeColorOverride("font_color", NameColor);
-        nameLabel.AddThemeColorOverride("font_outline_color", new Color(0.12f, 0.10f, 0.08f, 0.85f));
-        nameLabel.AddThemeConstantOverride("outline_size", 3);
         content.AddChild(nameLabel);
 
         var scoreLabel = new Label
@@ -190,24 +212,9 @@ public partial class GameResultDialog : Control
             ThemeTypeVariation = "ScoreLabel",
             HorizontalAlignment = HorizontalAlignment.Center,
         };
-        scoreLabel.AddThemeFontSizeOverride("font_size", 44);
+        scoreLabel.AddThemeFontSizeOverride("font_size", 42);
         scoreLabel.AddThemeColorOverride("font_color", positive ? ScorePositiveColor : ScoreNegativeColor);
-        scoreLabel.AddThemeColorOverride("font_outline_color", new Color(0.14f, 0.09f, 0.03f, 0.9f));
-        scoreLabel.AddThemeConstantOverride("outline_size", 4);
         content.AddChild(scoreLabel);
-
-        if (row.Rank == 1 && _bigWinnerTex is not null)
-        {
-            var crown = new TextureRect
-            {
-                Texture = _bigWinnerTex,
-                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-                Position = new Vector2(188, -16),
-                Size = new Vector2(60, 122),
-            };
-            card.AddChild(crown);
-        }
 
         return card;
     }

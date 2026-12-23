@@ -7,15 +7,12 @@ using Mahjong.Core.Rules;
 namespace Mahjong.Client.UI;
 
 /// <summary>
-/// 单局结算弹窗（M2.5 T-6）：暖色羊皮纸卡片 + 顶部胜/负/流局横幅 + 4 行相对座位明细
+/// 单局结算弹窗：清翠瓷玉卡片 + 胜/负/流局主题顶栏 + 4 行相对座位明细
 /// （头像/庄标/昵称、行内行为胶囊标签、副露+摊牌手牌+间距+胡牌张、num.ttf 分差+胡标）
 /// + 底部翻马条 + 「继续」主按钮与联机倒计时。纯表现层，不引用 Session。
 /// </summary>
 public partial class RoundResultDialog : Control
 {
-    private const string BannerWinPath = "art/ui/ui_game_result_win.png";
-    private const string BannerLosePath = "art/ui/ui_game_result_lose.png";
-    private const string BannerDrawPath = "art/ui/ui_game_result_draw.png";
     private const string AvatarBorderPath = "art/ui/ui_avatar_border.png";
     private const string BankerMarkPath = "art/ui/ui_game_over_banker.png";
 
@@ -25,25 +22,27 @@ public partial class RoundResultDialog : Control
     private const float HorseTileWidth = 36f;
     private const float HorseTileHeight = 56f;
 
-    private static readonly Color CardBgColor = new(0.985f, 0.945f, 0.855f, 0.985f);
-    private static readonly Color CardBorderColor = new(0.765f, 0.575f, 0.275f, 1f);
-    private static readonly Color LeftColumnBg = new(0.915f, 0.840f, 0.610f, 0.72f);
-    private static readonly Color RowBgNormal = new(0.995f, 0.975f, 0.915f, 0.90f);
-    private static readonly Color RowBgWinner = new(1.000f, 0.945f, 0.820f, 0.98f);
-    private static readonly Color RowBorderColor = new(0.845f, 0.745f, 0.545f, 0.85f);
-    private static readonly Color RowWinnerBorder = new(0.885f, 0.610f, 0.220f, 0.95f);
-    private static readonly Color ScorePositiveColor = new(0.790f, 0.310f, 0.060f, 1f);
-    private static readonly Color ScoreNegativeColor = new(0.320f, 0.435f, 0.565f, 1f);
-    private static readonly Color ScoreZeroColor = new(0.455f, 0.395f, 0.320f, 1f);
-    private static readonly Color NameTextColor = new(0.270f, 0.185f, 0.105f, 1f);
-    private static readonly Color HorseHighlightBg = new(0.995f, 0.835f, 0.310f, 0.95f);
-    private static readonly Color HorseHighlightBorder = new(0.865f, 0.510f, 0.090f, 1f);
-    private static readonly Color HorseNormalBorder = new(0.750f, 0.680f, 0.560f, 0.65f);
+    private static readonly Color HeaderWinBg = new(0.910f, 0.329f, 0.267f, 1f);
+    private static readonly Color HeaderLoseBg = new(0.067f, 0.420f, 0.294f, 1f);
+    private static readonly Color HeaderDrawBg = new(0.353f, 0.431f, 0.400f, 1f);
+    private static readonly Color HeaderBorderGold = new(0.949f, 0.788f, 0.298f, 0.92f);
+    private static readonly Color LeftColumnBg = new(0.937f, 0.969f, 0.953f, 1f);
+    private static readonly Color RowBgNormal = Colors.White;
+    private static readonly Color RowBgWinner = new(1.000f, 0.992f, 0.961f, 1f);
+    private static readonly Color RowBorderColor = new(0.863f, 0.925f, 0.894f, 1f);
+    private static readonly Color RowWinnerBorder = new(0.949f, 0.788f, 0.298f, 1f);
+    private static readonly Color ScorePositiveColor = new(0.910f, 0.329f, 0.267f, 1f);
+    private static readonly Color ScoreNegativeColor = new(0.106f, 0.478f, 0.345f, 1f);
+    private static readonly Color ScoreZeroColor = new(0.357f, 0.510f, 0.451f, 1f);
+    private static readonly Color NameTextColor = new(0.094f, 0.220f, 0.173f, 1f);
+    private static readonly Color HorseHighlightBg = new(1.000f, 0.961f, 0.835f, 1f);
+    private static readonly Color HorseHighlightBorder = new(0.949f, 0.788f, 0.298f, 1f);
+    private static readonly Color HorseNormalBorder = new(0.800f, 0.880f, 0.845f, 0.9f);
 
     private readonly TileTextureCatalog _textures = new();
 
-    private PanelContainer _card = null!;
-    private TextureRect _banner = null!;
+    private PanelContainer _headerBar = null!;
+    private Label _bannerTitle = null!;
     private Label _roundBadge = null!;
     private VBoxContainer _playerRows = null!;
     private Control _horseSummary = null!;
@@ -62,8 +61,8 @@ public partial class RoundResultDialog : Control
     public override void _Ready()
     {
         UiFont.Apply(this);
-        _card = GetNode<PanelContainer>("%Card");
-        _banner = GetNode<TextureRect>("%Banner");
+        _headerBar = GetNode<PanelContainer>("%HeaderBar");
+        _bannerTitle = GetNode<Label>("%BannerTitle");
         _roundBadge = GetNode<Label>("%RoundBadge");
         _playerRows = GetNode<VBoxContainer>("%PlayerRows");
         _horseSummary = GetNode<Control>("%HorseSummary");
@@ -76,7 +75,6 @@ public partial class RoundResultDialog : Control
         _jokerMarkTex = _textures.GetMark("joker");
         _winningMarkTex = _textures.GetMark("winning");
 
-        _card.AddThemeStyleboxOverride("panel", MakeBox(CardBgColor, CardBorderColor, 3, 18, 16, 12));
         _continueButton.Pressed += OnContinueClicked;
         Visible = false;
     }
@@ -86,13 +84,26 @@ public partial class RoundResultDialog : Control
     {
         ArgumentNullException.ThrowIfNull(data);
 
-        string bannerPath = data.BannerKind switch
+        (string titleText, Color headerBg) = data.BannerKind switch
         {
-            RoundResultBannerKind.Win => BannerWinPath,
-            RoundResultBannerKind.Lose => BannerLosePath,
-            _ => BannerDrawPath,
+            RoundResultBannerKind.Win => ("自 摸 胡 牌", HeaderWinBg),
+            RoundResultBannerKind.Lose => ("他 家 胡 牌", HeaderLoseBg),
+            _ => ("本 局 流 局", HeaderDrawBg),
         };
-        _banner.Texture = _textures.Get(bannerPath);
+        _bannerTitle.Text = titleText;
+        var headerStyle = new StyleBoxFlat
+        {
+            BgColor = headerBg,
+            BorderColor = HeaderBorderGold,
+            BorderWidthBottom = 3,
+            CornerRadiusTopLeft = 16,
+            CornerRadiusTopRight = 16,
+            ContentMarginLeft = 20,
+            ContentMarginRight = 20,
+            ContentMarginTop = 10,
+            ContentMarginBottom = 10,
+        };
+        _headerBar.AddThemeStyleboxOverride("panel", headerStyle);
         _roundBadge.Text = $"第 {data.RoundNo} 局";
 
         ClearChildren(_playerRows);
@@ -286,14 +297,14 @@ public partial class RoundResultDialog : Control
     {
         (Color bg, Color border, Color text) = tag.Tone switch
         {
-            SettlementTagTone.Win => (new Color(0.84f, 0.25f, 0.16f, 1f), new Color(0.95f, 0.68f, 0.28f, 1f), new Color(1f, 0.96f, 0.85f, 1f)),
-            SettlementTagTone.Kong => (new Color(0.16f, 0.50f, 0.40f, 1f), new Color(0.45f, 0.80f, 0.66f, 1f), new Color(0.96f, 1f, 0.97f, 1f)),
-            SettlementTagTone.Penalty => (new Color(0.48f, 0.12f, 0.16f, 1f), new Color(0.85f, 0.36f, 0.38f, 1f), new Color(1f, 0.92f, 0.92f, 1f)),
-            _ => (new Color(0.82f, 0.56f, 0.13f, 1f), new Color(0.98f, 0.82f, 0.40f, 1f), new Color(1f, 0.98f, 0.90f, 1f)),
+            SettlementTagTone.Win => (new Color(1.000f, 0.910f, 0.898f, 1f), new Color(0.961f, 0.718f, 0.686f, 1f), new Color(0.788f, 0.239f, 0.184f, 1f)),
+            SettlementTagTone.Kong => (new Color(0.890f, 0.961f, 0.933f, 1f), new Color(0.639f, 0.863f, 0.776f, 1f), new Color(0.067f, 0.420f, 0.294f, 1f)),
+            SettlementTagTone.Penalty => (new Color(0.988f, 0.910f, 0.918f, 1f), new Color(0.894f, 0.569f, 0.592f, 1f), new Color(0.659f, 0.141f, 0.188f, 1f)),
+            _ => (new Color(1.000f, 0.957f, 0.824f, 1f), new Color(0.949f, 0.824f, 0.478f, 1f), new Color(0.604f, 0.420f, 0.000f, 1f)),
         };
 
         var chip = new PanelContainer();
-        chip.AddThemeStyleboxOverride("panel", MakeBox(bg, border, 1, 6, 8, 2));
+        chip.AddThemeStyleboxOverride("panel", MakeBox(bg, border, 1, 9, 9, 2));
 
         var label = new Label
         {
@@ -495,7 +506,7 @@ public partial class RoundResultDialog : Control
                 Position = Vector2.Zero,
                 Size = new Vector2(48, 48),
             };
-            badge.AddThemeStyleboxOverride("panel", MakeBox(new Color(0.845f, 0.235f, 0.125f, 1f), new Color(0.980f, 0.780f, 0.280f, 1f), 2, 10, 2, 2));
+            badge.AddThemeStyleboxOverride("panel", MakeBox(new Color(0.910f, 0.329f, 0.267f, 1f), new Color(0.949f, 0.788f, 0.298f, 1f), 2, 10, 2, 2));
             var huLabel = new Label
             {
                 Text = "胡",
@@ -503,9 +514,7 @@ public partial class RoundResultDialog : Control
                 VerticalAlignment = VerticalAlignment.Center,
             };
             huLabel.AddThemeFontSizeOverride("font_size", 28);
-            huLabel.AddThemeColorOverride("font_color", new Color(1f, 0.94f, 0.62f, 1f));
-            huLabel.AddThemeColorOverride("font_outline_color", new Color(0.45f, 0.08f, 0.04f, 1f));
-            huLabel.AddThemeConstantOverride("outline_size", 4);
+            huLabel.AddThemeColorOverride("font_color", Colors.White);
             badge.AddChild(huLabel);
             huSlot.AddChild(badge);
         }
@@ -532,7 +541,7 @@ public partial class RoundResultDialog : Control
                 "panel",
                 horse.IsWinning
                     ? MakeBox(HorseHighlightBg, HorseHighlightBorder, 2, 6, 3, 3)
-                    : MakeBox(new Color(1f, 1f, 1f, 0.35f), HorseNormalBorder, 1, 6, 3, 3));
+                    : MakeBox(new Color(0.945f, 0.969f, 0.957f, 0.9f), HorseNormalBorder, 1, 6, 3, 3));
             frame.AddChild(CreateTileNode(horse, HorseTileWidth, HorseTileHeight, isWinning: false));
             _horseTiles.AddChild(frame);
         }

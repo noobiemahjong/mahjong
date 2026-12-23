@@ -1,105 +1,14 @@
-[gd_scene load_steps=16 format=3 uid="uid://jmkk8r8lqcmo"]
+[gd_scene load_steps=9 format=3 uid="uid://jmkk8r8lqcmo"]
 
 [ext_resource type="Script" path="res://UI/NetworkLobby.cs" id="1_buv6d"]
 [ext_resource type="PackedScene" path="res://Network/RoomList.tscn" id="2_room_list"]
 [ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="3_theme"]
-[ext_resource type="Texture2D" path="res://content/art/ui/ui_lobby_bg.jpg" id="4_bg"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_game_room_bg.png" id="4_bg"]
 [ext_resource type="Script" path="res://UI/SafeAreaContainer.cs" id="5_safe"]
 [ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_exit.png" id="6_exit"]
 [ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_settings.png" id="7_settings"]
-[ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_create_room.png" id="8_create_room"]
 [ext_resource type="PackedScene" path="res://UI/LobbySeatSlot.tscn" id="9_seat_slot"]
 [ext_resource type="PackedScene" path="res://UI/ConnectingOverlay.tscn" id="10_connecting"]
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_Shell"]
-content_margin_left = 20.0
-content_margin_top = 16.0
-content_margin_right = 20.0
-content_margin_bottom = 16.0
-bg_color = Color(0.067, 0.133, 0.114, 0.88)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.788, 0.643, 0.361, 0.82)
-corner_radius_top_left = 16
-corner_radius_top_right = 16
-corner_radius_bottom_right = 16
-corner_radius_bottom_left = 16
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_IconBtn"]
-content_margin_left = 14.0
-content_margin_top = 6.0
-content_margin_right = 14.0
-content_margin_bottom = 6.0
-bg_color = Color(0.102, 0.184, 0.161, 0.92)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.788, 0.643, 0.361, 0.78)
-corner_radius_top_left = 22
-corner_radius_top_right = 22
-corner_radius_bottom_right = 22
-corner_radius_bottom_left = 22
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_IconBtnHover"]
-content_margin_left = 14.0
-content_margin_top = 6.0
-content_margin_right = 14.0
-content_margin_bottom = 6.0
-bg_color = Color(0.15, 0.27, 0.23, 0.96)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.95, 0.8, 0.46, 0.95)
-corner_radius_top_left = 22
-corner_radius_top_right = 22
-corner_radius_bottom_right = 22
-corner_radius_bottom_left = 22
-
-[sub_resource type="StyleBoxTexture" id="StyleBox_CreateRoomNormal"]
-texture = ExtResource("8_create_room")
-
-[sub_resource type="StyleBoxTexture" id="StyleBox_CreateRoomHover"]
-texture = ExtResource("8_create_room")
-modulate_color = Color(1.12, 1.12, 1.12, 1)
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_InfoCard"]
-content_margin_left = 16.0
-content_margin_top = 12.0
-content_margin_right = 16.0
-content_margin_bottom = 12.0
-bg_color = Color(0.055, 0.11, 0.094, 0.88)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.24, 0.42, 0.36, 0.82)
-corner_radius_top_left = 12
-corner_radius_top_right = 12
-corner_radius_bottom_right = 12
-corner_radius_bottom_left = 12
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_Modal"]
-content_margin_left = 26.0
-content_margin_top = 22.0
-content_margin_right = 26.0
-content_margin_bottom = 22.0
-bg_color = Color(0.086, 0.165, 0.141, 0.98)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.82, 0.67, 0.37, 0.95)
-corner_radius_top_left = 18
-corner_radius_top_right = 18
-corner_radius_bottom_right = 18
-corner_radius_bottom_left = 18
-shadow_color = Color(0, 0, 0, 0.55)
-shadow_size = 24
-shadow_offset = Vector2(0, 8)
 
 [node name="NetworkLobby" type="Control" unique_id=40029026]
 layout_mode = 3
@@ -133,194 +42,204 @@ script = ExtResource("5_safe")
 
 [node name="Shell" type="PanelContainer" parent="SafeArea"]
 layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBox_Shell")
 
 [node name="Root" type="VBoxContainer" parent="SafeArea/Shell"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 0
 
-[node name="Header" type="HBoxContainer" parent="SafeArea/Shell/Root"]
+[node name="HeaderBar" type="PanelContainer" parent="SafeArea/Shell/Root"]
+custom_minimum_size = Vector2(0, 66)
+layout_mode = 2
+theme_type_variation = &"EmeraldHeader"
+
+[node name="Header" type="HBoxContainer" parent="SafeArea/Shell/Root/HeaderBar"]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="BackButton" type="Button" parent="SafeArea/Shell/Root/Header"]
+[node name="BackButton" type="Button" parent="SafeArea/Shell/Root/HeaderBar/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(124, 46)
+custom_minimum_size = Vector2(116, 44)
 layout_mode = 2
+size_flags_vertical = 4
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_override_colors/font_color = Color(0.95, 0.96, 0.94, 1)
+theme_type_variation = &"FrostedButton"
 theme_override_font_sizes/font_size = 20
-theme_override_styles/normal = SubResource("StyleBox_IconBtn")
-theme_override_styles/hover = SubResource("StyleBox_IconBtnHover")
-theme_override_styles/pressed = SubResource("StyleBox_IconBtnHover")
-theme_override_styles/focus = SubResource("StyleBox_IconBtn")
 text = "返回"
 icon = ExtResource("6_exit")
 expand_icon = true
 
-[node name="Title" type="Label" parent="SafeArea/Shell/Root/Header" unique_id=859389293]
+[node name="Title" type="Label" parent="SafeArea/Shell/Root/HeaderBar/Header" unique_id=859389293]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"TitleLabel"
-theme_override_colors/font_color = Color(0.965, 0.902, 0.745, 1)
+theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 30
 text = "局域网大厅"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="HeaderRefreshButton" type="Button" parent="SafeArea/Shell/Root/Header"]
+[node name="HeaderRefreshButton" type="Button" parent="SafeArea/Shell/Root/HeaderBar/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 46)
+custom_minimum_size = Vector2(112, 44)
 layout_mode = 2
+size_flags_vertical = 4
 focus_mode = 0
 mouse_default_cursor_shape = 2
+theme_type_variation = &"GoldButton"
 theme_override_font_sizes/font_size = 20
 text = "刷新"
 
-[node name="SettingsButton" type="Button" parent="SafeArea/Shell/Root/Header"]
+[node name="SettingsButton" type="Button" parent="SafeArea/Shell/Root/HeaderBar/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(116, 46)
+custom_minimum_size = Vector2(112, 44)
 layout_mode = 2
+size_flags_vertical = 4
 tooltip_text = "设置"
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_override_colors/font_color = Color(0.95, 0.96, 0.94, 1)
+theme_type_variation = &"FrostedButton"
 theme_override_font_sizes/font_size = 20
-theme_override_styles/normal = SubResource("StyleBox_IconBtn")
-theme_override_styles/hover = SubResource("StyleBox_IconBtnHover")
-theme_override_styles/pressed = SubResource("StyleBox_IconBtnHover")
-theme_override_styles/focus = SubResource("StyleBox_IconBtn")
 text = "设置"
 icon = ExtResource("7_settings")
 expand_icon = true
 
-[node name="BrowsePane" type="VBoxContainer" parent="SafeArea/Shell/Root"]
+[node name="BodyMargin" type="MarginContainer" parent="SafeArea/Shell/Root"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 16
+
+[node name="Body" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BrowsePane" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 12
 
-[node name="RoomList" parent="SafeArea/Shell/Root/BrowsePane" instance=ExtResource("2_room_list")]
+[node name="RoomList" parent="SafeArea/Shell/Root/BodyMargin/Body/BrowsePane" instance=ExtResource("2_room_list")]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="BrowseFooter" type="HBoxContainer" parent="SafeArea/Shell/Root/BrowsePane"]
+[node name="BrowseFooter" type="HBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/BrowsePane"]
 layout_mode = 2
 alignment = 1
 
-[node name="CreateRoomButton" type="Button" parent="SafeArea/Shell/Root/BrowsePane/BrowseFooter"]
+[node name="CreateRoomButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/BrowsePane/BrowseFooter"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(236, 58)
+custom_minimum_size = Vector2(240, 56)
 layout_mode = 2
 tooltip_text = "创建房间"
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_override_styles/normal = SubResource("StyleBox_CreateRoomNormal")
-theme_override_styles/hover = SubResource("StyleBox_CreateRoomHover")
-theme_override_styles/pressed = SubResource("StyleBox_CreateRoomHover")
-theme_override_styles/focus = SubResource("StyleBox_CreateRoomHover")
-text = ""
+theme_type_variation = &"GoldButton"
+theme_override_font_sizes/font_size = 24
+text = "创建房间"
 
-[node name="LobbyPane" type="VBoxContainer" parent="SafeArea/Shell/Root"]
+[node name="LobbyPane" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 14
 
-[node name="InfoCard" type="PanelContainer" parent="SafeArea/Shell/Root/LobbyPane"]
+[node name="InfoCard" type="PanelContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane"]
 layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBox_InfoCard")
+theme_type_variation = &"SubCard"
 
-[node name="InfoRows" type="VBoxContainer" parent="SafeArea/Shell/Root/LobbyPane/InfoCard"]
+[node name="InfoRows" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane/InfoCard"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="StatusLine" type="Label" parent="SafeArea/Shell/Root/LobbyPane/InfoCard/InfoRows" unique_id=233466837]
+[node name="StatusLine" type="Label" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane/InfoCard/InfoRows" unique_id=233466837]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.91, 0.78, 1)
+theme_override_colors/font_color = Color(0.067, 0.420, 0.294, 1)
 theme_override_font_sizes/font_size = 19
 text = ""
 autowrap_mode = 2
 
-[node name="MetaRow" type="HBoxContainer" parent="SafeArea/Shell/Root/LobbyPane/InfoCard/InfoRows"]
+[node name="MetaRow" type="HBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane/InfoCard/InfoRows"]
 layout_mode = 2
 theme_override_constants/separation = 24
 
-[node name="SeatLine" type="Label" parent="SafeArea/Shell/Root/LobbyPane/InfoCard/InfoRows/MetaRow" unique_id=782652608]
+[node name="SeatLine" type="Label" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane/InfoCard/InfoRows/MetaRow" unique_id=782652608]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.7, 0.86, 0.78, 1)
+theme_override_colors/font_color = Color(0.094, 0.220, 0.173, 1)
 theme_override_font_sizes/font_size = 17
 text = "座位：—"
 
-[node name="LobbyLine" type="Label" parent="SafeArea/Shell/Root/LobbyPane/InfoCard/InfoRows/MetaRow" unique_id=1080985244]
+[node name="LobbyLine" type="Label" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane/InfoCard/InfoRows/MetaRow" unique_id=1080985244]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.78, 0.88, 0.84, 1)
+theme_override_colors/font_color = Color(0.298, 0.478, 0.412, 1)
 theme_override_font_sizes/font_size = 17
 text = "大厅：—"
 autowrap_mode = 2
 
-[node name="SeatsCenter" type="CenterContainer" parent="SafeArea/Shell/Root/LobbyPane"]
+[node name="SeatsCenter" type="CenterContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane"]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="SeatsRow" type="HBoxContainer" parent="SafeArea/Shell/Root/LobbyPane/SeatsCenter"]
+[node name="SeatsRow" type="HBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane/SeatsCenter"]
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="SeatSlot0" parent="SafeArea/Shell/Root/LobbyPane/SeatsCenter/SeatsRow" instance=ExtResource("9_seat_slot")]
+[node name="SeatSlot0" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane/SeatsCenter/SeatsRow" instance=ExtResource("9_seat_slot")]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="SeatSlot1" parent="SafeArea/Shell/Root/LobbyPane/SeatsCenter/SeatsRow" instance=ExtResource("9_seat_slot")]
+[node name="SeatSlot1" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane/SeatsCenter/SeatsRow" instance=ExtResource("9_seat_slot")]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="SeatSlot2" parent="SafeArea/Shell/Root/LobbyPane/SeatsCenter/SeatsRow" instance=ExtResource("9_seat_slot")]
+[node name="SeatSlot2" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane/SeatsCenter/SeatsRow" instance=ExtResource("9_seat_slot")]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="SeatSlot3" parent="SafeArea/Shell/Root/LobbyPane/SeatsCenter/SeatsRow" instance=ExtResource("9_seat_slot")]
+[node name="SeatSlot3" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane/SeatsCenter/SeatsRow" instance=ExtResource("9_seat_slot")]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="LobbyFooter" type="HBoxContainer" parent="SafeArea/Shell/Root/LobbyPane"]
+[node name="LobbyFooter" type="HBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane"]
 layout_mode = 2
 theme_override_constants/separation = 14
 
-[node name="SpectatorCountLabel" type="Label" parent="SafeArea/Shell/Root/LobbyPane/LobbyFooter"]
+[node name="SpectatorCountLabel" type="Label" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane/LobbyFooter"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.76, 0.86, 0.82, 1)
+theme_override_colors/font_color = Color(0.298, 0.478, 0.412, 1)
 theme_override_font_sizes/font_size = 18
 text = "观战人数：—"
 vertical_alignment = 1
 
-[node name="ReadyButton" type="Button" parent="SafeArea/Shell/Root/LobbyPane/LobbyFooter" unique_id=1074174228]
+[node name="ReadyButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane/LobbyFooter" unique_id=1074174228]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(160, 52)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_type_variation = &"YellowButton"
+theme_type_variation = &"EmeraldButton"
 theme_override_font_sizes/font_size = 22
 text = "准备"
 
-[node name="StartButton" type="Button" parent="SafeArea/Shell/Root/LobbyPane/LobbyFooter" unique_id=628518010]
+[node name="StartButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane/LobbyFooter" unique_id=628518010]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(180, 52)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_type_variation = &"GreenBigButton"
+theme_type_variation = &"GoldButton"
 theme_override_font_sizes/font_size = 22
 text = "开始对局"
 
@@ -342,7 +261,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.02, 0.05, 0.04, 0.72)
+color = Color(0.025, 0.11, 0.085, 0.62)
 
 [node name="Center" type="CenterContainer" parent="CreatePanel"]
 layout_mode = 1
@@ -353,42 +272,58 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Card" type="PanelContainer" parent="CreatePanel/Center"]
-custom_minimum_size = Vector2(520, 0)
+custom_minimum_size = Vector2(540, 0)
 layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBox_Modal")
 
-[node name="VBox" type="VBoxContainer" parent="CreatePanel/Center/Card"]
+[node name="ShellVBox" type="VBoxContainer" parent="CreatePanel/Center/Card"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 0
 
-[node name="CreateTitle" type="Label" parent="CreatePanel/Center/Card/VBox"]
+[node name="HeaderBar" type="PanelContainer" parent="CreatePanel/Center/Card/ShellVBox"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_type_variation = &"EmeraldHeader"
+
+[node name="CreateTitle" type="Label" parent="CreatePanel/Center/Card/ShellVBox/HeaderBar"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"TitleLabel"
-theme_override_colors/font_color = Color(0.965, 0.902, 0.745, 1)
+theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 26
 text = "创建局域网房间"
 horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="RoomName" type="LineEdit" parent="CreatePanel/Center/Card/VBox"]
+[node name="FormMargin" type="MarginContainer" parent="CreatePanel/Center/Card/ShellVBox"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="VBox" type="VBoxContainer" parent="CreatePanel/Center/Card/ShellVBox/FormMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="RoomName" type="LineEdit" parent="CreatePanel/Center/Card/ShellVBox/FormMargin/VBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 placeholder_text = "房间名"
 
-[node name="RoomCode" type="LineEdit" parent="CreatePanel/Center/Card/VBox"]
+[node name="RoomCode" type="LineEdit" parent="CreatePanel/Center/Card/ShellVBox/FormMargin/VBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 placeholder_text = "房间码（6 个可见 ASCII，可改）"
 
-[node name="PortsRow" type="HBoxContainer" parent="CreatePanel/Center/Card/VBox"]
+[node name="PortsRow" type="HBoxContainer" parent="CreatePanel/Center/Card/ShellVBox/FormMargin/VBox"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="GamePort" type="LineEdit" parent="CreatePanel/Center/Card/VBox/PortsRow"]
+[node name="GamePort" type="LineEdit" parent="CreatePanel/Center/Card/ShellVBox/FormMargin/VBox/PortsRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
@@ -396,7 +331,7 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 18
 placeholder_text = "游戏端口"
 
-[node name="DiscoveryPort" type="LineEdit" parent="CreatePanel/Center/Card/VBox/PortsRow"]
+[node name="DiscoveryPort" type="LineEdit" parent="CreatePanel/Center/Card/ShellVBox/FormMargin/VBox/PortsRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
@@ -404,37 +339,38 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 18
 placeholder_text = "发现端口"
 
-[node name="ErrorLine" type="Label" parent="CreatePanel/Center/Card/VBox"]
+[node name="ErrorLine" type="Label" parent="CreatePanel/Center/Card/ShellVBox/FormMargin/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.96, 0.62, 0.5, 1)
+theme_override_colors/font_color = Color(0.788, 0.239, 0.184, 1)
 theme_override_font_sizes/font_size = 16
 text = ""
 autowrap_mode = 2
 
-[node name="Buttons" type="HBoxContainer" parent="CreatePanel/Center/Card/VBox"]
+[node name="Buttons" type="HBoxContainer" parent="CreatePanel/Center/Card/ShellVBox/FormMargin/VBox"]
 layout_mode = 2
 theme_override_constants/separation = 14
 alignment = 1
 
-[node name="CreateButton" type="Button" parent="CreatePanel/Center/Card/VBox/Buttons"]
+[node name="CancelButton" type="Button" parent="CreatePanel/Center/Card/ShellVBox/FormMargin/VBox/Buttons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(160, 48)
+custom_minimum_size = Vector2(150, 48)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_type_variation = &"GreenBigButton"
-theme_override_font_sizes/font_size = 20
-text = "创建"
-
-[node name="CancelButton" type="Button" parent="CreatePanel/Center/Card/VBox/Buttons"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(160, 48)
-layout_mode = 2
-focus_mode = 0
-mouse_default_cursor_shape = 2
+theme_type_variation = &"PearlButton"
 theme_override_font_sizes/font_size = 20
 text = "取消"
+
+[node name="CreateButton" type="Button" parent="CreatePanel/Center/Card/ShellVBox/FormMargin/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(170, 48)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"GoldButton"
+theme_override_font_sizes/font_size = 20
+text = "创建"
 
 [node name="ConnectingOverlay" parent="." instance=ExtResource("10_connecting")]
 unique_name_in_owner = true

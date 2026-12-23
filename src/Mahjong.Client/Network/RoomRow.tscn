@@ -1,35 +1,7 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://Network/RoomRow.cs" id="1_room_row"]
 [ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
-[ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_join.png" id="3_join"]
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_RowBg"]
-content_margin_left = 14.0
-content_margin_top = 8.0
-content_margin_right = 14.0
-content_margin_bottom = 8.0
-bg_color = Color(0.086, 0.165, 0.141, 0.92)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.24, 0.42, 0.36, 0.85)
-corner_radius_top_left = 12
-corner_radius_top_right = 12
-corner_radius_bottom_right = 12
-corner_radius_bottom_left = 12
-
-[sub_resource type="StyleBoxTexture" id="StyleBox_JoinNormal"]
-texture = ExtResource("3_join")
-
-[sub_resource type="StyleBoxTexture" id="StyleBox_JoinHover"]
-texture = ExtResource("3_join")
-modulate_color = Color(1.12, 1.12, 1.12, 1)
-
-[sub_resource type="StyleBoxTexture" id="StyleBox_JoinDisabled"]
-texture = ExtResource("3_join")
-modulate_color = Color(0.5, 0.5, 0.5, 0.55)
 
 [node name="RoomRow" type="Control"]
 custom_minimum_size = Vector2(0, 62)
@@ -49,7 +21,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_styles/panel = SubResource("StyleBox_RowBg")
+theme_type_variation = &"WhiteRowCard"
 
 [node name="HBox" type="HBoxContainer" parent="Card"]
 layout_mode = 2
@@ -60,7 +32,7 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 2.0
-theme_override_colors/font_color = Color(0.97, 0.94, 0.84, 1)
+theme_override_colors/font_color = Color(0.094, 0.220, 0.173, 1)
 theme_override_font_sizes/font_size = 20
 text = ""
 vertical_alignment = 1
@@ -71,7 +43,7 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 1.1
-theme_override_colors/font_color = Color(0.82, 0.9, 0.86, 1)
+theme_override_colors/font_color = Color(0.298, 0.478, 0.412, 1)
 theme_override_font_sizes/font_size = 18
 text = ""
 vertical_alignment = 1
@@ -81,7 +53,7 @@ text_overrun_behavior = 3
 unique_name_in_owner = true
 custom_minimum_size = Vector2(56, 0)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.82, 0.46, 1)
+theme_override_colors/font_color = Color(0.702, 0.506, 0.063, 1)
 theme_override_font_sizes/font_size = 18
 text = ""
 horizontal_alignment = 1
@@ -91,7 +63,7 @@ vertical_alignment = 1
 unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 0)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.68, 0.78, 0.74, 1)
+theme_override_colors/font_color = Color(0.357, 0.510, 0.451, 1)
 theme_override_font_sizes/font_size = 16
 text = ""
 horizontal_alignment = 1
@@ -102,7 +74,7 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 1.2
-theme_override_colors/font_color = Color(0.58, 0.88, 0.72, 1)
+theme_override_colors/font_color = Color(0.106, 0.478, 0.345, 1)
 theme_override_font_sizes/font_size = 17
 text = ""
 vertical_alignment = 1
@@ -112,7 +84,7 @@ text_overrun_behavior = 3
 unique_name_in_owner = true
 custom_minimum_size = Vector2(32, 0)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.78, 0.42, 1)
+theme_override_colors/font_color = Color(0.702, 0.506, 0.063, 1)
 theme_override_font_sizes/font_size = 18
 text = ""
 horizontal_alignment = 1
@@ -120,18 +92,15 @@ vertical_alignment = 1
 
 [node name="Join" type="Button" parent="Card/HBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(148, 42)
+custom_minimum_size = Vector2(116, 42)
 layout_mode = 2
 size_flags_vertical = 4
 tooltip_text = "加入房间"
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_override_styles/normal = SubResource("StyleBox_JoinNormal")
-theme_override_styles/hover = SubResource("StyleBox_JoinHover")
-theme_override_styles/pressed = SubResource("StyleBox_JoinHover")
-theme_override_styles/disabled = SubResource("StyleBox_JoinDisabled")
-theme_override_styles/focus = SubResource("StyleBox_JoinHover")
-text = ""
+theme_type_variation = &"EmeraldButton"
+theme_override_font_sizes/font_size = 19
+text = "加入"
 
 [node name="Spectate" type="Button" parent="Card/HBox"]
 unique_name_in_owner = true
@@ -140,6 +109,6 @@ layout_mode = 2
 size_flags_vertical = 4
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_override_colors/font_color = Color(0.98, 0.99, 1, 1)
+theme_type_variation = &"PearlButton"
 theme_override_font_sizes/font_size = 18
 text = "观战"

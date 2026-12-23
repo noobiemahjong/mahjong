@@ -39,6 +39,7 @@ public sealed class TableAnimationQueue
     private const float MaskDwellSeconds = 0.250f;      // 0.000 → 0.250
     private const float MaskSweepSeconds = 0.383f;      // 0.250 → 0.633
     private const float PixelsPerUnit = 100f;
+    private const float DiscardVoiceDelaySeconds = 0.15f;
     private const string MaskTexturePath = "art/ui/ui_mask.png";
 
     private const string SkillMaskShaderCode = """
@@ -106,16 +107,39 @@ public sealed class TableAnimationQueue
         }
     }
 
-    /// <summary>播放摸牌音效。</summary>
-    public void PlayDrawSfx()
+    /// <summary>播放开局音效。</summary>
+    public void PlayOpeningSfx()
     {
         if (!Suppressed)
         {
-            AudioManager.Instance?.PlaySfx(SfxKind.CardDown);
+            AudioManager.Instance?.PlaySfx(SfxKind.Opening);
         }
     }
 
-    /// <summary>播放弃牌音效与牌名语音。</summary>
+    /// <summary>播放局末摊牌/揭示手牌音效，支持延迟以错开胡牌语音。</summary>
+    public void PlayRevealHandSfx(float delaySeconds = 0f)
+    {
+        if (Suppressed)
+        {
+            return;
+        }
+
+        if (delaySeconds <= 0f)
+        {
+            AudioManager.Instance?.PlaySfx(SfxKind.CardDown);
+            return;
+        }
+
+        ScheduleDelayedAction(delaySeconds, () =>
+        {
+            if (!Suppressed)
+            {
+                AudioManager.Instance?.PlaySfx(SfxKind.CardDown);
+            }
+        });
+    }
+
+    /// <summary>播放弃牌音效并在 0.15s 后播报牌名语音。</summary>
     public void PlayDiscardAudio(TileType type)
     {
         if (Suppressed || type.Id == TileType.UnknownId)
@@ -124,7 +148,30 @@ public sealed class TableAnimationQueue
         }
 
         AudioManager.Instance?.PlaySfx(SfxKind.Discard);
-        AudioManager.Instance?.PlayTileVoice(type);
+        ScheduleDelayedAction(DiscardVoiceDelaySeconds, () =>
+        {
+            if (!Suppressed)
+            {
+                AudioManager.Instance?.PlayTileVoice(type);
+            }
+        });
+    }
+
+    private void ScheduleDelayedAction(float delaySeconds, Action callback)
+    {
+        if (!GodotObject.IsInstanceValid(_skillLayer))
+        {
+            return;
+        }
+
+        Tween tween = _skillLayer.CreateTween();
+        _activeTweens.Add(tween);
+        tween.TweenInterval(delaySeconds);
+        tween.TweenCallback(Callable.From(() =>
+        {
+            _activeTweens.Remove(tween);
+            callback();
+        }));
     }
 
     /// <summary>在指定相对座位上方播放碰/杠/自摸三层技能特效，并联动对应技能语音。</summary>

@@ -1149,6 +1149,11 @@ public partial class LanGame : Control
             _host._lastAction = $"第 {roundNo} 局开始";
             if (_host._channel is not { IsCatchupPending: true })
             {
+                if (roundNo == 1)
+                {
+                    _host._table.PlayOpeningSfx();
+                }
+
                 byte viewer = _host._isSpectator ? (byte)0 : _host._selfSeat;
                 byte bankerRelativeSeat = (byte)((bankerSeat - viewer + SeatCount) % SeatCount);
                 _host._dealAnimating = true;
@@ -1177,11 +1182,6 @@ public partial class LanGame : Control
             {
                 _host._lastDrawnTileIds[seat] = tile.IsUnknown ? null : tile.Id;
                 _host._hasDrawnTile[seat] = true;
-            }
-
-            if (!_host._dealAnimating && _host._channel is not { IsCatchupPending: true })
-            {
-                _host._table.PlayDrawSfx();
             }
 
             _host._lastAction = !_host._isSpectator && seat == _host._selfSeat
@@ -1265,17 +1265,22 @@ public partial class LanGame : Control
 
         public void OnRoundEnded(RoundResult result)
         {
-            if (_host._channel is not { IsCatchupPending: true })
-            {
-                AudioManager.Instance?.PlaySfx(SfxKind.CardDown);
-                _host.RequestPresentationPause(RoundRevealPauseSeconds);
-            }
-
+            bool isCatchup = _host._channel is { IsCatchupPending: true };
             if (!result.IsDraw && result.WinnerSeat < SeatCount)
             {
                 byte viewer = _host._isSpectator ? (byte)0 : _host._selfSeat;
                 byte relativeSeat = (byte)((result.WinnerSeat - viewer + SeatCount) % SeatCount);
                 _host._table.PlaySkillFx(relativeSeat, SkillFxKind.Win);
+                if (!isCatchup)
+                {
+                    _host._table.PlayRevealHandSfx(0.75f);
+                    _host.RequestPresentationPause(RoundRevealPauseSeconds + 0.75);
+                }
+            }
+            else if (!isCatchup)
+            {
+                _host._table.PlayRevealHandSfx(0f);
+                _host.RequestPresentationPause(RoundRevealPauseSeconds);
             }
 
             _host._finishedRoundNo = _host._session?.State.RoundNo ?? _host._finishedRoundNo;

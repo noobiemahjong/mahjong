@@ -1,42 +1,10 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://Network/RoomList.cs" id="1_room_list"]
 [ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
-[ext_resource type="Texture2D" path="res://content/art/ui/ui_lobby_bg.jpg" id="3_bg"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_game_room_bg.png" id="3_bg"]
 [ext_resource type="Script" path="res://UI/SafeAreaContainer.cs" id="4_safe"]
 [ext_resource type="PackedScene" path="res://UI/ConnectingOverlay.tscn" id="5_connecting"]
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_Tray"]
-content_margin_left = 14.0
-content_margin_top = 12.0
-content_margin_right = 14.0
-content_margin_bottom = 12.0
-bg_color = Color(0.047, 0.098, 0.082, 0.84)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.204, 0.345, 0.298, 0.85)
-corner_radius_top_left = 12
-corner_radius_top_right = 12
-corner_radius_bottom_right = 12
-corner_radius_bottom_left = 12
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_Bar"]
-content_margin_left = 14.0
-content_margin_top = 10.0
-content_margin_right = 14.0
-content_margin_bottom = 10.0
-bg_color = Color(0.067, 0.133, 0.114, 0.9)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.788, 0.643, 0.361, 0.52)
-corner_radius_top_left = 12
-corner_radius_top_right = 12
-corner_radius_bottom_right = 12
-corner_radius_bottom_left = 12
 
 [node name="RoomList" type="Control"]
 layout_mode = 3
@@ -84,7 +52,7 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"TitleLabel"
-theme_override_colors/font_color = Color(0.965, 0.902, 0.745, 1)
+theme_override_colors/font_color = Color(0.067, 0.420, 0.294, 1)
 theme_override_font_sizes/font_size = 26
 text = "局域网房间"
 vertical_alignment = 1
@@ -95,13 +63,14 @@ custom_minimum_size = Vector2(124, 44)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
+theme_type_variation = &"GoldButton"
 theme_override_font_sizes/font_size = 20
 text = "刷新"
 
 [node name="ListTray" type="PanelContainer" parent="SafeArea/Layout"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_styles/panel = SubResource("StyleBox_Tray")
+theme_type_variation = &"SubCard"
 
 [node name="Scroll" type="ScrollContainer" parent="SafeArea/Layout/ListTray"]
 layout_mode = 2
@@ -118,7 +87,7 @@ theme_override_constants/separation = 8
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 6
-theme_override_colors/font_color = Color(0.68, 0.78, 0.74, 1)
+theme_override_colors/font_color = Color(0.357, 0.510, 0.451, 1)
 theme_override_font_sizes/font_size = 20
 text = "未发现房间，可手动输入 IP"
 horizontal_alignment = 1
@@ -133,7 +102,7 @@ theme_override_constants/separation = 8
 
 [node name="ManualBar" type="PanelContainer" parent="SafeArea/Layout"]
 layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBox_Bar")
+theme_type_variation = &"WhiteRowCard"
 
 [node name="HBox" type="HBoxContainer" parent="SafeArea/Layout/ManualBar"]
 layout_mode = 2
@@ -173,14 +142,14 @@ custom_minimum_size = Vector2(124, 44)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_type_variation = &"YellowButton"
+theme_type_variation = &"EmeraldButton"
 theme_override_font_sizes/font_size = 20
 text = "连接"
 
 [node name="ErrorLine" type="Label" parent="SafeArea/Layout"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.72, 0.52, 1)
+theme_override_colors/font_color = Color(0.788, 0.239, 0.184, 1)
 theme_override_font_sizes/font_size = 17
 text = ""
 autowrap_mode = 2

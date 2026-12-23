@@ -79,9 +79,9 @@ public sealed class InputRouter
 
 ## 5. 结算层
 
-- 局结算：`Title = "第 {刚结束局号} 局结束"`；`Body` 为 `流局`/`赢家 {name}`、`动作 {动作名}`、四家 `{NAME} {delta}  总分 {total}`；动作名按 `ScoreActionType` 位集映射；继续/重开/返回可见。
-- 整局结算：`Title = "牌局结束"`；`Body` 为四家 `{NAME} {score}` 与 `第1名 {NAME}` 到 `第4名 {NAME}` 名次行；继续隐藏，重开/返回可见；按钮经 `ClickRouter` 登记。
-- 新局开始时收起局结算层，不让新局号显示旧局分数。
+- 单局结算 `UI/RoundResultDialog.tscn`（`RoundResultDialog.cs`）：暖色羊皮纸卡片 + 顶部横幅（`ui_game_result_win/lose/draw.png`，观战有赢家取 `win`、流局取 `draw`）+ 固定相对座位序 4 行明细（头像与庄标、行内逐座行为标签含 `中马×N`、副露与摊牌手牌、赢家末张胡牌叠 `ui_winning_mark.png`、`num.ttf` 分差与胡标）；流局同样展示 4 家副露与手牌且隐藏行为标签与胡标；底部有马牌时展示紧凑翻马条（中马高亮），操作区仅放「继续」主按钮（`GreenBigButton`）与联机倒计时（`Lets-go-Digital.TTF`），联机提交 `CommandVerb.Pass` 后禁点等待，观战隐藏按钮仅留倒计时。
+- 终局大结算 `UI/GameResultDialog.tscn`（`GameResultDialog.cs`）：第 8 局翻马动画结束后直接弹出（不开 `RoundContinue`）；4 张竖版底板（`ui_end_game_result_positive/negative.png`）按最终名次降序并排展示头像、昵称、`num.ttf` 总分与第 1 名 `ui_big_winner.png` 大赢家标；底部「返回主界面」（`ui_btn_exit.png` → `res://Startup.tscn`），单机另显「再来一局」（`OrangeBigButton`），联机隐藏。
+- `LanGame.tscn` 保留独立 `DisconnectOverlay` 承载断线/失步提示与返回大厅；新局开始时 `RoundResultDialog` 自动收起。
 
 ## 6. 接缝与口径
 

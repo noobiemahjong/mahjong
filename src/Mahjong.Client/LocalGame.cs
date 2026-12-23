@@ -1,6 +1,5 @@
 using System;
 using System.Buffers.Binary;
-using System.Text;
 using Godot;
 using Mahjong.Client.Audio;
 using Mahjong.Client.Input;
@@ -48,12 +47,8 @@ public partial class LocalGame : Control
     private ReplayRecorder? _recorder;
     private InputRouter? _inputRouter;
     private Table _table = null!;
-    private Control _overlay = null!;
-    private Label _title = null!;
-    private Label _body = null!;
-    private Button _continueButton = null!;
-    private Button _restartButton = null!;
-    private Button _backButton = null!;
+    private RoundResultDialog _roundDialog = null!;
+    private GameResultDialog _gameDialog = null!;
     private TableViewState? _view;
 
     private TenpaiHintBuilder? _tenpaiBuilder;
@@ -92,12 +87,11 @@ public partial class LocalGame : Control
         _table.SettingsPressed += OnSettingsPressed;
         _table.MenuPressed += OnMenuPressed;
         _clickRouter.EmptyClicked += OnEmptyClicked;
-        _overlay = GetNode<Control>("ResultOverlay");
-        _title = GetNode<Label>("%Title");
-        _body = GetNode<Label>("%Body");
-        _continueButton = GetNode<Button>("%ContinueButton");
-        _restartButton = GetNode<Button>("%RestartButton");
-        _backButton = GetNode<Button>("%BackButton");
+        _roundDialog = GetNode<RoundResultDialog>("RoundResultDialog");
+        _gameDialog = GetNode<GameResultDialog>("GameResultDialog");
+        _roundDialog.ContinuePressed += OnContinuePressed;
+        _gameDialog.RestartPressed += OnRestartPressed;
+        _gameDialog.BackPressed += OnMenuPressed;
         HideOverlay();
 
         AudioManager.Instance?.PlayBgm(BgmKind.Room);
@@ -158,7 +152,6 @@ public partial class LocalGame : Control
             !_paused && !_gameOver);
         _clickRouter.BeginFrame();
         _table.Render(_view, _clickRouter, OnTileClicked, OnActionClicked, OnTileSwipedUp);
-        RegisterOverlayButtons();
         DrainPointers();
         AdvanceSession(delta);
 
@@ -303,21 +296,6 @@ public partial class LocalGame : Control
         }
     }
 
-    private void RegisterOverlayButtons()
-    {
-        if (!_overlay.Visible)
-        {
-            return;
-        }
-
-        _clickRouter.Register(_restartButton, OnRestartPressed);
-        _clickRouter.Register(_backButton, OnBackPressed);
-        if (!_gameOver)
-        {
-            _clickRouter.Register(_continueButton, OnContinuePressed);
-        }
-    }
-
     private void OnEmptyClicked()
     {
         if (_selectedTileId is not null)
@@ -400,7 +378,7 @@ public partial class LocalGame : Control
 
     private void OnContinuePressed()
     {
-        if (_gameOver || !_overlay.Visible)
+        if (_gameOver || !_roundDialog.Visible)
         {
             return;
         }
@@ -419,12 +397,6 @@ public partial class LocalGame : Control
     }
 
     private void OnRestartPressed() => StartSession();
-
-    private void OnBackPressed()
-    {
-        ReleaseRecorder();
-        GetTree().Quit();
-    }
 
     private void OnSettingsPressed() => SettingsDialog.Open(this);
 
@@ -519,33 +491,63 @@ public partial class LocalGame : Control
 
     private void ShowRoundResult(RoundResult result)
     {
-        if (_session is null)
+        if (_session is null || _content is null)
         {
             return;
         }
 
         _paused = true;
         _selectedTileId = null;
-        _title.Text = $"第 {_finishedRoundNo} 局结束";
 
-        var body = new StringBuilder();
-        body.Append(result.IsDraw ? "流局" : $"赢家 {SeatName(result.WinnerSeat)}");
-        body.Append('\n').Append("动作 ").Append(ActionName(result.ActionType));
+        ClientSettingsData profile = ClientSettings.Current;
+        ushort[] avatarIds = [profile.AvatarId, 2, 3, 4];
+        string[] playerNames = [profile.PlayerName, "电脑1", "电脑2", "电脑3"];
+        IReadOnlyList<TileView> horses = BuildHorseViews() ?? Array.Empty<TileView>();
+        IReadOnlyList<IReadOnlyList<TileView>> revealedBySeat = BuildRevealedViews();
         GameState state = _session.State;
+
+        var rows = new RoundSettlementRow[GameState.PlayerCount];
         for (int relativeSeat = 0; relativeSeat < GameState.PlayerCount; relativeSeat++)
         {
             byte seat = SeatOfRelative(relativeSeat);
-            body.Append('\n')
-                .Append(TableViewProjection.RelativeName(relativeSeat))
-                .Append(' ')
-                .Append(FormatSigned(result.ScoreDelta[seat]))
-                .Append("  总分 ")
-                .Append(FormatSigned(state.Players[seat].Score));
+            bool isWinner = !result.IsDraw && result.WinnerSeat == seat;
+            int horseHits = isWinner ? CountHorseHits(seat) : 0;
+            IReadOnlyList<SettlementActionTag> tags = result.IsDraw
+                ? Array.Empty<SettlementActionTag>()
+                : SettlementTagBuilder.Build(result.SeatActionTypes[seat], horseHits);
+            (IReadOnlyList<TileView> handTiles, TileView? winningTile) =
+                SettlementTagBuilder.SplitWinningTile(revealedBySeat[seat], isWinner);
+            IReadOnlyList<MeldGroupView> meldGroups = TableViewProjection.ProjectMeldGroups(state.Players[seat], _content);
+
+            rows[relativeSeat] = new RoundSettlementRow(
+                seat,
+                (byte)relativeSeat,
+                playerNames[seat],
+                avatarIds[seat],
+                seat == result.BankerSeat,
+                isWinner,
+                result.ScoreDelta[seat],
+                state.Players[seat].Score,
+                tags,
+                meldGroups,
+                handTiles,
+                winningTile);
         }
 
-        _body.Text = body.ToString();
-        _continueButton.Visible = true;
-        ShowOverlay();
+        RoundResultBannerKind banner = result.IsDraw
+            ? RoundResultBannerKind.Draw
+            : (result.WinnerSeat == HumanSeat ? RoundResultBannerKind.Win : RoundResultBannerKind.Lose);
+
+        _gameDialog.HideDialog();
+        _roundDialog.ShowResult(new RoundSettlementData(
+            _finishedRoundNo,
+            banner,
+            rows,
+            result.IsDraw ? Array.Empty<TileView>() : horses,
+            IsLan: false,
+            IsSpectator: false,
+            CountdownSeconds: -1));
+        _table.Modulate = new Color(0.45f, 0.45f, 0.5f);
     }
 
     private void ShowGameOver(IReadOnlyList<short> totalScores, IReadOnlyList<byte> ranking)
@@ -558,47 +560,50 @@ public partial class LocalGame : Control
         _gameOver = true;
         _paused = false;
         _selectedTileId = null;
-        _title.Text = "牌局结束";
 
-        var body = new StringBuilder();
-        for (int relativeSeat = 0; relativeSeat < GameState.PlayerCount; relativeSeat++)
+        ClientSettingsData profile = ClientSettings.Current;
+        ushort[] avatarIds = [profile.AvatarId, 2, 3, 4];
+        string[] playerNames = [profile.PlayerName, "电脑1", "电脑2", "电脑3"];
+        var rows = new GameSettlementRow[ranking.Count];
+        for (int index = 0; index < ranking.Count; index++)
         {
-            byte seat = SeatOfRelative(relativeSeat);
-            body.Append(TableViewProjection.RelativeName(relativeSeat))
-                .Append(' ')
-                .Append(FormatSigned(totalScores[seat]))
-                .Append('\n');
+            byte seat = ranking[index];
+            rows[index] = new GameSettlementRow(
+                index + 1,
+                seat,
+                playerNames[seat],
+                avatarIds[seat],
+                totalScores[seat],
+                seat == HumanSeat);
         }
 
-        for (int rank = 0; rank < ranking.Count; rank++)
-        {
-            body.Append("第")
-                .Append(rank + 1)
-                .Append("名 ")
-                .Append(SeatName(ranking[rank]))
-                .Append('\n');
-        }
-
-        _body.Text = body.ToString();
-        _continueButton.Visible = false;
-        ShowOverlay();
-    }
-
-    private void ShowOverlay()
-    {
-        _overlay.Visible = true;
-        _restartButton.Visible = true;
-        _backButton.Visible = true;
+        _roundDialog.HideDialog();
+        _gameDialog.ShowResult(new GameSettlementData(
+            IsPositive: totalScores[HumanSeat] >= 0,
+            rows,
+            ShowRestart: true));
         _table.Modulate = new Color(0.4f, 0.4f, 0.45f);
     }
 
     private void HideOverlay()
     {
-        _overlay.Visible = false;
-        _continueButton.Visible = false;
-        _restartButton.Visible = true;
-        _backButton.Visible = true;
+        _roundDialog.HideDialog();
+        _gameDialog.HideDialog();
         _table.Modulate = Colors.White;
+    }
+
+    private int CountHorseHits(byte winnerSeat)
+    {
+        int count = 0;
+        for (int index = 0; index < _roundHorses.Count; index++)
+        {
+            if (_roundHorses[index].HorseSeat == winnerSeat)
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     private IReadOnlyList<CommandVerb> BuildEnabledActions()
@@ -682,7 +687,14 @@ public partial class LocalGame : Control
         return false;
     }
 
-    private bool CanAct() => _session is not null && !_paused && !_gameOver && !_session.IsGameOver && !IsPresentationBusy;
+    private bool CanAct() =>
+        _session is not null
+        && !_paused
+        && !_gameOver
+        && !_session.IsGameOver
+        && !_roundDialog.Visible
+        && !_gameDialog.Visible
+        && !IsPresentationBusy;
 
     private byte SeatOfRelative(int relativeSeat) => (byte)((HumanSeat + relativeSeat) % GameState.PlayerCount);
 
@@ -781,33 +793,6 @@ public partial class LocalGame : Control
 
         long remaining = Math.Max(0, decision.DeadlineTick - _session.Tick);
         return (int)((remaining + SessionTickRate - 1) / SessionTickRate);
-    }
-
-    private static string FormatSigned(int value) => value >= 0 ? $"+{value}" : value.ToString();
-
-    private static string ActionName(ScoreActionType type)
-    {
-        if (type == ScoreActionType.None)
-        {
-            return "无";
-        }
-
-        var parts = new List<string>(8);
-        if ((type & ScoreActionType.SelfDrawn) != 0) parts.Add("自摸");
-        if ((type & ScoreActionType.SevenPairs) != 0) parts.Add("七对");
-        if ((type & ScoreActionType.ConcealedKong) != 0) parts.Add("暗杠");
-        if ((type & ScoreActionType.ExposedKong) != 0) parts.Add("明杠");
-        if ((type & ScoreActionType.KongSupplement) != 0) parts.Add("补杠");
-        if ((type & ScoreActionType.KongUpFlower) != 0) parts.Add("杠上开花");
-        if ((type & ScoreActionType.NoJoker) != 0) parts.Add("无鬼");
-        if ((type & ScoreActionType.DealerStreak) != 0) parts.Add("连庄");
-        if ((type & ScoreActionType.FollowingTheBanker) != 0) parts.Add("跟庄");
-        if ((type & ScoreActionType.HorseWinner) != 0) parts.Add("中马");
-        if ((type & ScoreActionType.RobbingTheKong) != 0) parts.Add("抢杠");
-        if ((type & ScoreActionType.RobbingTheKongPayForEveryone) != 0) parts.Add("抢杠包三家");
-        if ((type & ScoreActionType.KongUpFlowerPayForEveryone) != 0) parts.Add("杠上开花包三家");
-        if ((type & ScoreActionType.TwelveCardsConceded) != 0) parts.Add("12 张包三家");
-        return string.Join("、", parts);
     }
 
     /// <summary>单机表现接收器：接收同构会话回调，驱动状态行、马牌、摊牌与局间暂停结算层。</summary>

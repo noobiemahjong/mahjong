@@ -923,9 +923,10 @@ public sealed partial class GameSession
 
         short[] delta = CopyScores(_scores.RoundDelta);
         ScoreActionType actionType = _scores.RoundActionType;
+        ScoreActionType[] seatActionTypes = CopyActionTypes(_scores.SeatActionTypes);
         _scores.Release();
         WriteBackScores();
-        RoundResult result = new(roundNo, bankerSeat, winnerSeat, actionType, delta, CopyScores(_scores.TotalScores));
+        RoundResult result = new(roundNo, bankerSeat, winnerSeat, actionType, delta, CopyScores(_scores.TotalScores), seatActionTypes);
         _roundResults.Add(result);
 
         for (byte seat = 0; seat < GameState.PlayerCount; seat++)
@@ -1417,6 +1418,17 @@ public sealed partial class GameSession
         {
             _state.Players[seat].Score = totals[seat];
         }
+    }
+
+    private static ScoreActionType[] CopyActionTypes(IReadOnlyList<ScoreActionType> source)
+    {
+        ScoreActionType[] copy = new ScoreActionType[GameState.PlayerCount];
+        for (int seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            copy[seat] = source[seat];
+        }
+
+        return copy;
     }
 
     private static bool ContainsTileType(IReadOnlyList<Tile> hand, ushort typeId)

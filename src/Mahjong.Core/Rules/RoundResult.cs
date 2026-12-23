@@ -14,23 +14,26 @@ public sealed class RoundResult
 
     private readonly ReadOnlyCollection<short> _scoreDelta;
     private readonly ReadOnlyCollection<short> _totalScores;
+    private readonly ReadOnlyCollection<ScoreActionType> _seatActionTypes;
 
-    /// <summary>创建单局结果；两个分数序列会被复制，之后修改调用方集合不影响本对象。T-5 会话用本类型构造结算 payload。</summary>
+    /// <summary>创建单局结果；分数序列与逐座行为序列会被复制，之后修改调用方集合不影响本对象。T-5 会话用本类型构造结算 payload。</summary>
     /// <param name="roundNo">本局局号 1–8。</param>
     /// <param name="bankerSeat">本局坐庄的座位 0–3（轮换前的庄家）。</param>
     /// <param name="winnerSeat">赢家座位 0–3；流局为 <see cref="NoWinnerSeat"/>。</param>
     /// <param name="actionType">本局计分动作聚合；流局为 <see cref="ScoreActionType.None"/>。</param>
     /// <param name="scoreDelta">4 个座位的本局净变化，下标即座位号；流局全 0。</param>
     /// <param name="totalScores">4 个座位在本局结算后的累计总分，下标即座位号。</param>
+    /// <param name="seatActionTypes">4 个座位各自的本局行为标记，下标即座位号；为 null 时默认全 <see cref="ScoreActionType.None"/>。</param>
     /// <exception cref="ArgumentNullException"><paramref name="scoreDelta"/> 或 <paramref name="totalScores"/> 为 null。</exception>
-    /// <exception cref="ArgumentException">任一序列长度不是 4。</exception>
+    /// <exception cref="ArgumentException">任一非空序列长度不是 4。</exception>
     public RoundResult(
         byte roundNo,
         byte bankerSeat,
         byte winnerSeat,
         ScoreActionType actionType,
         IReadOnlyList<short> scoreDelta,
-        IReadOnlyList<short> totalScores)
+        IReadOnlyList<short> totalScores,
+        IReadOnlyList<ScoreActionType>? seatActionTypes = null)
     {
         ArgumentNullException.ThrowIfNull(scoreDelta);
         ArgumentNullException.ThrowIfNull(totalScores);
@@ -48,6 +51,13 @@ public sealed class RoundResult
                 nameof(totalScores));
         }
 
+        if (seatActionTypes is not null && seatActionTypes.Count != GameState.PlayerCount)
+        {
+            throw new ArgumentException(
+                $"Seat action types must contain {GameState.PlayerCount} seats.",
+                nameof(seatActionTypes));
+        }
+
         RoundNo = roundNo;
         BankerSeat = bankerSeat;
         WinnerSeat = winnerSeat;
@@ -55,14 +65,20 @@ public sealed class RoundResult
 
         short[] delta = new short[GameState.PlayerCount];
         short[] totals = new short[GameState.PlayerCount];
+        ScoreActionType[] perSeat = new ScoreActionType[GameState.PlayerCount];
         for (int seat = 0; seat < GameState.PlayerCount; seat++)
         {
             delta[seat] = scoreDelta[seat];
             totals[seat] = totalScores[seat];
+            if (seatActionTypes is not null)
+            {
+                perSeat[seat] = seatActionTypes[seat];
+            }
         }
 
         _scoreDelta = Array.AsReadOnly(delta);
         _totalScores = Array.AsReadOnly(totals);
+        _seatActionTypes = Array.AsReadOnly(perSeat);
     }
 
     /// <summary>本局局号 1–8。</summary>
@@ -88,4 +104,7 @@ public sealed class RoundResult
 
     /// <summary>4 个座位在本局结算后的累计总分，下标即座位号；是构造时的拷贝，不随后续对局变化。</summary>
     public IReadOnlyList<short> TotalScores => _totalScores;
+
+    /// <summary>4 个座位各自在本局归属的行为标记，下标即座位号；是构造时的拷贝，未传入时全 <see cref="ScoreActionType.None"/>。</summary>
+    public IReadOnlyList<ScoreActionType> SeatActionTypes => _seatActionTypes;
 }

@@ -46,8 +46,10 @@ public sealed class ScoreManager
 
     private readonly short[] _roundDelta = new short[SeatCount];
     private readonly short[] _totalScores = new short[SeatCount];
+    private readonly ScoreActionType[] _seatActionTypes = new ScoreActionType[SeatCount];
     private readonly ReadOnlyCollection<short> _roundDeltaView;
     private readonly ReadOnlyCollection<short> _totalScoresView;
+    private readonly ReadOnlyCollection<ScoreActionType> _seatActionTypesView;
 
     private ScoreActionType _roundActionType;
 
@@ -56,6 +58,7 @@ public sealed class ScoreManager
     {
         _roundDeltaView = Array.AsReadOnly(_roundDelta);
         _totalScoresView = Array.AsReadOnly(_totalScores);
+        _seatActionTypesView = Array.AsReadOnly(_seatActionTypes);
     }
 
     /// <summary>
@@ -75,6 +78,13 @@ public sealed class ScoreManager
     /// <see cref="Release"/> 与 <see cref="RollbackRound"/> 后为 <see cref="ScoreActionType.None"/>。
     /// </summary>
     public ScoreActionType RoundActionType => _roundActionType;
+
+    /// <summary>
+    /// 本局各座位各自归属的行为标记（下标即座位号 0–3）。返回长度恒为 4 的实时只读视图：
+    /// 赢家记自摸/抢杠胡/七对/杠上开花/无鬼/连庄/跟庄/中马，杠家记明杠/暗杠/补杠，
+    /// 承包者记包三家标记。<see cref="Release"/> 与 <see cref="RollbackRound"/> 后全归 <see cref="ScoreActionType.None"/>。
+    /// </summary>
+    public IReadOnlyList<ScoreActionType> SeatActionTypes => _seatActionTypesView;
 
     /// <summary>
     /// 记一笔金额与对应番种/杠位到本局暂存：<c>RoundDelta[seat] += delta</c>、<c>RoundActionType |= type</c>。
@@ -108,6 +118,7 @@ public sealed class ScoreManager
 
         _roundDelta[seat] = (short)(_roundDelta[seat] + delta);
         _roundActionType |= type;
+        _seatActionTypes[seat] |= type;
     }
 
     /// <summary>
@@ -167,21 +178,24 @@ public sealed class ScoreManager
                 : (short)(_roundDelta[seat] - per);
         }
 
-        _roundActionType |= ScoreActionType.SelfDrawn;
+        ScoreActionType winnerFlags = ScoreActionType.SelfDrawn;
         if (!hasJoker)
         {
-            _roundActionType |= ScoreActionType.NoJoker;
+            winnerFlags |= ScoreActionType.NoJoker;
         }
 
         if (sevenPairs)
         {
-            _roundActionType |= ScoreActionType.SevenPairs;
+            winnerFlags |= ScoreActionType.SevenPairs;
         }
 
         if (kongUpFlower)
         {
-            _roundActionType |= ScoreActionType.KongUpFlower;
+            winnerFlags |= ScoreActionType.KongUpFlower;
         }
+
+        _roundActionType |= winnerFlags;
+        _seatActionTypes[winnerSeat] |= winnerFlags;
     }
 
     /// <summary>
@@ -212,11 +226,14 @@ public sealed class ScoreManager
                 : (short)(_roundDelta[seat] - per);
         }
 
-        _roundActionType |= ScoreActionType.SelfDrawn | ScoreActionType.SevenPairs;
+        ScoreActionType winnerFlags = ScoreActionType.SelfDrawn | ScoreActionType.SevenPairs;
         if (!hasJoker)
         {
-            _roundActionType |= ScoreActionType.NoJoker;
+            winnerFlags |= ScoreActionType.NoJoker;
         }
+
+        _roundActionType |= winnerFlags;
+        _seatActionTypes[winnerSeat] |= winnerFlags;
     }
 
     /// <summary>
@@ -257,6 +274,7 @@ public sealed class ScoreManager
                 _roundDelta[seat] = (short)(_roundDelta[seat] + 3);
                 _roundDelta[sourceSeat] = (short)(_roundDelta[sourceSeat] - 3);
                 _roundActionType |= ScoreActionType.ExposedKong;
+                _seatActionTypes[seat] |= ScoreActionType.ExposedKong;
                 return;
 
             case MeldKind.KongConcealed:
@@ -269,6 +287,7 @@ public sealed class ScoreManager
                 }
 
                 _roundActionType |= ScoreActionType.ConcealedKong;
+                _seatActionTypes[seat] |= ScoreActionType.ConcealedKong;
                 return;
 
             case MeldKind.KongSupplement:
@@ -281,6 +300,7 @@ public sealed class ScoreManager
                 }
 
                 _roundActionType |= ScoreActionType.KongSupplement;
+                _seatActionTypes[seat] |= ScoreActionType.KongSupplement;
                 return;
 
             default:
@@ -335,6 +355,7 @@ public sealed class ScoreManager
         }
 
         _roundActionType |= ScoreActionType.DealerStreak;
+        _seatActionTypes[bankerSeat] |= ScoreActionType.DealerStreak;
     }
 
     /// <summary>
@@ -385,6 +406,7 @@ public sealed class ScoreManager
         _roundDelta[winnerSeat] = (short)(_roundDelta[winnerSeat] + amount);
         _roundDelta[bankerSeat] = (short)(_roundDelta[bankerSeat] - amount);
         _roundActionType |= ScoreActionType.FollowingTheBanker;
+        _seatActionTypes[winnerSeat] |= ScoreActionType.FollowingTheBanker;
     }
 
     /// <summary>
@@ -432,6 +454,7 @@ public sealed class ScoreManager
         }
 
         _roundActionType |= ScoreActionType.HorseWinner;
+        _seatActionTypes[winnerSeat] |= ScoreActionType.HorseWinner;
     }
 
     /// <summary>
@@ -488,13 +511,15 @@ public sealed class ScoreManager
         int share = per * 3;
         _roundDelta[winnerSeat] = (short)(_roundDelta[winnerSeat] + share);
         _roundDelta[robbedSeat] = (short)(_roundDelta[robbedSeat] - share);
-        _roundActionType |= ScoreActionType.RobbingTheKong;
+        ScoreActionType winnerFlags = ScoreActionType.RobbingTheKong;
         if (sevenPairs)
         {
-            _roundActionType |= ScoreActionType.SevenPairs;
+            winnerFlags |= ScoreActionType.SevenPairs;
         }
 
-        _roundActionType |= ScoreActionType.RobbingTheKongPayForEveryone;
+        _roundActionType |= winnerFlags | ScoreActionType.RobbingTheKongPayForEveryone;
+        _seatActionTypes[winnerSeat] |= winnerFlags;
+        _seatActionTypes[robbedSeat] |= ScoreActionType.RobbingTheKongPayForEveryone;
     }
 
     /// <summary>
@@ -553,18 +578,20 @@ public sealed class ScoreManager
         int share = per * 3;
         _roundDelta[winnerSeat] = (short)(_roundDelta[winnerSeat] + share);
         _roundDelta[payerSeat] = (short)(_roundDelta[payerSeat] - share);
-        _roundActionType |= ScoreActionType.SelfDrawn | ScoreActionType.KongUpFlower;
+        ScoreActionType winnerFlags = ScoreActionType.SelfDrawn | ScoreActionType.KongUpFlower;
         if (!hasJoker)
         {
-            _roundActionType |= ScoreActionType.NoJoker;
+            winnerFlags |= ScoreActionType.NoJoker;
         }
 
         if (sevenPairs)
         {
-            _roundActionType |= ScoreActionType.SevenPairs;
+            winnerFlags |= ScoreActionType.SevenPairs;
         }
 
-        _roundActionType |= ScoreActionType.KongUpFlowerPayForEveryone;
+        _roundActionType |= winnerFlags | ScoreActionType.KongUpFlowerPayForEveryone;
+        _seatActionTypes[winnerSeat] |= winnerFlags;
+        _seatActionTypes[payerSeat] |= ScoreActionType.KongUpFlowerPayForEveryone;
     }
 
     /// <summary>
@@ -621,17 +648,22 @@ public sealed class ScoreManager
         int share = per * 3;
         _roundDelta[winnerSeat] = (short)(_roundDelta[winnerSeat] + share);
         _roundDelta[payerSeat] = (short)(_roundDelta[payerSeat] - share);
-        _roundActionType |= ScoreActionType.SelfDrawn | ScoreActionType.TwelveCardsConceded;
+        ScoreActionType winnerFlags = ScoreActionType.SelfDrawn;
         if (!hasJoker)
         {
-            _roundActionType |= ScoreActionType.NoJoker;
+            winnerFlags |= ScoreActionType.NoJoker;
         }
+
+        _roundActionType |= winnerFlags | ScoreActionType.TwelveCardsConceded;
+        _seatActionTypes[winnerSeat] |= winnerFlags;
+        _seatActionTypes[payerSeat] |= ScoreActionType.TwelveCardsConceded;
     }
 
     /// <summary>撤回本局全部暂存：<see cref="RoundDelta"/> 归 0、<see cref="RoundActionType"/> 归 None；累计总分不变。幂等。</summary>
     public void RollbackRound()
     {
         Array.Clear(_roundDelta);
+        Array.Clear(_seatActionTypes);
         _roundActionType = ScoreActionType.None;
     }
 
@@ -648,6 +680,7 @@ public sealed class ScoreManager
             _roundDelta[seat] = 0;
         }
 
+        Array.Clear(_seatActionTypes);
         _roundActionType = ScoreActionType.None;
     }
 

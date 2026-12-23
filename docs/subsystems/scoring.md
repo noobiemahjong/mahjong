@@ -4,12 +4,12 @@
 
 ## 1. 计分账本
 
-- `ScoreManager` 把分数分成两层：本局暂存 `RoundDelta` 与累计总分 `TotalScores`，各是 4 个 `short`（下标座位 0–3）；`RoundActionType` 聚合本局已发生的番种与杠位。
+- `ScoreManager` 分「暂存 `RoundDelta` / 总分 `TotalScores`」（各 4 个 `short`）；`RoundActionType` 聚合本局番种与杠位，`SeatActionTypes` 为长度 4 只读视图，按归属记赢家/杠家/承包者标记。
 - 状态转移只有三种：计分动作写暂存；`Release()` 把暂存逐座并入总分后清零；`RollbackRound()` 撤回暂存、总分不变。流局口径是先 `RollbackRound` 再 `Release`，净变化为 0。
 - 单次计分动作先完成全部校验、再一次性写暂存，失败不改变任何状态；`Release` 与 `RollbackRound` 幂等。
 - `RoundDelta`/`TotalScores` 是长度恒为 4 的 `ReadOnlyCollection<short>` 实时视图：后续计分动作可见，但通过视图写入抛 `NotSupportedException`，不能改内部状态。
-- `RoundActionType` 只读，`Release`/`RollbackRound` 后回到 `ScoreActionType.None`。
-- 金额上界：单次动作单座最多 +24（七对与杠上开花互斥，各自只能再乘一次 ×2），单次杠单座最多 +6；每局净额是动作累加，8 局累计远小于 `short` 上界，账本用 `short` 且不做溢出保护。
+- `RoundActionType` 与 `SeatActionTypes` 只读，`Release`/`RollbackRound` 后归 `None`。
+- 金额上界：单次自摸单座最多 +24、单次杠 +6；账本用 `short` 且不做溢出保护。
 - 实例非线程安全；座位固定 4 个。
 
 ## 2. 番种与杠位位集
@@ -85,7 +85,7 @@
 
 - `RoundCommandKind : byte` 取 `Discard = 1`、`Win = 2`，数值是脚本与回放编码的一部分。
 - `RoundCommand(byte Seat, RoundCommandKind Kind, int Slot = 0)` 是 `readonly record struct`，只承载数据、不做合法性校验；`RoundCommand.Discard(seat, slot)` 与 `RoundCommand.Win(seat)` 是工厂。
-- `RoundResult` 是单局结果：`NoWinnerSeat = 255`、`RoundNo`、`BankerSeat`（本局坐庄、轮换前）、`WinnerSeat`、`IsDraw`、`ActionType`、`ScoreDelta`（`Release` 之前取样）、`TotalScores`（`Release` 之后）。两个分数序列在构造时复制为只读快照，不随后续对局变化；构造器是 public。
+- `RoundResult`：`NoWinnerSeat = 255`、`RoundNo`、`BankerSeat`（轮换前）、`WinnerSeat`、`IsDraw`、`ActionType`、`SeatActionTypes`（长度 4 只读，缺省全 `None`）、`ScoreDelta`（`Release` 前）、`TotalScores`（`Release` 后），构造时复制快照；构造器 public。
 
 ## 6. 庄家轮换与排名
 

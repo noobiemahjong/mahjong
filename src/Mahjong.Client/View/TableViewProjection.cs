@@ -454,7 +454,7 @@ internal static class TableViewProjection
         return melds;
     }
 
-    private static IReadOnlyList<MeldGroupView> ProjectMeldGroups(PlayerState player, ContentCatalog content)
+    internal static IReadOnlyList<MeldGroupView> ProjectMeldGroups(PlayerState player, ContentCatalog content)
     {
         if (player.Melds.Count == 0)
         {

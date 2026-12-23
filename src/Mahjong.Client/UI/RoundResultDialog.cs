@@ -1,0 +1,571 @@
+using Godot;
+using Mahjong.Client.Audio;
+using Mahjong.Client.View;
+using Mahjong.Core.Content;
+using Mahjong.Core.Rules;
+
+namespace Mahjong.Client.UI;
+
+/// <summary>
+/// 单局结算弹窗（M2.5 T-6）：暖色羊皮纸卡片 + 顶部胜/负/流局横幅 + 4 行相对座位明细
+/// （头像/庄标/昵称、行内行为胶囊标签、副露+摊牌手牌+间距+胡牌张、num.ttf 分差+胡标）
+/// + 底部翻马条 + 「继续」主按钮与联机倒计时。纯表现层，不引用 Session。
+/// </summary>
+public partial class RoundResultDialog : Control
+{
+    private const string BannerWinPath = "art/ui/ui_game_result_win.png";
+    private const string BannerLosePath = "art/ui/ui_game_result_lose.png";
+    private const string BannerDrawPath = "art/ui/ui_game_result_draw.png";
+    private const string AvatarBorderPath = "art/ui/ui_avatar_border.png";
+    private const string BankerMarkPath = "art/ui/ui_game_over_banker.png";
+
+    private const float BaseTileWidth = 38f;
+    private const float BaseTileHeight = 59f;
+    private const float MaxTilesRowWidth = 710f;
+    private const float HorseTileWidth = 36f;
+    private const float HorseTileHeight = 56f;
+
+    private static readonly Color CardBgColor = new(0.985f, 0.945f, 0.855f, 0.985f);
+    private static readonly Color CardBorderColor = new(0.765f, 0.575f, 0.275f, 1f);
+    private static readonly Color LeftColumnBg = new(0.915f, 0.840f, 0.610f, 0.72f);
+    private static readonly Color RowBgNormal = new(0.995f, 0.975f, 0.915f, 0.90f);
+    private static readonly Color RowBgWinner = new(1.000f, 0.945f, 0.820f, 0.98f);
+    private static readonly Color RowBorderColor = new(0.845f, 0.745f, 0.545f, 0.85f);
+    private static readonly Color RowWinnerBorder = new(0.885f, 0.610f, 0.220f, 0.95f);
+    private static readonly Color ScorePositiveColor = new(0.790f, 0.310f, 0.060f, 1f);
+    private static readonly Color ScoreNegativeColor = new(0.320f, 0.435f, 0.565f, 1f);
+    private static readonly Color ScoreZeroColor = new(0.455f, 0.395f, 0.320f, 1f);
+    private static readonly Color NameTextColor = new(0.270f, 0.185f, 0.105f, 1f);
+    private static readonly Color HorseHighlightBg = new(0.995f, 0.835f, 0.310f, 0.95f);
+    private static readonly Color HorseHighlightBorder = new(0.865f, 0.510f, 0.090f, 1f);
+    private static readonly Color HorseNormalBorder = new(0.750f, 0.680f, 0.560f, 0.65f);
+
+    private readonly TileTextureCatalog _textures = new();
+
+    private PanelContainer _card = null!;
+    private TextureRect _banner = null!;
+    private Label _roundBadge = null!;
+    private VBoxContainer _playerRows = null!;
+    private Control _horseSummary = null!;
+    private HBoxContainer _horseTiles = null!;
+    private Button _continueButton = null!;
+    private Label _countdownLabel = null!;
+
+    private Texture2D? _avatarBorderTex;
+    private Texture2D? _bankerMarkTex;
+    private Texture2D? _jokerMarkTex;
+    private Texture2D? _winningMarkTex;
+
+    /// <summary>用户点击「继续」按钮时触发。</summary>
+    public event Action? ContinuePressed;
+
+    public override void _Ready()
+    {
+        UiFont.Apply(this);
+        _card = GetNode<PanelContainer>("%Card");
+        _banner = GetNode<TextureRect>("%Banner");
+        _roundBadge = GetNode<Label>("%RoundBadge");
+        _playerRows = GetNode<VBoxContainer>("%PlayerRows");
+        _horseSummary = GetNode<Control>("%HorseSummary");
+        _horseTiles = GetNode<HBoxContainer>("%HorseTiles");
+        _continueButton = GetNode<Button>("%ContinueButton");
+        _countdownLabel = GetNode<Label>("%CountdownLabel");
+
+        _avatarBorderTex = _textures.Get(AvatarBorderPath);
+        _bankerMarkTex = _textures.Get(BankerMarkPath);
+        _jokerMarkTex = _textures.GetMark("joker");
+        _winningMarkTex = _textures.GetMark("winning");
+
+        _card.AddThemeStyleboxOverride("panel", MakeBox(CardBgColor, CardBorderColor, 3, 18, 16, 12));
+        _continueButton.Pressed += OnContinueClicked;
+        Visible = false;
+    }
+
+    /// <summary>展示单局结算快照。</summary>
+    public void ShowResult(RoundSettlementData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+
+        string bannerPath = data.BannerKind switch
+        {
+            RoundResultBannerKind.Win => BannerWinPath,
+            RoundResultBannerKind.Lose => BannerLosePath,
+            _ => BannerDrawPath,
+        };
+        _banner.Texture = _textures.Get(bannerPath);
+        _roundBadge.Text = $"第 {data.RoundNo} 局";
+
+        ClearChildren(_playerRows);
+        for (int index = 0; index < data.Rows.Count; index++)
+        {
+            _playerRows.AddChild(BuildPlayerRow(data.Rows[index]));
+        }
+
+        PopulateHorses(data.Horses);
+
+        if (data.IsSpectator)
+        {
+            _continueButton.Visible = false;
+        }
+        else
+        {
+            _continueButton.Visible = true;
+            _continueButton.Disabled = false;
+            _continueButton.Text = "继续";
+        }
+
+        UpdateCountdown(data.CountdownSeconds);
+        Visible = true;
+    }
+
+    /// <summary>联机提交「继续」后切为等待态。</summary>
+    public void SetWaitingForOthers()
+    {
+        _continueButton.Disabled = true;
+        _continueButton.Text = "已准备，等待其他玩家";
+    }
+
+    /// <summary>刷新底部倒计时显示；负数隐藏。</summary>
+    public void UpdateCountdown(int seconds)
+    {
+        if (seconds < 0)
+        {
+            _countdownLabel.Visible = false;
+            _countdownLabel.Text = string.Empty;
+            return;
+        }
+
+        _countdownLabel.Visible = true;
+        _countdownLabel.Text = $"{seconds}s";
+    }
+
+    /// <summary>隐藏单局结算弹窗。</summary>
+    public void HideDialog()
+    {
+        Visible = false;
+    }
+
+    private void OnContinueClicked()
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        ContinuePressed?.Invoke();
+    }
+
+    private Control BuildPlayerRow(RoundSettlementRow row)
+    {
+        var panel = new PanelContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0, 96),
+        };
+        panel.AddThemeStyleboxOverride(
+            "panel",
+            MakeBox(
+                row.IsWinner ? RowBgWinner : RowBgNormal,
+                row.IsWinner ? RowWinnerBorder : RowBorderColor,
+                row.IsWinner ? 2 : 1,
+                10,
+                8,
+                6));
+
+        var root = new HBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+        };
+        root.AddThemeConstantOverride("separation", 10);
+        panel.AddChild(root);
+
+        root.AddChild(BuildAvatarColumn(row));
+        root.AddChild(BuildCenterColumn(row));
+        root.AddChild(BuildScoreColumn(row));
+        return panel;
+    }
+
+    private Control BuildAvatarColumn(RoundSettlementRow row)
+    {
+        var frame = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(104, 82),
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+        };
+        frame.AddThemeStyleboxOverride("panel", MakeBox(LeftColumnBg, Colors.Transparent, 0, 8, 6, 4));
+
+        var stack = new VBoxContainer
+        {
+            Alignment = BoxContainer.AlignmentMode.Center,
+        };
+        stack.AddThemeConstantOverride("separation", 2);
+        frame.AddChild(stack);
+
+        var avatarHost = new Control
+        {
+            CustomMinimumSize = new Vector2(58, 58),
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+        };
+        stack.AddChild(avatarHost);
+
+        var avatar = new TextureRect
+        {
+            Texture = _textures.GetAvatar(row.AvatarId),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            Position = new Vector2(4, 4),
+            Size = new Vector2(50, 50),
+        };
+        avatarHost.AddChild(avatar);
+
+        if (_avatarBorderTex is not null)
+        {
+            var border = new TextureRect
+            {
+                Texture = _avatarBorderTex,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.Scale,
+                Position = Vector2.Zero,
+                Size = new Vector2(58, 58),
+            };
+            avatarHost.AddChild(border);
+        }
+
+        if (row.IsBanker && _bankerMarkTex is not null)
+        {
+            var banker = new TextureRect
+            {
+                Texture = _bankerMarkTex,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                Position = new Vector2(-6, 34),
+                Size = new Vector2(28, 28),
+            };
+            avatarHost.AddChild(banker);
+        }
+
+        var nameLabel = new Label
+        {
+            Text = row.Name,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            ClipText = true,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+            CustomMinimumSize = new Vector2(92, 0),
+        };
+        nameLabel.AddThemeFontSizeOverride("font_size", 14);
+        nameLabel.AddThemeColorOverride("font_color", NameTextColor);
+        stack.AddChild(nameLabel);
+
+        return frame;
+    }
+
+    private Control BuildCenterColumn(RoundSettlementRow row)
+    {
+        var column = new VBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            Alignment = BoxContainer.AlignmentMode.Center,
+        };
+        column.AddThemeConstantOverride("separation", 4);
+
+        if (row.ActionTags.Count > 0)
+        {
+            var tagsRow = new HBoxContainer();
+            tagsRow.AddThemeConstantOverride("separation", 6);
+            for (int index = 0; index < row.ActionTags.Count; index++)
+            {
+                tagsRow.AddChild(BuildActionTagChip(row.ActionTags[index]));
+            }
+
+            column.AddChild(tagsRow);
+        }
+
+        column.AddChild(BuildTilesRow(row));
+        return column;
+    }
+
+    private Control BuildActionTagChip(SettlementActionTag tag)
+    {
+        (Color bg, Color border, Color text) = tag.Tone switch
+        {
+            SettlementTagTone.Win => (new Color(0.84f, 0.25f, 0.16f, 1f), new Color(0.95f, 0.68f, 0.28f, 1f), new Color(1f, 0.96f, 0.85f, 1f)),
+            SettlementTagTone.Kong => (new Color(0.16f, 0.50f, 0.40f, 1f), new Color(0.45f, 0.80f, 0.66f, 1f), new Color(0.96f, 1f, 0.97f, 1f)),
+            SettlementTagTone.Penalty => (new Color(0.48f, 0.12f, 0.16f, 1f), new Color(0.85f, 0.36f, 0.38f, 1f), new Color(1f, 0.92f, 0.92f, 1f)),
+            _ => (new Color(0.82f, 0.56f, 0.13f, 1f), new Color(0.98f, 0.82f, 0.40f, 1f), new Color(1f, 0.98f, 0.90f, 1f)),
+        };
+
+        var chip = new PanelContainer();
+        chip.AddThemeStyleboxOverride("panel", MakeBox(bg, border, 1, 6, 8, 2));
+
+        var label = new Label
+        {
+            Text = tag.Text,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        label.AddThemeFontSizeOverride("font_size", 13);
+        label.AddThemeColorOverride("font_color", text);
+        chip.AddChild(label);
+        return chip;
+    }
+
+    private Control BuildTilesRow(RoundSettlementRow row)
+    {
+        var tilesRow = new HBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            Alignment = BoxContainer.AlignmentMode.Begin,
+        };
+        tilesRow.AddThemeConstantOverride("separation", 0);
+
+        int tileCount = row.HandTiles.Count + (row.WinningTile.HasValue ? 1 : 0);
+        int meldGroups = row.MeldGroups.Count;
+        for (int index = 0; index < meldGroups; index++)
+        {
+            tileCount += row.MeldGroups[index].Tiles.Count;
+        }
+
+        float extraGap = 0f;
+        if (meldGroups > 0)
+        {
+            extraGap += (meldGroups - 1) * 8f;
+            if (row.HandTiles.Count > 0 || row.WinningTile.HasValue)
+            {
+                extraGap += 12f;
+            }
+        }
+
+        if (row.WinningTile.HasValue)
+        {
+            extraGap += 18f;
+        }
+
+        float tileWidth = BaseTileWidth;
+        if (tileCount > 0)
+        {
+            float required = tileCount * BaseTileWidth + extraGap;
+            if (required > MaxTilesRowWidth)
+            {
+                tileWidth = Math.Max(28f, (MaxTilesRowWidth - extraGap) / tileCount);
+            }
+        }
+
+        float tileHeight = Mathf.Round(tileWidth * (BaseTileHeight / BaseTileWidth));
+
+        for (int groupIndex = 0; groupIndex < meldGroups; groupIndex++)
+        {
+            if (groupIndex > 0)
+            {
+                tilesRow.AddChild(CreateSpacer(8f));
+            }
+
+            IReadOnlyList<TileView> meldTiles = row.MeldGroups[groupIndex].Tiles;
+            for (int tileIndex = 0; tileIndex < meldTiles.Count; tileIndex++)
+            {
+                tilesRow.AddChild(CreateTileNode(meldTiles[tileIndex], tileWidth, tileHeight, isWinning: false));
+            }
+        }
+
+        if (meldGroups > 0 && (row.HandTiles.Count > 0 || row.WinningTile.HasValue))
+        {
+            tilesRow.AddChild(CreateSpacer(12f));
+        }
+
+        for (int index = 0; index < row.HandTiles.Count; index++)
+        {
+            tilesRow.AddChild(CreateTileNode(row.HandTiles[index], tileWidth, tileHeight, isWinning: false));
+        }
+
+        if (row.WinningTile is { } winningTile)
+        {
+            tilesRow.AddChild(CreateSpacer(18f));
+            tilesRow.AddChild(CreateTileNode(winningTile, tileWidth, tileHeight, isWinning: true));
+        }
+
+        return tilesRow;
+    }
+
+    private Control CreateTileNode(TileView tile, float width, float height, bool isWinning)
+    {
+        var holder = new Control
+        {
+            CustomMinimumSize = new Vector2(width, height),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+        };
+
+        TileSpritePose pose = tile.IsBack ? TileSpritePose.BackFlat : TileSpritePose.Flat;
+        Texture2D? texture = tile.Type.Id != TileType.UnknownId && tile.Type.Suit != 0
+            ? _textures.GetTile(0, pose, tile.Type)
+            : null;
+        if (texture is not null)
+        {
+            var rect = new TextureRect
+            {
+                Texture = texture,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.Scale,
+                Position = Vector2.Zero,
+                Size = new Vector2(width, height),
+            };
+            holder.AddChild(rect);
+        }
+        else
+        {
+            var fallback = new PanelContainer
+            {
+                Position = Vector2.Zero,
+                Size = new Vector2(width, height),
+            };
+            fallback.AddThemeStyleboxOverride("panel", MakeBox(new Color(0.95f, 0.94f, 0.90f, 1f), new Color(0.6f, 0.55f, 0.45f, 1f), 1, 4, 2, 2));
+            var text = new Label
+            {
+                Text = tile.IsBack ? "背" : tile.Label,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            text.AddThemeFontSizeOverride("font_size", 11);
+            text.AddThemeColorOverride("font_color", NameTextColor);
+            fallback.AddChild(text);
+            holder.AddChild(fallback);
+        }
+
+        if (!tile.IsBack && tile.IsJoker && _jokerMarkTex is not null)
+        {
+            float markSize = Mathf.Round(width * 0.46f);
+            var jokerMark = new TextureRect
+            {
+                Texture = _jokerMarkTex,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                Position = new Vector2(width - markSize - 1, 1),
+                Size = new Vector2(markSize, markSize),
+            };
+            holder.AddChild(jokerMark);
+        }
+
+        if (isWinning && _winningMarkTex is not null)
+        {
+            float markW = Mathf.Round(width * 0.58f);
+            float markH = Mathf.Round(markW * 0.88f);
+            var winMark = new TextureRect
+            {
+                Texture = _winningMarkTex,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                Position = new Vector2(width - markW + 2, -6),
+                Size = new Vector2(markW, markH),
+            };
+            holder.AddChild(winMark);
+        }
+
+        return holder;
+    }
+
+    private Control BuildScoreColumn(RoundSettlementRow row)
+    {
+        var box = new HBoxContainer
+        {
+            CustomMinimumSize = new Vector2(142, 0),
+            Alignment = BoxContainer.AlignmentMode.End,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+        };
+        box.AddThemeConstantOverride("separation", 10);
+
+        var scoreLabel = new Label
+        {
+            Text = row.ScoreDelta > 0 ? $"+{row.ScoreDelta}" : (row.ScoreDelta == 0 ? "+0" : row.ScoreDelta.ToString()),
+            ThemeTypeVariation = "ScoreLabel",
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            CustomMinimumSize = new Vector2(72, 0),
+        };
+        scoreLabel.AddThemeFontSizeOverride("font_size", 32);
+        scoreLabel.AddThemeColorOverride(
+            "font_color",
+            row.ScoreDelta > 0 ? ScorePositiveColor : (row.ScoreDelta < 0 ? ScoreNegativeColor : ScoreZeroColor));
+        box.AddChild(scoreLabel);
+
+        var huSlot = new Control
+        {
+            CustomMinimumSize = new Vector2(48, 48),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+        };
+        if (row.IsWinner)
+        {
+            var badge = new PanelContainer
+            {
+                Position = Vector2.Zero,
+                Size = new Vector2(48, 48),
+            };
+            badge.AddThemeStyleboxOverride("panel", MakeBox(new Color(0.845f, 0.235f, 0.125f, 1f), new Color(0.980f, 0.780f, 0.280f, 1f), 2, 10, 2, 2));
+            var huLabel = new Label
+            {
+                Text = "胡",
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            huLabel.AddThemeFontSizeOverride("font_size", 28);
+            huLabel.AddThemeColorOverride("font_color", new Color(1f, 0.94f, 0.62f, 1f));
+            huLabel.AddThemeColorOverride("font_outline_color", new Color(0.45f, 0.08f, 0.04f, 1f));
+            huLabel.AddThemeConstantOverride("outline_size", 4);
+            badge.AddChild(huLabel);
+            huSlot.AddChild(badge);
+        }
+
+        box.AddChild(huSlot);
+        return box;
+    }
+
+    private void PopulateHorses(IReadOnlyList<TileView> horses)
+    {
+        ClearChildren(_horseTiles);
+        if (horses.Count == 0)
+        {
+            _horseSummary.Visible = false;
+            return;
+        }
+
+        _horseSummary.Visible = true;
+        for (int index = 0; index < horses.Count; index++)
+        {
+            TileView horse = horses[index];
+            var frame = new PanelContainer();
+            frame.AddThemeStyleboxOverride(
+                "panel",
+                horse.IsWinning
+                    ? MakeBox(HorseHighlightBg, HorseHighlightBorder, 2, 6, 3, 3)
+                    : MakeBox(new Color(1f, 1f, 1f, 0.35f), HorseNormalBorder, 1, 6, 3, 3));
+            frame.AddChild(CreateTileNode(horse, HorseTileWidth, HorseTileHeight, isWinning: false));
+            _horseTiles.AddChild(frame);
+        }
+    }
+
+    private static Control CreateSpacer(float width) => new()
+    {
+        CustomMinimumSize = new Vector2(width, 1),
+    };
+
+    private static void ClearChildren(Node parent)
+    {
+        foreach (Node child in parent.GetChildren())
+        {
+            parent.RemoveChild(child);
+            child.QueueFree();
+        }
+    }
+
+    private static StyleBoxFlat MakeBox(Color bg, Color border, int borderWidth, int radius, int padX, int padY) => new()
+    {
+        BgColor = bg,
+        BorderColor = border,
+        BorderWidthLeft = borderWidth,
+        BorderWidthTop = borderWidth,
+        BorderWidthRight = borderWidth,
+        BorderWidthBottom = borderWidth,
+        CornerRadiusTopLeft = radius,
+        CornerRadiusTopRight = radius,
+        CornerRadiusBottomLeft = radius,
+        CornerRadiusBottomRight = radius,
+        ContentMarginLeft = padX,
+        ContentMarginRight = padX,
+        ContentMarginTop = padY,
+        ContentMarginBottom = padY,
+    };
+}

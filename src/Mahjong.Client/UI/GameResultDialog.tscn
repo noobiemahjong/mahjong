@@ -1,0 +1,91 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://UI/GameResultDialog.cs" id="2_script"]
+[ext_resource type="Script" path="res://UI/SafeAreaContainer.cs" id="3_safe"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_exit.png" id="4_exit_icon"]
+
+[node name="GameResultDialog" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+theme = ExtResource("1_theme")
+script = ExtResource("2_script")
+
+[node name="Dimmer" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0.02, 0.04, 0.03, 0.76)
+
+[node name="SafeArea" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("3_safe")
+BaseLeft = 24
+BaseTop = 18
+BaseRight = 24
+BaseBottom = 18
+
+[node name="Center" type="CenterContainer" parent="SafeArea"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Layout" type="VBoxContainer" parent="SafeArea/Center"]
+layout_mode = 2
+theme_override_constants/separation = 26
+alignment = 1
+
+[node name="SummaryTitle" type="Label" parent="SafeArea/Center/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TitleLabel"
+theme_override_colors/font_color = Color(1, 0.875, 0.285, 1)
+theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.02, 0.95)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 44
+text = "牌局结束"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RankCards" type="HBoxContainer" parent="SafeArea/Center/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 22
+alignment = 1
+
+[node name="Buttons" type="HBoxContainer" parent="SafeArea/Center/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 28
+alignment = 1
+
+[node name="RestartButton" type="Button" parent="SafeArea/Center/Layout/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(210, 68)
+layout_mode = 2
+theme_type_variation = &"OrangeBigButton"
+theme_override_font_sizes/font_size = 26
+text = "再来一局"
+
+[node name="BackButton" type="Button" parent="SafeArea/Center/Layout/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 68)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "返回主界面"
+icon = ExtResource("4_exit_icon")
+expand_icon = true

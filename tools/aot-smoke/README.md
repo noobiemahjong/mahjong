@@ -28,21 +28,21 @@ pwsh -File tools/aot-smoke/aot-smoke.ps1 -RepoRoot <repo-root> -GodotExe "<conso
 
 - `build/windows/Mahjong.exe`: exported exe, pck embedded
 - `build/windows/data_<assembly>_windows_x86_64/`: NativeAOT libraries and pdb
-- `build/windows/content/`: `rules.json`, `manifest.json`, `tables/`
+- `build/windows/content/`: `rules.json`, `manifest.json`, `tables/`, `art/`, `fonts/`, `audio/`
 - `build/aot-smoke.log`: full script log with every marker
 - `build/aot-smoke-export.log`: Godot export output
 - `build/aot-smoke-run.log`, `build/aot-smoke-autoplay.log`, `build/aot-smoke-gui.log`, `build/aot-smoke-replay.log`: engine logs
 
 ## Assertions
 
-1. Export exits 0, its log has no `ERROR:` line, exactly one `data_*_windows_x86_64` exists.
+1. `tools/sync-content.ps1` runs before export; export exits 0, its log has no `ERROR:` line, one `data_*_windows_x86_64` exists, and `build/windows/content/{art,fonts,audio}` each hold `manifest.json` plus asset files.
 2. The data directory has no `coreclr.dll`, `hostfxr.dll`, `GodotSharp.dll`.
 3. No non-content exported file contains `_mcp_game_helper` (pck embedded in the exe).
-4. `--smoke` x3: exit 0; stdout has `CONTENT OK <64 lowercase hex>` equal to the manifest `contentHash`, `TABLES OK ...` and `M0.1 SMOKE OK`; stderr empty or exactly the two-line noise below (case-sensitive whole text); prints `AOT STARTUP MS run=<n> value=<ms>` plus its median.
-5. `--autoplay` x3, 60 s each: exit 0; same stderr rule; exactly one `AUTOPLAY READY` line and exactly one whole line `GAME OK rounds=8`; no `LOCAL READY` (autoplay skips the UI); launch to `AUTOPLAY READY` < 3000 ms and launch to `GAME OK` < 5000 ms per run; prints `AOT AUTOPLAY READY MS` / `AOT AUTOPLAY TOTAL MS run=<n> value=<ms>` and both medians.
-6. GUI x3, wait 60 s: waits for `LOCAL READY`, records launch-to-marker, then kills the process (its exit code is not asserted); captured stdout has exactly one `LOCAL READY` line and no timeout; median < 3000 ms; prints `AOT GUI STARTUP MS run=<n> value=<ms>` plus its median.
+4. `--smoke` x3: exit 0; stdout has `CONTENT OK <64 lowercase hex>` equal to the manifest `contentHash`, `TABLES OK ...` and `M0.1 SMOKE OK`; stderr empty or only the two-line noise below; prints `AOT STARTUP MS` plus median.
+5. `--autoplay` x3, 60 s each: exit 0; same stderr rule; one `AUTOPLAY READY` and one `GAME OK rounds=8`; no `LOCAL READY`; startup < 3000 ms, total < 5000 ms, peak memory <= 512 MB; prints timing and peak memory markers.
+6. GUI (`--local`, closing `CR-M2T2C-13`) x3, wait 60 s: waits for one `LOCAL READY` line, then kills the process; same stderr rule, no `ERROR:` line, startup median < 3000 ms, peak memory <= 512 MB; prints `AOT GUI STARTUP MS` and `AOT GUI PEAK MEMORY MB`.
 7. `--replay <fixture>` x3: reads the fixture Trailer `frameCount`, waits for exactly one `REPLAY READY frames=<n>` line with `n` equal to that count and at least one `REPLAY SEEK MS from=<a> to=<b> value=<ms>` line per run, then kills the process (its exit code is not asserted); the seek median < 200 ms, launch to `REPLAY READY` < 3000 ms per run, the same stderr rule, and no `ERROR:` line in stdout; prints `AOT REPLAY READY MS` / `AOT REPLAY SEEK MS run=<n> value=<ms>` and both medians.
-8. LAN loopback entry (registered for M2 T-5; run on user-scheduled L3 batch): `--host --room ABCDEF --discovery-port 47777 --game-port 5001` paired with `--join 127.0.0.1 --game-port 5001` expects exactly one `LAN HOST READY port=5001` and `LAN JOINED seat=0` / `LAN JOINED seat=1` with whitelisted stderr only (Note: `CR-M2T2C-13` GUI step adapts to menu entry on M2.5/T-7).
+8. LAN loopback entry (registered for M2 T-5; run on user-scheduled L3 batch): `--host --room ABCDEF --discovery-port 47777 --game-port 5001` paired with `--join 127.0.0.1 --game-port 5001` expects one `LAN HOST READY port=5001` and `LAN JOINED seat=0` / `seat=1` with whitelisted stderr only.
 9. `AOT AUTOPLAY OK` is printed right after the autoplay step; the last line is `AOT SMOKE OK`; exit 0 means every assertion passed.
 
 ## Engine noise

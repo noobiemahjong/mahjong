@@ -110,6 +110,10 @@
       "limitBytes": 8192
     },
     {
+      "path": ".agents/notes/implemented/architecture/2026-11-30-android-gradle-export-and-content-unpack.md",
+      "limitBytes": 8192
+    },
+    {
       "path": ".agents/notes/implemented/architecture/2026-12-01-sgs-isomorphic-flow-refactor.md",
       "limitBytes": 8192
     },
@@ -162,7 +166,39 @@
       "limitBytes": 8192
     },
     {
+      "path": ".agents/notes/implemented/feature/2026-11-30-m25t1-client-assets-theme.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": ".agents/notes/implemented/feature/2026-11-30-m25t2-audio-settings-profile.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": ".agents/notes/implemented/feature/2026-11-30-m25t3-main-menu-lan-lobby.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": ".agents/notes/implemented/feature/2026-11-30-m25t4-table-four-directions-spectator-replay.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": ".agents/notes/implemented/feature/2026-12-01-m25t4b-tenpai-hint.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": ".agents/notes/implemented/feature/2026-12-19-multi-horse-and-round-continue.md",
+      "limitBytes": 8192
+    },
+    {
       "path": ".agents/notes/implemented/feature/2026-12-19-table-bot-policy.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": ".agents/notes/implemented/feature/2026-12-23-first-round-follow-discard-and-joker-horse.md",
+      "limitBytes": 8192
+    },
+    {
+      "path": ".agents/notes/implemented/feature/2026-12-23-thirteen-orphans.md",
       "limitBytes": 8192
     },
     {
@@ -368,6 +404,10 @@
     {
       "path": "docs/architecture.md",
       "limitBytes": 12288
+    },
+    {
+      "path": "docs/cookbook/android-aot-export.md",
+      "limitBytes": 10240
     },
     {
       "path": "docs/cookbook/aot-export.md",
@@ -598,6 +638,10 @@
       "limitBytes": 16384
     },
     {
+      "path": "docs/milestones/M2.5/T-4b-听牌提示.md",
+      "limitBytes": 16384
+    },
+    {
       "path": "docs/milestones/M2.5/T-5-对局动效层.md",
       "limitBytes": 16384
     },
@@ -692,6 +736,10 @@
     {
       "path": "docs/reference/README.md",
       "limitBytes": 4096
+    },
+    {
+      "path": "docs/reference/art-mapping.md",
+      "limitBytes": 65536
     },
     {
       "path": "docs/reference/game-event-engine.md",

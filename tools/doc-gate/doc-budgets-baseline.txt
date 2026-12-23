@@ -25,6 +25,7 @@
 .agents/notes/implemented/architecture/2026-11-12-session-network-host.md	8192
 .agents/notes/implemented/architecture/2026-11-15-m2t2c-client-mirror-and-input.md	8192
 .agents/notes/implemented/architecture/2026-11-16-lan-join-endpoint-gameport.md	8192
+.agents/notes/implemented/architecture/2026-11-30-android-gradle-export-and-content-unpack.md	8192
 .agents/notes/implemented/bug-fix/2026-12-19-round-end-showdown-reveal.md	8192
 .agents/notes/implemented/feature/2026-10-29-client-smoke-arg.md	8192
 .agents/notes/implemented/feature/2026-10-30-scoring-and-round-controller.md	8192
@@ -37,7 +38,15 @@
 .agents/notes/implemented/feature/2026-11-12-room-identity-endpoint-aggregation.md	8192
 .agents/notes/implemented/feature/2026-11-30-m2t3-reconnect-and-bot-takeover.md	8192
 .agents/notes/implemented/feature/2026-11-30-m2t4-spectator.md	8192
+.agents/notes/implemented/feature/2026-11-30-m25t1-client-assets-theme.md	8192
+.agents/notes/implemented/feature/2026-11-30-m25t2-audio-settings-profile.md	8192
+.agents/notes/implemented/feature/2026-11-30-m25t3-main-menu-lan-lobby.md	8192
+.agents/notes/implemented/feature/2026-11-30-m25t4-table-four-directions-spectator-replay.md	8192
+.agents/notes/implemented/feature/2026-12-01-m25t4b-tenpai-hint.md	8192
+.agents/notes/implemented/feature/2026-12-19-multi-horse-and-round-continue.md	8192
 .agents/notes/implemented/feature/2026-12-19-table-bot-policy.md	8192
+.agents/notes/implemented/feature/2026-12-23-first-round-follow-discard-and-joker-horse.md	8192
+.agents/notes/implemented/feature/2026-12-23-thirteen-orphans.md	8192
 .agents/notes/implemented/process/2026-10-28-design-baseline-and-change-procedure.md	8192
 .agents/notes/implemented/process/2026-10-28-governance-and-doc-tiers.md	8192
 .agents/notes/implemented/process/2026-10-29-aot-smoke-tool.md	8192
@@ -90,6 +99,7 @@ docs/AGENTS.md	6144
 docs/DESIGN.md	65536
 docs/TABLES.md	16384
 docs/architecture.md	12288
+docs/cookbook/android-aot-export.md	10240
 docs/cookbook/aot-export.md	10240
 docs/cookbook/build.md	8192
 docs/cookbook/lan.md	8192
@@ -147,6 +157,7 @@ docs/milestones/M2.5/T-1-素材与Theme底座.md	16384
 docs/milestones/M2.5/T-2-音频设置与档案.md	16384
 docs/milestones/M2.5/T-3-主界面与局域网大厅.md	16384
 docs/milestones/M2.5/T-4-牌桌四朝向与观战回放.md	16384
+docs/milestones/M2.5/T-4b-听牌提示.md	16384
 docs/milestones/M2.5/T-5-对局动效层.md	16384
 docs/milestones/M2.5/T-5b-Bot牌效与基线优化.md	14336
 docs/milestones/M2.5/T-6-局间确认与结算面板.md	16384
@@ -171,6 +182,7 @@ docs/milestones/TEMPLATE.md	4096
 docs/postmortem/000-template.md	4096
 docs/postmortem/README.md	4096
 docs/reference/README.md	4096
+docs/reference/art-mapping.md	65536
 docs/reference/game-event-engine.md	8192
 docs/reference/godot-aot.md	8192
 docs/reference/mutation-ledger.md	94208

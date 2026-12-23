@@ -44,4 +44,26 @@
 
 ## 实施记录
 
-未开工。
+日期：2026-12-23。
+
+实际改动：
+
+- 三分辨率截图验收（证据位于 `build/evidence/m2.5/`，不入库）：`Startup.tscn` 与 `LocalGame.tscn` 经 Godot MCP（4.7.2-stable）实机运行核验无错误（`LOCAL READY`）；另用 `SubViewport`（`1280×720` 基准、`canvas_items` + `expand`）在 `1280×720`（16:9）、`2400×1080`（20:9）与 `3200×2136`（3:2 平板）保存 6 组界面共 24 张 PNG（`01_startup`、`02_settings`、`03_replay_picker`、`03_network_lobby`、`04_table_local`、`05_round_result`、`05_game_result`、`06_replay_player`，回放夹具 `20261031.mjr` 707 帧），核验无黑边、裁切重叠、占位牌面、默认字体/按钮及缺图洋红。
+- 文档收口：新建 [docs/reference/art-mapping.md](../../reference/art-mapping.md) 并在 [docs/reference/README.md](../../reference/README.md) 登记；更新 [docs/subsystems/client.md](../../subsystems/client.md) 移除过时描述并补入成品模块与场景路径；在 [docs/reference/mutation-ledger.md](../../reference/mutation-ledger.md) 登记 `ML-285`…`ML-290`（已登记、未跑）；同步 `tools/doc-gate/doc-budgets.json` 与 `tools/doc-gate/doc-budgets-baseline.txt`（补登 `art-mapping.md` 及 11 篇已入库未登记 `.md`，不含本地未追踪 `CLAUDE.local.md`）。
+- AOT 冒烟与打包修复：更新 `tools/aot-smoke/aot-smoke.ps1`（导出前调用 `tools/sync-content.ps1`、校验 `build/windows/content/{art,fonts,audio}` 清单与文件数、`--autoplay` 与 GUI `--local` 采样峰值工作集内存 ≤ 512 MB、GUI 校验 stderr 白名单与零 `ERROR:` 行，收口 `CR-M2T2C-13`）及 `tools/aot-smoke/README.md`；同步修复 `tools/sync-content.ps1` 的 `robocopy /MIR` 缺少 `/XF *.import *.uid` 导致导出前误删 Godot `.import` 的问题。
+- Android Release NativeAOT APK（`build/android/Mahjong-aot.apk`）：用户已实机验证通过。
+
+实测 AOT 指标（`pwsh -NoProfile -File tools/aot-smoke/aot-smoke.ps1`）：
+
+- `--smoke` ×3：`CONTENT OK f0042522874b4bfbc57f6658a2c7aa1139020bee5640c07f25873a5dba204e07`；启动中位 **584 ms**（1372 / 583 / 584 ms）。
+- `--autoplay` ×3：`GAME OK rounds=8`；就绪中位 **784 ms**，8 局总耗时中位 **796 ms**，峰值内存最大 **270.7 MB**（≤ 512 MB）。
+- GUI `--local` ×3：`LOCAL READY`；启动中位 **886 ms**（861 / 886 / 943 ms，≤ 3000 ms），峰值内存最大 **318.9 MB**（≤ 512 MB）。
+- `--replay 20261031.mjr` ×3：`REPLAY READY frames=707`；就绪中位 **848 ms**，seek 中位 **2.460 ms**（< 200 ms）。
+- 产物断言：`build/windows/content/` 含 `art/`（280 文件 + manifest.json）、`fonts/`（4 + manifest.json）、`audio/`（83 + manifest.json）、`tables/`（6 `.bytes` + `rules.json` + `manifest.json`）；无 `coreclr.dll`/`hostfxr.dll`/`GodotSharp.dll`；扫描 5 个非内容文件（213,906,348 字节）零 `_mcp_game_helper`。
+
+验证与门禁：
+
+- `content/manifest.json` 零改动（`contentHash` 维持 `f0042522874b4bfbc57f6658a2c7aa1139020bee5640c07f25873a5dba204e07`）；范围守门 `src/` 生产代码零 `HttpClient`/`HttpListener` 命中。
+- `pwsh -NoProfile -File tools/aot-smoke/aot-smoke.ps1` → 退出码 `0`（`AOT SMOKE OK`）。
+- 最终 `dotnet build -warnaserror`、全量 `dotnet test` 与 `doc-gate -Fail` 在收口提交前执行，结果见 [M2.5 master](../M2.5-UI成品化.md#结果收口时补)。
+- 变异条目 `ML-285`…`ML-290` 已登记、未跑。

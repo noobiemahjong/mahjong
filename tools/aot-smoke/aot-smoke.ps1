@@ -84,6 +84,8 @@ $script:GuiStartupLimitMs = 3000
 $script:ReplayReadyLimitMs = 3000
 $script:ReplaySeekLimitMs = 200
 $script:ReplayTrailerSize = 81
+$script:PeakMemoryLimitMb = 512
+$script:SyncContentScript = Join-Path $script:RepoRoot 'tools\sync-content.ps1'
 $script:ExportTimeoutSeconds = 900
 $script:RunCount = 3
 $script:AsciiNeedle = '_mcp_game_helper'
@@ -198,7 +200,8 @@ function Invoke-AutoplayRun {
         [int]$TimeoutSeconds,
         [string]$StderrPattern,
         [int]$StartupLimitMs,
-        [int]$TotalLimitMs
+        [int]$TotalLimitMs,
+        [int]$PeakMemoryLimitMb
     )
 
     # --log-file keeps the engine log out of the user:// profile shared with an open editor.
@@ -212,11 +215,23 @@ function Invoke-AutoplayRun {
     $lines = New-Object 'System.Collections.Generic.List[string]'
     $readyMs = -1
     $totalMs = -1
+    $peakBytes = 0L
     $timedOut = $false
 
     try {
         $lineTask = $process.StandardOutput.ReadLineAsync()
         while ($true) {
+            try {
+                if (-not $process.HasExited) {
+                    $process.Refresh()
+                    if ($process.PeakWorkingSet64 -gt $peakBytes) {
+                        $peakBytes = $process.PeakWorkingSet64
+                    }
+                }
+            }
+            catch {
+            }
+
             $remaining = ($TimeoutSeconds * 1000) - [int]$stopwatch.ElapsedMilliseconds
             if ($remaining -le 0) {
                 $timedOut = $true
@@ -247,6 +262,17 @@ function Invoke-AutoplayRun {
         }
     }
     finally {
+        try {
+            if (-not $process.HasExited) {
+                $process.Refresh()
+                if ($process.PeakWorkingSet64 -gt $peakBytes) {
+                    $peakBytes = $process.PeakWorkingSet64
+                }
+            }
+        }
+        catch {
+        }
+
         if ($timedOut) {
             try {
                 $process.Kill($true)
@@ -257,6 +283,8 @@ function Invoke-AutoplayRun {
     }
 
     [void]$process.WaitForExit(5000)
+    $invariant = [System.Globalization.CultureInfo]::InvariantCulture
+    $peakMb = [Math]::Round(([double]$peakBytes / 1MB), 1)
     $stdoutText = ($lines -join "`n")
     $stderrText = ''
     try {
@@ -331,9 +359,14 @@ function Invoke-AutoplayRun {
         Stop-Smoke ('autoplay run ' + $Run + ' total ' + $totalMs + ' ms is not below ' + $TotalLimitMs + ' ms')
     }
 
+    if ($peakMb -gt $PeakMemoryLimitMb) {
+        Stop-Smoke ('autoplay run ' + $Run + ' peak memory ' + $peakMb.ToString('F1', $invariant) + ' MB exceeds ' + $PeakMemoryLimitMb + ' MB')
+    }
+
     Write-Log ('AOT AUTOPLAY READY MS run=' + $Run + ' value=' + $readyMs)
     Write-Log ('AOT AUTOPLAY TOTAL MS run=' + $Run + ' value=' + $totalMs)
-    return @{ ReadyMs = $readyMs; TotalMs = $totalMs }
+    Write-Log ('AOT AUTOPLAY PEAK MEMORY MB run=' + $Run + ' value=' + $peakMb.ToString('F1', $invariant))
+    return @{ ReadyMs = $readyMs; TotalMs = $totalMs; PeakMb = $peakMb }
 }
 
 function Invoke-GuiStartupRun {
@@ -342,7 +375,9 @@ function Invoke-GuiStartupRun {
         [string]$ExePath,
         [string]$WorkingDirectory,
         [string]$LogFilePath,
-        [int]$TimeoutSeconds
+        [int]$TimeoutSeconds,
+        [string]$StderrPattern,
+        [int]$PeakMemoryLimitMb
     )
 
     # Pass --local so GUI startup bypasses the main menu and enters LocalGame.tscn directly,
@@ -355,11 +390,23 @@ function Invoke-GuiStartupRun {
     $stderrTask = $process.StandardError.ReadToEndAsync()
     $lines = New-Object 'System.Collections.Generic.List[string]'
     $readyMs = -1
+    $peakBytes = 0L
     $timedOut = $false
 
     try {
         $lineTask = $process.StandardOutput.ReadLineAsync()
         while ($true) {
+            try {
+                if (-not $process.HasExited) {
+                    $process.Refresh()
+                    if ($process.PeakWorkingSet64 -gt $peakBytes) {
+                        $peakBytes = $process.PeakWorkingSet64
+                    }
+                }
+            }
+            catch {
+            }
+
             $remaining = ($TimeoutSeconds * 1000) - [int]$stopwatch.ElapsedMilliseconds
             if ($remaining -le 0) {
                 $timedOut = $true
@@ -387,6 +434,17 @@ function Invoke-GuiStartupRun {
         }
     }
     finally {
+        try {
+            if (-not $process.HasExited) {
+                $process.Refresh()
+                if ($process.PeakWorkingSet64 -gt $peakBytes) {
+                    $peakBytes = $process.PeakWorkingSet64
+                }
+            }
+        }
+        catch {
+        }
+
         if (-not $process.HasExited) {
             try {
                 $process.Kill($true)
@@ -397,6 +455,8 @@ function Invoke-GuiStartupRun {
     }
 
     [void]$process.WaitForExit(5000)
+    $invariant = [System.Globalization.CultureInfo]::InvariantCulture
+    $peakMb = [Math]::Round(([double]$peakBytes / 1MB), 1)
 
     # Collect stdout still buffered after the kill so the whole-text uniqueness check sees it.
     $tail = ''
@@ -444,6 +504,19 @@ function Invoke-GuiStartupRun {
         Stop-Smoke ('gui run ' + $Run + ' timed out after ' + $TimeoutSeconds + ' s waiting for LOCAL READY')
     }
 
+    if ($stderrText.Length -gt 0) {
+        if (-not ($stderrText -cmatch $StderrPattern)) {
+            Stop-Smoke ('gui run ' + $Run + ' wrote ' + $stderrText.Length + ' stderr byte(s) that are not exactly the documented two-line certificate-store error')
+        }
+
+        Write-Log ('engine-stderr: matched the documented two-line certificate-store error exactly (' + $stderrText.Length + ' byte(s))')
+    }
+
+    $guiErrorLines = @($lines | Where-Object { $_.Contains('ERROR:') })
+    if ($guiErrorLines.Count -gt 0) {
+        Stop-Smoke ('gui run ' + $Run + ' printed ' + $guiErrorLines.Count + ' ERROR: line(s); first: ' + $guiErrorLines[0])
+    }
+
     if ($readyMs -lt 0) {
         Stop-Smoke ('gui run ' + $Run + ' never printed LOCAL READY (exit=' + $exitCode + ')')
     }
@@ -453,8 +526,13 @@ function Invoke-GuiStartupRun {
         Stop-Smoke ('gui run ' + $Run + ' printed LOCAL READY ' + $localReadyCount + ' time(s), expected exactly 1')
     }
 
+    if ($peakMb -gt $PeakMemoryLimitMb) {
+        Stop-Smoke ('gui run ' + $Run + ' peak memory ' + $peakMb.ToString('F1', $invariant) + ' MB exceeds ' + $PeakMemoryLimitMb + ' MB')
+    }
+
     Write-Log ('AOT GUI STARTUP MS run=' + $Run + ' value=' + $readyMs)
-    return @{ ReadyMs = $readyMs }
+    Write-Log ('AOT GUI PEAK MEMORY MB run=' + $Run + ' value=' + $peakMb.ToString('F1', $invariant))
+    return @{ ReadyMs = $readyMs; PeakMb = $peakMb }
 }
 
 function Get-ReplayFixtureFrameCount {
@@ -804,7 +882,17 @@ New-Item -ItemType Directory -Path $script:WindowsDir -Force | Out-Null
 Write-Log ('clean target: ' + $script:WindowsDir)
 
 # ---------------------------------------------------------------- step 2
-Write-Log 'step 2: godot release export'
+Write-Log 'step 2: sync content into src/Mahjong.Client/content and godot release export'
+if (-not (Test-Path -LiteralPath $script:SyncContentScript -PathType Leaf)) {
+    Stop-Smoke ('sync-content script not found: ' + $script:SyncContentScript)
+}
+
+$syncOutput = & pwsh -NoProfile -File $script:SyncContentScript -RepoRoot $script:RepoRoot 2>&1
+if ($LASTEXITCODE -ne 0) {
+    Stop-Smoke ('sync-content.ps1 exited with code ' + $LASTEXITCODE + ': ' + ($syncOutput -join ' '))
+}
+
+Write-Log ('sync-content OK: ' + ($syncOutput -join ' '))
 $exportPsi = New-GodotProcessStartInfo -FileName $GodotExe -WorkingDirectory $script:RepoRoot -Arguments @(
     '--headless',
     '--path', $script:ClientDir,
@@ -890,6 +978,25 @@ if (-not (Test-Path -LiteralPath (Join-Path $targetContent 'rules.json') -PathTy
 }
 
 Write-Log ('content copied: rules.json + manifest.json + ' + $targetTableCount + ' table file(s)')
+
+foreach ($assetDirName in @('art', 'fonts', 'audio')) {
+    $assetDir = Join-Path $targetContent $assetDirName
+    if (-not (Test-Path -LiteralPath $assetDir -PathType Container)) {
+        Stop-Smoke ('content asset directory missing in export: ' + $assetDir)
+    }
+
+    $assetManifest = Join-Path $assetDir 'manifest.json'
+    if (-not (Test-Path -LiteralPath $assetManifest -PathType Leaf)) {
+        Stop-Smoke ('content asset manifest missing in export: ' + $assetManifest)
+    }
+
+    $assetFileCount = @(Get-ChildItem -LiteralPath $assetDir -Recurse -File | Where-Object { $_.Name -ne 'manifest.json' }).Count
+    if ($assetFileCount -eq 0) {
+        Stop-Smoke ('content asset directory has no files in export: ' + $assetDir)
+    }
+
+    Write-Log ('content asset OK: ' + $assetDirName + '/ (' + $assetFileCount + ' file(s) + manifest.json)')
+}
 
 # ---------------------------------------------------------------- step 4
 Write-Log 'step 4: assert NativeAOT image and no MCP game helper'
@@ -1061,33 +1168,44 @@ Write-Log ('AOT STARTUP MEDIAN MS value=' + $median)
 Write-Log ('step 7: run --autoplay ' + $script:RunCount + ' time(s), timeout ' + $TimeoutSeconds + ' s per run')
 $autoplayReadyTimings = New-Object 'System.Collections.Generic.List[int]'
 $autoplayTotalTimings = New-Object 'System.Collections.Generic.List[int]'
+$autoplayPeakMemory = New-Object 'System.Collections.Generic.List[double]'
 
 for ($run = 1; $run -le $script:RunCount; $run++) {
-    $result = Invoke-AutoplayRun -Run $run -ExePath $script:ExePath -WorkingDirectory $script:WindowsDir -LogFilePath $script:AutoplayLogPath -TimeoutSeconds $TimeoutSeconds -StderrPattern $script:EngineStderrPattern -StartupLimitMs $script:AutoplayStartupLimitMs -TotalLimitMs $script:AutoplayTotalLimitMs
+    $result = Invoke-AutoplayRun -Run $run -ExePath $script:ExePath -WorkingDirectory $script:WindowsDir -LogFilePath $script:AutoplayLogPath -TimeoutSeconds $TimeoutSeconds -StderrPattern $script:EngineStderrPattern -StartupLimitMs $script:AutoplayStartupLimitMs -TotalLimitMs $script:AutoplayTotalLimitMs -PeakMemoryLimitMb $script:PeakMemoryLimitMb
     $autoplayReadyTimings.Add([int]$result.ReadyMs)
     $autoplayTotalTimings.Add([int]$result.TotalMs)
+    $autoplayPeakMemory.Add([double]$result.PeakMb)
 }
 
+$invariantStep = [System.Globalization.CultureInfo]::InvariantCulture
 $sortedAutoplayReady = @($autoplayReadyTimings | Sort-Object)
 $autoplayReadyMedian = $sortedAutoplayReady[[int][Math]::Floor($sortedAutoplayReady.Count / 2)]
 $sortedAutoplayTotal = @($autoplayTotalTimings | Sort-Object)
 $autoplayTotalMedian = $sortedAutoplayTotal[[int][Math]::Floor($sortedAutoplayTotal.Count / 2)]
+$sortedAutoplayPeak = @($autoplayPeakMemory | Sort-Object)
+$autoplayPeakMax = [double]$sortedAutoplayPeak[$sortedAutoplayPeak.Count - 1]
 Write-Log ('AOT AUTOPLAY STARTUP MEDIAN MS value=' + $autoplayReadyMedian)
 Write-Log ('AOT AUTOPLAY TOTAL MEDIAN MS value=' + $autoplayTotalMedian)
+Write-Log ('AOT AUTOPLAY PEAK MEMORY MAX MB value=' + $autoplayPeakMax.ToString('F1', $invariantStep))
 Write-Log 'AOT AUTOPLAY OK'
 
 # ---------------------------------------------------------------- step 8
 Write-Log ('step 8: GUI startup ' + $script:RunCount + ' time(s), wait for LOCAL READY, timeout ' + $TimeoutSeconds + ' s per run')
 $guiTimings = New-Object 'System.Collections.Generic.List[int]'
+$guiPeakMemory = New-Object 'System.Collections.Generic.List[double]'
 
 for ($run = 1; $run -le $script:RunCount; $run++) {
-    $result = Invoke-GuiStartupRun -Run $run -ExePath $script:ExePath -WorkingDirectory $script:WindowsDir -LogFilePath $script:GuiLogPath -TimeoutSeconds $TimeoutSeconds
+    $result = Invoke-GuiStartupRun -Run $run -ExePath $script:ExePath -WorkingDirectory $script:WindowsDir -LogFilePath $script:GuiLogPath -TimeoutSeconds $TimeoutSeconds -StderrPattern $script:EngineStderrPattern -PeakMemoryLimitMb $script:PeakMemoryLimitMb
     $guiTimings.Add([int]$result.ReadyMs)
+    $guiPeakMemory.Add([double]$result.PeakMb)
 }
 
 $sortedGui = @($guiTimings | Sort-Object)
 $guiMedian = $sortedGui[[int][Math]::Floor($sortedGui.Count / 2)]
+$sortedGuiPeak = @($guiPeakMemory | Sort-Object)
+$guiPeakMax = [double]$sortedGuiPeak[$sortedGuiPeak.Count - 1]
 Write-Log ('AOT GUI STARTUP MEDIAN MS value=' + $guiMedian)
+Write-Log ('AOT GUI PEAK MEMORY MAX MB value=' + $guiPeakMax.ToString('F1', $invariantStep))
 if ($guiMedian -ge $script:GuiStartupLimitMs) {
     Stop-Smoke ('GUI startup median ' + $guiMedian + ' ms is not below ' + $script:GuiStartupLimitMs + ' ms')
 }

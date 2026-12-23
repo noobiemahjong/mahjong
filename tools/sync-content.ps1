@@ -26,7 +26,7 @@ function Invoke-Mirror([string[]]$RoboArgs) {
 
 foreach ($d in 'tables', 'art', 'fonts', 'audio') {
     $s = Join-Path $src $d
-    if (Test-Path $s) { Invoke-Mirror @($s, (Join-Path $dst $d), '/MIR') }
+    if (Test-Path $s) { Invoke-Mirror @($s, (Join-Path $dst $d), '/MIR', '/XF', '*.import', '*.uid') }
     elseif (Test-Path (Join-Path $dst $d)) { Remove-Item (Join-Path $dst $d) -Recurse -Force }
 }
 

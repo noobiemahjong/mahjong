@@ -5,15 +5,15 @@
 ## 1. 启动与场景
 
 - 主场景 `Startup.tscn`（根 `Startup`，`Startup.cs`）：打印 `M0.1 START`；`--smoke` 加载内容与 6 个查表、打印 `CONTENT OK <hex>`/`TABLES OK ...`、30 帧后退出；`--autoplay` 优先于 `--smoke`，不切 UI，四 Bot 会话经 `LocalSessionFactory.CreateFourBots` 跑完 8 局，打印 `AUTOPLAY READY` 与 `GAME OK rounds=8` 后退出 0，失败打印 `AUTOPLAY FAILED` 退出 1；普通启动显示主界面 `Menu`（单机进 `res://LocalGame.tscn`、局域网进 `res://UI/NetworkLobby.tscn`），`--host`/`--join`/`--spectate` 是开发与自动化快捷方式，与菜单共用同一套场景与 `LanUiMode`；启动模式按 `--autoplay`→`--smoke`→`--replay`→`--host`→`--join`→`--spectate`→普通 只取首个命中，其余命中项打一行 stderr 后忽略。
-- `LocalGame.tscn` 根 `Control` 挂 `LocalGame.cs`；`Table` 是 `Table.tscn` 实例；`ResultOverlay`（`visible=false`）子节点 `Title`/`Body`（`Label`）与 `ContinueButton`/`RestartButton`/`BackButton`（`Button`）。
+- `LocalGame.tscn` 根 `Control` 挂 `LocalGame.cs`，子实例含 `Table.tscn`、`UI/RoundResultDialog.tscn` 与 `UI/GameResultDialog.tscn`；`LanGame.tscn` 另挂 `DisconnectOverlay` 承载断线/失步提示。
 - `Table.tscn` 脚本 `View/Table.cs`，可复用、不引用 Session 程序集；节点路径固定（不改名/类型/层级）：`Table` → `Info`（Label）、`Players/Player0..3`（Control，各含 `Name`/`Score`/`Melds`/`BankerMark/Text`/`Discards/List`）、`Hand`（HBoxContainer）、`Actions/Discard|Pong|Kong|Win|Pass`（Button）；全景段 `PanoramaHands`（`VBoxContainer`）与 `Seat1`/`Seat2`/`Seat3`（`Label`）默认隐藏，`Table.Render` 按 `Players[1].HandTiles.Count > 0` 填 `{名称} 手牌：{牌面}`。
-- 相对座位方位：Player0 自己（下）、Player1 下家（右）、Player2 对家（上）、Player3 上家（左）；1280×720 固定布局。
-- 牌面与主题见 [M2.5 T-1 Note](../../.agents/notes/implemented/feature/2026-11-30-m25t1-client-assets-theme.md)；UI 文案中文。
+- 相对座位方位：Player0 自己（下）、Player1 下家（右）、Player2 对家（上）、Player3 上家（左）；视口为 `1280×720` 基准、`canvas_items` + `expand`，由 `UI/SafeAreaContainer.cs` 适配 16:9 / 20:9 / 3:2 三比例安全区。
+- 牌面与主题见 [M2.5 T-1 Note](../../.agents/notes/implemented/feature/2026-11-30-m25t1-client-assets-theme.md) 与 [资源映射](../reference/art-mapping.md)；UI 文案中文。
 
 ## 2. 单机会话生命周期与 tick
 
 - `LocalGame._Ready`：首行 `UiFont.Apply(this)`；`ContentPaths.Resolve()` → `ContentCatalog.Load` → `TableCatalog.Load(dir/tables)` → `LocalSessionFactory.CreateSinglePlayer(content, tables, seed, tickRate: 10, presentation: ...)` → `session.Start()`；加载失败 `GD.PrintErr` 后 `GetTree().Quit(1)`。
-- 字体：`View/UiFont.cs` 的 `UiFont.Apply(Control)` 建 `SystemFont`（候选字体名与系统回退），设 `Theme.DefaultFont`/`DefaultFontSize = 16` 级联子控件与牌面 `Label`。
+- 主题与字体：`View/UiFont.cs` 加载随包 `res://Theme/MahjongTheme.tres`（字体均来自 `res://content/fonts/`，兜底 `DFYuanW7-GB2312.ttf`）挂到根 `Control` 并级联子控件；不回退系统字体。
 - seed：`BaseSeed = 20261031`，新会话 `seed = BaseSeed + restartCount`（从 0 起）。
 - tick：`_Process(delta)` 按 10Hz 累加，每满 0.1s 调 `session.Step(session.Tick + 1)`；单帧最多 5 步、超出丢弃累计时间；表现层状态与结算层由 `IPresentationSink` 回调更新。
 - 每帧顺序：清理失效选中（`PruneSelection`）→ 投影 → `ClickRouter.BeginFrame` → `Table.Render` → 登记结算层按钮 → 排空指针 → 推进 tick；首次完整走完该顺序后打印一次 `LOCAL READY`（加载失败早退不打印），作为 AOT 首帧可操作口径。
@@ -101,3 +101,14 @@ public sealed class InputRouter
 - 线上 `Command` 21 字节：`requestId i64, clientSeq i64, verb u8, slot u16, cardId u16`，`requestId` 填当前 `ActiveDecision.DecisionId`，`clientSeq` 每连接从 1 单调递增（`NextClientSeq`）。
 - 出口唯一：`LanUiPlayerProxy` 在本座有合法 `ActiveDecision` 时开放交互，经 `TableViewProjection.IsAllowed` 门禁后调 `LanConnection.SendCommandAsync`；`Discard` 与补杠 `Kong` 填真实手牌槽位，其余动词 `slot`/`cardId` 为 0。
 - 同一 `DecisionId` 只发一次，镜像收到权威 `ActionAnswer` 推进离开该决策点前禁点；写失败静默，不重试、不预测、不回滚。
+
+## 9. 成品层模块与场景
+
+- `Theme/MahjongTheme.tres`：统一随包主题（4 套字体与 15 张 UI 贴图变体），由 `project.godot` 默认主题与 `UiFont.Apply` 双重绑定。
+- `View/TileTextureCatalog.cs`：按 `TileArtPaths` 懒加载缓存四朝向牌面、`avatar01..18.png` 及鬼牌/胡牌/弃牌/任意牌标记。
+- `Settings/ClientSettings.cs`：进程级不可变设置快照，经 `user://settings.json` 持久化（音量/开关/语音性别/昵称/18 头像），变动经 `Changed` 事件广播。
+- `Audio/AudioManager.cs`（Autoload）：管控 `Master`/`Music`/`SFX` 三条总线，订阅 `ClientSettings.Changed` 同步静音与音量，按 `AudioPaths` 加载 83 轨音频。
+- `View/TableAnimationQueue.cs`：纯表现层碰/杠/自摸三层流光特效与音效联动，支持 `FlushImmediate` 快进与 `KillAllTweens` 复位，不阻塞逻辑 tick。
+- `View/HorseRevealPanel.cs`：程序化 `canvas_item` 灼烧 Shader 翻马面板，揭开后停留 1.4s 回调进入局间确认。
+- `View/TenpaiHintBuilder.cs`：按己方手牌物理 id 集/副露数/鬼牌/阶段缓存听牌分析，每帧只重算剩余张数。
+- 成品 UI 场景：`UI/SettingsDialog.tscn`、`UI/LocalReplayPicker.tscn`、`UI/ConnectingOverlay.tscn`、`UI/LobbySeatSlot.tscn`、`UI/LanHost.tscn`、`UI/NetworkLobby.tscn`、`Network/RoomList.tscn`、`Network/RoomRow.tscn`、`UI/Spectator.tscn`、`UI/RoundResultDialog.tscn`、`UI/GameResultDialog.tscn`、`ReplayPlayer.tscn`；交互内容统一包裹 `UI/SafeAreaContainer.cs`。

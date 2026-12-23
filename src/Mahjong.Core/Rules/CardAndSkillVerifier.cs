@@ -21,8 +21,9 @@ public sealed class CardAndSkillVerifier : ICardAndSkillVerifier
     private readonly KongSkill _kong;
     private readonly SelfDrawnSkill _selfDrawn;
     private readonly SelfDrawnWith7PairsSkill _selfDrawnWith7Pairs;
+    private readonly SelfDrawnWith13OrphansSkill _selfDrawnWith13Orphans;
 
-    /// <summary>创建校验器；内部按 <see cref="SkillId"/> 分派到四个技能实例。</summary>
+    /// <summary>创建校验器；内部按 <see cref="SkillId"/> 分派到五个技能实例。</summary>
     /// <param name="wins">胡牌判定器；判定期只读。</param>
     /// <param name="joker">当前局鬼牌牌种；<c>default(TileType)</c> 表示本局无鬼。</param>
     /// <exception cref="ArgumentNullException"><paramref name="wins"/> 为 null。</exception>
@@ -34,6 +35,7 @@ public sealed class CardAndSkillVerifier : ICardAndSkillVerifier
         _kong = new KongSkill(joker);
         _selfDrawn = new SelfDrawnSkill(wins, joker);
         _selfDrawnWith7Pairs = new SelfDrawnWith7PairsSkill(wins, joker);
+        _selfDrawnWith13Orphans = new SelfDrawnWith13OrphansSkill(wins, joker);
     }
 
     /// <inheritdoc />
@@ -137,14 +139,14 @@ public sealed class CardAndSkillVerifier : ICardAndSkillVerifier
         return true;
     }
 
-    /// <summary>技能是否存在：只有 1–4 是已定义技能。</summary>
+    /// <summary>技能是否存在：只有 1–5 是已定义技能。</summary>
     private static bool IsDefinedSkill(SkillId skill) => skill switch
     {
-        SkillId.Pong or SkillId.Kong or SkillId.SelfDrawn or SkillId.SelfDrawnWith7Pairs => true,
+        SkillId.Pong or SkillId.Kong or SkillId.SelfDrawn or SkillId.SelfDrawnWith7Pairs or SkillId.SelfDrawnWith13Orphans => true,
         _ => false,
     };
 
-    /// <summary>折算张数：碰 13；杠 13 或 14；自摸/七对 14。</summary>
+    /// <summary>折算张数：碰 13；杠 13 或 14；自摸/七对/十三幺 14。</summary>
     private static bool IsHandSizeValid(SkillId skill, int adjustedHandSize) => skill switch
     {
         SkillId.Pong => adjustedHandSize == ResponseHandSize,
@@ -158,7 +160,8 @@ public sealed class CardAndSkillVerifier : ICardAndSkillVerifier
         SkillId.Pong => _pong,
         SkillId.Kong => _kong,
         SkillId.SelfDrawn => _selfDrawn,
-        _ => _selfDrawnWith7Pairs,
+        SkillId.SelfDrawnWith7Pairs => _selfDrawnWith7Pairs,
+        _ => _selfDrawnWith13Orphans,
     };
 
     /// <summary>鬼牌是否生效：与 <see cref="Skill"/> 同口径。</summary>

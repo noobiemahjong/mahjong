@@ -11,7 +11,7 @@ namespace Mahjong.Tests.Content;
 /// </summary>
 public sealed class ClientAssetManifestTests
 {
-    private const string PinnedServerContentHash = "65159eea7a73f70bbbccadaab9e26ad11851adbb65ea4ef93da75a268e60fd9c";
+    private const string PinnedServerContentHash = "f0042522874b4bfbc57f6658a2c7aa1139020bee5640c07f25873a5dba204e07";
 
     private static readonly TileSpritePose[] Poses =
     [

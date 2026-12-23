@@ -567,7 +567,9 @@ public sealed class SevenWayParityHarness
             }
 
             combined[hand.Count] = target;
-            return _wins.IsSevenPairs(combined, _joker) || _wins.IsWin(combined, player.Melds, _joker);
+            return _wins.IsThirteenOrphans(combined, _joker)
+                || _wins.IsSevenPairs(combined, _joker)
+                || _wins.IsWin(combined, player.Melds, _joker);
         }
 
         return false;

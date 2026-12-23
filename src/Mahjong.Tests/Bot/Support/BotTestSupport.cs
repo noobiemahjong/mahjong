@@ -152,6 +152,9 @@ internal sealed class ProgrammableWinChecker : IWinChecker
     /// <summary><see cref="IsSevenPairs"/> 的返回值。</summary>
     public bool SevenPairs { get; set; }
 
+    /// <summary><see cref="IsThirteenOrphans"/> 的返回值。</summary>
+    public bool ThirteenOrphans { get; set; }
+
     /// <summary>按调用顺序记录的方法名。</summary>
     public List<string> Calls { get; } = [];
 
@@ -178,6 +181,17 @@ internal sealed class ProgrammableWinChecker : IWinChecker
         Calls.Add("IsSevenPairs");
         return SevenPairs;
     }
+
+    /// <inheritdoc />
+    public bool IsThirteenOrphans(IReadOnlyList<Tile> hand, TileType joker)
+    {
+        Calls.Add("IsThirteenOrphans");
+        return ThirteenOrphans;
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<TileType> GetThirteenOrphansWinningTypes(IReadOnlyList<Tile> hand, TileType joker) =>
+        throw new NotSupportedException("Bot 策略不调用 GetThirteenOrphansWinningTypes。");
 }
 
 /// <summary>计数随机源：记录 <see cref="NextUInt"/> 调用次数，用于证明策略不消费随机。</summary>

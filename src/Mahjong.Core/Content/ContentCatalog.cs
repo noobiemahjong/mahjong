@@ -109,6 +109,7 @@ public sealed class ContentCatalog
         (2, "Kong"),
         (3, "SelfDrawn"),
         (4, "SelfDrawnWith7Pairs"),
+        (5, "SelfDrawnWith13Orphans"),
     ];
 
     private readonly TileType[] _tileTypes;

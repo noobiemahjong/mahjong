@@ -818,17 +818,22 @@ public sealed partial class GameSession
     private IEnumerator<ActionState> CompleteSelfDrawnWin(byte roundNo, byte bankerSeat, byte winnerSeat, byte dealerStreak)
     {
         PlayerState winner = _state.Players[winnerSeat];
-        bool sevenPairs = _wins.IsSevenPairs(winner.Hand.Items, _joker);
-        bool standard = _wins.IsWin(winner.Hand.Items, winner.Melds, _joker) && !sevenPairs;
-        if (!sevenPairs && !standard)
+        bool thirteenOrphans = _wins.IsThirteenOrphans(winner.Hand.Items, _joker);
+        bool sevenPairs = !thirteenOrphans && _wins.IsSevenPairs(winner.Hand.Items, _joker);
+        bool standard = !thirteenOrphans && !sevenPairs && _wins.IsWin(winner.Hand.Items, winner.Melds, _joker);
+        if (!thirteenOrphans && !sevenPairs && !standard)
         {
-            throw new InvalidOperationException("自摸结算时手牌既非七对也非常规胡。");
+            throw new InvalidOperationException("自摸结算时手牌不是合法胡牌。");
         }
 
         bool hasJoker = _jokerActive && ContainsTileType(winner.Hand.Items, _joker.Id);
         bool kongUpFlower = _lastDrawSource != DrawSource.Normal;
 
-        if (sevenPairs)
+        if (thirteenOrphans)
+        {
+            _scores.ApplyThirteenOrphansSelfDrawn(winnerSeat, hasJoker);
+        }
+        else if (sevenPairs)
         {
             _scores.ApplySevenPairsSelfDrawn(winnerSeat, hasJoker);
         }
@@ -876,10 +881,11 @@ public sealed partial class GameSession
         Tile moved = robbed.Hand.RemoveAt(robbedHandSlot);
         winner.Hand.Append(moved);
 
-        bool sevenPairs = _wins.IsSevenPairs(winner.Hand.Items, _joker);
+        bool thirteenOrphans = _wins.IsThirteenOrphans(winner.Hand.Items, _joker);
+        bool sevenPairs = !thirteenOrphans && _wins.IsSevenPairs(winner.Hand.Items, _joker);
         bool hasJoker = _jokerActive && ContainsTileType(winner.Hand.Items, _joker.Id);
-        int basePer = BaseScorePer(hasJoker, sevenPairs);
-        _scores.ApplyRobbingKong(winnerSeat, robbedSeat, basePer, sevenPairs);
+        int basePer = BaseScorePer(hasJoker, sevenPairs, thirteenOrphans);
+        _scores.ApplyRobbingKong(winnerSeat, robbedSeat, basePer, sevenPairs, thirteenOrphans);
 
         yield return ActionState.Run(SettleWinTail(roundNo, bankerSeat, winnerSeat, dealerStreak));
     }
@@ -1285,7 +1291,8 @@ public sealed partial class GameSession
     }
 
     private bool CanWin(PlayerState player) =>
-        _verifier.Verify(_state, player, SkillId.SelfDrawnWith7Pairs, card: null, targetCard: null)
+        _verifier.Verify(_state, player, SkillId.SelfDrawnWith13Orphans, card: null, targetCard: null)
+        || _verifier.Verify(_state, player, SkillId.SelfDrawnWith7Pairs, card: null, targetCard: null)
         || _verifier.Verify(_state, player, SkillId.SelfDrawn, card: null, targetCard: null);
 
     private bool CanRobbingKongWin(PlayerState player, Tile fourthTile)
@@ -1298,7 +1305,9 @@ public sealed partial class GameSession
         }
 
         combined[hand.Count] = fourthTile;
-        return _wins.IsSevenPairs(combined, _joker) || _wins.IsWin(combined, player.Melds, _joker);
+        return _wins.IsThirteenOrphans(combined, _joker)
+            || _wins.IsSevenPairs(combined, _joker)
+            || _wins.IsWin(combined, player.Melds, _joker);
     }
 
     private int FindAutoDiscardSlot(PlayerState player)
@@ -1315,8 +1324,8 @@ public sealed partial class GameSession
         throw new InvalidOperationException($"座位 {player.Seat} 没有可自动打出的合法牌。");
     }
 
-    private static int BaseScorePer(bool hasJoker, bool sevenPairs) =>
-        (hasJoker ? 2 : 4) * (sevenPairs ? 2 : 1);
+    private static int BaseScorePer(bool hasJoker, bool sevenPairs, bool thirteenOrphans = false) =>
+        (hasJoker ? 2 : 4) * (thirteenOrphans ? 13 : sevenPairs ? 2 : 1);
 
     private bool TryGetKongUpFlowerPayer(PlayerState winner, out byte payerSeat)
     {

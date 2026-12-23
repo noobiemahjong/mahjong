@@ -138,7 +138,7 @@ public sealed class SimpleBotPolicyDecisionTests
 
         Assert.Equal(SkillId.SelfDrawn, decision.Skill);
         Assert.Null(decision.Card);
-        Assert.Equal(["IsSevenPairs", "IsWin", "IsSevenPairs"], wins.Calls);
+        Assert.Equal(["IsSevenPairs", "IsWin", "IsSevenPairs", "IsThirteenOrphans"], wins.Calls);
     }
 
     [Fact]
@@ -569,6 +569,14 @@ public sealed class SimpleBotPolicyDecisionTests
 
         /// <inheritdoc />
         public bool IsSevenPairs(IReadOnlyList<Tile> hand, TileType joker) =>
+            throw new InvalidOperationException("The policy must not call its wins dependency.");
+
+        /// <inheritdoc />
+        public bool IsThirteenOrphans(IReadOnlyList<Tile> hand, TileType joker) =>
+            throw new InvalidOperationException("The policy must not call its wins dependency.");
+
+        /// <inheritdoc />
+        public IReadOnlyList<TileType> GetThirteenOrphansWinningTypes(IReadOnlyList<Tile> hand, TileType joker) =>
             throw new InvalidOperationException("The policy must not call its wins dependency.");
     }
 }

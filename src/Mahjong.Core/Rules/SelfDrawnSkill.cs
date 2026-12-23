@@ -1,8 +1,8 @@
 namespace Mahjong.Core.Rules;
 
 /// <summary>
-/// 自摸（常规胡）：手牌 + 副露折算张数 14 且成常规胡，同时不是七对（七对由
-/// <see cref="SelfDrawnWith7PairsSkill"/> 独占，防止同一手牌被两种技能双算）。
+/// 自摸（常规胡）：手牌 + 副露折算张数 14 且成常规胡，同时不是七对或十三幺（特殊胡由
+/// <see cref="SelfDrawnWith7PairsSkill"/> 与 <see cref="SelfDrawnWith13OrphansSkill"/> 独占，防止同一手牌被多种技能双算）。
 /// </summary>
 public sealed class SelfDrawnSkill : Skill
 {
@@ -23,7 +23,7 @@ public sealed class SelfDrawnSkill : Skill
     public override SkillId Id => SkillId.SelfDrawn;
 
     /// <summary>
-    /// 前置条件：<see cref="IWinChecker.IsWin"/> 为 true 且 <see cref="IWinChecker.IsSevenPairs"/> 为 false。
+    /// 前置条件：<see cref="IWinChecker.IsWin"/> 为 true，且 <see cref="IWinChecker.IsSevenPairs"/> 与 <see cref="IWinChecker.IsThirteenOrphans"/> 均为 false。
     /// 张数非法时由判定器直接返回 false，本方法不改局面。
     /// </summary>
     /// <inheritdoc />
@@ -33,7 +33,8 @@ public sealed class SelfDrawnSkill : Skill
 
         PlayerState source = context.Source;
         return _wins.IsWin(source.Hand.Items, source.Melds, Joker)
-            && !_wins.IsSevenPairs(source.Hand.Items, Joker);
+            && !_wins.IsSevenPairs(source.Hand.Items, Joker)
+            && !_wins.IsThirteenOrphans(source.Hand.Items, Joker);
     }
 
     /// <summary>
@@ -47,7 +48,7 @@ public sealed class SelfDrawnSkill : Skill
         if (!Validate(context))
         {
             throw new InvalidOperationException(
-                "SelfDrawn cannot be committed: the hand is not a regular winning hand or is a seven-pairs hand.");
+                "SelfDrawn cannot be committed: the hand is not a regular winning hand or is a special winning hand.");
         }
     }
 }

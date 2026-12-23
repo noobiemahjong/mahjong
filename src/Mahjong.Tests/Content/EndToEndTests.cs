@@ -76,12 +76,14 @@ public sealed class EndToEndTests
                 new SkillDefinition(2, "Kong"),
                 new SkillDefinition(3, "SelfDrawn"),
                 new SkillDefinition(4, "SelfDrawnWith7Pairs"),
+                new SkillDefinition(5, "SelfDrawnWith13Orphans"),
             ],
             catalog.Skills);
 
         Assert.Equal(new TileType(31, SuitType.Dragon, 1), catalog.GetTileType(31));
         Assert.Equal(catalog.GetSuit(SuitType.Dragon), new Suit(SuitType.Dragon, 3, 4, false));
         Assert.Equal("SelfDrawnWith7Pairs", catalog.GetSkill(4).Name);
+        Assert.Equal("SelfDrawnWith13Orphans", catalog.GetSkill(5).Name);
     }
 
     [Fact]

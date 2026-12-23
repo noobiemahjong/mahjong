@@ -191,6 +191,107 @@ public sealed class WinChecker : IWinChecker
 
         return winningTypes;
     }
+
+    /// <inheritdoc />
+    public bool IsThirteenOrphans(IReadOnlyList<Tile> hand, TileType joker)
+    {
+        ArgumentNullException.ThrowIfNull(hand);
+        ThrowIfHandContainsUnknown(hand);
+
+        if (hand.Count != WinningHandSize)
+        {
+            return false;
+        }
+
+        Span<byte> rankCounts = stackalloc byte[TileTypeCount];
+        if (!TryCountHand(hand, joker, rankCounts, out _))
+        {
+            return false;
+        }
+
+        return IsValidThirteenOrphansCounts(rankCounts, out _);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<TileType> GetThirteenOrphansWinningTypes(IReadOnlyList<Tile> hand, TileType joker)
+    {
+        ArgumentNullException.ThrowIfNull(hand);
+        ThrowIfHandContainsUnknown(hand);
+
+        if (hand.Count != WinningHandSize - 1)
+        {
+            return Array.Empty<TileType>();
+        }
+
+        Span<byte> rankCounts = stackalloc byte[TileTypeCount];
+        if (!TryCountHand(hand, joker, rankCounts, out int jokerCount))
+        {
+            return Array.Empty<TileType>();
+        }
+
+        if (!IsValidThirteenOrphansCounts(rankCounts, out int pairCount))
+        {
+            return [];
+        }
+
+        bool jokerActive = IsJokerActive(joker);
+        List<TileType> winningTypes = [];
+        for (int typeId = 0; typeId < TileTypeCount; typeId++)
+        {
+            bool extraIsJoker = jokerActive && typeId == joker.Id;
+            int existingCopies = extraIsJoker ? jokerCount : rankCounts[typeId];
+            if (existingCopies >= MaxCopiesPerType)
+            {
+                continue;
+            }
+
+            if (extraIsJoker)
+            {
+                winningTypes.Add(CreateTileType(typeId));
+            }
+            else if (IsOrphanType(typeId) && (rankCounts[typeId] == 0 || (rankCounts[typeId] == 1 && pairCount == 0)))
+            {
+                winningTypes.Add(CreateTileType(typeId));
+            }
+        }
+
+        return winningTypes;
+    }
+
+    /// <summary>十三幺牌种判定：1/9 万、1/9 筒、1/9 条、东南西北、中发白。</summary>
+    private static bool IsOrphanType(int typeId) =>
+        typeId is 0 or 8 or 9 or 17 or 18 or 26 or (>= 27 and <= 33);
+
+    /// <summary>校验剔除鬼牌后的计数满足十三幺前置条件：无非幺九牌、任一幺九至多 2 张、对子至多 1 对。</summary>
+    private static bool IsValidThirteenOrphansCounts(ReadOnlySpan<byte> rankCounts, out int pairCount)
+    {
+        pairCount = 0;
+        for (int typeId = 0; typeId < TileTypeCount; typeId++)
+        {
+            byte count = rankCounts[typeId];
+            if (count == 0)
+            {
+                continue;
+            }
+
+            if (!IsOrphanType(typeId) || count > 2)
+            {
+                return false;
+            }
+
+            if (count == 2)
+            {
+                pairCount++;
+                if (pairCount > 1)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// 按花色查表并做跨花色回溯：每个有实体牌的花色选一行，累加所需鬼牌并记录是否含将，
     /// 终态用剩余鬼牌补面子或将。

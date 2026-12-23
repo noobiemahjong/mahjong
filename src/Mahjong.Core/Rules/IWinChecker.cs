@@ -59,4 +59,25 @@ public interface IWinChecker
     /// <param name="joker">当前局的鬼牌牌种；无鬼牌时传 <c>default(TileType)</c>。</param>
     /// <returns>张数不是 13 或输入非法时返回空集合；否则元素按 Id 升序且不重复。</returns>
     /// <exception cref="ArgumentNullException"><paramref name="hand"/> 为 null。</exception>
-    IReadOnlyList<TileType> GetSevenPairsWinningTypes(IReadOnlyList<Tile> hand, TileType joker);}
+    IReadOnlyList<TileType> GetSevenPairsWinningTypes(IReadOnlyList<Tile> hand, TileType joker);
+
+    /// <summary>
+    /// 判断是否为十三幺：<paramref name="hand"/> 恰好 14 张，剔除鬼牌后不含非幺九牌（幺九为万/筒/条的 1 与 9、东南西北、中发白）、
+    /// 任一幺九牌种至多 2 张且对子至多 1 对；鬼牌补齐缺失幺九与将。副露不参与判定。
+    /// </summary>
+    /// <param name="hand">手牌；只读，不会被修改。</param>
+    /// <param name="joker">当前局鬼牌牌种；无鬼牌时传 <c>default(TileType)</c>。</param>
+    /// <returns>成胡返回 true；张数不是 14、同牌种超过 4 张或不符合十三幺返回 false。</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="hand"/> 为 null。</exception>
+    bool IsThirteenOrphans(IReadOnlyList<Tile> hand, TileType joker);
+
+    /// <summary>
+    /// 返回向 <paramref name="hand"/> 加入一张后能构成十三幺的牌种，按 <see cref="TileType.Id"/> 升序排列。
+    /// 与 <see cref="IsThirteenOrphans"/> 同口径：手牌必须恰好 13 张；鬼牌只补位，鬼牌牌种自身也是候选；同牌种已有 4 张的牌种不入集合。
+    /// </summary>
+    /// <param name="hand">手牌；只读，不会被修改。</param>
+    /// <param name="joker">当前局鬼牌牌种；无鬼牌时传 <c>default(TileType)</c>。</param>
+    /// <returns>张数不是 13 或输入非法时返回空集合；否则元素按 Id 升序且不重复。</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="hand"/> 为 null。</exception>
+    IReadOnlyList<TileType> GetThirteenOrphansWinningTypes(IReadOnlyList<Tile> hand, TileType joker);
+}

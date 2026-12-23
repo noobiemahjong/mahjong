@@ -156,7 +156,8 @@ public sealed class LocalUiPlayerProxy : IPlayerProxy
         AllowedVerbs verbs = AllowedVerbs.None;
         if (context.AllowWinAndKong)
         {
-            if (verifier.Verify(localState, player, SkillId.SelfDrawnWith7Pairs, null, null)
+            if (verifier.Verify(localState, player, SkillId.SelfDrawnWith13Orphans, null, null)
+                || verifier.Verify(localState, player, SkillId.SelfDrawnWith7Pairs, null, null)
                 || verifier.Verify(localState, player, SkillId.SelfDrawn, null, null))
             {
                 verbs |= AllowedVerbs.Win;
@@ -241,7 +242,9 @@ public sealed class LocalUiPlayerProxy : IPlayerProxy
             }
 
             combined[hand.Count] = fourthTile;
-            return wins.IsSevenPairs(combined, joker) || wins.IsWin(combined, player.Melds, joker);
+            return wins.IsThirteenOrphans(combined, joker)
+                || wins.IsSevenPairs(combined, joker)
+                || wins.IsWin(combined, player.Melds, joker);
         };
     }
 
@@ -261,7 +264,7 @@ public sealed class LocalUiPlayerProxy : IPlayerProxy
 /// </summary>
 public sealed class BotPlayerProxy : IPlayerProxy
 {
-    private static readonly SkillId[] TurnSkills = [SkillId.SelfDrawn, SkillId.SelfDrawnWith7Pairs, SkillId.Kong];
+    private static readonly SkillId[] TurnSkills = [SkillId.SelfDrawn, SkillId.SelfDrawnWith7Pairs, SkillId.SelfDrawnWith13Orphans, SkillId.Kong];
     private static readonly SkillId[] ResponseSkills = [SkillId.Pong, SkillId.Kong];
     private static readonly IRandomSource ForbiddenRandom = new ForbiddenRandomSource();
 
@@ -448,7 +451,7 @@ public sealed class BotPlayerProxy : IPlayerProxy
             {
                 SkillId.Pong => CommandVerb.Pong,
                 SkillId.Kong => CommandVerb.Kong,
-                SkillId.SelfDrawn or SkillId.SelfDrawnWith7Pairs => CommandVerb.Win,
+                SkillId.SelfDrawn or SkillId.SelfDrawnWith7Pairs or SkillId.SelfDrawnWith13Orphans => CommandVerb.Win,
                 _ => throw new InvalidOperationException($"Bot 选择了不支持的技能 {skill}。"),
             };
             return new GameCommand(0, 0, Seat, verb, 0, 0, decisionId);

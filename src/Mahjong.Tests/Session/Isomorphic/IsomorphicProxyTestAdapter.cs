@@ -126,7 +126,8 @@ public sealed class IsomorphicProxyTestAdapter : IPlayerProxy
     private GameCommand? BridgeTurnAction(in DecisionContext context, GameState localState, ICardAndSkillVerifier verifier)
     {
         PlayerState player = localState.Players[Seat];
-        bool canWin = verifier.Verify(localState, player, SkillId.SelfDrawnWith7Pairs, null, null)
+        bool canWin = verifier.Verify(localState, player, SkillId.SelfDrawnWith13Orphans, null, null)
+            || verifier.Verify(localState, player, SkillId.SelfDrawnWith7Pairs, null, null)
             || verifier.Verify(localState, player, SkillId.SelfDrawn, null, null);
         bool canKong = !localState.IsWallEmpty && verifier.Verify(localState, player, SkillId.Kong, null, null);
 

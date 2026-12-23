@@ -75,15 +75,13 @@ public sealed class ScoreManagerTests
     }
 
     [Theory]
-    [InlineData(16384)]
     [InlineData(32768)]
+    [InlineData(32769)]
     [InlineData(49152)]
-    [InlineData(16385)]
-    [InlineData(24576)]
     public void Apply_UndefinedFlagBits_ThrowsAndLeavesStateUnchanged(int rawType)
     {
-        // 未定义位取 16384、32768 及其组合（含「已定义位 + 未定义位」的混用：16385 = 1 + 16384、
-        // 24576 = 8192 + 16384）。128–256 与 1024–8192 已是规则位，定义后不再是非法输入。
+        // 未定义位取 32768 及其组合（含「已定义位 + 未定义位」的混用：32769 = 1 + 32768、
+        // 49152 = 16384 + 32768）。128–256 与 1024–16384 已是规则位，定义后不再是非法输入。
         ScoreManager scores = new();
         scores.Apply(3, 4, ScoreActionType.NoJoker);
         string before = RoundTestSupport.Book(scores);

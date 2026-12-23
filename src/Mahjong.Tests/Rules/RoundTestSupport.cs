@@ -91,7 +91,10 @@ internal sealed class StubWinChecker : IWinChecker
     /// <summary><see cref="IsSevenPairs"/> 的返回值。</summary>
     public bool SevenPairs { get; set; }
 
-    /// <summary>按调用顺序记录的方法名：<c>IsSevenPairs</c> 或 <c>IsWin</c>。</summary>
+    /// <summary><see cref="IsThirteenOrphans"/> 的返回值。</summary>
+    public bool ThirteenOrphans { get; set; }
+
+    /// <summary>按调用顺序记录的方法名：<c>IsThirteenOrphans</c>、<c>IsSevenPairs</c> 或 <c>IsWin</c>。</summary>
     public List<string> Calls { get; } = [];
 
     /// <summary>按调用顺序记录每次判定的完整入参，用于钉住 hand/melds/joker 没有被传错。</summary>
@@ -109,7 +112,7 @@ internal sealed class StubWinChecker : IWinChecker
     public IReadOnlyList<TileType> GetWinningTypes(
         IReadOnlyList<Tile> hand,
         IReadOnlyList<Meld> melds,
-        TileType joker) => throw new NotSupportedException("轮次驱动只调用 IsWin/IsSevenPairs。");
+        TileType joker) => throw new NotSupportedException("轮次驱动只调用 IsWin/IsSevenPairs/IsThirteenOrphans。");
 
     /// <inheritdoc />
     public IReadOnlyList<TileType> GetSevenPairsWinningTypes(IReadOnlyList<Tile> hand, TileType joker) =>
@@ -122,6 +125,18 @@ internal sealed class StubWinChecker : IWinChecker
         Arguments.Add(new WinCheckerCall("IsSevenPairs", hand.Count, null, joker.Id, FirstTileId(hand)));
         return SevenPairs;
     }
+
+    /// <inheritdoc />
+    public bool IsThirteenOrphans(IReadOnlyList<Tile> hand, TileType joker)
+    {
+        Calls.Add("IsThirteenOrphans");
+        Arguments.Add(new WinCheckerCall("IsThirteenOrphans", hand.Count, null, joker.Id, FirstTileId(hand)));
+        return ThirteenOrphans;
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<TileType> GetThirteenOrphansWinningTypes(IReadOnlyList<Tile> hand, TileType joker) =>
+        throw new NotSupportedException("轮次驱动不调用 GetThirteenOrphansWinningTypes。");
 
     private static ushort FirstTileId(IReadOnlyList<Tile> hand) => hand.Count > 0 ? hand[0].Id : (ushort)0;
 }
@@ -148,6 +163,14 @@ internal sealed class ThrowingWinChecker : IWinChecker
 
     /// <inheritdoc />
     public bool IsSevenPairs(IReadOnlyList<Tile> hand, TileType joker) =>
+        throw new InvalidOperationException("The win checker must not be called for this command.");
+
+    /// <inheritdoc />
+    public bool IsThirteenOrphans(IReadOnlyList<Tile> hand, TileType joker) =>
+        throw new InvalidOperationException("The win checker must not be called for this command.");
+
+    /// <inheritdoc />
+    public IReadOnlyList<TileType> GetThirteenOrphansWinningTypes(IReadOnlyList<Tile> hand, TileType joker) =>
         throw new InvalidOperationException("The win checker must not be called for this command.");
 }
 

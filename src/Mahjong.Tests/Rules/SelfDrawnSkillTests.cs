@@ -240,9 +240,13 @@ public sealed class SelfDrawnSkillTests
 
         public bool SevenPairs { get; set; }
 
+        public bool ThirteenOrphans { get; set; }
+
         public int WinCalls { get; private set; }
 
         public int SevenPairsCalls { get; private set; }
+
+        public int ThirteenOrphansCalls { get; private set; }
 
         public bool IsWin(IReadOnlyList<Tile> hand, IReadOnlyList<Meld> melds, TileType joker)
         {
@@ -253,15 +257,24 @@ public sealed class SelfDrawnSkillTests
         public IReadOnlyList<TileType> GetWinningTypes(
             IReadOnlyList<Tile> hand,
             IReadOnlyList<Meld> melds,
-            TileType joker) => throw new NotSupportedException("技能只调用 IsWin/IsSevenPairs。");
+            TileType joker) => throw new NotSupportedException("技能只调用 IsWin/IsSevenPairs/IsThirteenOrphans。");
 
         public IReadOnlyList<TileType> GetSevenPairsWinningTypes(IReadOnlyList<Tile> hand, TileType joker) =>
-            throw new NotSupportedException("技能只调用 IsWin/IsSevenPairs。");
+            throw new NotSupportedException("技能只调用 IsWin/IsSevenPairs/IsThirteenOrphans。");
 
         public bool IsSevenPairs(IReadOnlyList<Tile> hand, TileType joker)
         {
             SevenPairsCalls++;
             return SevenPairs;
         }
+
+        public bool IsThirteenOrphans(IReadOnlyList<Tile> hand, TileType joker)
+        {
+            ThirteenOrphansCalls++;
+            return ThirteenOrphans;
+        }
+
+        public IReadOnlyList<TileType> GetThirteenOrphansWinningTypes(IReadOnlyList<Tile> hand, TileType joker) =>
+            throw new NotSupportedException("技能只调用 IsWin/IsSevenPairs/IsThirteenOrphans。");
     }
 }

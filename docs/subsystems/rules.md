@@ -4,7 +4,7 @@
 
 ## 1. 类型与输入
 
-- `IWinChecker`：`IsWin(hand, melds, joker)`、`GetWinningTypes(hand, melds, joker)`、`IsSevenPairs(hand, joker)`；`WinChecker` 是唯一实现，构造只接收已加载的 `TableCatalog`，判定期只读该快照。
+- `IWinChecker`：`IsWin(hand, melds, joker)`、`GetWinningTypes(hand, melds, joker)`、`IsSevenPairs(hand, joker)`、`GetSevenPairsWinningTypes(hand, joker)`、`IsThirteenOrphans(hand, joker)`、`GetThirteenOrphansWinningTypes(hand, joker)`；`WinChecker` 是唯一实现，构造只接收已加载的 `TableCatalog`，判定期只读该快照。
 - `hand` 是 `IReadOnlyList<Tile>`、`melds` 是 `IReadOnlyList<Meld>`、`joker` 是当前局鬼牌牌种；`hand`/`melds` 为 null 抛 `ArgumentNullException`，其余非法输入返回 false 或空列表，不抛异常。
 - 折算张数 = 手牌张数 + 3 × 副露组数；`IsWin` 要求恰好 14，`GetWinningTypes` 要求恰好 13，七对要求手牌恰好 14 张且不参与副露折算。
 - 鬼牌只按 `TileType.Id` 识别：`joker.Suit` 在 1–5 且 `Id` 小于 34 才算鬼牌生效，无鬼牌时调用方传 `default(TileType)`，其 `Suit` 不在 1–5，牌种 id 0 的实体牌不会被当成鬼牌。
@@ -26,7 +26,13 @@
 
 - 手牌恰好 14 张；剔除鬼牌后按牌种计奇偶，奇数张数的牌种数不超过鬼牌数即成七对（每张鬼牌补一个单张成对）。
 - 4 张同牌种按两对计；副露不参与七对判定，判定只看手牌 14 张，不解析副露里的牌。
-- 七对与常规胡互斥：`SelfDrawnSkill` 要求 `IsWin` 为真且 `IsSevenPairs` 为假，`SelfDrawnWith7PairsSkill` 只认 `IsSevenPairs`；七对优先的判定顺序在流程层，见 [scoring.md](scoring.md) §3。
+- 七对与常规胡互斥：`SelfDrawnSkill` 要求 `IsWin` 为真且 `IsSevenPairs`/`IsThirteenOrphans` 为假，`SelfDrawnWith7PairsSkill` 只认 `IsSevenPairs`；判定顺序 十三幺 > 七对 > 常规胡，见 [scoring.md](scoring.md) §3。
+
+### 3.1 十三幺
+
+- 手牌恰好 14 张；剔除鬼牌后仅含 13 种幺九牌（1/9 万筒条、东南西北、中发白），任一幺九至多 2 张且至多 1 对，鬼牌补齐缺失幺九与将；副露不参与判定。
+- `GetThirteenOrphansWinningTypes` 要求手牌恰 13 张，按牌种 id 升序返回可补成十三幺的牌种（含鬼牌牌种，排除已满 4 张牌种）。
+- `SelfDrawnWith13OrphansSkill`（`SkillId = 5`）独占十三幺自摸；抢杠候选同时检查十三幺、七对与常规胡。
 
 ## 4. 胡牌张
 

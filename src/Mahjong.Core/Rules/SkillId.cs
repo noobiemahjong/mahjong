@@ -17,4 +17,7 @@ public enum SkillId : uint
 
     /// <summary>七对自摸；优先于普通自摸。</summary>
     SelfDrawnWith7Pairs = 4,
+
+    /// <summary>十三幺自摸；优先于七对与普通自摸。</summary>
+    SelfDrawnWith13Orphans = 5,
 }

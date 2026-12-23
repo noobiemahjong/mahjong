@@ -60,6 +60,7 @@ public sealed class ContentCatalogTests
                 new SkillDefinition(2, "Kong"),
                 new SkillDefinition(3, "SelfDrawn"),
                 new SkillDefinition(4, "SelfDrawnWith7Pairs"),
+                new SkillDefinition(5, "SelfDrawnWith13Orphans"),
             ],
             catalog.Skills);
     }
@@ -149,8 +150,9 @@ public sealed class ContentCatalogTests
 
         SkillDefinition definition = catalog.GetSkill(4);
         Assert.Equal(new SkillDefinition(4, "SelfDrawnWith7Pairs"), definition);
+        Assert.Equal(new SkillDefinition(5, "SelfDrawnWith13Orphans"), catalog.GetSkill(5));
         Assert.IsType<SkillDefinition>(catalog.Skills[0]);
-        Assert.Equal(4, catalog.Skills.Count);
+        Assert.Equal(5, catalog.Skills.Count);
     }
 
     private static ContentCatalog LoadRepoContent() => ContentCatalog.Load(RepoPaths.ContentDirectory);

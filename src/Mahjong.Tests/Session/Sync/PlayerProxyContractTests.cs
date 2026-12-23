@@ -278,5 +278,10 @@ public sealed class PlayerProxyContractTests
 
         public IReadOnlyList<TileType> GetSevenPairsWinningTypes(IReadOnlyList<Tile> hand, TileType joker = default) =>
             Array.Empty<TileType>();
+
+        public bool IsThirteenOrphans(IReadOnlyList<Tile> hand, TileType joker = default) => false;
+
+        public IReadOnlyList<TileType> GetThirteenOrphansWinningTypes(IReadOnlyList<Tile> hand, TileType joker = default) =>
+            Array.Empty<TileType>();
     }
 }

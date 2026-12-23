@@ -247,7 +247,7 @@ public sealed class ReplayHeaderGoldenTests
         bytes.AddRange([0x4D, 0x4A, 0x52, 0x31]);                                   // magic "MJR1"
         bytes.AddRange([0x02, 0x00]);                                               // formatVersion 2
         bytes.AddRange([0x02, 0x00]);                                               // protocolVersion 2
-        bytes.AddRange([0x04, 0x00]);                                               // rulesVersion 4
+        bytes.AddRange([0x05, 0x00]);                                               // rulesVersion 5
         for (int index = 0; index < 32; index++)
         {
             bytes.Add((byte)(0x40 + index));                                        // contentHash 0x40–0x5f
@@ -273,7 +273,7 @@ public sealed class ReplayHeaderGoldenTests
         bytes.AddRange([0x03, 0x00]);                                               // settingsCount 3
         bytes.AddRange([0x05, 0x00]);                                               // keyLen 5
         bytes.AddRange([0x72, 0x75, 0x6C, 0x65, 0x73]);                             // "rules"
-        bytes.AddRange([0x01, 0x00, 0x34]);                                         // "4"
+        bytes.AddRange([0x01, 0x00, 0x35]);                                         // "5"
         bytes.AddRange([0x10, 0x00]);                                               // keyLen 16
         bytes.AddRange([0x74, 0x75, 0x72, 0x6E, 0x54, 0x69, 0x6D, 0x65]);           // "turnTime"
         bytes.AddRange([0x6F, 0x75, 0x74, 0x54, 0x69, 0x63, 0x6B, 0x73]);           // "outTicks"

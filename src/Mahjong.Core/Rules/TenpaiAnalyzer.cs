@@ -23,8 +23,8 @@ public sealed class TenpaiAnalyzer
     }
 
     /// <summary>
-    /// 13 张折算手牌的听牌集合：常规胡与七对的并集，按 <see cref="TileType.Id"/> 升序、不重复。
-    /// 七对仅在无副露且手牌恰 13 张时计算；折算张数不是 13 时返回空。
+    /// 13 张折算手牌的听牌集合：常规胡、七对与十三幺的并集，按 <see cref="TileType.Id"/> 升序、不重复。
+    /// 七对与十三幺仅在无副露且手牌恰 13 张时计算；折算张数不是 13 时返回空。
     /// </summary>
     /// <param name="hand">手牌；只读。</param>
     /// <param name="melds">副露；只读。</param>
@@ -41,10 +41,14 @@ public sealed class TenpaiAnalyzer
         }
 
         IReadOnlyList<TileType> regular = _wins.GetWinningTypes(hand, melds, joker);
-        IReadOnlyList<TileType> sevenPairs = melds.Count == 0 && hand.Count == ReadyHandSize
+        bool canSpecial = melds.Count == 0 && hand.Count == ReadyHandSize;
+        IReadOnlyList<TileType> sevenPairs = canSpecial
             ? _wins.GetSevenPairsWinningTypes(hand, joker)
             : Array.Empty<TileType>();
-        if (sevenPairs.Count == 0)
+        IReadOnlyList<TileType> thirteenOrphans = canSpecial
+            ? _wins.GetThirteenOrphansWinningTypes(hand, joker)
+            : Array.Empty<TileType>();
+        if (sevenPairs.Count == 0 && thirteenOrphans.Count == 0)
         {
             return regular.Count == 0 ? Array.Empty<TileType>() : regular.ToArray();
         }
@@ -56,6 +60,11 @@ public sealed class TenpaiAnalyzer
         }
 
         foreach (TileType type in sevenPairs)
+        {
+            byId[type.Id] = type;
+        }
+
+        foreach (TileType type in thirteenOrphans)
         {
             byId[type.Id] = type;
         }

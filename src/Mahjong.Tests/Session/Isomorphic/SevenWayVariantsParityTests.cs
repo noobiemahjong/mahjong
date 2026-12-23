@@ -199,6 +199,145 @@ public sealed class SevenWayVariantsParityTests
     }
 
     [Fact]
+    public void C3_C4_ThirteenOrphans_SelfDrawn_And_RobbingKong_SevenWayParity()
+    {
+        // 1. 十三幺自摸（含红中鬼牌：每家 -26，赢家 +78；4 张马牌均为 2万 映射座 1，不中座 0）
+        ushort[] selfDrawnDeck = AssembleDeck(
+            seat0Hand:
+            [
+                PhysicalId(0, 0), PhysicalId(8, 0), PhysicalId(9, 0), PhysicalId(17, 0),
+                PhysicalId(18, 0), PhysicalId(26, 0), PhysicalId(27, 0), PhysicalId(28, 0),
+                PhysicalId(29, 0), PhysicalId(30, 0), PhysicalId(31, 0), PhysicalId(32, 0),
+                PhysicalId(33, 0),
+            ],
+            seat1Hand: [],
+            seat2Hand: [],
+            seat3Hand: [],
+            wallHead:
+            [
+                PhysicalId(0, 1),
+                PhysicalId(1, 0), PhysicalId(1, 1), PhysicalId(1, 2), PhysicalId(1, 3),
+            ]);
+
+        RunRiggedSingleRoundAndVerify(
+            SessionTestSupport.Content,
+            selfDrawnDeck,
+            scriptedAction: (session, req) =>
+            {
+                if (req.Kind == RequestKind.Win && (req.Allowed & AllowedVerbs.Win) != 0)
+                {
+                    return new GameCommand(1, 0, req.Seat, CommandVerb.Win, 0, 0, req.DecisionId);
+                }
+
+                return new GameCommand(1, 0, req.Seat, CommandVerb.Discard, FindFirstNonJokerSlot(session.State.Players[req.Seat]), 0, req.DecisionId);
+            },
+            assertRoundResult: res =>
+            {
+                Assert.Equal((byte)0, res.WinnerSeat);
+                Assert.Equal(new short[] { 78, -26, -26, -26 }, res.ScoreDelta.ToArray());
+                Assert.Equal(ScoreActionType.SelfDrawn | ScoreActionType.ThirteenOrphans, res.ActionType);
+                Assert.Equal(ScoreActionType.SelfDrawn | ScoreActionType.ThirteenOrphans, res.SeatActionTypes[0]);
+            });
+
+        // 2. 十三幺抢杠（座 0 补杠 1万，座 1 抢杠成十三幺且含红中鬼牌：包三家 78 + 跟庄 1 = 79；4 张马牌均为 3万 映射座 2，不中座 1）
+        ushort[] robbingKongDeck = AssembleDeck(
+            seat0Hand: [PhysicalId(0, 0), PhysicalId(0, 1)],
+            seat1Hand:
+            [
+                PhysicalId(8, 0), PhysicalId(9, 0), PhysicalId(17, 0), PhysicalId(18, 0),
+                PhysicalId(26, 0), PhysicalId(27, 0), PhysicalId(28, 0), PhysicalId(29, 0),
+                PhysicalId(30, 0), PhysicalId(31, 0), PhysicalId(32, 0), PhysicalId(33, 0),
+                PhysicalId(8, 1),
+            ],
+            seat2Hand: [PhysicalId(0, 2)],
+            seat3Hand: [],
+            wallHead:
+            [
+                PhysicalId(0, 3),
+                PhysicalId(1, 0),
+                PhysicalId(1, 1),
+                PhysicalId(1, 2),
+                PhysicalId(1, 3),
+                PhysicalId(2, 0), PhysicalId(2, 1), PhysicalId(2, 2), PhysicalId(2, 3),
+            ]);
+
+        bool robbed = false;
+        RunRiggedSingleRoundAndVerify(
+            SessionTestSupport.Content,
+            robbingKongDeck,
+            scriptedAction: (session, req) =>
+            {
+                PlayerState player = session.State.Players[req.Seat];
+
+                if (req.Seat == 1 && req.Kind == RequestKind.RobbingKong && (req.Allowed & AllowedVerbs.Win) != 0)
+                {
+                    robbed = true;
+                    return new GameCommand(1, 0, 1, CommandVerb.Win, 0, 0, req.DecisionId);
+                }
+
+                if (req.Seat == 0 && req.Kind == RequestKind.Pong && (req.Allowed & AllowedVerbs.Pong) != 0)
+                {
+                    return new GameCommand(1, 0, 0, CommandVerb.Pong, 0, 0, req.DecisionId);
+                }
+
+                if (req.Kind == RequestKind.Pong || req.Kind == RequestKind.Win)
+                {
+                    return new GameCommand(1, 0, req.Seat, CommandVerb.Pass, 0, 0, req.DecisionId);
+                }
+
+                if (req.Seat == 0 && (req.Allowed & AllowedVerbs.Kong) != 0 && HasPong(player, 0))
+                {
+                    int slot0 = FindSlotByType(player, 0);
+                    if (slot0 >= 0)
+                    {
+                        return new GameCommand(1, 0, 0, CommandVerb.Kong, slot0, 0, req.DecisionId);
+                    }
+                }
+
+                if (req.Seat == 2)
+                {
+                    int feed0 = FindSlotByType(player, 0);
+                    if (feed0 >= 0)
+                    {
+                        return new GameCommand(1, 0, 2, CommandVerb.Discard, feed0, 0, req.DecisionId);
+                    }
+                }
+
+                if (req.Seat == 1)
+                {
+                    return new GameCommand(1, 0, 1, CommandVerb.Discard, player.Hand.Count - 1, 0, req.DecisionId);
+                }
+
+                if (req.Seat == 0)
+                {
+                    for (int s = 0; s < player.Hand.Count; s++)
+                    {
+                        if (player.Hand[s].Type.Id != 0 && player.Hand[s].Type.Id != 31)
+                        {
+                            return new GameCommand(1, 0, 0, CommandVerb.Discard, s, 0, req.DecisionId);
+                        }
+                    }
+                }
+
+                return new GameCommand(1, 0, req.Seat, CommandVerb.Discard, FindFirstNonJokerSlot(player), 0, req.DecisionId);
+            },
+            assertRoundResult: res =>
+            {
+                Assert.True(robbed);
+                Assert.Equal((byte)1, res.WinnerSeat);
+                Assert.Equal(new short[] { -79, 79, 0, 0 }, res.ScoreDelta.ToArray());
+                Assert.True((res.ActionType & ScoreActionType.ThirteenOrphans) != 0);
+                Assert.True((res.ActionType & ScoreActionType.RobbingTheKong) != 0);
+                Assert.True((res.ActionType & ScoreActionType.RobbingTheKongPayForEveryone) != 0);
+                Assert.True((res.ActionType & ScoreActionType.FollowingTheBanker) != 0);
+                Assert.Equal(
+                    ScoreActionType.RobbingTheKong | ScoreActionType.ThirteenOrphans | ScoreActionType.FollowingTheBanker,
+                    res.SeatActionTypes[1]);
+                Assert.Equal(ScoreActionType.RobbingTheKongPayForEveryone, res.SeatActionTypes[0]);
+            });
+    }
+
+    [Fact]
     public void C3_C4_DualPongExplicitSupplementKongSlot_And_ConcealedKong_SevenWayParity()
     {
         // 真实经发牌与碰牌构建双碰：
@@ -841,7 +980,9 @@ public sealed class SevenWayVariantsParityTests
         }
 
         combined[hand.Count] = target;
-        return wins.IsSevenPairs(combined, joker) || wins.IsWin(combined, player.Melds, joker);
+        return wins.IsThirteenOrphans(combined, joker)
+            || wins.IsSevenPairs(combined, joker)
+            || wins.IsWin(combined, player.Melds, joker);
     }
 
     private IPlayerProxy[] BuildAuthorityProxiesWithCustomSeat0(SessionConfig config, ContentCatalog content, IPlayerProxy seat0)

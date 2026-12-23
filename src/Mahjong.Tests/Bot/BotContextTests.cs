@@ -67,7 +67,7 @@ public sealed class BotContextTests
 
     [Theory]
     [InlineData((uint)0)]
-    [InlineData((uint)5)]
+    [InlineData((uint)6)]
     [InlineData((uint)255)]
     public void Constructor_UndefinedSkill_Throws(uint rawSkill)
     {

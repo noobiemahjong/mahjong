@@ -38,7 +38,8 @@ public sealed class ScoreManager
         | ScoreActionType.RobbingTheKong
         | ScoreActionType.RobbingTheKongPayForEveryone
         | ScoreActionType.KongUpFlowerPayForEveryone
-        | ScoreActionType.TwelveCardsConceded;
+        | ScoreActionType.TwelveCardsConceded
+        | ScoreActionType.ThirteenOrphans;
 
     /// <summary>三种杠位的并集，用于「七对须 0 副露」与「杠上开花须有杠」的判定。</summary>
     private const ScoreActionType KongActions =
@@ -227,6 +228,44 @@ public sealed class ScoreManager
         }
 
         ScoreActionType winnerFlags = ScoreActionType.SelfDrawn | ScoreActionType.SevenPairs;
+        if (!hasJoker)
+        {
+            winnerFlags |= ScoreActionType.NoJoker;
+        }
+
+        _roundActionType |= winnerFlags;
+        _seatActionTypes[winnerSeat] |= winnerFlags;
+    }
+
+    /// <summary>
+    /// 十三幺自摸结算：每家付一份，赢家收三份；每份金额为 <c>(hasJoker ? 2 : 4) * 13</c>（有鬼 26、无鬼 52）。
+    /// 同时置位 <see cref="ScoreActionType.SelfDrawn"/>、<see cref="ScoreActionType.ThirteenOrphans"/>，
+    /// 无鬼时再置 <see cref="ScoreActionType.NoJoker"/>。
+    /// 只约束赢家自己的手牌与副露（十三幺须 0 副露由调用方的判定与手牌张数保证），不检查本局其他家的杠位：
+    /// 其他家先杠不妨碍赢家按十三幺结算。
+    /// </summary>
+    /// <param name="winnerSeat">十三幺自摸赢家座位 0–3。</param>
+    /// <param name="hasJoker">本局有鬼牌且赢家手牌含该牌种；<c>false</c> 表示无鬼自摸。</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="winnerSeat"/> 不在 0–3；失败时不改状态。</exception>
+    public void ApplyThirteenOrphansSelfDrawn(byte winnerSeat, bool hasJoker)
+    {
+        if (winnerSeat >= SeatCount)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(winnerSeat),
+                winnerSeat,
+                $"Seat must be within 0-{SeatCount - 1}.");
+        }
+
+        int per = (hasJoker ? 2 : 4) * 13;
+        for (byte seat = 0; seat < SeatCount; seat++)
+        {
+            _roundDelta[seat] = seat == winnerSeat
+                ? (short)(_roundDelta[seat] + (per * 3))
+                : (short)(_roundDelta[seat] - per);
+        }
+
+        ScoreActionType winnerFlags = ScoreActionType.SelfDrawn | ScoreActionType.ThirteenOrphans;
         if (!hasJoker)
         {
             winnerFlags |= ScoreActionType.NoJoker;
@@ -471,11 +510,13 @@ public sealed class ScoreManager
     /// <param name="robbedSeat">被抢杠者座位 0–3，即本笔的 payer。</param>
     /// <param name="basePer">每份基分，非负，由调用方按有无鬼与七对取值；0 表示本笔不计账。</param>
     /// <param name="sevenPairs">本手牌按七对抢杠，置 <see cref="ScoreActionType.SevenPairs"/>。</param>
+    /// <param name="thirteenOrphans">本手牌按十三幺抢杠，置 <see cref="ScoreActionType.ThirteenOrphans"/>。</param>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="winnerSeat"/> 或 <paramref name="robbedSeat"/> 不在 0–3，或 <paramref name="basePer"/> 为负；
     /// 失败时不改变任何状态。
     /// </exception>
-    public void ApplyRobbingKong(byte winnerSeat, byte robbedSeat, int basePer, bool sevenPairs)
+    /// <exception cref="InvalidOperationException"><paramref name="sevenPairs"/> 与 <paramref name="thirteenOrphans"/> 同时为真。</exception>
+    public void ApplyRobbingKong(byte winnerSeat, byte robbedSeat, int basePer, bool sevenPairs, bool thirteenOrphans = false)
     {
         if (winnerSeat >= SeatCount)
         {
@@ -501,6 +542,11 @@ public sealed class ScoreManager
                 "Robbing-the-kong base score must not be negative.");
         }
 
+        if (sevenPairs && thirteenOrphans)
+        {
+            throw new InvalidOperationException("Seven pairs and thirteen orphans cannot be scored together.");
+        }
+
         int per = basePer;
         if (per == 0)
         {
@@ -512,7 +558,11 @@ public sealed class ScoreManager
         _roundDelta[winnerSeat] = (short)(_roundDelta[winnerSeat] + share);
         _roundDelta[robbedSeat] = (short)(_roundDelta[robbedSeat] - share);
         ScoreActionType winnerFlags = ScoreActionType.RobbingTheKong;
-        if (sevenPairs)
+        if (thirteenOrphans)
+        {
+            winnerFlags |= ScoreActionType.ThirteenOrphans;
+        }
+        else if (sevenPairs)
         {
             winnerFlags |= ScoreActionType.SevenPairs;
         }

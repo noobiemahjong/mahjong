@@ -172,23 +172,31 @@ public sealed class RoundController
     public IReadOnlyList<byte> Rank() => RoundRanking.Rank(Scores.TotalScores);
 
     /// <summary>
-    /// 自摸结算：七对优先（<see cref="IWinChecker.IsSevenPairs"/> 成立即按七对，不再按常规胡），
-    /// 两种口径都不成立抛 <see cref="InvalidOperationException"/> 且不改状态。
+    /// 自摸结算：十三幺优先，其次七对，最后常规胡；
+    /// 都不成立抛 <see cref="InvalidOperationException"/> 且不改状态。
     /// 结算前取本局 delta 与番种快照，再 <see cref="ScoreManager.Release"/> 并入总分、写回镜像、轮换庄家、局号加一。
     /// </summary>
     private RoundResult CompleteWin(GameState state, byte roundNo, byte roundBanker, byte winnerSeat)
     {
         PlayerState winner = state.Players[winnerSeat];
-        bool sevenPairs = _wins.IsSevenPairs(winner.Hand.Items, _joker);
-        bool standard = _wins.IsWin(winner.Hand.Items, winner.Melds, _joker) && !sevenPairs;
-        if (!sevenPairs && !standard)
+        bool thirteenOrphans = _wins.IsThirteenOrphans(winner.Hand.Items, _joker);
+        bool sevenPairs = !thirteenOrphans && _wins.IsSevenPairs(winner.Hand.Items, _joker);
+        bool standard = !thirteenOrphans && !sevenPairs && _wins.IsWin(winner.Hand.Items, winner.Melds, _joker);
+        if (!thirteenOrphans && !sevenPairs && !standard)
         {
             throw new InvalidOperationException(
-                $"Seat {winnerSeat} cannot win: the hand is neither a regular winning hand nor seven pairs.");
+                $"Seat {winnerSeat} cannot win: the hand is not a valid winning hand.");
         }
 
         bool hasJoker = IsJokerActive && ContainsTileType(winner.Hand.Items, _joker.Id);
-        Scores.ApplySelfDrawn(winnerSeat, hasJoker, sevenPairs, kongUpFlower: false);
+        if (thirteenOrphans)
+        {
+            Scores.ApplyThirteenOrphansSelfDrawn(winnerSeat, hasJoker);
+        }
+        else
+        {
+            Scores.ApplySelfDrawn(winnerSeat, hasJoker, sevenPairs, kongUpFlower: false);
+        }
 
         // Release 会清零暂存与番种聚合，所以结果快照必须在 Release 之前取样。
         short[] scoreDelta = CopyScores(Scores.RoundDelta);

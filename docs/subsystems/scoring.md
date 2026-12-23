@@ -5,11 +5,11 @@
 ## 1. 计分账本
 
 - `ScoreManager` 分「暂存 `RoundDelta` / 总分 `TotalScores`」（各 4 个 `short`）；`RoundActionType` 聚合本局番种与杠位，`SeatActionTypes` 为长度 4 只读视图，按归属记赢家/杠家/承包者标记。
-- 状态转移只有三种：计分动作写暂存；`Release()` 把暂存逐座并入总分后清零；`RollbackRound()` 撤回暂存、总分不变。流局口径是先 `RollbackRound` 再 `Release`，净变化为 0。
-- 单次计分动作先完成全部校验、再一次性写暂存，失败不改变任何状态；`Release` 与 `RollbackRound` 幂等。
-- `RoundDelta`/`TotalScores` 是长度恒为 4 的 `ReadOnlyCollection<short>` 实时视图：后续计分动作可见，但通过视图写入抛 `NotSupportedException`，不能改内部状态。
-- `RoundActionType` 与 `SeatActionTypes` 只读，`Release`/`RollbackRound` 后归 `None`。
-- 金额上界：单次自摸单座最多 +24、单次杠 +6；账本用 `short` 且不做溢出保护。
+- 状态转移：`Release()` 并入暂存并清零；`RollbackRound()` 撤回暂存。流局先撤回再并入，净 0。
+- 单次动作先校验再写入，失败不改状态；`Release`/`RollbackRound` 幂等。
+- `RoundDelta`/`TotalScores` 为长度 4 实时只读视图，写入抛 `NotSupportedException`。
+- `RoundActionType`/`SeatActionTypes` 只读，`Release`/`RollbackRound` 后归 `None`。
+- 金额上界：常规自摸单座最多 +24、十三幺 +156、杠 +6；`short` 无溢出保护。
 - 实例非线程安全；座位固定 4 个。
 
 ## 2. 番种与杠位位集
@@ -33,10 +33,11 @@
 | `RobbingTheKongPayForEveryone` | 2048 | 抢杠包三家 |
 | `KongUpFlowerPayForEveryone` | 4096 | 杠上开花包三家 |
 | `TwelveCardsConceded` | 8192 | 12 张落地承包 |
+| `ThirteenOrphans` | 16384 | 十三幺（国士无双） |
 
-- 未定义位由 `Apply` 拒绝：掩码 `AllActionTypes` 是上表全部非 `None` 位的并集（14 位），含未定义位（如 16384）抛 `ArgumentOutOfRangeException` 且不改暂存；具名入口只写常量位，不做掩码校验。
-- 一位规则在收付两侧置同一位；二位规则正位只进赢家笔、负位只进 payer 笔；赢家笔在杠上开花时仍置 `SelfDrawn | KongUpFlower`；`RoundActionType` 是本局各笔位置的并集。
-- `KongActions` 仍是三种杠位（3 位）的并集，只服务「七对须 0 副露」与「杠上开花须有杠」两条组合校验，不随规则位扩容。
+- 未定义位由 `Apply` 拒绝：`AllActionTypes` 为上表非 `None` 15 位并集，含未定义位（如 32768）抛 `ArgumentOutOfRangeException`；具名入口不做掩码校验。
+- 一位规则两侧同置；二位规则正位进赢家、负位进 payer；杠上开花赢家笔置 `SelfDrawn | KongUpFlower`；`RoundActionType` 取并集。
+- `KongActions` 为三杠位并集，仅服务七对/杠上开花组合校验。
 - 金额与 payer 的唯一家是 [T-1 §2](../milestones/M0.3/T-1-规则表与数值定稿.md#2-支付与叠加口径)，位值总表见 [T-1 §4](../milestones/M0.3/T-1-规则表与数值定稿.md#4-事件协议回放字段总表)。
 
 ## 3. 自摸与杠
@@ -74,7 +75,7 @@
 - 每局开工：`state.RoundNo = RoundNo` → `state.Deal(rng, BankerSeat)`（`Wall` 84、四家 13、`CurrentSeat = 庄家`、仅庄家 `IsBanker`）→ 庄家 `DrawFromWall`（手牌 14、`Wall` 83）。
 - 回合循环：当前座位 = `state.CurrentSeat`；按序消费 `commands`。`Seat` 不等于当前座位抛 `ArgumentException`，`Kind` 未定义抛 `ArgumentOutOfRangeException`，都不应用该命令；本局结束（自摸或流局）后，其后剩余命令不再消费。
 - 出牌命令：槽位越界或 `CardAndSkillVerifier.Verify(state, player, skill: null, card, targetCard: null)` 返回 false 抛 `InvalidOperationException`（不应用）；成功后走 `state.Discard(seat, slot)`。
-- 自摸命令：先 `IsSevenPairs`，再 `IsWin` 且仅在非七对时算常规胡；两者皆假抛 `InvalidOperationException`（不应用）。结算取 `hasJoker = joker 花色在 1–5 且手牌中存在同 Type.Id`（`default(TileType)` 视为无鬼），调 `ApplySelfDrawn(seat, hasJoker, sevenPairs, kongUpFlower: false)`，再 `Release`、写回镜像、庄家置赢家、局号加一。
+- 自摸命令：按 十三幺 → 七对 → 常规胡 判定；均假抛 `InvalidOperationException`。十三幺调 `ApplyThirteenOrphansSelfDrawn`，其余调 `ApplySelfDrawn(seat, hasJoker, sevenPairs, false)`，再 `Release`、写回镜像、庄家置赢家、局号加一。
 - 命令耗尽：当前手牌中第一个非鬼牌槽位确定性出牌；手牌全是鬼牌抛 `InvalidOperationException`。该默认策略只服务无会话的测试与模拟，不是 T-5 的真实玩家策略。
 - 每次出牌后下家从墙头摸牌；摸牌前 `Wall.Count == 0` 即流局：`RollbackRound` + `Release`（净 0）、写回镜像、庄家不变、局号加一，返回 `WinnerSeat = 255`、`ActionType = None`、`ScoreDelta` 全 0。流局在下家摸牌与座位交接之前返回：`CurrentSeat` 仍是最后出牌者，`PlayerState.IsBanker` 仍是本局 `Deal` 写入的庄家。
 - 写回：每局正常结束（含流局）把 `Scores.TotalScores` 逐座写进 `state.Players[i].Score`；唯一权威是 `Scores`，`PlayerState.Score` 只是镜像，保证 `StateHash` 反映总分。
@@ -96,6 +97,8 @@
 
 - `RoundResult` 构造器公开：会话在 `Release` 之后用 `RoundResult` 构造 `RoundEnded` payload（`winnerSeat`/`scoreDelta`/`actionType`）；`RoundRanking.Rank` 是终局名次唯一实现，`RoundController.Rank` 委托同一实现。
 - `ApplySevenPairsSelfDrawn(winnerSeat, hasJoker)` 只结算七对：每家付 `(hasJoker ? 2 : 4) * 2`、赢家收三份，置位 `SelfDrawn | SevenPairs`（无鬼再置 `NoJoker`），不检查本局其他座位的杠位。
+- `ApplyThirteenOrphansSelfDrawn(winnerSeat, hasJoker)` 只结算十三幺：每家付 `(hasJoker ? 2 : 4) * 13`（有鬼 26 / 赢家 +78，无鬼 52 / 赢家 +156），置位 `SelfDrawn | ThirteenOrphans`（无鬼再置 `NoJoker`），不检查本局其他座位的杠位。
+- `ApplyRobbingKong` 支持可选参数 `thirteenOrphans = false`：抢杠十三幺按 13 倍基分由被抢杠者包三家，置 `RobbingTheKong | ThirteenOrphans`（不置 `SelfDrawn`/`NoJoker`）。
 - 杠分：会话在杠 `Commit` 之后调 `ApplyKong(seat, kind, sourceSeat)`；`kongUpFlower` 精确口径是「赢家本回合最近一次摸牌来自明杠补牌」，最近摸牌来源由会话按四值枚举 `DrawSource`（普通/明杠补/补杠补/暗杠补）跟踪，不使用局内杠位聚合（其他家的杠不算），七对恒不适用。
 - 结算顺序：会话先取样 `RoundDelta` 与 `RoundActionType` → `Release` → 写回 `PlayerState.Score` 镜像 → 构造 `RoundResult` → 产 `RoundEnded`；流局 `RollbackRound` + `Release` 后同样写回镜像。
 - T-3 的 `RunRound` 不产生杠、自摸恒传 `kongUpFlower: false`；真实会话用单根协程、响应窗口与请求/超时，不复用 `RunRound` 的脚本命令与默认出牌。

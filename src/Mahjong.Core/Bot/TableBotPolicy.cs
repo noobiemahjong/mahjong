@@ -68,6 +68,12 @@ public sealed class TableBotPolicy : IBotPolicy
 
         if (state.CurrentSeat == self.Seat)
         {
+            if (HasSkill(context, SkillId.SelfDrawnWith13Orphans)
+                && _verifier.Verify(state, self, SkillId.SelfDrawnWith13Orphans, null, null))
+            {
+                return new BotDecision(SkillId.SelfDrawnWith13Orphans, null);
+            }
+
             if (HasSkill(context, SkillId.SelfDrawnWith7Pairs)
                 && _verifier.Verify(state, self, SkillId.SelfDrawnWith7Pairs, null, null))
             {
@@ -431,8 +437,9 @@ public sealed class TableBotPolicy : IBotPolicy
 
         bool mayWinRegular = CanPossiblyWinRegularWithOneMoreTile(suitKeys, suitPresent, jokerCount);
         bool mayWinSevenPairs = melds.Count == 0 && hand.Count == ReadyHandSize && oddCount <= jokerCount + 1;
+        bool mayWinThirteenOrphans = melds.Count == 0 && hand.Count == ReadyHandSize;
 
-        if (!mayWinRegular && !mayWinSevenPairs)
+        if (!mayWinRegular && !mayWinSevenPairs && !mayWinThirteenOrphans)
         {
             return tableScore;
         }
@@ -462,6 +469,21 @@ public sealed class TableBotPolicy : IBotPolicy
             for (int index = 0; index < sevenPairWaits.Count; index++)
             {
                 ushort id = sevenPairWaits[index].Id;
+                if (id < TileTypeCount && !seenWaits[id])
+                {
+                    seenWaits[id] = true;
+                    waitTypeCount++;
+                    liveWaitCopies += Math.Clamp(MaxCopiesPerType - visibleCounts[id], 0, MaxCopiesPerType);
+                }
+            }
+        }
+
+        if (mayWinThirteenOrphans)
+        {
+            IReadOnlyList<TileType> orphanWaits = _wins.GetThirteenOrphansWinningTypes(hand, _joker);
+            for (int index = 0; index < orphanWaits.Count; index++)
+            {
+                ushort id = orphanWaits[index].Id;
                 if (id < TileTypeCount && !seenWaits[id])
                 {
                     seenWaits[id] = true;

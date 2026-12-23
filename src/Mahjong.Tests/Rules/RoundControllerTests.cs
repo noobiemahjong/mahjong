@@ -248,7 +248,7 @@ public sealed class RoundControllerTests
 
         Assert.Throws<InvalidOperationException>(() => controller.RunRound(state, [RoundCommand.Win(0)]));
 
-        Assert.Equal(new[] { "IsSevenPairs", "IsWin" }, wins.Calls);
+        Assert.Equal(new[] { "IsThirteenOrphans", "IsSevenPairs", "IsWin" }, wins.Calls);
         AssertDealtAndDrawState(state, banker: 0);
         AssertUnchangedFromOpening(state, banker: 0, seed: 42);
         Assert.Equal((byte)1, controller.RoundNo);
@@ -267,7 +267,7 @@ public sealed class RoundControllerTests
         RoundResult result = controller.RunRound(state, [RoundCommand.Win(0)]);
 
         // 七对无鬼自摸：+24 / -8×3；同时保留 SelfDrawn；两种口径都成立时不按普通自摸双算。
-        Assert.Equal(new[] { "IsSevenPairs", "IsWin" }, wins.Calls);
+        Assert.Equal(new[] { "IsThirteenOrphans", "IsSevenPairs" }, wins.Calls);
         Assert.Equal((byte)0, result.WinnerSeat);
         Assert.Equal(
             ScoreActionType.SelfDrawn | ScoreActionType.SevenPairs | ScoreActionType.NoJoker,
@@ -277,15 +277,15 @@ public sealed class RoundControllerTests
         Assert.Equal(new short[] { 24, -8, -8, -8 }, RoundTestSupport.CopyScores(controller.Scores.TotalScores));
         Assert.Equal(0, result.ScoreDelta.Sum(value => (int)value));
 
-        // P1-5：默认（无鬼）驱动的 joker 入参必须是 default（Id 0），hand 14、IsWin 的 melds 0。
+        // P1-5：默认（无鬼）驱动的 joker 入参必须是 default（Id 0），hand 14。
         Assert.Equal(2, wins.Arguments.Count);
-        Assert.Equal("IsSevenPairs", wins.Arguments[0].Method);
+        Assert.Equal("IsThirteenOrphans", wins.Arguments[0].Method);
         Assert.Equal(14, wins.Arguments[0].HandCount);
         Assert.Null(wins.Arguments[0].MeldCount);
         Assert.Equal((ushort)0, wins.Arguments[0].JokerId);
-        Assert.Equal("IsWin", wins.Arguments[1].Method);
+        Assert.Equal("IsSevenPairs", wins.Arguments[1].Method);
         Assert.Equal(14, wins.Arguments[1].HandCount);
-        Assert.Equal(0, wins.Arguments[1].MeldCount);
+        Assert.Null(wins.Arguments[1].MeldCount);
         Assert.Equal((ushort)0, wins.Arguments[1].JokerId);
     }
 
@@ -310,15 +310,22 @@ public sealed class RoundControllerTests
         Assert.Equal(0, result.ScoreDelta.Sum(value => (int)value));
 
         // P1-5：把 joker 传成 default、或把别家手牌传进判定，都会被这组入参断言判死。
-        Assert.Equal(2, wins.Arguments.Count);
-        WinCheckerCall sevenPairsCall = wins.Arguments[0];
+        Assert.Equal(3, wins.Arguments.Count);
+        WinCheckerCall orphanCall = wins.Arguments[0];
+        Assert.Equal("IsThirteenOrphans", orphanCall.Method);
+        Assert.Equal(14, orphanCall.HandCount);
+        Assert.Null(orphanCall.MeldCount);
+        Assert.Equal((ushort)RoundTestSupport.JokerTypeId, orphanCall.JokerId);
+        Assert.Equal(probe.Players[0].Hand[0].Id, orphanCall.FirstTileId);
+
+        WinCheckerCall sevenPairsCall = wins.Arguments[1];
         Assert.Equal("IsSevenPairs", sevenPairsCall.Method);
         Assert.Equal(14, sevenPairsCall.HandCount);
         Assert.Null(sevenPairsCall.MeldCount);
         Assert.Equal((ushort)RoundTestSupport.JokerTypeId, sevenPairsCall.JokerId);
         Assert.Equal(probe.Players[0].Hand[0].Id, sevenPairsCall.FirstTileId);
 
-        WinCheckerCall winCall = wins.Arguments[1];
+        WinCheckerCall winCall = wins.Arguments[2];
         Assert.Equal("IsWin", winCall.Method);
         Assert.Equal(14, winCall.HandCount);
         Assert.Equal(0, winCall.MeldCount);
@@ -362,7 +369,7 @@ public sealed class RoundControllerTests
         Assert.Equal(
             ScoreActionType.SelfDrawn | ScoreActionType.SevenPairs | ScoreActionType.NoJoker,
             result.ActionType);
-        Assert.Equal(new[] { "IsSevenPairs", "IsWin" }, wins.Calls);
+        Assert.Equal(new[] { "IsThirteenOrphans", "IsSevenPairs" }, wins.Calls);
 
         // 有鬼变体：七对有鬼 = +12 / -4×3，且不带 NoJoker。
         var jokerRng = new FirstValueRandomSource(firstValue: 0, seed: 0);

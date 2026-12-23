@@ -47,7 +47,13 @@ public sealed class SimpleBotPolicy : IBotPolicy
 
         if (state.CurrentSeat == self.Seat)
         {
-            // 七对优先于普通自摸：同一手牌只会命中七对技能，顺序仍按契约固定。
+            // 十三幺优先于七对与普通自摸，顺序按契约固定。
+            if (HasSkill(context, SkillId.SelfDrawnWith13Orphans)
+                && _verifier.Verify(state, self, SkillId.SelfDrawnWith13Orphans, null, null))
+            {
+                return new BotDecision(SkillId.SelfDrawnWith13Orphans, null);
+            }
+
             if (HasSkill(context, SkillId.SelfDrawnWith7Pairs)
                 && _verifier.Verify(state, self, SkillId.SelfDrawnWith7Pairs, null, null))
             {

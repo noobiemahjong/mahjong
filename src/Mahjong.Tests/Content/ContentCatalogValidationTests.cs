@@ -44,11 +44,12 @@ public sealed class ContentCatalogValidationTests
         Assert.Equal(new Suit(SuitType.Wind, 4, 4, false), catalog.Suits[3]);
         Assert.Equal(new Suit(SuitType.Dragon, 3, 4, false), catalog.Suits[4]);
 
-        Assert.Equal(4, catalog.Skills.Count);
+        Assert.Equal(5, catalog.Skills.Count);
         Assert.Equal(new SkillDefinition(1, "Pong"), catalog.Skills[0]);
         Assert.Equal(new SkillDefinition(2, "Kong"), catalog.Skills[1]);
         Assert.Equal(new SkillDefinition(3, "SelfDrawn"), catalog.Skills[2]);
         Assert.Equal(new SkillDefinition(4, "SelfDrawnWith7Pairs"), catalog.Skills[3]);
+        Assert.Equal(new SkillDefinition(5, "SelfDrawnWith13Orphans"), catalog.Skills[4]);
 
         Assert.Equal(JokerMode.FixedType, catalog.Joker.Mode);
         Assert.Equal(new TileType(31, SuitType.Dragon, 1), catalog.Joker.Type);
@@ -79,8 +80,9 @@ public sealed class ContentCatalogValidationTests
         Assert.Throws<ArgumentOutOfRangeException>(() => { _ = catalog.GetSuit((SuitType)6); });
 
         Assert.Equal(new SkillDefinition(4, "SelfDrawnWith7Pairs"), catalog.GetSkill(4));
+        Assert.Equal(new SkillDefinition(5, "SelfDrawnWith13Orphans"), catalog.GetSkill(5));
         Assert.Throws<ArgumentOutOfRangeException>(() => { _ = catalog.GetSkill(0); });
-        Assert.Throws<ArgumentOutOfRangeException>(() => { _ = catalog.GetSkill(5); });
+        Assert.Throws<ArgumentOutOfRangeException>(() => { _ = catalog.GetSkill(6); });
     }
 
     [Fact]
@@ -290,10 +292,10 @@ public sealed class ContentCatalogValidationTests
     public void Load_SkillsWithWrongId_Throws()
     {
         using var content = new TempContentDirectory();
-        content.ReplaceText("skills.json", "{ \"id\": 3,", "{ \"id\": 5,");
+        content.ReplaceText("skills.json", "{ \"id\": 3,", "{ \"id\": 6,");
         content.RebuildManifest();
 
-        LoadFails(content, "skills.json", "unknown skill id 5");
+        LoadFails(content, "skills.json", "unknown skill id 6");
     }
 
     [Fact]
@@ -307,6 +309,7 @@ public sealed class ContentCatalogValidationTests
             {
               "version": 1,
               "skills": [
+                { "id": 5, "name": "SelfDrawnWith13Orphans" },
                 { "id": 4, "name": "SelfDrawnWith7Pairs" },
                 { "id": 3, "name": "SelfDrawn" },
                 { "id": 2, "name": "Kong" },
@@ -322,7 +325,9 @@ public sealed class ContentCatalogValidationTests
         Assert.Equal(new SkillDefinition(2, "Kong"), catalog.Skills[1]);
         Assert.Equal(new SkillDefinition(3, "SelfDrawn"), catalog.Skills[2]);
         Assert.Equal(new SkillDefinition(4, "SelfDrawnWith7Pairs"), catalog.Skills[3]);
+        Assert.Equal(new SkillDefinition(5, "SelfDrawnWith13Orphans"), catalog.Skills[4]);
         Assert.Equal(new SkillDefinition(4, "SelfDrawnWith7Pairs"), catalog.GetSkill(4));
+        Assert.Equal(new SkillDefinition(5, "SelfDrawnWith13Orphans"), catalog.GetSkill(5));
     }
 
     [Fact]

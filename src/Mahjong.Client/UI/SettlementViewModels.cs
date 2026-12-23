@@ -88,6 +88,11 @@ public static class SettlementTagBuilder
             tags.Add(new SettlementActionTag("抢杠胡", SettlementTagTone.Win));
         }
 
+        if ((seatFlags & ScoreActionType.ThirteenOrphans) != 0)
+        {
+            tags.Add(new SettlementActionTag("十三幺", SettlementTagTone.Win));
+        }
+
         if ((seatFlags & ScoreActionType.SevenPairs) != 0)
         {
             tags.Add(new SettlementActionTag("七对", SettlementTagTone.Win));

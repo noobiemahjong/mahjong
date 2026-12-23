@@ -92,7 +92,7 @@ public sealed class BotContext
     /// <summary>技能是否已定义：只有碰、杠、自摸、七对自摸四个编号。</summary>
     private static bool IsDefinedSkill(SkillId skill) => skill switch
     {
-        SkillId.Pong or SkillId.Kong or SkillId.SelfDrawn or SkillId.SelfDrawnWith7Pairs => true,
+        SkillId.Pong or SkillId.Kong or SkillId.SelfDrawn or SkillId.SelfDrawnWith7Pairs or SkillId.SelfDrawnWith13Orphans => true,
         _ => false,
     };
 }

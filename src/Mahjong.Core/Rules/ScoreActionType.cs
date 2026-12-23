@@ -76,4 +76,7 @@ public enum ScoreActionType : ushort
     /// 赢家笔另置 <see cref="SelfDrawn"/>（无鬼时再加 <see cref="NoJoker"/>），payer 仅本位置。金额为 0 时不置位。
     /// </summary>
     TwelveCardsConceded = 8192,
+
+    /// <summary>十三幺（国士无双）。</summary>
+    ThirteenOrphans = 16384,
 }

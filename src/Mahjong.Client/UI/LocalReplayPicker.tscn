@@ -1,11 +1,38 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://UI/LocalReplayPicker.cs" id="1_script"]
 [ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
 [ext_resource type="Texture2D" path="res://content/art/ui/ui_game_room_bg.png" id="3_bg"]
 [ext_resource type="Script" path="res://UI/SafeAreaContainer.cs" id="4_safe"]
-[ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_exit.png" id="5_exit"]
-[ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_settings.png" id="6_settings"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_back.png" id="5_back"]
+[ext_resource type="Texture2D" path="res://content/art/ui_v2/header_emerald_filigree.png" id="6_hdr"]
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_HeaderBar"]
+content_margin_left = 24.0
+content_margin_top = 0.0
+content_margin_right = 24.0
+content_margin_bottom = 22.0
+texture = ExtResource("6_hdr")
+texture_margin_left = 68.0
+texture_margin_top = 22.0
+texture_margin_right = 68.0
+texture_margin_bottom = 22.0
+expand_margin_left = 14.0
+expand_margin_top = 14.0
+expand_margin_right = 14.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_BackNormal"]
+texture = ExtResource("5_back")
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_BackHover"]
+texture = ExtResource("5_back")
+modulate_color = Color(1.12, 1.12, 1.1, 1)
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_BackPressed"]
+texture = ExtResource("5_back")
+modulate_color = Color(0.86, 0.86, 0.86, 1)
+
+[sub_resource type="StyleBoxEmpty" id="StyleBox_IconFocus"]
 
 [node name="LocalReplayPicker" type="Control"]
 layout_mode = 3
@@ -48,25 +75,20 @@ theme_override_constants/separation = 0
 custom_minimum_size = Vector2(0, 66)
 layout_mode = 2
 theme_type_variation = &"EmeraldHeader"
+theme_override_styles/panel = SubResource("StyleBox_HeaderBar")
 
 [node name="Header" type="HBoxContainer" parent="SafeArea/Shell/Root/HeaderBar"]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="BackButton" type="Button" parent="SafeArea/Shell/Root/HeaderBar/Header"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(116, 44)
+[node name="LeftSpacer" type="Control" parent="SafeArea/Shell/Root/HeaderBar/Header"]
+custom_minimum_size = Vector2(44, 0)
 layout_mode = 2
-size_flags_vertical = 4
-focus_mode = 0
-mouse_default_cursor_shape = 2
-theme_type_variation = &"FrostedButton"
-theme_override_font_sizes/font_size = 20
-text = "返回"
 
 [node name="Title" type="Label" parent="SafeArea/Shell/Root/HeaderBar/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_vertical = 4
 theme_type_variation = &"TitleLabel"
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 30
@@ -74,28 +96,19 @@ text = "本地回放"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="RefreshButton" type="Button" parent="SafeArea/Shell/Root/HeaderBar/Header"]
+[node name="BackButton" type="Button" parent="SafeArea/Shell/Root/HeaderBar/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(112, 44)
+custom_minimum_size = Vector2(44, 44)
 layout_mode = 2
 size_flags_vertical = 4
+tooltip_text = "返回"
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_type_variation = &"GoldButton"
-theme_override_font_sizes/font_size = 20
-text = "刷新"
-
-[node name="SettingsButton" type="Button" parent="SafeArea/Shell/Root/HeaderBar/Header"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(112, 44)
-layout_mode = 2
-size_flags_vertical = 4
-tooltip_text = "设置"
-focus_mode = 0
-mouse_default_cursor_shape = 2
-theme_type_variation = &"FrostedButton"
-theme_override_font_sizes/font_size = 20
-text = "设置"
+theme_override_styles/normal = SubResource("StyleBox_BackNormal")
+theme_override_styles/hover = SubResource("StyleBox_BackHover")
+theme_override_styles/pressed = SubResource("StyleBox_BackPressed")
+theme_override_styles/focus = SubResource("StyleBox_IconFocus")
+text = ""
 
 [node name="BodyMargin" type="MarginContainer" parent="SafeArea/Shell/Root"]
 layout_mode = 2

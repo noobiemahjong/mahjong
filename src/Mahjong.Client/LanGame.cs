@@ -96,7 +96,7 @@ public partial class LanGame : Control
         UiFont.Apply(this);
         _table = GetNode<Table>("Table");
         _table.SettingsPressed += OnSettingsPressed;
-        _table.MenuPressed += OnBackToMenuPressed;
+        _table.MenuPressed += OnTableBackPressed;
         _clickRouter.EmptyClicked += OnEmptyClicked;
         _roundDialog = GetNode<RoundResultDialog>("RoundResultDialog");
         _gameDialog = GetNode<GameResultDialog>("GameResultDialog");
@@ -915,6 +915,23 @@ public partial class LanGame : Control
         }
 
         HideOverlay();
+    }
+
+    private void OnTableBackPressed()
+    {
+        if (_gameOverShown || _connectionLost)
+        {
+            OnBackToMenuPressed();
+            return;
+        }
+
+        ConfirmDialog.Open(
+            this,
+            _isSpectator ? "退出观战" : "退出对局",
+            _isSpectator ? "确定要退出观战并返回主菜单吗？" : "确定要退出当前对局并返回主菜单吗？",
+            "退出",
+            "取消",
+            OnBackToMenuPressed);
     }
 
     private void OnBackToMenuPressed() => GetTree().ChangeSceneToFile(StartupScenePath);

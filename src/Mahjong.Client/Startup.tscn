@@ -171,16 +171,6 @@ theme_override_font_sizes/font_size = 27
 text = "本地回放"
 icon = ExtResource("12_replay")
 
-[node name="SettingsButton" type="Button" parent="SafeArea/Content/Columns/MenuWrap/Menu"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(400, 58)
-layout_mode = 2
-focus_mode = 0
-mouse_default_cursor_shape = 2
-theme_type_variation = &"FrostedButton"
-theme_override_font_sizes/font_size = 24
-text = "设置"
-
 [node name="RightSpacer" type="Control" parent="SafeArea/Content/Columns"]
 layout_mode = 2
 size_flags_horizontal = 3

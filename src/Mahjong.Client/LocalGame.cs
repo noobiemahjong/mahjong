@@ -85,7 +85,7 @@ public partial class LocalGame : Control
         UiFont.Apply(this);
         _table = GetNode<Table>("Table");
         _table.SettingsPressed += OnSettingsPressed;
-        _table.MenuPressed += OnMenuPressed;
+        _table.MenuPressed += OnTableBackPressed;
         _clickRouter.EmptyClicked += OnEmptyClicked;
         _roundDialog = GetNode<RoundResultDialog>("RoundResultDialog");
         _gameDialog = GetNode<GameResultDialog>("GameResultDialog");
@@ -399,6 +399,23 @@ public partial class LocalGame : Control
     private void OnRestartPressed() => StartSession();
 
     private void OnSettingsPressed() => SettingsDialog.Open(this);
+
+    private void OnTableBackPressed()
+    {
+        if (_gameOver)
+        {
+            OnMenuPressed();
+            return;
+        }
+
+        ConfirmDialog.Open(
+            this,
+            "退出对局",
+            "确定要退出当前对局并返回主菜单吗？",
+            "退出",
+            "取消",
+            OnMenuPressed);
+    }
 
     private void OnMenuPressed()
     {

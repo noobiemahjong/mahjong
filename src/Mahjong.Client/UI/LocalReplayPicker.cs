@@ -27,9 +27,7 @@ public partial class LocalReplayPicker : Control
     private VBoxContainer _rows = null!;
     private Label _emptyHint = null!;
     private Label _statusLine = null!;
-    private Button _refreshButton = null!;
     private Button _backButton = null!;
-    private Button _settingsButton = null!;
 
     private StyleBoxFlat _rowNormalStyle = null!;
     private StyleBoxFlat _rowHoverStyle = null!;
@@ -42,15 +40,11 @@ public partial class LocalReplayPicker : Control
         _rows = GetNode<VBoxContainer>("%Rows");
         _emptyHint = GetNode<Label>("%EmptyHint");
         _statusLine = GetNode<Label>("%StatusLine");
-        _refreshButton = GetNode<Button>("%RefreshButton");
         _backButton = GetNode<Button>("%BackButton");
-        _settingsButton = GetNode<Button>("%SettingsButton");
 
         InitRowStyles();
 
-        _refreshButton.Pressed += OnRefreshPressed;
         _backButton.Pressed += OnBackPressed;
-        _settingsButton.Pressed += OnSettingsPressed;
 
         AudioManager.Instance?.PlayBgm(BgmKind.MainMenu);
         RefreshList();
@@ -219,12 +213,6 @@ public partial class LocalReplayPicker : Control
         }
     }
 
-    private void OnRefreshPressed()
-    {
-        AudioManager.Instance?.PlaySfx(SfxKind.Button);
-        RefreshList();
-    }
-
     private void OnBackPressed()
     {
         AudioManager.Instance?.PlaySfx(SfxKind.Button);
@@ -233,12 +221,6 @@ public partial class LocalReplayPicker : Control
         {
             _statusLine.Text = $"返回主界面失败：{error}";
         }
-    }
-
-    private void OnSettingsPressed()
-    {
-        AudioManager.Instance?.PlaySfx(SfxKind.Button);
-        SettingsDialog.Open(this);
     }
 
     private static IReadOnlyList<string> ResolveScanDirectories()

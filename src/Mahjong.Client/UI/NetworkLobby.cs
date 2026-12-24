@@ -53,9 +53,9 @@ public partial class NetworkLobby : Control
     private Button _readyButton = null!;
     private Button _startButton = null!;
     private Button _createRoomButton = null!;
+    private Control _leftSpacer = null!;
     private Button _backButton = null!;
     private Button _headerRefreshButton = null!;
-    private Button _settingsButton = null!;
     private Control _browsePane = null!;
     private Control _lobbyPane = null!;
     private Control _createPanel = null!;
@@ -80,9 +80,9 @@ public partial class NetworkLobby : Control
         _readyButton = GetNode<Button>("%ReadyButton");
         _startButton = GetNode<Button>("%StartButton");
         _createRoomButton = GetNode<Button>("%CreateRoomButton");
+        _leftSpacer = GetNode<Control>("%LeftSpacer");
         _backButton = GetNode<Button>("%BackButton");
         _headerRefreshButton = GetNode<Button>("%HeaderRefreshButton");
-        _settingsButton = GetNode<Button>("%SettingsButton");
         _browsePane = GetNode<Control>("%BrowsePane");
         _lobbyPane = GetNode<Control>("%LobbyPane");
         _createPanel = GetNode<Control>("%CreatePanel");
@@ -126,7 +126,6 @@ public partial class NetworkLobby : Control
         _startButton.Pressed += OnStartPressed;
         _backButton.Pressed += OnBackPressed;
         _headerRefreshButton.Pressed += () => _roomList?.TriggerRefresh();
-        _settingsButton.Pressed += OnSettingsPressed;
 
         AudioManager.Instance?.PlayBgm(BgmKind.MainMenu);
         RefreshSeatSlots();
@@ -460,12 +459,6 @@ public partial class NetworkLobby : Control
         }
     }
 
-    private void OnSettingsPressed()
-    {
-        AudioManager.Instance?.PlaySfx(SfxKind.Button);
-        SettingsDialog.Open(this);
-    }
-
     /// <summary>Browse 的行「观战」：换成 role 1 的大厅再走同一加入路径。</summary>
     /// <param name="candidate">被点的候选。</param>
     /// <param name="password">密码输入框内容。</param>
@@ -613,6 +606,7 @@ public partial class NetworkLobby : Control
         _lobbyPane.Visible = visible;
         _browsePane.Visible = !visible;
         _headerRefreshButton.Visible = !visible;
+        _leftSpacer.CustomMinimumSize = new Vector2(visible ? 44 : 100, 0);
         _title.Text = visible ? "局域网大厅" : "局域网房间列表";
     }
 

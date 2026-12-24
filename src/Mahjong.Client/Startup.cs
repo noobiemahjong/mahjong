@@ -964,7 +964,7 @@ public partial class Startup : Control
     }
 
     /// <summary>
-    /// 主界面：装字体、接 5 个入口按钮与左上角档案栏，播放主界面 BGM；
+    /// 主界面：装字体、接 4 个入口按钮与左上角档案栏，播放主界面 BGM；
     /// 档案栏订阅 <see cref="ClientSettings.Changed"/> 即时刷新头像与昵称。
     /// </summary>
     private void OpenMenu()
@@ -977,7 +977,6 @@ public partial class Startup : Control
         Button singleButton = GetNode<Button>("%SingleButton");
         Button lanButton = GetNode<Button>("%LanButton");
         Button replayButton = GetNode<Button>("%ReplayButton");
-        Button settingsButton = GetNode<Button>("%SettingsButton");
         Button quitButton = GetNode<Button>("%QuitButton");
         Button profileBar = GetNode<Button>("%ProfileBar");
         Label versionLabel = GetNode<Label>("%VersionLabel");
@@ -985,14 +984,12 @@ public partial class Startup : Control
         singleButton.Text = "单机游玩";
         lanButton.Text = "局域网联机";
         replayButton.Text = "本地回放";
-        settingsButton.Text = "设置";
         quitButton.Text = string.Empty;
         versionLabel.Text = "v" + ProjectSettings.GetSetting("application/config/version", "0.2.5");
 
         singleButton.Pressed += OnSinglePressed;
         lanButton.Pressed += OnLanPressed;
         replayButton.Pressed += OnReplayPressed;
-        settingsButton.Pressed += OnSettingsPressed;
         quitButton.Pressed += OnQuitPressed;
         profileBar.Pressed += OnSettingsPressed;
 

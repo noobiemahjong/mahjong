@@ -528,19 +528,19 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -540.0
-offset_top = -216.0
+offset_left = -636.0
+offset_top = -258.0
 offset_right = -96.0
-offset_bottom = -124.0
+offset_bottom = -130.0
 grow_horizontal = 0
 grow_vertical = 0
 mouse_filter = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 22
 alignment = 2
 
 [node name="Win" type="TextureButton" parent="SafeArea/BoardRoot/Playfield/Actions"]
 visible = false
-custom_minimum_size = Vector2(92, 92)
+custom_minimum_size = Vector2(128, 128)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 2
@@ -550,7 +550,7 @@ stretch_mode = 5
 
 [node name="Kong" type="TextureButton" parent="SafeArea/BoardRoot/Playfield/Actions"]
 visible = false
-custom_minimum_size = Vector2(82, 82)
+custom_minimum_size = Vector2(116, 116)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 2
@@ -560,7 +560,7 @@ stretch_mode = 5
 
 [node name="Pong" type="TextureButton" parent="SafeArea/BoardRoot/Playfield/Actions"]
 visible = false
-custom_minimum_size = Vector2(82, 82)
+custom_minimum_size = Vector2(116, 116)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 2
@@ -570,7 +570,7 @@ stretch_mode = 5
 
 [node name="Pass" type="TextureButton" parent="SafeArea/BoardRoot/Playfield/Actions"]
 visible = false
-custom_minimum_size = Vector2(60, 60)
+custom_minimum_size = Vector2(86, 86)
 layout_mode = 2
 size_flags_vertical = 4
 focus_mode = 0

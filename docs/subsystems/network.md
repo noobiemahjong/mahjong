@@ -5,19 +5,21 @@
 ## 1. 发现（`Mahjong.Session.Network.Discovery`）
 
 - 公开面：`IRoomAdvertisement`（13 属性含 16B `RoomId`）、`DiscoveryLimits`（`MaxDatagramBytes=1024`、`MaxResponseBytes=585`）、`LanDiscoveryResponder`（默认端口 47777，一 responder 只服务一房，单播应答 + 0–50ms 随机抖动）、`LanDiscoveryClient`（单飞 + 500ms 限速 + 1s 收集窗口、按 16B `RoomId` 聚合同房多网卡端点）、`RoomCandidate`（`EndPoints` 去重升序 + `Compatible`/`IncompatibleReasonKey`）、`RoomRowModel`、`RoomTexts`。
-- 版本门控：解析时比对 `ProtocolVersion.Value`（2）、`RulesVersion.Value`（3）、`ContentCatalog.ContentHash`，不匹配写原因键 `incompatible.protocol`/`incompatible.rules`/`incompatible.content` 且列表行置灰。
+- 版本门控：解析时比对 `ProtocolVersion.Value`（3）、`RulesVersion.Value`（3）、`ContentCatalog.ContentHash`，不匹配写原因键 `incompatible.protocol`/`incompatible.rules`/`incompatible.content` 且列表行置灰。
 
 ## 2. 传输与帧协议（`Mahjong.Core.Protocol` + `Mahjong.Session.Network`）
 
-- Core 零 `System.Net`：`FrameCodec`（`[u32 length][u8 type][payload]`、64KB 上限）、`HandshakeCodec`（`Hello`/`Welcome`/`Reject`/`Resume`）、`SyncBatchCodec`（`0x23 SyncBatch` 四类同步原语编解码）、`SyncEncoder`、`ProtocolMessages`。
-- 传输接缝：`ITransport`/`IConnection`/`TcpTransport`/`TcpConnection`；`RoomJoinClient` 按 `RoomCandidate.EndPoints` 的「来源 IP + `candidate.GamePort`」顺序建连（单端点 2s、总 5s，首个 `Welcome` 即定）。
+- Core 零 `System.Net`：`FrameCodec`（`[u32 length][u8 type][payload]`、64KB 上限）、`HandshakeCodec`（`Hello`/`Welcome`/`Reject`/`Resume`；`Hello` 含 `voiceGender u8`）、`SeatProfilesCodec`（`Sync kind 5` 四座档案）、`SyncBatchCodec`（`0x23 SyncBatch` 四类同步原语编解码）、`SyncEncoder`、`ProtocolMessages`。
+- 传输接缝：`ITransport`/`IConnection`/`TcpTransport`/`TcpConnection`；`RoomJoinClient` 按 `RoomCandidate.EndPoints` 的「来源 IP + `candidate.GamePort`」顺序建连（单端点 2s、总 5s，首个 `Welcome` 即定；支持携带 `PlayerToken` 重连，握手期收到 `Sync kind 4 (Closed)` 立即返回 `room-closed`）。
 
 ## 3. 宿主、线程与队列（`TcpSessionHost`）
 
 - 单宿主线程 `lan-session-host`（后台、间隔 `1/TickRate`）驱动 `Pump()` 五段：① 排空 `AcceptRequest`/`CloseRequest` 与入站帧（未握手走 `HandshakeProcessor`，已握手走 `CommandIngress`/`PumpResume`/`PumpAck`/`PumpPing`）→ ② `GameSession.Step(Tick + 1)` → ③ `PumpOutbound` 按连接视角从 `SyncStreamHub` 取 `GetRecordsFrom(LastSentSeq + 1)` 经 `BatchAssembler` 组 `0x23 SyncBatch` 下发 → ④ `HeartbeatMonitor`（5s Ping、15s 判死）→ ⑤ `PumpLobby`（应用待改设置、5s 握手/重连超时、目录对账、终局转 `Closed` 关全部连接）。
 - 宿主会话装配经 `NetworkSessionFactory`（默认 `ISessionHostFactory`），为大厅真人座装配 `RemotePlayerProxy`、其余座装配 `BotPlayerProxy`。
 - 每连接一读一写任务：入站有界 `Channel` 256（`Wait` 背压），出站有界 64（`TryWrite`，满即投 `CloseRequest`）；连接表与 `NextConnectionId` 只由宿主线程写，单连接关闭唯一归口 `CloseConnection`。
-- 大厅态 `LobbyState`（`Waiting`/`Playing`/`Closed`）：verb 6 `Start`（房主）与 verb 7 `Ready`（4 座全就绪自动开局）不进 `GameSession.Submit`；经 `Sync kind 4`（5B `LobbyStatePayload`）下发。
+- 大厅态 `LobbyState`（`Waiting`/`Playing`/`Closed`）：verb 6 `Start`（房主）与 verb 7 `Ready`（`slot = 0` 准备、`slot = 1` 取消准备；4 座全就绪自动开局）不进 `GameSession.Submit`；经 `Sync kind 4`（5B `LobbyStatePayload`）下发。UI 仅对房主显示「开始对局」，且多人房间须其他在座真人全部准备后才启用。
+- 四座档案 `Sync kind 5`（`SeatProfilesCodec`）：在入座、离座、重连、观战加入与开局时下发 `(occupied, isBot, avatarId, voiceGender, name)`；开局时宿主为 Bot 随机分配不重复头像与语音性别（`Name` 留空由客户端回退相对方位名）。大厅、牌桌、结算与语音播放统一消费该档案。
+- 终局回房：`TcpSessionHostOptions.ReturnToLobbyOnGameEnd = true`（`LanHostMode` 默认开启）时，`GameEnded` 清理会话与适配器、重置全部连接的 `LastSentSeq = 0`、清除 Bot 档案并调用 `LobbyState.ResetToWaiting()`（保留在线真人并清零准备位，对账解绑已断线座位），随后广播 `Sync kind 4 (Waiting)` 与 `Sync kind 5`；客户端通过 `NetworkLobby.Adopt(LanMatch)` 保留原连接返回房间等待面板并支持连续开下一场。
 
 ## 4. 重连、托管与幂等
 
@@ -25,6 +27,7 @@
 - 断线四步：先关 `IConnection`，再调 `SetSeatOffline(seat, GraceTicks)`（默认 300 tick = 30s），在 `SyncStreamHub` 发布 `SeatControl(SeatState, Grace)` 并广播 `Sync kind 2(1)`，保留座位与流。
 - `GameSession.Step` 最前扫描 `Grace` 到期（跳过 `ReconnectPending`）→ `TakeoverByBot` → 发布 `SeatControl(SeatState, Bot)` + `Sync kind 2(2)`；重连 `Hello(token≠0)` 挂起 `ReconnectPending`、踢旧连接（旧断开不产 Grace）、不发二次 `Welcome`；`Resume` 下发带外 `UiAttachMode(Detached)`（`seqBase = 0`）→ 从该座视角流 `seq = 1` 全量补发 `SyncBatch` 至 `snapshotLastSeq` → 下发带外 `UiAttachMode(Attached)` → `ResumeSeat`（切回 `RemotePlayerProxy` 并重置当前未决决策 deadline）→ 权威 `Sync kind 2(0)` → 实时 `SyncBatch`；客户端镜像追帧结束自然停在与权威同一决策点，无额外询问包。
 - `NetworkSessionAdapter`：每座 256 容量 FIFO `(seat, requestId)` 幂等桶（断线不清、终局/`Offline` 清桶）、不随重连清零的单调 `clientSeq` 校验、托管与终态拦截；客户端退避工具 `ReconnectBackoff`（1s→2s→4s→8s，30s 窗口）。
+- 客户端断线自愈（`LanGame`）：同进程内玩家、观战者与 `Desync` 统一走 `ReconnectBackoff` 自动重连（30s 超时后显示「重试连接」+「返回大厅」，收到 `room-closed` 或 `Reject` 立即停试并提示原因）；重连以 `initialClientSeq = Math.Max(1, prevLastClientSeq)` 启用 4096 批重放缓冲，先 `Start()` 再发 `Resume` 并重建镜像追帧。切回前台时若仍在重连则跳过退避立即重试，若看似在线则发 `Ping` 并在 3s 无任何入站帧时判定断线重连；对局期间开启屏幕常亮（退出恢复）。
 
 ## 5. 观战（`SpectatorDirectory`）
 

@@ -1,7 +1,11 @@
 using System.Diagnostics;
+using System.Net;
+using Mahjong.Core.Content;
+using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Protocol;
 using Mahjong.Session;
 using Mahjong.Session.Network;
+using Mahjong.Session.Network.Discovery;
 using Mahjong.Session.Sync;
 using Mahjong.Tests.Content.Tables;
 using Mahjong.Tests.Session.Network;
@@ -138,5 +142,96 @@ public sealed class MidGameReconnectTests
         Assert.Equal(1, all[0].Seq);
         Assert.NotEmpty(batches);
         Assert.True(sw.ElapsedMilliseconds < 200, $"8 局全量重放耗时 {sw.ElapsedMilliseconds}ms 超过 200ms。");
+    }
+
+    [Fact]
+    public async Task RoomJoinClient_WithPlayerToken_ReconnectsToOriginalSeat()
+    {
+        SessionConfig template = new(HumanSeat: null, BotCount: 4, TickRate: 20, GraceTicks: 20);
+        TcpSessionHostOptions options = new("", "", template, SessionTestSupport.Content, _tables.Catalog);
+        await using TcpSessionHost host = NetworkTestKit.CreateHost(options);
+
+        byte[] token;
+        await using (LoopbackClient first = new(host))
+        {
+            await first.SendAsync(NetworkTestKit.BuildHello(SessionTestSupport.Content));
+            WelcomeMessage welcome = await first.ReadWelcomeAsync();
+            token = welcome.PlayerToken;
+            await first.SendAsync(ResumeReplayTests.BuildCommand(0, 1, LobbyVerbs.Start));
+            await NetworkTestKit.WaitUntilAsync(() => host.ActiveSession is { IsStarted: true }, "等待开局。");
+        }
+
+        await NetworkTestKit.WaitUntilAsync(() => host.ActiveSession!.GetSeatState(0) != SeatState.Online, "等待原连接断开。");
+
+        RoomCandidate candidate = RoomCandidate.CreateLocal(
+            new IPEndPoint(IPAddress.Loopback, host.Port),
+            "",
+            SessionTestSupport.Content.ContentHash,
+            ProtocolVersion.Value,
+            RulesVersion.Value,
+            20);
+        RoomJoinClient joiner = new(new TcpTransport(), TimeProvider.System, SessionTestSupport.Content.ContentHash);
+        RoomJoinRequest request = new("重连玩家", "", 1, HandshakeRoles.Player, token);
+
+        RoomJoinResult result = await joiner.JoinAsync(candidate, request, CancellationToken.None);
+        Assert.Equal(RoomJoinStatus.Joined, result.Status);
+        Assert.NotNull(result.Welcome);
+        Assert.NotNull(result.Connection);
+        try
+        {
+            Assert.Equal((byte)0, result.Welcome.Value.SelfSeat);
+            Assert.Equal(token, result.Welcome.Value.PlayerToken);
+        }
+        finally
+        {
+            await result.Connection.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task RoomJoinClient_WhenRoomClosedAfterGameEnded_ReturnsRoomClosedReason()
+    {
+        SessionConfig template = new(HumanSeat: null, BotCount: 4, TickRate: 255, GraceTicks: 1);
+        TcpSessionHostOptions options = new("", "", template, SessionTestSupport.Content, _tables.Catalog);
+        await using TcpSessionHost host = NetworkTestKit.CreateHost(options, factory: new FastGameSessionFactory());
+
+        byte[] token;
+        await using (LoopbackClient first = new(host))
+        {
+            await first.SendAsync(NetworkTestKit.BuildHello(SessionTestSupport.Content));
+            WelcomeMessage welcome = await first.ReadWelcomeAsync();
+            token = welcome.PlayerToken;
+            await first.SendAsync(ResumeReplayTests.BuildCommand(0, 1, LobbyVerbs.Start));
+            await NetworkTestKit.WaitUntilAsync(() => host.ActiveSession is { IsStarted: true }, "等待开局。");
+        }
+
+        await NetworkTestKit.WaitUntilAsync(() => host.Lobby.IsClosed && host.ActiveSession is { IsGameOver: true }, "等待终局关房。");
+
+        RoomCandidate candidate = RoomCandidate.CreateLocal(
+            new IPEndPoint(IPAddress.Loopback, host.Port),
+            "",
+            SessionTestSupport.Content.ContentHash,
+            ProtocolVersion.Value,
+            RulesVersion.Value,
+            20);
+        RoomJoinClient joiner = new(new TcpTransport(), TimeProvider.System, SessionTestSupport.Content.ContentHash);
+        RoomJoinRequest request = new("重连玩家", "", 1, HandshakeRoles.Player, token);
+
+        RoomJoinResult result = await joiner.JoinAsync(candidate, request, CancellationToken.None);
+        Assert.Equal(RoomJoinStatus.Failed, result.Status);
+        Assert.Equal(RoomJoinClient.RoomClosedReason, result.FailureReason);
+        Assert.Null(result.Connection);
+    }
+
+    private sealed class FastGameSessionFactory : ISessionHostFactory
+    {
+        public GameSession Create(
+            SessionConfig config,
+            ContentCatalog content,
+            TableCatalog tables,
+            ulong seed,
+            ISyncRecorder? recorder,
+            string replayId) =>
+            NetworkSessionFactory.Create(config with { TickRate = 1 }, content, tables, seed, recorder, replayId);
     }
 }

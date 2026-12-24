@@ -189,10 +189,15 @@ public sealed class HostLoopbackTests
 
     private static async Task<byte[]> ReadLobbyPayloadAsync(LoopbackClient client)
     {
-        (byte type, byte[] payload) = await ReadUntilAsync(client, FrameTypes.Sync);
-        Assert.Equal(FrameTypes.Sync, type);
-        Assert.Equal(SyncKinds.Lobby, payload[0]);
-        return payload[SyncEncoder.KindBytes..];
+        while (true)
+        {
+            (byte type, byte[] payload) = await ReadUntilAsync(client, FrameTypes.Sync);
+            Assert.Equal(FrameTypes.Sync, type);
+            if (payload.Length >= SyncEncoder.KindBytes && payload[0] == SyncKinds.Lobby)
+            {
+                return payload[SyncEncoder.KindBytes..];
+            }
+        }
     }
 
     private static (long Tick, long SeqBase, ushort Count) ParseBatch(byte[] payload) =>

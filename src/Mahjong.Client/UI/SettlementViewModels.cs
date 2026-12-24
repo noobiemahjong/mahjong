@@ -46,7 +46,8 @@ public sealed record RoundSettlementData(
     IReadOnlyList<TileView> Horses,
     bool IsLan,
     bool IsSpectator,
-    int CountdownSeconds);
+    int CountdownSeconds,
+    bool IsFinalRound = false);
 
 /// <summary>终局大结算弹窗内的一行排名数据。</summary>
 public sealed record GameSettlementRow(
@@ -61,7 +62,9 @@ public sealed record GameSettlementRow(
 public sealed record GameSettlementData(
     bool IsPositive,
     IReadOnlyList<GameSettlementRow> Rows,
-    bool ShowRestart);
+    bool ShowRestart,
+    string RestartButtonText = "再来一局",
+    bool ShowBack = true);
 
 /// <summary>单局结算行为标签组装辅助（纯函数，无反射、AOT 安全）。</summary>
 public static class SettlementTagBuilder

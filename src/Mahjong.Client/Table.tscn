@@ -220,7 +220,18 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="CompassBg" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/CompassDisc"]
+[node name="CompassRotor" type="Control" parent="SafeArea/BoardRoot/CenterCompass/CompassDisc"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+pivot_offset = Vector2(69.5, 69.5)
+mouse_filter = 2
+
+[node name="CompassBg" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/CompassDisc/CompassRotor"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -232,7 +243,7 @@ texture = ExtResource("7_compass_bg")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Dir0" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/CompassDisc"]
+[node name="Dir0" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/CompassDisc/CompassRotor"]
 unique_name_in_owner = true
 layout_mode = 0
 offset_left = 14.0
@@ -244,7 +255,7 @@ texture = ExtResource("8_dir_east")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Dir1" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/CompassDisc"]
+[node name="Dir1" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/CompassDisc/CompassRotor"]
 unique_name_in_owner = true
 layout_mode = 0
 offset_left = 100.0
@@ -256,7 +267,7 @@ texture = ExtResource("9_dir_south")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Dir2" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/CompassDisc"]
+[node name="Dir2" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/CompassDisc/CompassRotor"]
 unique_name_in_owner = true
 layout_mode = 0
 offset_left = 14.0
@@ -268,7 +279,7 @@ texture = ExtResource("10_dir_west")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Dir3" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/CompassDisc"]
+[node name="Dir3" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/CompassDisc/CompassRotor"]
 unique_name_in_owner = true
 layout_mode = 0
 offset_left = 10.0

@@ -74,8 +74,9 @@ public partial class GameResultDialog : Control
             _rankCards.AddChild(BuildRankCard(data.Rows[index]));
         }
 
+        _restartButton.Text = data.RestartButtonText;
         _restartButton.Visible = data.ShowRestart;
-        _backButton.Visible = true;
+        _backButton.Visible = data.ShowBack;
         Visible = true;
     }
 

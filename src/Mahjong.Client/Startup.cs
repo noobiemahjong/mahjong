@@ -182,6 +182,16 @@ public partial class Startup : Control
         HostMode = null;
     }
 
+    private static Mahjong.Client.Network.NetworkLobby? s_pendingReturnLobby;
+
+    /// <summary>暂存从对局终局返回大厅时接管的活动大厅句柄。</summary>
+    internal static void SetPendingReturnLobby(Mahjong.Client.Network.NetworkLobby lobby) =>
+        Volatile.Write(ref s_pendingReturnLobby, lobby);
+
+    /// <summary>一次性取出并清空暂存的返回大厅句柄。</summary>
+    internal static Mahjong.Client.Network.NetworkLobby? TakePendingReturnLobby() =>
+        Interlocked.Exchange(ref s_pendingReturnLobby, null);
+
     public override void _Ready()
     {
         GD.Print("M0.1 START");

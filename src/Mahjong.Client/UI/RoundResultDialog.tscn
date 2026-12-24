@@ -144,7 +144,7 @@ layout_mode = 2
 theme_type_variation = &"TimerLabel"
 theme_override_colors/font_color = Color(0.910, 0.329, 0.267, 1)
 theme_override_font_sizes/font_size = 34
-text = "15s"
+text = "25"
 vertical_alignment = 1
 
 [node name="ContinueButton" type="Button" parent="SafeArea/Center/Card/ShellVBox/BodyMargin/Body/BottomBar"]

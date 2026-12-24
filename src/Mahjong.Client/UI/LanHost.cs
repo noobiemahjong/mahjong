@@ -39,6 +39,7 @@ public partial class LanHost : Control
     private LanHostOptions? _options;
     private LobbyClient? _lobby;
     private LobbyStatePayload? _lastLobbyState;
+    private SeatProfileEntry[]? _lastSeatProfiles;
     private double _welcomeElapsed;
     private bool _joined;
     private bool _failed;
@@ -108,6 +109,29 @@ public partial class LanHost : Control
         _statusLine.Text = "正在自加入…";
         _connectingOverlay.ShowConnecting("正在建立房主大厅…");
 
+        LobbyClient? returned = Startup.TakePendingReturnLobby();
+        if (returned is not null && returned.Connection is { IsOpen: true })
+        {
+            _lobby = returned;
+            _joined = true;
+            _connectingOverlay.HideConnecting();
+            returned.Joined += OnJoined;
+            returned.Rejected += OnRejected;
+            returned.Failed += OnFailed;
+            returned.LobbyChanged += OnLobbyChanged;
+            returned.SeatProfilesChanged += OnSeatProfilesChanged;
+            returned.Closed += OnClosed;
+            _lastSeatProfiles = returned.SeatProfiles;
+            LobbyStatePayload returnedState = returned.Lobby ?? new LobbyStatePayload(LobbyStates.Waiting, 1, 4, 0, HostSeat);
+            OnLobbyChanged(returnedState);
+            return;
+        }
+
+        if (returned is not null)
+        {
+            _ = returned.DisposeAsync();
+        }
+
         LobbyClient lobby;
         try
         {
@@ -124,6 +148,7 @@ public partial class LanHost : Control
         lobby.Rejected += OnRejected;
         lobby.Failed += OnFailed;
         lobby.LobbyChanged += OnLobbyChanged;
+        lobby.SeatProfilesChanged += OnSeatProfilesChanged;
         lobby.Closed += OnClosed;
 
         _ = SelfJoinAsync();
@@ -324,6 +349,24 @@ public partial class LanHost : Control
             Fail("自加入失败：" + reason);
         });
 
+    private void OnSeatProfilesChanged(SeatProfileEntry[] profiles) =>
+        PostToMainThread(() =>
+        {
+            if (_failed || _matchTaken || _leaving)
+            {
+                return;
+            }
+
+            _lastSeatProfiles = profiles;
+            RefreshSeatSlots();
+            if (_lastLobbyState is { } latest)
+            {
+                _startButton.Disabled = latest.State != LobbyStates.Waiting
+                    || latest.Players < 1
+                    || !AreAllNonHostPlayersReady(latest);
+            }
+        });
+
     private void OnClosed() =>
         PostToMainThread(() =>
         {
@@ -362,7 +405,8 @@ public partial class LanHost : Control
                 + "   准备位：" + payload.ReadyMask.ToString();
             int spectators = _mode?.Host.Spectators.Count ?? 0;
             _spectatorCountLabel.Text = "观战人数：" + spectators.ToString();
-            _startButton.Disabled = payload.State != LobbyStates.Waiting || payload.Players < 1;
+            bool allReady = AreAllNonHostPlayersReady(payload);
+            _startButton.Disabled = payload.State != LobbyStates.Waiting || payload.Players < 1 || !allReady;
             _omniscientToggle.Disabled = payload.State != LobbyStates.Waiting;
             RefreshSeatSlots();
 
@@ -371,6 +415,27 @@ public partial class LanHost : Control
                 TakeMatch();
             }
         });
+
+    private bool AreAllNonHostPlayersReady(LobbyStatePayload payload)
+    {
+        for (int seat = 0; seat < LobbyStatePayload.SeatCount; seat++)
+        {
+            if (seat == payload.HostSeat)
+            {
+                continue;
+            }
+
+            bool isHumanOccupied = _lastSeatProfiles is { Length: 4 }
+                ? _lastSeatProfiles[seat] is { Occupied: true, IsBot: false }
+                : seat < payload.Players;
+            if (isHumanOccupied && (payload.ReadyMask & (1 << seat)) == 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>根据最新大厅态与房主档案刷新四座槽位卡片。</summary>
     private void RefreshSeatSlots()
@@ -385,9 +450,19 @@ public partial class LanHost : Control
             bool isSelf = seat == HostSeat;
             bool isHost = hostSeat == seat;
             bool isReady = (readyMask & (1 << seat)) != 0;
-            bool occupied = (isSelf && _joined) || isHost || isReady || seat < players;
-            string name = isSelf ? profile.PlayerName : $"玩家 {seat + 1}";
-            ushort avatarId = isSelf ? profile.AvatarId : (ushort)((seat % 4) + 1);
+            SeatProfileEntry? remote = _lastSeatProfiles is { Length: 4 } ? _lastSeatProfiles[seat] : null;
+            bool isHumanOccupied = remote is { Occupied: true, IsBot: false };
+            bool occupied = (isSelf && _joined) || isHost || isReady || isHumanOccupied || seat < players;
+            string name = isSelf
+                ? profile.PlayerName
+                : (isHumanOccupied && !string.IsNullOrWhiteSpace(remote!.Value.Name)
+                    ? remote.Value.Name
+                    : $"玩家 {seat + 1}");
+            ushort avatarId = isSelf
+                ? profile.AvatarId
+                : (isHumanOccupied && remote!.Value.AvatarId is >= 1 and <= 18
+                    ? remote.Value.AvatarId
+                    : (ushort)((seat % 4) + 1));
             _seatSlots[seat].UpdateSlot(seat, occupied, name, avatarId, isHost, isReady, isSelf);
         }
     }

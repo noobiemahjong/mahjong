@@ -93,7 +93,40 @@ public static class SyncKinds
 
     /// <summary>大厅态：payload <c>state u8, players u8, maxPlayers u8, readyMask u8, hostSeat u8</c>。</summary>
     public const byte Lobby = 4;
+
+    /// <summary>四座档案：4 座依次为 <c>occupied u8, isBot u8, avatarId u16, voiceGender u8, nameLen u16 + UTF8 name</c>。</summary>
+    public const byte SeatProfiles = 5;
 }
+
+/// <summary>语音性别线取值（protocol §2/§3）：0 女声 / 1 男声。</summary>
+public static class VoiceGenders
+{
+    /// <summary>女声。</summary>
+    public const byte Female = 0;
+
+    /// <summary>男声。</summary>
+    public const byte Male = 1;
+
+    /// <summary>把客户端设置字符串映射为线取值。</summary>
+    public static byte FromSetting(string? gender) =>
+        string.Equals(gender, "male", StringComparison.OrdinalIgnoreCase) ? Male : Female;
+
+    /// <summary>把线取值映射为客户端设置字符串。</summary>
+    public static string ToSetting(byte value) => value == Male ? "male" : "female";
+}
+
+/// <summary>单个座位的档案快照（<see cref="SyncKinds.SeatProfiles"/>）。</summary>
+/// <param name="Occupied">座位是否已占用（真人或 Bot）。</param>
+/// <param name="IsBot">是否为 Bot 补位。</param>
+/// <param name="AvatarId">头像编号 1–18。</param>
+/// <param name="VoiceGender">语音性别：0 女声 / 1 男声。</param>
+/// <param name="Name">显示名；Bot 或空座可为空串。</param>
+public readonly record struct SeatProfileEntry(
+    bool Occupied,
+    bool IsBot,
+    ushort AvatarId,
+    byte VoiceGender,
+    string Name);
 
 /// <summary>Hello 帧的 role 取值，见 protocol §2。</summary>
 public static class HandshakeRoles
@@ -135,6 +168,7 @@ public readonly record struct BatchHeader(long Tick, long SeqBase, ushort Count)
 /// <param name="Password">房间密码，可为空串。</param>
 /// <param name="Name">显示名。</param>
 /// <param name="AvatarId">头像 id。</param>
+/// <param name="VoiceGender">语音性别：0 女声 / 1 男声。</param>
 public readonly record struct HelloMessage(
     ushort ProtocolVersion,
     ushort RulesVersion,
@@ -144,7 +178,8 @@ public readonly record struct HelloMessage(
     string RoomCode,
     string Password,
     string Name,
-    ushort AvatarId);
+    ushort AvatarId,
+    byte VoiceGender = VoiceGenders.Female);
 
 /// <summary>Resume 帧的字段，字段序与 protocol §4 一致：<c>playerToken 32B, lastAckSeq i64</c>。</summary>
 /// <param name="PlayerToken">重连 token，32 字节。</param>

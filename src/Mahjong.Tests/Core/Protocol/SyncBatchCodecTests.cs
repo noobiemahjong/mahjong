@@ -15,7 +15,7 @@ public sealed class SyncBatchCodecTests
     [Fact]
     public void ProtocolVersion_IsIncrementedToTwo()
     {
-        Assert.Equal((ushort)2, ProtocolVersion.Value);
+        Assert.Equal((ushort)3, ProtocolVersion.Value);
         Assert.True(FrameTypes.IsKnown(FrameTypes.SyncBatch));
     }
 

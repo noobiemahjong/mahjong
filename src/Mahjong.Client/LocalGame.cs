@@ -66,11 +66,14 @@ public partial class LocalGame : Control
     private readonly List<ushort>[] _revealedIds = [[], [], [], []];
     private readonly ushort?[] _lastDrawnTileIds = new ushort?[4];
     private readonly bool[] _hasDrawnTile = new bool[4];
+    private readonly ushort[] _botAvatarIds = [2, 3, 4];
+    private readonly string[] _botVoiceGenders = [ClientSettingsData.FemaleVoice, ClientSettingsData.MaleVoice, ClientSettingsData.FemaleVoice];
     private sbyte _roundWinnerSeat = -1;
     private RoundResult? _pendingRoundResult;
     private (IReadOnlyList<short> TotalScores, IReadOnlyList<byte> Ranking)? _pendingGameResult;
     private bool _horseRevealPending;
     private bool _horsesRevealedOnTable;
+    private bool _finalRoundResultDismissed;
     private bool _dealAnimating;
     private double _presentationPauseRemaining;
 
@@ -130,7 +133,7 @@ public partial class LocalGame : Control
         PruneSelection();
         IReadOnlyList<CommandVerb> enabledActions = BuildEnabledActions();
         ClientSettingsData profile = ClientSettings.Current;
-        ushort[] avatarIds = [profile.AvatarId, 2, 3, 4];
+        ushort[] avatarIds = [profile.AvatarId, _botAvatarIds[0], _botAvatarIds[1], _botAvatarIds[2]];
         string[] playerNames = [profile.PlayerName, "电脑1", "电脑2", "电脑3"];
         _view = TableViewProjection.Project(
             _session,
@@ -240,32 +243,9 @@ public partial class LocalGame : Control
             return;
         }
 
-        if (_pendingGameResult is { } gameResult)
+        if (_pendingRoundResult is { } roundResult && !_finalRoundResultDismissed)
         {
-            _pendingGameResult = null;
-            _pendingRoundResult = null;
-            IReadOnlyList<TileView>? finalHorses = _roundWinnerSeat >= 0 ? BuildHorseViews() : null;
-            if (finalHorses is { Count: > 0 })
-            {
-                _horseRevealPending = true;
-                _table.ShowHorseReveal(finalHorses, () =>
-                {
-                    _horseRevealPending = false;
-                    _horsesRevealedOnTable = true;
-                    ShowGameOver(gameResult.TotalScores, gameResult.Ranking);
-                });
-                return;
-            }
-
-            _horsesRevealedOnTable = true;
-            ShowGameOver(gameResult.TotalScores, gameResult.Ranking);
-            return;
-        }
-
-        if (_pendingRoundResult is { } roundResult)
-        {
-            _pendingRoundResult = null;
-            IReadOnlyList<TileView>? horses = !roundResult.IsDraw ? BuildHorseViews() : null;
+            IReadOnlyList<TileView>? horses = !roundResult.IsDraw && !_horsesRevealedOnTable ? BuildHorseViews() : null;
             if (horses is { Count: > 0 })
             {
                 _horseRevealPending = true;
@@ -280,6 +260,28 @@ public partial class LocalGame : Control
 
             _horsesRevealedOnTable = true;
             ShowRoundResult(roundResult);
+            return;
+        }
+
+        if (_pendingGameResult is { } gameResult)
+        {
+            _pendingGameResult = null;
+            _pendingRoundResult = null;
+            IReadOnlyList<TileView>? finalHorses = _roundWinnerSeat >= 0 && !_horsesRevealedOnTable ? BuildHorseViews() : null;
+            if (finalHorses is { Count: > 0 })
+            {
+                _horseRevealPending = true;
+                _table.ShowHorseReveal(finalHorses, () =>
+                {
+                    _horseRevealPending = false;
+                    _horsesRevealedOnTable = true;
+                    ShowGameOver(gameResult.TotalScores, gameResult.Ranking);
+                });
+                return;
+            }
+
+            _horsesRevealedOnTable = true;
+            ShowGameOver(gameResult.TotalScores, gameResult.Ranking);
         }
     }
 
@@ -383,6 +385,16 @@ public partial class LocalGame : Control
             return;
         }
 
+        if (_pendingGameResult is not null && !_finalRoundResultDismissed)
+        {
+            _finalRoundResultDismissed = true;
+            _pendingRoundResult = null;
+            _roundDialog.HideDialog();
+            FlushPendingSettlement();
+            return;
+        }
+
+        _pendingRoundResult = null;
         if (_humanProxy is { ActiveDecision: { Kind: DecisionKind.RoundContinue } decision })
         {
             _humanProxy.SubmitFromUi(decision.DecisionId, CommandVerb.Pass);
@@ -445,6 +457,7 @@ public partial class LocalGame : Control
         ReleaseRecorder();
 
         ulong seed = GenerateSessionSeed();
+        AssignBotProfiles(ClientSettings.Current.AvatarId);
         ReplayRecorder? recorder = Startup.CreateRecorder(_content, SinglePlayerConfig, seed, out string replayId);
         _recorder = recorder;
         _humanProxy = new LocalUiPlayerProxy(HumanSeat, _winChecker, _content.Joker.Type ?? default);
@@ -468,6 +481,7 @@ public partial class LocalGame : Control
         _gameOver = false;
         _pendingRoundResult = null;
         _pendingGameResult = null;
+        _finalRoundResultDismissed = false;
         _horseRevealPending = false;
         _horsesRevealedOnTable = false;
         _dealAnimating = false;
@@ -480,6 +494,30 @@ public partial class LocalGame : Control
 
         _session.Start();
     }
+
+    private void AssignBotProfiles(ushort humanAvatarId)
+    {
+        HashSet<ushort> used = [humanAvatarId];
+        for (int index = 0; index < 3; index++)
+        {
+            _botVoiceGenders[index] = Random.Shared.Next(2) == 0
+                ? ClientSettingsData.FemaleVoice
+                : ClientSettingsData.MaleVoice;
+            ushort avatar = (ushort)(Random.Shared.Next(ClientSettingsData.MaxAvatarId) + 1);
+            for (int tries = 0; tries < ClientSettingsData.MaxAvatarId && used.Contains(avatar); tries++)
+            {
+                avatar = (ushort)((avatar % ClientSettingsData.MaxAvatarId) + 1);
+            }
+
+            used.Add(avatar);
+            _botAvatarIds[index] = avatar;
+        }
+    }
+
+    private string VoiceGenderOf(byte seat) =>
+        seat == HumanSeat
+            ? ClientSettings.Current.VoiceGender
+            : (seat is >= 1 and <= 3 ? _botVoiceGenders[seat - 1] : ClientSettings.Current.VoiceGender);
 
     private void ClearRoundVisuals()
     {
@@ -517,7 +555,7 @@ public partial class LocalGame : Control
         _selectedTileId = null;
 
         ClientSettingsData profile = ClientSettings.Current;
-        ushort[] avatarIds = [profile.AvatarId, 2, 3, 4];
+        ushort[] avatarIds = [profile.AvatarId, _botAvatarIds[0], _botAvatarIds[1], _botAvatarIds[2]];
         string[] playerNames = [profile.PlayerName, "电脑1", "电脑2", "电脑3"];
         IReadOnlyList<TileView> horses = BuildHorseViews() ?? Array.Empty<TileView>();
         IReadOnlyList<IReadOnlyList<TileView>> revealedBySeat = BuildRevealedViews();
@@ -563,7 +601,8 @@ public partial class LocalGame : Control
             result.IsDraw ? Array.Empty<TileView>() : horses,
             IsLan: false,
             IsSpectator: false,
-            CountdownSeconds: -1));
+            CountdownSeconds: -1,
+            IsFinalRound: _pendingGameResult is not null));
         _table.Modulate = new Color(0.45f, 0.45f, 0.5f);
     }
 
@@ -579,7 +618,7 @@ public partial class LocalGame : Control
         _selectedTileId = null;
 
         ClientSettingsData profile = ClientSettings.Current;
-        ushort[] avatarIds = [profile.AvatarId, 2, 3, 4];
+        ushort[] avatarIds = [profile.AvatarId, _botAvatarIds[0], _botAvatarIds[1], _botAvatarIds[2]];
         string[] playerNames = [profile.PlayerName, "电脑1", "电脑2", "电脑3"];
         var rows = new GameSettlementRow[ranking.Count];
         for (int index = 0; index < ranking.Count; index++)
@@ -884,7 +923,7 @@ public partial class LocalGame : Control
             _host._lastDiscardedCardId = tile.IsUnknown ? (ushort)0 : tile.Id;
             if (!tile.IsUnknown)
             {
-                _host._table.PlayDiscardAudio(tile.Type);
+                _host._table.PlayDiscardAudio(tile.Type, _host.VoiceGenderOf(seat));
             }
 
             _host._lastAction = $"{_host.RelativeName(seat)} 打出 {_host.TileLabel(tile.Id)}";
@@ -911,7 +950,7 @@ public partial class LocalGame : Control
             }
 
             byte relativeSeat = (byte)((seat - HumanSeat + GameState.PlayerCount) % GameState.PlayerCount);
-            _host._table.PlaySkillFx(relativeSeat, kind == MeldKind.Pong ? SkillFxKind.Pong : SkillFxKind.Kong);
+            _host._table.PlaySkillFx(relativeSeat, kind == MeldKind.Pong ? SkillFxKind.Pong : SkillFxKind.Kong, _host.VoiceGenderOf(seat));
             _host.RequestPresentationPause(SkillPauseSeconds);
             _host._lastAction = $"{_host.RelativeName(seat)} {TableViewProjection.MeldAbbreviation(kind)}";
         }
@@ -951,7 +990,7 @@ public partial class LocalGame : Control
                 SkillFxKind winFx = (result.ActionType & ScoreActionType.RobbingTheKong) != 0
                     ? SkillFxKind.RobKong
                     : SkillFxKind.Win;
-                _host._table.PlaySkillFx(relativeSeat, winFx);
+                _host._table.PlaySkillFx(relativeSeat, winFx, _host.VoiceGenderOf(result.WinnerSeat));
                 _host._table.PlayRevealHandSfx(0.75f);
                 _host.RequestPresentationPause(RoundRevealPauseSeconds + 1.25);
             }

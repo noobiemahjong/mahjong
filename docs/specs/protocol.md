@@ -1,4 +1,4 @@
-# 游戏协议（TCP，v2）
+# 游戏协议（TCP，v3）
 
 网络协议契约，改字段需 Note + `protocolVersion` 递增。
 
@@ -6,7 +6,7 @@
 
 ## 0. 版本
 
-- `protocolVersion = 2`、`rulesVersion = 3`；两者在 `Mahjong.Core.Protocol` 的 `ProtocolVersion.Value` / `RulesVersion.Value`（`const ushort`）。
+- `protocolVersion = 3`、`rulesVersion = 3`；两者在 `Mahjong.Core.Protocol` 的 `ProtocolVersion.Value` / `RulesVersion.Value`（`const ushort`）。
 - 改帧/字段/同步原语表 → `protocolVersion + 1`；改规则语义 → `rulesVersion + 1`；改内容/表 → `contentHash` 变。
 - 加入时 `protocolVersion`、`rulesVersion` 或 `contentHash` 不匹配 → [§2](#2-握手加入) 的 `Reject(reason=0/1/2)`；回放侧对不匹配 `.mjr` 的拒播是独立路径，见 [replay-format §5](replay-format.md#5-播放规则)，两者互不替代。
 
@@ -29,7 +29,7 @@
 
 ## 2. 握手/加入
 
-- C→S `Hello`：`protocolVersion u16, rulesVersion u16, contentHash 32B, playerToken 32B（首次为全 0）, role u8（0 玩家/1 观战）, roomCodeLen u8 + roomCode UTF8（单房间 LAN 可为 0）, passwordLen u8 + password UTF8, nameLen u16 + name UTF8, avatarId u16`。
+- C→S `Hello`：`protocolVersion u16, rulesVersion u16, contentHash 32B, playerToken 32B（首次为全 0）, role u8（0 玩家/1 观战）, roomCodeLen u8 + roomCode UTF8（单房间 LAN 可为 0）, passwordLen u8 + password UTF8, nameLen u16 + name UTF8, avatarId u16, voiceGender u8（0 女声/1 男声）`。
 - S→C `Welcome`：`selfSeat u8（观战=255）, playerToken 32B（首次加入由服务端生成；Welcome 回显服务端保存的原文，`Resume` 不产生第二次 `Welcome`）, roomCodeLen u8 + roomCode, tickRate u8, settingsCount u16 + (keyLen u16+UTF8 key + valLen u16+UTF8 val)[]`。
 - settings 键：`rules`、`turnTimeoutTicks`、`responseTimeoutTicks`、`spectatorLimit`、`omniscientSpectator`（0/1）、`roomCode`。
 - S→C `Reject`：`reason u8`：0 protocol、1 rules、2 content、3 room full、4 password、5 token invalid、6 room not found、7 spectator full。
@@ -62,6 +62,7 @@
 | 2 | 座位状态 | `seat u8, state u8`（0 在线/1 宽限/2 托管/3 离线） |
 | 3 | tick 校准 | `serverTick i64` |
 | 4 | 大厅态 | `state u8, players u8, maxPlayers u8, readyMask u8, hostSeat u8`（`state` 0 Waiting/1 Playing/2 Closed；`readyMask` bit0-3） |
+| 5 | 座位档案 | 4 座依次：`occupied u8, isBot u8, avatarId u16, voiceGender u8, nameLen u16 + UTF8 name`（`occupied`/`isBot`/`voiceGender` 取 0/1） |
 
 - C→S `Ack`：`lastAppliedSeq i64`；每 32 条记录或 200ms 一次。
 - 心跳：C→S `Ping` 每 5s；S→C `Pong`；任一侧 15s 无有效帧 → 断开。tick 换算：10Hz → 1 tick = 100ms。

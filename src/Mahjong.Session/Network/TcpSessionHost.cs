@@ -85,6 +85,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     private readonly CommandIngress _commandIngress = new();
     private readonly HeartbeatMonitor _heartbeat;
     private readonly byte[]?[] _closedSeatTokens = new byte[SeatDirectory.SeatCount][];
+    private readonly SeatProfileEntry[] _seatProfiles = new SeatProfileEntry[SeatDirectory.SeatCount];
     private bool _gameEndedCaptured;
     private NetworkSessionAdapter? _adapter;
     private int _spectatorLimit;
@@ -523,6 +524,18 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         if (decision.Role == HandshakeRoles.Player)
         {
             _lobby.Join(decision.Seat);
+            if (HandshakeCodec.TryReadHello(frame.Payload, out HelloMessage hello))
+            {
+                if (!decision.IsReconnect || !_seatProfiles[decision.Seat].Occupied)
+                {
+                    _seatProfiles[decision.Seat] = new SeatProfileEntry(
+                        Occupied: true,
+                        IsBot: false,
+                        AvatarId: NormalizeAvatarId(hello.AvatarId, decision.Seat),
+                        VoiceGender: hello.VoiceGender,
+                        Name: NormalizePlayerName(hello.Name, decision.Seat));
+                }
+            }
         }
 
         if (decision.ReplacedConnectionId > 0)
@@ -533,11 +546,17 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         if (_lobby.IsWaiting)
         {
             BroadcastLobbyState();
+            BroadcastSeatProfiles();
+        }
+        else if (decision.Role == HandshakeRoles.Player)
+        {
+            BroadcastSeatProfiles();
         }
         else if (decision.Role == HandshakeRoles.Spectator && _session is { IsStarted: true } playingSession)
         {
             // T-4 §4/C6：局中观战 Welcome 后直接从 seq 1 全量重放到 snapshotLastSeq，末尾补一次权威大厅态，
             // 后续实时帧（Seq > snapshotLastSeq）同写队列续接，无交错、无缺口、无重复。
+            EnqueueSeatProfilesSync(connection);
             ReplaySpectatorFromSeq1(connection, playingSession);
         }
     }
@@ -1072,6 +1091,9 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         LobbyCommandResult result = _lobby.HandleCommand(verb, seat, CreateLobbySession, out GameSession? started, slot);
         if (result == LobbyCommandResult.StartRequested && started is not null)
         {
+            Volatile.Write(ref _lobbyState, LobbyStates.Playing);
+            AssignBotProfiles();
+            BroadcastSeatProfiles();
             Session = started;
             started.Start();
             _adapter = new NetworkSessionAdapter(started, _seats, _spectators, () => NextConnectionId, _log);
@@ -1091,6 +1113,35 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
 
         if (_session is { IsGameOver: true } && _lobby.IsPlaying)
         {
+            if (_options.ReturnToLobbyOnGameEnd)
+            {
+                _adapter?.ClearAllBuckets();
+                _adapter = null;
+                Session = null;
+                _sessionConfig = null;
+
+                foreach (HostedConnection connection in _connections.Values)
+                {
+                    connection.LastSentSeq = 0;
+                    connection.AwaitingResume = false;
+                }
+
+                for (int seat = 0; seat < _seatProfiles.Length; seat++)
+                {
+                    if (_seatProfiles[seat].IsBot)
+                    {
+                        _seatProfiles[seat] = default;
+                    }
+                }
+
+                _lobby.ResetToWaiting();
+                Volatile.Write(ref _lobbyState, LobbyStates.Waiting);
+                ReconcileDirectories();
+                BroadcastLobbyState();
+                BroadcastSeatProfiles();
+                return;
+            }
+
             CaptureGameEndedState(_session);
             _adapter?.ClearAllBuckets();
             _lobby.Close();
@@ -1102,6 +1153,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         if (settingsApplied || changed)
         {
             BroadcastLobbyState();
+            BroadcastSeatProfiles();
         }
     }
 
@@ -1193,6 +1245,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
                 _seats.Unbind(seat, reference.ConnectionId);
                 if (_lobby.Leave(seat))
                 {
+                    _seatProfiles[seat] = default;
                     changed = true;
                 }
             }
@@ -1221,6 +1274,114 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         }
 
         _gameEndedCaptured = true;
+    }
+
+    /// <summary>向全部已握手连接（四座 + 观战）重发 <c>Sync kind 5</c> 四座档案。</summary>
+    private void BroadcastSeatProfiles()
+    {
+        if (_connections.Count == 0)
+        {
+            return;
+        }
+
+        byte[] frame = EncodeSeatProfilesFrame();
+        foreach (HostedConnection connection in _connections.Values)
+        {
+            if (!connection.Closed && connection.HandshakeComplete)
+            {
+                TryEnqueueOutbound(connection, frame);
+            }
+        }
+    }
+
+    private void EnqueueSeatProfilesSync(HostedConnection connection)
+    {
+        if (connection.Closed)
+        {
+            return;
+        }
+
+        TryEnqueueOutbound(connection, EncodeSeatProfilesFrame());
+    }
+
+    private byte[] EncodeSeatProfilesFrame()
+    {
+        int bodyBytes = SeatProfilesCodec.MeasurePayloadBytes(_seatProfiles);
+        byte[] body = new byte[bodyBytes];
+        SeatProfilesCodec.WritePayload(body, _seatProfiles);
+        byte[] frame = new byte[FrameCodec.HeaderBytes + SyncEncoder.KindBytes + bodyBytes];
+        int length = SyncEncoder.Write(frame, SyncKinds.SeatProfiles, body);
+        return length == frame.Length ? frame : frame[..length];
+    }
+
+    private void AssignBotProfiles()
+    {
+        HashSet<ushort> usedAvatars = [];
+        for (int seat = 0; seat < SeatDirectory.SeatCount; seat++)
+        {
+            if (_seatProfiles[seat].Occupied && _seatProfiles[seat].AvatarId is >= 1 and <= 18)
+            {
+                usedAvatars.Add(_seatProfiles[seat].AvatarId);
+            }
+        }
+
+        for (int seat = 0; seat < SeatDirectory.SeatCount; seat++)
+        {
+            if (_seatProfiles[seat].Occupied)
+            {
+                continue;
+            }
+
+            byte[] random = EntropySource.GetBytes(2);
+            byte voiceGender = (random[0] & 1) == 0 ? VoiceGenders.Female : VoiceGenders.Male;
+            ushort avatarId = PickBotAvatar(random[1], usedAvatars);
+            usedAvatars.Add(avatarId);
+            _seatProfiles[seat] = new SeatProfileEntry(
+                Occupied: true,
+                IsBot: true,
+                AvatarId: avatarId,
+                VoiceGender: voiceGender,
+                Name: string.Empty);
+        }
+    }
+
+    private static ushort PickBotAvatar(byte seed, HashSet<ushort> used)
+    {
+        const int avatarCount = 18;
+        int start = seed % avatarCount;
+        for (int offset = 0; offset < avatarCount; offset++)
+        {
+            ushort candidate = (ushort)(((start + offset) % avatarCount) + 1);
+            if (!used.Contains(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return (ushort)(start + 1);
+    }
+
+    private static ushort NormalizeAvatarId(ushort avatarId, byte seat) =>
+        avatarId is >= 1 and <= 18 ? avatarId : (ushort)((seat % 18) + 1);
+
+    private static string NormalizePlayerName(string name, byte seat)
+    {
+        string trimmed = (name ?? string.Empty).Trim();
+        if (trimmed.Length == 0)
+        {
+            return $"玩家 {seat + 1}";
+        }
+
+        if (trimmed.Length > 16)
+        {
+            trimmed = trimmed[..16];
+            if (char.IsHighSurrogate(trimmed[^1]))
+            {
+                trimmed = trimmed[..^1];
+            }
+        }
+
+        return trimmed;
     }
 
     /// <summary>向全部已握手连接（四座 + 观战）重发 <c>Sync kind 4</c> 五字节大厅态。</summary>

@@ -1,5 +1,7 @@
 using Mahjong.Core.Content;
 using Mahjong.Core.Protocol;
+using Mahjong.Session.Network;
+using Mahjong.Session.Network.Discovery;
 
 namespace Mahjong.Client.Network;
 
@@ -14,6 +16,9 @@ public sealed class LanMatch : IDisposable
     private static LanMatch? s_current;
 
     private int _disposed;
+    private LanConnection _connection;
+    private SeatProfileEntry[]? _seatProfiles;
+    private LobbyStatePayload? _latestLobbyState;
 
     /// <summary>由 <see cref="Take"/> 创建；外部不直接构造。</summary>
     /// <param name="connection">已从大厅移交的连接。</param>
@@ -21,22 +26,33 @@ public sealed class LanMatch : IDisposable
     /// <param name="tickRate">逻辑 tick 频率。</param>
     /// <param name="content">进程级内容目录。</param>
     /// <param name="welcome">握手结果。</param>
+    /// <param name="candidate">加入时使用的房间候选（供断线重连）。</param>
+    /// <param name="password">加入时使用的房间密码（供断线重连）。</param>
+    /// <param name="role">本连接角色（0 玩家 / 1 观战）。</param>
     private LanMatch(
         LanConnection connection,
         byte selfSeat,
         int tickRate,
         ContentCatalog content,
-        WelcomeMessage welcome)
+        WelcomeMessage welcome,
+        RoomCandidate? candidate,
+        string password,
+        byte role,
+        SeatProfileEntry[]? seatProfiles)
     {
-        Connection = connection;
+        _connection = connection;
         SelfSeat = selfSeat;
         TickRate = tickRate;
         Content = content;
         Welcome = welcome;
+        Candidate = candidate;
+        Password = password;
+        Role = role;
+        _seatProfiles = seatProfiles;
     }
 
     /// <summary>对局连接；读循环已在大厅阶段启动，移交后继续。</summary>
-    public LanConnection Connection { get; }
+    public LanConnection Connection => Volatile.Read(ref _connection);
 
     /// <summary>本连接座位 0–3；观战（255）不进对局场景。</summary>
     public byte SelfSeat { get; }
@@ -49,6 +65,51 @@ public sealed class LanMatch : IDisposable
 
     /// <summary>握手结果；<c>playerToken</c> 供 T-3 重连，不落盘。</summary>
     public WelcomeMessage Welcome { get; }
+
+    /// <summary>加入时使用的房间候选；为空时不支持断线重连。</summary>
+    public RoomCandidate? Candidate { get; }
+
+    /// <summary>加入时使用的房间密码；仅驻留内存。</summary>
+    public string Password { get; }
+
+    /// <summary>连接角色：0 玩家 / 1 观战。</summary>
+    public byte Role { get; }
+
+    /// <summary>最近一次同步的四座档案快照；未收到时为 null。</summary>
+    public SeatProfileEntry[]? SeatProfiles => Volatile.Read(ref _seatProfiles);
+
+    /// <summary>更新四座档案快照。</summary>
+    public void UpdateSeatProfiles(SeatProfileEntry[] profiles)
+    {
+        ArgumentNullException.ThrowIfNull(profiles);
+        Volatile.Write(ref _seatProfiles, profiles);
+    }
+
+    /// <summary>最近一次同步的大厅态快照。</summary>
+    public LobbyStatePayload? LatestLobbyState => _latestLobbyState;
+
+    /// <summary>更新大厅态快照。</summary>
+    public void UpdateLobbyState(LobbyStatePayload state) => _latestLobbyState = state;
+
+    /// <summary>把活动连接移交回大厅而不关闭它，并结束本对局句柄。</summary>
+    public LanConnection DetachConnectionForLobby()
+    {
+        Interlocked.Exchange(ref _disposed, 1);
+        Interlocked.CompareExchange(ref s_current, null, this);
+        return Volatile.Read(ref _connection);
+    }
+
+    /// <summary>用重连后的新连接替换当前连接，并异步释放旧连接。</summary>
+    /// <param name="next">已完成握手并启动的新连接。</param>
+    public void ReplaceConnection(LanConnection next)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        LanConnection previous = Interlocked.Exchange(ref _connection, next);
+        if (!ReferenceEquals(previous, next))
+        {
+            _ = DisposeConnectionAsync(previous);
+        }
+    }
 
     /// <summary>当前对局；未开局或已释放时为 null。</summary>
     public static LanMatch? Current => Volatile.Read(ref s_current);
@@ -71,7 +132,16 @@ public sealed class LanMatch : IDisposable
             ?? throw new InvalidOperationException("大厅尚未完成握手，无法移交对局。");
         LanConnection connection = lobby.Detach();
 
-        var match = new LanMatch(connection, welcome.SelfSeat, welcome.TickRate, content, welcome);
+        var match = new LanMatch(
+            connection,
+            welcome.SelfSeat,
+            welcome.TickRate,
+            content,
+            welcome,
+            lobby.JoinedCandidate,
+            lobby.JoinedPassword,
+            lobby.Role,
+            lobby.SeatProfiles);
         LanMatch? previous = Interlocked.Exchange(ref s_current, match);
         previous?.Dispose();
         return match;
@@ -86,16 +156,16 @@ public sealed class LanMatch : IDisposable
         }
 
         Interlocked.CompareExchange(ref s_current, null, this);
-        _ = DisposeConnectionAsync();
+        _ = DisposeConnectionAsync(Volatile.Read(ref _connection));
     }
 
     /// <summary>异步收尾连接：Godot 主线程不阻塞等网络任务。</summary>
     /// <returns>收尾任务。</returns>
-    private async Task DisposeConnectionAsync()
+    private static async Task DisposeConnectionAsync(LanConnection connection)
     {
         try
         {
-            await Connection.DisposeAsync().ConfigureAwait(false);
+            await connection.DisposeAsync().ConfigureAwait(false);
         }
         catch (ObjectDisposedException)
         {

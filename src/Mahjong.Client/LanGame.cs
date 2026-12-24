@@ -13,6 +13,8 @@ using Mahjong.Core.Flow;
 using Mahjong.Core.Protocol;
 using Mahjong.Core.Rules;
 using Mahjong.Session;
+using Mahjong.Session.Network;
+using Mahjong.Session.Network.Discovery;
 using Mahjong.Session.Settings;
 using Mahjong.Session.Sync;
 
@@ -31,6 +33,7 @@ public partial class LanGame : Control
     private const int MaxLiveStepsPerFrame = 256;
     private const double SkillPauseSeconds = 1.15;
     private const double RoundRevealPauseSeconds = 1.0;
+    private const double ForegroundProbeTimeoutSeconds = 3.0;
     private const ulong DoubleClickWindowMsec = 600;
     private const string StartupScenePath = "res://Startup.tscn";
     private const string LobbyScenePath = "res://UI/NetworkLobby.tscn";
@@ -47,6 +50,10 @@ public partial class LanGame : Control
 
     private LanMatch? _match;
     private LanConnection? _connection;
+    private Action<string>? _connectionClosedHandler;
+    private TableCatalog? _tables;
+    private SessionConfig? _sessionConfig;
+    private SeatProfileEntry[]? _seatProfiles;
     private NetworkSyncChannel? _channel;
     private LanUiPlayerProxy? _lanProxy;
     private DetachablePresentationSink? _presentation;
@@ -60,7 +67,22 @@ public partial class LanGame : Control
     private Control _disconnectOverlay = null!;
     private Label _disconnectTitle = null!;
     private Label _disconnectBody = null!;
+    private Button _disconnectRetryButton = null!;
     private Button _disconnectBackButton = null!;
+
+    private readonly object _reconnectGate = new();
+    private readonly ReconnectBackoff _reconnectBackoff = new();
+    private CancellationTokenSource? _reconnectCts;
+    private CancellationTokenSource? _reconnectDelayCts;
+    private bool _reconnecting;
+    private bool _reconnectTimedOut;
+    private bool _reconnectTerminal;
+    private int _reconnectAttempt;
+    private long _lastClientSeq;
+    private long _lastAppliedSeq;
+    private double _foregroundProbeRemaining;
+    private long _foregroundProbeBaseline;
+    private bool _exiting;
 
     private TableViewState? _cached;
     private byte _selfSeat;
@@ -77,6 +99,8 @@ public partial class LanGame : Control
     private (IReadOnlyList<short> TotalScores, IReadOnlyList<byte> Ranking)? _gameResult;
     private bool _roundShown;
     private bool _gameOverShown;
+    private bool _finalRoundResultDismissed;
+    private bool _returnToRoom;
     private bool _horseRevealPending;
     private bool _horsesRevealedOnTable;
     private bool _dealAnimating;
@@ -101,13 +125,17 @@ public partial class LanGame : Control
         _roundDialog = GetNode<RoundResultDialog>("RoundResultDialog");
         _gameDialog = GetNode<GameResultDialog>("GameResultDialog");
         _roundDialog.ContinuePressed += OnContinuePressed;
+        _gameDialog.RestartPressed += OnReturnToRoomPressed;
         _gameDialog.BackPressed += OnBackToMenuPressed;
         _disconnectOverlay = GetNode<Control>("DisconnectOverlay");
         _disconnectTitle = GetNode<Label>("%Title");
         _disconnectBody = GetNode<Label>("%Body");
+        _disconnectRetryButton = GetNode<Button>("%RetryButton");
         _disconnectBackButton = GetNode<Button>("%BackButton");
+        _disconnectRetryButton.Pressed += OnRetryPressed;
         _disconnectBackButton.Pressed += OnBackPressed;
         HideOverlay();
+        DisplayServer.ScreenSetKeepOn(true);
 
         AudioManager.Instance?.PlayBgm(BgmKind.Room);
 
@@ -140,26 +168,43 @@ public partial class LanGame : Control
         }
 
         _match = match;
+        _tables = tables;
+        _seatProfiles = match.SeatProfiles;
         _selfSeat = match.SelfSeat;
         _isSpectator = _selfSeat == byte.MaxValue;
         _connection = match.Connection;
+        ClientSettings.Changed += OnSettingsChanged;
+        InitializeMirrorSession(match.Welcome, match.Connection);
+
+        GD.Print("LAN GAME READY seat=" + _selfSeat.ToString());
+    }
+
+    private void InitializeMirrorSession(WelcomeMessage welcome, LanConnection connection)
+    {
+        if (_match is null || _tables is null)
+        {
+            return;
+        }
+
+        _connection = connection;
         _spectatorModeLabel = _isSpectator
-            ? (_connection.IsOmniscientSpectator ? Spectator.OmniscientBannerText : Spectator.BlindBannerText)
+            ? (connection.IsOmniscientSpectator ? Spectator.OmniscientBannerText : Spectator.BlindBannerText)
             : null;
 
-        WinChecker winChecker = new(tables);
+        WinChecker winChecker = new(_tables);
         _tenpaiBuilder = _isSpectator ? null : new TenpaiHintBuilder(winChecker);
 
         SyncStreamViewer viewer = _isSpectator
-            ? (_connection.IsOmniscientSpectator ? SyncStreamViewer.Panorama : SyncStreamViewer.Spectator)
+            ? (connection.IsOmniscientSpectator ? SyncStreamViewer.Panorama : SyncStreamViewer.Spectator)
             : SyncStreamViewer.ForSeat(_selfSeat);
 
-        _channel = new NetworkSyncChannel(viewer, match.TickRate, OnAckRequested);
-        TileType joker = match.Content.Joker.Mode == JokerMode.FixedType && match.Content.Joker.Type.HasValue
-            ? match.Content.Joker.Type.GetValueOrDefault()
+        _channel = new NetworkSyncChannel(viewer, welcome.TickRate, OnAckRequested);
+        TileType joker = _match.Content.Joker.Mode == JokerMode.FixedType && _match.Content.Joker.Type.HasValue
+            ? _match.Content.Joker.Type.GetValueOrDefault()
             : default;
 
         IPlayerProxy[] proxies = new IPlayerProxy[SeatCount];
+        _lanProxy = null;
         for (byte seat = 0; seat < SeatCount; seat++)
         {
             if (!_isSpectator && seat == _selfSeat)
@@ -174,24 +219,24 @@ public partial class LanGame : Control
         }
 
         _presentation = new DetachablePresentationSink(new LanPresentationSink(this), initiallyDetached: false);
-        SessionConfig config = BuildSessionConfig(match.Welcome, _isSpectator ? null : _selfSeat);
+        SessionConfig config = BuildSessionConfig(welcome, _isSpectator ? null : _selfSeat);
+        _sessionConfig = config;
         _session = LocalSessionFactory.CreateMirror(
             config,
-            match.Content,
-            tables,
+            _match.Content,
+            _tables,
             _channel,
             proxies,
             _presentation);
         _session.Start();
         _catchup = new MirrorCatchupRunner(_session, _channel, _presentation);
 
-        // 交接期不丢帧：先排空大厅阶段已入队的 SyncBatch 并推进镜像，再订阅事件。
+        // 交接期不丢帧：先排空大厅/重放阶段已入队的 SyncBatch 并推进镜像，再订阅事件。
         DrainAndStep(0);
-        _connection.Closed += OnConnectionClosed;
-        ClientSettings.Changed += OnSettingsChanged;
+        Action<string> closedHandler = reason => OnConnectionClosed(connection, reason);
+        _connectionClosedHandler = closedHandler;
+        connection.Closed += closedHandler;
         _cached = BuildSnapshot();
-
-        GD.Print("LAN GAME READY seat=" + _selfSeat.ToString());
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -200,11 +245,37 @@ public partial class LanGame : Control
         _touch.Push(@event);
     }
 
+    public override void _Notification(int what)
+    {
+        if (what == (int)MainLoop.NotificationApplicationResumed
+            || what == (int)MainLoop.NotificationApplicationFocusIn)
+        {
+            OnForegroundResumed();
+        }
+    }
+
     public override void _Process(double delta)
     {
         if (_match is null || _session is null || _channel is null)
         {
             return;
+        }
+
+        if (_foregroundProbeRemaining > 0 && !_connectionLost && !_reconnecting && _connection is { } probeConn)
+        {
+            if (probeConn.LastInboundTimestamp != _foregroundProbeBaseline)
+            {
+                _foregroundProbeRemaining = 0;
+            }
+            else
+            {
+                _foregroundProbeRemaining -= delta;
+                if (_foregroundProbeRemaining <= 0)
+                {
+                    _foregroundProbeRemaining = 0;
+                    probeConn.Close("foreground-probe-timeout");
+                }
+            }
         }
 
         TableViewState state = BuildFrame(delta);
@@ -220,13 +291,13 @@ public partial class LanGame : Control
 
     public override void _ExitTree()
     {
+        _exiting = true;
+        CancelReconnect();
+        DisplayServer.ScreenSetKeepOn(false);
         _table?.CancelHorseReveal();
         ClientSettings.Changed -= OnSettingsChanged;
-        if (_connection is not null)
-        {
-            _connection.Closed -= OnConnectionClosed;
-            _connection = null;
-        }
+        DetachConnectionHandler();
+        _connection = null;
 
         LanMatch? match = _match;
         _match = null;
@@ -236,13 +307,26 @@ public partial class LanGame : Control
         }
         finally
         {
-            LanHostMode? hostMode = Startup.HostMode;
-            if (hostMode is not null)
+            if (!_returnToRoom)
             {
-                Startup.ClearHost();
-                _ = hostMode.DisposeAsync();
+                LanHostMode? hostMode = Startup.HostMode;
+                if (hostMode is not null)
+                {
+                    Startup.ClearHost();
+                    _ = hostMode.DisposeAsync();
+                }
             }
         }
+    }
+
+    private void DetachConnectionHandler()
+    {
+        if (_connection is { } connection && _connectionClosedHandler is { } handler)
+        {
+            connection.Closed -= handler;
+        }
+
+        _connectionClosedHandler = null;
     }
 
     private TableViewState BuildFrame(double delta)
@@ -275,9 +359,22 @@ public partial class LanGame : Control
             }
         }
 
-        // 排空遗留大厅 Sync 快照，避免队列积压。
-        while (connection.TryDequeueSync(out _, out _))
+        // 消费大厅/开局/运行期 Sync 快照（kind 4 更新大厅态与发现广告，kind 5 更新四座档案），避免队列积压。
+        while (connection.TryDequeueSync(out byte syncKind, out ReadOnlyMemory<byte> syncPayload))
         {
+            if (syncKind == SyncKinds.Lobby && syncPayload.Length == LobbyStatePayload.PayloadBytes)
+            {
+                ReadOnlySpan<byte> body = syncPayload.Span;
+                var lobby = new LobbyStatePayload(body[0], body[1], body[2], body[3], body[4]);
+                _match?.UpdateLobbyState(lobby);
+                Startup.HostMode?.SetAdvertisement(lobby.Players, lobby.State == LobbyStates.Playing);
+            }
+            else if (syncKind == SyncKinds.SeatProfiles
+                && SeatProfilesCodec.TryReadPayload(syncPayload.Span, out SeatProfileEntry[] profiles))
+            {
+                _seatProfiles = profiles;
+                _match?.UpdateSeatProfiles(profiles);
+            }
         }
 
         if (connection.NeedsResync || channel.NeedsResync)
@@ -336,7 +433,12 @@ public partial class LanGame : Control
     {
         for (int step = 0; step < MaxLiveStepsPerFrame; step++)
         {
-            if (IsPresentationBusy || session.IsGameOver || (channel.PendingCount == 0 && channel.PendingSeatControlCount == 0))
+            if (IsPresentationBusy || session.IsGameOver)
+            {
+                return;
+            }
+
+            if (channel.PendingCount == 0 && channel.PendingSeatControlCount == 0 && session.ActiveDecision is not null)
             {
                 return;
             }
@@ -344,12 +446,14 @@ public partial class LanGame : Control
             long appliedBefore = channel.LastAppliedSeq;
             int pendingBefore = channel.PendingCount;
             int controlsBefore = channel.PendingSeatControlCount;
+            DecisionContext? decisionBefore = session.ActiveDecision;
 
             session.Step(session.Tick + 1);
 
             bool progressed = channel.LastAppliedSeq != appliedBefore
                 || channel.PendingCount != pendingBefore
-                || channel.PendingSeatControlCount != controlsBefore;
+                || channel.PendingSeatControlCount != controlsBefore
+                || session.ActiveDecision != decisionBefore;
             if (!progressed)
             {
                 return;
@@ -361,12 +465,7 @@ public partial class LanGame : Control
     {
         ushort[] avatars = [1, 2, 3, 4];
         string?[] names = [null, null, null, null];
-        if (!_isSpectator && _selfSeat < SeatCount)
-        {
-            ClientSettingsData profile = ClientSettings.Current;
-            avatars[_selfSeat] = profile.AvatarId;
-            names[_selfSeat] = profile.PlayerName;
-        }
+        ApplySeatProfilesToArrays(avatars, names, useRelativeFallbackForBots: false);
 
         IReadOnlyList<CommandVerb> enabledActions = BuildEnabledActions();
         int countdownSeconds = ComputeCountdownSeconds();
@@ -463,7 +562,87 @@ public partial class LanGame : Control
         double remainingSeconds = _channel.CountdownEstimator.EstimateRemainingSeconds(
             decision.DeadlineTick,
             NowMonoSeconds());
-        return (int)Math.Ceiling(remainingSeconds);
+        int raw = (int)Math.Ceiling(remainingSeconds);
+        int maxSeconds = MaxSecondsForDecision(decision.Kind);
+        if (maxSeconds > 0 && raw > maxSeconds)
+        {
+            raw = maxSeconds;
+        }
+
+        return Math.Max(0, raw);
+    }
+
+    private int MaxSecondsForDecision(DecisionKind kind)
+    {
+        if (_sessionConfig is not { } config || config.TickRate < 1)
+        {
+            return -1;
+        }
+
+        int ticks = kind switch
+        {
+            DecisionKind.TurnAction => config.TurnTimeoutTicks,
+            DecisionKind.DiscardResponse => config.ResponseTimeoutTicks,
+            DecisionKind.RobbingKongResponse => config.ResponseTimeoutTicks,
+            DecisionKind.RoundContinue => config.RoundContinueTimeoutTicks,
+            _ => 0,
+        };
+        if (ticks <= 0)
+        {
+            return -1;
+        }
+
+        return (ticks + config.TickRate - 1) / config.TickRate;
+    }
+
+    private string VoiceGenderOf(byte seat)
+    {
+        if (!_isSpectator && seat == _selfSeat)
+        {
+            return ClientSettings.Current.VoiceGender;
+        }
+
+        if (_seatProfiles is { Length: 4 } && seat < SeatCount && _seatProfiles[seat].Occupied)
+        {
+            return VoiceGenders.ToSetting(_seatProfiles[seat].VoiceGender);
+        }
+
+        return ClientSettings.Current.VoiceGender;
+    }
+
+    private void ApplySeatProfilesToArrays(ushort[] avatars, string?[] names, bool useRelativeFallbackForBots)
+    {
+        for (int seat = 0; seat < SeatCount; seat++)
+        {
+            if (!_isSpectator && seat == _selfSeat)
+            {
+                ClientSettingsData selfProfile = ClientSettings.Current;
+                avatars[seat] = selfProfile.AvatarId;
+                names[seat] = selfProfile.PlayerName;
+                continue;
+            }
+
+            if (_seatProfiles is { Length: 4 } && _seatProfiles[seat].Occupied)
+            {
+                SeatProfileEntry entry = _seatProfiles[seat];
+                if (entry.AvatarId is >= 1 and <= 18)
+                {
+                    avatars[seat] = entry.AvatarId;
+                }
+
+                if (!entry.IsBot && !string.IsNullOrWhiteSpace(entry.Name))
+                {
+                    names[seat] = entry.Name;
+                    continue;
+                }
+            }
+
+            if (useRelativeFallbackForBots)
+            {
+                int rel = _isSpectator ? seat : (seat - _selfSeat + SeatCount) % SeatCount;
+                names[seat] = _isSpectator ? $"{seat + 1}号位" : TableViewProjection.RelativeName(rel);
+            }
+        }
     }
 
     private static string ComposeStatusLine(string baseLine, int countdownSeconds)
@@ -679,11 +858,37 @@ public partial class LanGame : Control
             return;
         }
 
+        if (_roundResult is { } round && !_finalRoundResultDismissed)
+        {
+            if (!_roundShown && !_horseRevealPending)
+            {
+                IReadOnlyList<TileView>? horses = !round.IsDraw && !_horsesRevealedOnTable && _channel is { IsCatchupPending: false } ? BuildHorseViews() : null;
+                if (horses is { Count: > 0 })
+                {
+                    _horseRevealPending = true;
+                    _table.ShowHorseReveal(horses, () =>
+                    {
+                        _horseRevealPending = false;
+                        _horsesRevealedOnTable = true;
+                        _roundShown = true;
+                        ShowRoundResult(round);
+                    });
+                    return;
+                }
+
+                _horsesRevealedOnTable = true;
+                _roundShown = true;
+                ShowRoundResult(round);
+            }
+
+            return;
+        }
+
         if (_gameResult is { } game)
         {
             if (!_gameOverShown && !_horseRevealPending)
             {
-                IReadOnlyList<TileView>? finalHorses = _roundWinnerSeat >= 0 && _channel is { IsCatchupPending: false } ? BuildHorseViews() : null;
+                IReadOnlyList<TileView>? finalHorses = _roundWinnerSeat >= 0 && !_horsesRevealedOnTable && _channel is { IsCatchupPending: false } ? BuildHorseViews() : null;
                 if (finalHorses is { Count: > 0 })
                 {
                     _horseRevealPending = true;
@@ -706,32 +911,6 @@ public partial class LanGame : Control
         }
 
         _gameOverShown = false;
-        if (_roundResult is { } round)
-        {
-            if (!_roundShown && !_horseRevealPending)
-            {
-                IReadOnlyList<TileView>? horses = !round.IsDraw && _channel is { IsCatchupPending: false } ? BuildHorseViews() : null;
-                if (horses is { Count: > 0 })
-                {
-                    _horseRevealPending = true;
-                    _table.ShowHorseReveal(horses, () =>
-                    {
-                        _horseRevealPending = false;
-                        _horsesRevealedOnTable = true;
-                        _roundShown = true;
-                        ShowRoundResult(round);
-                    });
-                    return;
-                }
-
-                _horsesRevealedOnTable = true;
-                _roundShown = true;
-                ShowRoundResult(round);
-            }
-
-            return;
-        }
-
         _roundShown = false;
         _horseRevealPending = false;
         _table.CancelHorseReveal();
@@ -749,19 +928,8 @@ public partial class LanGame : Control
         }
 
         ushort[] avatars = [1, 2, 3, 4];
-        string[] names = new string[SeatCount];
-        for (int seat = 0; seat < SeatCount; seat++)
-        {
-            int rel = _isSpectator ? seat : (seat - _selfSeat + SeatCount) % SeatCount;
-            names[seat] = _isSpectator ? $"{seat + 1}号位" : TableViewProjection.RelativeName(rel);
-        }
-
-        if (!_isSpectator && _selfSeat < SeatCount)
-        {
-            ClientSettingsData profile = ClientSettings.Current;
-            avatars[_selfSeat] = profile.AvatarId;
-            names[_selfSeat] = profile.PlayerName;
-        }
+        string?[] names = [null, null, null, null];
+        ApplySeatProfilesToArrays(avatars, names, useRelativeFallbackForBots: true);
 
         IReadOnlyList<TileView> horses = BuildHorseViews() ?? Array.Empty<TileView>();
         IReadOnlyList<IReadOnlyList<TileView>> revealedBySeat = BuildRevealedViews();
@@ -783,7 +951,7 @@ public partial class LanGame : Control
             rows[relativeSeat] = new RoundSettlementRow(
                 seat,
                 (byte)relativeSeat,
-                names[seat],
+                names[seat] ?? TableViewProjection.RelativeName(relativeSeat),
                 avatars[seat],
                 seat == result.BankerSeat,
                 isWinner,
@@ -800,6 +968,7 @@ public partial class LanGame : Control
             : ((_isSpectator || result.WinnerSeat == _selfSeat) ? RoundResultBannerKind.Win : RoundResultBannerKind.Lose);
 
         _gameDialog.HideDialog();
+        bool isFinalRound = _gameResult is not null;
         _roundDialog.ShowResult(new RoundSettlementData(
             _finishedRoundNo,
             banner,
@@ -807,26 +976,16 @@ public partial class LanGame : Control
             result.IsDraw ? Array.Empty<TileView>() : horses,
             IsLan: true,
             IsSpectator: _isSpectator,
-            CountdownSeconds: ComputeCountdownSeconds()));
+            CountdownSeconds: isFinalRound ? -1 : ComputeCountdownSeconds(),
+            IsFinalRound: isFinalRound));
         _table.Modulate = new Color(0.45f, 0.45f, 0.5f);
     }
 
     private void ShowGameOver(IReadOnlyList<short> totalScores, IReadOnlyList<byte> ranking)
     {
         ushort[] avatars = [1, 2, 3, 4];
-        string[] names = new string[SeatCount];
-        for (int seat = 0; seat < SeatCount; seat++)
-        {
-            int rel = _isSpectator ? seat : (seat - _selfSeat + SeatCount) % SeatCount;
-            names[seat] = _isSpectator ? $"{seat + 1}号位" : TableViewProjection.RelativeName(rel);
-        }
-
-        if (!_isSpectator && _selfSeat < SeatCount)
-        {
-            ClientSettingsData profile = ClientSettings.Current;
-            avatars[_selfSeat] = profile.AvatarId;
-            names[_selfSeat] = profile.PlayerName;
-        }
+        string?[] names = [null, null, null, null];
+        ApplySeatProfilesToArrays(avatars, names, useRelativeFallbackForBots: true);
 
         var rows = new GameSettlementRow[ranking.Count];
         for (int index = 0; index < ranking.Count; index++)
@@ -835,52 +994,72 @@ public partial class LanGame : Control
             rows[index] = new GameSettlementRow(
                 index + 1,
                 seat,
-                names[seat],
+                names[seat] ?? $"{seat + 1}号位",
                 avatars[seat],
                 totalScores[seat],
                 !_isSpectator && seat == _selfSeat);
         }
 
         bool isPositive = _isSpectator || _selfSeat >= SeatCount || totalScores[_selfSeat] >= 0;
+        bool canReturnToRoom = _match is not null && _connection is { IsOpen: true } && !_connectionLost;
         _roundDialog.HideDialog();
-        _gameDialog.ShowResult(new GameSettlementData(isPositive, rows, ShowRestart: false));
+        _gameDialog.ShowResult(new GameSettlementData(
+            isPositive,
+            rows,
+            ShowRestart: canReturnToRoom,
+            RestartButtonText: "返回房间",
+            ShowBack: !canReturnToRoom));
         _table.Modulate = new Color(0.4f, 0.4f, 0.45f);
     }
 
     private void HandleDesync()
     {
-        if (_connectionLost)
+        if (_exiting || _connectionLost || _reconnecting || _reconnectTerminal)
         {
             return;
         }
 
+        CaptureSequenceProgress();
         _connectionLost = true;
         _returnToLobby = true;
         _connection?.Close(LanConnection.DesyncReason);
         GD.Print("LAN DESYNC seat=" + _selfSeat.ToString());
-        ShowConnectionLost(DesyncTitle, "与宿主的同步中断，连接已关闭。");
+
+        if (!_gameOverShown && _match?.Candidate is not null)
+        {
+            BeginAutoReconnect(immediateFirstAttempt: true);
+            return;
+        }
+
+        ShowConnectionLost(DesyncTitle, "与宿主的同步中断，连接已关闭。", showRetry: false);
     }
 
-    private void OnConnectionClosed(string reason)
+    private void OnConnectionClosed(LanConnection source, string reason)
     {
         try
         {
-            Callable.From(() => HandleConnectionClosed(reason)).CallDeferred();
+            Callable.From(() => HandleConnectionClosed(source, reason)).CallDeferred();
         }
         catch (ObjectDisposedException)
         {
         }
     }
 
-    private void HandleConnectionClosed(string reason)
+    private void HandleConnectionClosed(LanConnection source, string reason)
     {
+        if (_exiting || !ReferenceEquals(source, _connection))
+        {
+            return;
+        }
+
         if (_connectionClosed)
         {
             return;
         }
 
         _connectionClosed = true;
-        if (_connectionLost)
+        CaptureSequenceProgress();
+        if (_connectionLost || _reconnecting || _reconnectTerminal)
         {
             return;
         }
@@ -891,16 +1070,348 @@ public partial class LanGame : Control
             return;
         }
 
-        ShowConnectionLost(DisconnectedTitle, "原因：" + reason + "。");
+        if (_match?.Candidate is not null)
+        {
+            bool immediate = reason is "foreground-probe-timeout" or LanConnection.DesyncReason;
+            BeginAutoReconnect(immediateFirstAttempt: immediate);
+            return;
+        }
+
+        ShowConnectionLost(DisconnectedTitle, "原因：" + reason + "。", showRetry: false);
     }
 
-    private void ShowConnectionLost(string title, string detail)
+    private void CaptureSequenceProgress()
+    {
+        _lastClientSeq = Math.Max(_lastClientSeq, _connection?.LastClientSeq ?? 0);
+        _lastAppliedSeq = Math.Max(_lastAppliedSeq, _channel?.LastAppliedSeq ?? 0);
+    }
+
+    private void OnForegroundResumed()
+    {
+        if (_exiting || _gameOverShown || _reconnectTerminal || _match is null)
+        {
+            return;
+        }
+
+        if (_reconnecting)
+        {
+            lock (_reconnectGate)
+            {
+                _reconnectDelayCts?.Cancel();
+            }
+
+            return;
+        }
+
+        if (_reconnectTimedOut)
+        {
+            BeginAutoReconnect(immediateFirstAttempt: true);
+            return;
+        }
+
+        if (_connection is { IsOpen: true } conn && !_connectionLost)
+        {
+            _foregroundProbeBaseline = conn.LastInboundTimestamp;
+            _foregroundProbeRemaining = ForegroundProbeTimeoutSeconds;
+            _ = conn.SendPingAsync();
+        }
+    }
+
+    private void BeginAutoReconnect(bool immediateFirstAttempt)
+    {
+        if (_exiting || _reconnectTerminal || _match?.Candidate is null)
+        {
+            return;
+        }
+
+        CancelReconnect();
+        _reconnectBackoff.Reset();
+        _connectionLost = true;
+        _reconnecting = true;
+        _reconnectTimedOut = false;
+        _reconnectAttempt = 0;
+        _foregroundProbeRemaining = 0;
+
+        ShowConnectionLost(DisconnectedTitle, "正在尝试重新连接…", showRetry: false, appendReturnHint: false);
+
+        CancellationTokenSource cts = new();
+        _reconnectCts = cts;
+        _ = RunReconnectLoopAsync(immediateFirstAttempt, cts.Token);
+    }
+
+    private void CancelReconnect()
+    {
+        CancellationTokenSource? cts = _reconnectCts;
+        _reconnectCts = null;
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+
+        lock (_reconnectGate)
+        {
+            _reconnectDelayCts?.Cancel();
+            _reconnectDelayCts = null;
+        }
+
+        _reconnecting = false;
+    }
+
+    private async Task RunReconnectLoopAsync(bool immediateFirstAttempt, CancellationToken cancellationToken)
+    {
+        LanMatch? match = _match;
+        RoomCandidate? candidate = match?.Candidate;
+        if (match is null || candidate is null)
+        {
+            PostToMainThread(() => OnReconnectTerminal("缺少重连目标信息。"));
+            return;
+        }
+
+        bool skipNextDelay = immediateFirstAttempt;
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            if (skipNextDelay)
+            {
+                skipNextDelay = false;
+            }
+            else
+            {
+                if (!_reconnectBackoff.TryNextDelay(out TimeSpan delay))
+                {
+                    PostToMainThread(OnReconnectTimedOut);
+                    return;
+                }
+
+                CancellationTokenSource delayCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                lock (_reconnectGate)
+                {
+                    _reconnectDelayCts = delayCts;
+                }
+
+                try
+                {
+                    await Task.Delay(delay, delayCts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (OperationCanceledException)
+                {
+                    // 切回前台唤醒：跳过剩余退避立刻发起下一轮重试。
+                }
+                finally
+                {
+                    lock (_reconnectGate)
+                    {
+                        if (ReferenceEquals(_reconnectDelayCts, delayCts))
+                        {
+                            _reconnectDelayCts = null;
+                        }
+                    }
+
+                    delayCts.Dispose();
+                }
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            int attempt = Interlocked.Increment(ref _reconnectAttempt);
+            PostToMainThread(() =>
+            {
+                if (_reconnecting && !_exiting)
+                {
+                    _disconnectBody.Text = $"正在尝试重新连接（第 {attempt} 次）…";
+                }
+            });
+
+            ClientSettingsData profile = ClientSettings.Current;
+            ReadOnlyMemory<byte>? token = _isSpectator ? null : match.Welcome.PlayerToken;
+            RoomJoinRequest request = new(
+                profile.PlayerName,
+                match.Password,
+                profile.AvatarId,
+                match.Role,
+                token,
+                VoiceGenders.FromSetting(profile.VoiceGender));
+            RoomJoinClient joiner = new(new TcpTransport(), TimeProvider.System, match.Content.ContentHash);
+
+            RoomJoinResult result;
+            try
+            {
+                result = await joiner.JoinAsync(candidate, request, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                if (result.Connection is { } cancelledConn)
+                {
+                    await cancelledConn.DisposeAsync().ConfigureAwait(false);
+                }
+
+                return;
+            }
+
+            if (result.Status == RoomJoinStatus.Joined
+                && result.Welcome is { } welcome
+                && result.Connection is { } rawConn)
+            {
+                var newConn = new LanConnection(rawConn, welcome, initialClientSeq: Math.Max(1, _lastClientSeq));
+                newConn.Start();
+                if (!_isSpectator)
+                {
+                    try
+                    {
+                        await newConn.SendResumeAsync(welcome.PlayerToken, _lastAppliedSeq, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        await newConn.DisposeAsync().ConfigureAwait(false);
+                        return;
+                    }
+                }
+
+                PostToMainThread(() => CompleteReconnect(welcome, newConn));
+                return;
+            }
+
+            if (result.Status == RoomJoinStatus.Rejected)
+            {
+                string reason = DescribeRejectReason(result.RejectReason);
+                PostToMainThread(() => OnReconnectTerminal(reason));
+                return;
+            }
+
+            if (result.Status == RoomJoinStatus.Failed
+                && string.Equals(result.FailureReason, RoomJoinClient.RoomClosedReason, StringComparison.Ordinal))
+            {
+                PostToMainThread(() => OnReconnectTerminal("对局已结束或房间已关闭。"));
+                return;
+            }
+        }
+    }
+
+    private void CompleteReconnect(WelcomeMessage welcome, LanConnection newConn)
+    {
+        if (_exiting || _match is null)
+        {
+            _ = newConn.DisposeAsync();
+            return;
+        }
+
+        CancelReconnect();
+        DetachConnectionHandler();
+        _match.ReplaceConnection(newConn);
+        _connection = newConn;
+        _reconnecting = false;
+        _reconnectTimedOut = false;
+        _reconnectTerminal = false;
+        _connectionLost = false;
+        _connectionClosed = false;
+        _foregroundProbeRemaining = 0;
+
+        _gameResult = null;
+        _roundShown = false;
+        _gameOverShown = false;
+        _finalRoundResultDismissed = false;
+        _horseRevealPending = false;
+        _dealAnimating = false;
+        _presentationPauseRemaining = 0;
+        _selectedTileId = null;
+        _lastAction = "同步中";
+        _table.CancelHorseReveal();
+        _table.ResetAnimations();
+        ClearRoundVisuals();
+        HideOverlay();
+
+        InitializeMirrorSession(welcome, newConn);
+        if (!newConn.IsOpen)
+        {
+            HandleConnectionClosed(newConn, newConn.CloseReason ?? "closed");
+        }
+    }
+
+    private void OnReconnectTimedOut()
+    {
+        if (_exiting || !_reconnecting)
+        {
+            return;
+        }
+
+        CancelReconnect();
+        _reconnectTimedOut = true;
+        ShowConnectionLost(DisconnectedTitle, "重连超时，未能恢复连接。", showRetry: true);
+    }
+
+    private void OnReconnectTerminal(string detail)
+    {
+        if (_exiting)
+        {
+            return;
+        }
+
+        CancelReconnect();
+        _reconnectTimedOut = false;
+        _reconnectTerminal = true;
+        ShowConnectionLost(DisconnectedTitle, detail, showRetry: false);
+    }
+
+    private void OnRetryPressed()
+    {
+        if (_exiting || _reconnectTerminal)
+        {
+            return;
+        }
+
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        BeginAutoReconnect(immediateFirstAttempt: true);
+    }
+
+    private void PostToMainThread(Action action)
+    {
+        try
+        {
+            Callable.From(action).CallDeferred();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private static string DescribeRejectReason(byte reason) => reason switch
+    {
+        RejectReasons.Protocol => "协议版本不匹配，无法重连。",
+        RejectReasons.Rules => "规则版本不匹配，无法重连。",
+        RejectReasons.Content => "资源版本不匹配，无法重连。",
+        RejectReasons.RoomFull => "房间已满，无法重新加入。",
+        RejectReasons.Password => "房间密码无效，无法重连。",
+        RejectReasons.TokenInvalid => "座位凭证已失效，无法重连。",
+        RejectReasons.RoomNotFound => "房间已不存在。",
+        RejectReasons.SpectatorFull => "观战席已满，无法重新进入。",
+        _ => "连接被拒绝（原因 " + reason.ToString() + "）。",
+    };
+
+    private void ShowConnectionLost(string title, string detail, bool showRetry = false, bool appendReturnHint = true)
     {
         _returnToLobby = true;
         _roundDialog.HideDialog();
         _gameDialog.HideDialog();
         _disconnectTitle.Text = title;
-        _disconnectBody.Text = detail + "\n返回大厅重新加入。";
+        _disconnectBody.Text = appendReturnHint ? detail + "\n返回大厅重新加入。" : detail;
+        _disconnectRetryButton.Visible = showRetry;
         _disconnectOverlay.Visible = true;
         _table.Modulate = new Color(0.4f, 0.4f, 0.45f);
     }
@@ -909,6 +1420,15 @@ public partial class LanGame : Control
     {
         if (_connectionLost || !_roundDialog.Visible)
         {
+            return;
+        }
+
+        if (_gameResult is not null && !_finalRoundResultDismissed)
+        {
+            _finalRoundResultDismissed = true;
+            _roundShown = false;
+            _roundDialog.HideDialog();
+            RefreshResultOverlay();
             return;
         }
 
@@ -925,6 +1445,26 @@ public partial class LanGame : Control
         }
 
         HideOverlay();
+    }
+
+    private void OnReturnToRoomPressed()
+    {
+        if (_match is null || _connection is not { IsOpen: true })
+        {
+            OnBackToMenuPressed();
+            return;
+        }
+
+        _returnToRoom = true;
+        CancelReconnect();
+        DetachConnectionHandler();
+        Mahjong.Client.Network.NetworkLobby returned = Mahjong.Client.Network.NetworkLobby.Adopt(_match);
+        Startup.SetPendingReturnLobby(returned);
+        _match = null;
+        _connection = null;
+
+        string targetScene = Startup.HostMode is not null ? "res://UI/LanHost.tscn" : LobbyScenePath;
+        GetTree().ChangeSceneToFile(targetScene);
     }
 
     private void OnTableBackPressed()
@@ -994,6 +1534,7 @@ public partial class LanGame : Control
     {
         _roundDialog.HideDialog();
         _gameDialog.HideDialog();
+        _disconnectRetryButton.Visible = false;
         _disconnectOverlay.Visible = false;
         _table.Modulate = Colors.White;
     }
@@ -1232,7 +1773,7 @@ public partial class LanGame : Control
             _host._lastDiscardedCardId = tile.IsUnknown ? (ushort)0 : tile.Id;
             if (!tile.IsUnknown)
             {
-                _host._table.PlayDiscardAudio(tile.Type);
+                _host._table.PlayDiscardAudio(tile.Type, _host.VoiceGenderOf(seat));
             }
 
             _host._lastAction = $"{_host.SeatName(seat)} 打出 {_host.TileLabel(tile.Id)}";
@@ -1260,7 +1801,7 @@ public partial class LanGame : Control
 
             byte viewer = _host._isSpectator ? (byte)0 : _host._selfSeat;
             byte relativeSeat = (byte)((seat - viewer + SeatCount) % SeatCount);
-            _host._table.PlaySkillFx(relativeSeat, kind == MeldKind.Pong ? SkillFxKind.Pong : SkillFxKind.Kong);
+            _host._table.PlaySkillFx(relativeSeat, kind == MeldKind.Pong ? SkillFxKind.Pong : SkillFxKind.Kong, _host.VoiceGenderOf(seat));
             if (_host._channel is not { IsCatchupPending: true })
             {
                 _host.RequestPresentationPause(SkillPauseSeconds);
@@ -1305,7 +1846,7 @@ public partial class LanGame : Control
                 SkillFxKind winFx = (result.ActionType & ScoreActionType.RobbingTheKong) != 0
                     ? SkillFxKind.RobKong
                     : SkillFxKind.Win;
-                _host._table.PlaySkillFx(relativeSeat, winFx);
+                _host._table.PlaySkillFx(relativeSeat, winFx, _host.VoiceGenderOf(result.WinnerSeat));
                 if (!isCatchup)
                 {
                     _host._table.PlayRevealHandSfx(0.75f);
@@ -1326,7 +1867,6 @@ public partial class LanGame : Control
 
         public void OnGameEnded(IReadOnlyList<short> totalScores, IReadOnlyList<byte> ranking, string replayId)
         {
-            Startup.HostMode?.StopAdvertising();
             _host._gameResult = (totalScores, ranking);
             _host._lastAction = "牌局结束";
         }

@@ -59,8 +59,8 @@ public sealed class FrameCodecTests
     ];
 
     /// <summary>
-    /// Hello 的 83 字节 payload 金标：版本 1/2、contentHash 32B、playerToken 全 0、role 0、
-    /// roomCode "AB12CD"、password 空、name "P1"、avatarId 7。
+    /// Hello 的 84 字节 payload 金标：版本 1/2、contentHash 32B、playerToken 全 0、role 0、
+    /// roomCode "AB12CD"、password 空、name "P1"、avatarId 7、voiceGender 0。
     /// </summary>
     private static readonly byte[] HelloGolden =
     [
@@ -73,6 +73,7 @@ public sealed class FrameCodecTests
         0x00,
         0x02, 0x00, (byte)'P', (byte)'1',
         0x07, 0x00,
+        0x00,
     ];
 
     /// <summary>Resume 的 token 金标：32 × 0xAB。</summary>
@@ -376,7 +377,7 @@ public sealed class FrameCodecTests
     [Fact]
     public void HandshakeCodec_ParsesGoldenHelloAndResume()
     {
-        Assert.Equal(83, HelloGolden.Length);
+        Assert.Equal(84, HelloGolden.Length);
 
         Assert.True(HandshakeCodec.TryReadHello(HelloGolden, out HelloMessage hello));
         Assert.Equal((ushort)1, hello.ProtocolVersion);
@@ -388,6 +389,7 @@ public sealed class FrameCodecTests
         Assert.Equal(string.Empty, hello.Password);
         Assert.Equal("P1", hello.Name);
         Assert.Equal((ushort)7, hello.AvatarId);
+        Assert.Equal(VoiceGenders.Female, hello.VoiceGender);
 
         // role 只认 0/1（偏移 68：2 + 2 + 32 + 32）。
         byte[] badRole = (byte[])HelloGolden.Clone();
@@ -417,8 +419,8 @@ public sealed class FrameCodecTests
         Assert.False(HandshakeCodec.TryReadResume([.. ResumeGolden, 0x00], out _));
         Assert.False(HandshakeCodec.TryReadResume(ReadOnlySpan<byte>.Empty, out _));
 
-        // 客户端写侧与读侧互逆：Hello 整帧金标 length 84 = 1 + 83、type 0x01。
-        byte[] helloFrameGolden = [0x54, 0x00, 0x00, 0x00, 0x01, .. HelloGolden];
+        // 客户端写侧与读侧互逆：Hello 整帧金标 length 85 = 1 + 84、type 0x01。
+        byte[] helloFrameGolden = [0x55, 0x00, 0x00, 0x00, 0x01, .. HelloGolden];
         byte[] helloBuffer = new byte[helloFrameGolden.Length];
         int helloWritten = HandshakeCodec.WriteHello(helloBuffer, hello);
         Assert.Equal(helloFrameGolden.Length, helloWritten);

@@ -327,6 +327,197 @@ public sealed class LobbyTests
         }
     }
 
+    [Fact]
+    public async Task SeatProfiles_BroadcastOnJoinAndAssignBotsOnStart()
+    {
+        await using TcpSessionHost host = NetworkTestKit.CreateHost(Options());
+        await using LoopbackClient hostClient = new(host);
+        await using LoopbackClient guestClient = new(host);
+
+        await hostClient.SendAsync(NetworkTestKit.BuildHello(
+            SessionTestSupport.Content,
+            name: "房主甲",
+            avatarId: 3,
+            voiceGender: VoiceGenders.Male));
+        _ = await hostClient.ReadWelcomeAsync();
+
+        await guestClient.SendAsync(NetworkTestKit.BuildHello(
+            SessionTestSupport.Content,
+            name: "嘉宾乙",
+            avatarId: 9,
+            voiceGender: VoiceGenders.Female));
+        _ = await guestClient.ReadWelcomeAsync();
+
+        static async Task<SeatProfileEntry[]> WaitForProfilesAsync(LoopbackClient client, Func<SeatProfileEntry[], bool> predicate)
+        {
+            using CancellationTokenSource timeout = new(NetworkTestKit.FrameTimeout);
+            while (true)
+            {
+                (byte Type, byte[] Payload)? frame = await client.ReadFrameAsync(timeout.Token);
+                Assert.NotNull(frame);
+                if (frame.Value.Type == FrameTypes.Sync
+                    && frame.Value.Payload.Length >= SyncEncoder.KindBytes
+                    && frame.Value.Payload[0] == SyncKinds.SeatProfiles
+                    && SeatProfilesCodec.TryReadPayload(frame.Value.Payload.AsSpan(1), out SeatProfileEntry[] entries)
+                    && predicate(entries))
+                {
+                    return entries;
+                }
+            }
+        }
+
+        SeatProfileEntry[] lobbyProfiles = await WaitForProfilesAsync(
+            hostClient,
+            p => p[0].Occupied && p[1].Occupied && !p[2].Occupied && !p[3].Occupied);
+        Assert.Equal("房主甲", lobbyProfiles[0].Name);
+        Assert.Equal((ushort)3, lobbyProfiles[0].AvatarId);
+        Assert.Equal(VoiceGenders.Male, lobbyProfiles[0].VoiceGender);
+        Assert.False(lobbyProfiles[0].IsBot);
+        Assert.Equal("嘉宾乙", lobbyProfiles[1].Name);
+        Assert.Equal((ushort)9, lobbyProfiles[1].AvatarId);
+        Assert.Equal(VoiceGenders.Female, lobbyProfiles[1].VoiceGender);
+        Assert.False(lobbyProfiles[1].IsBot);
+
+        await hostClient.SendAsync(Mahjong.Tests.Session.Reconnect.ResumeReplayTests.BuildCommand(0, 1, LobbyVerbs.Start));
+
+        SeatProfileEntry[] startedProfiles = await WaitForProfilesAsync(
+            guestClient,
+            p => p.All(entry => entry.Occupied));
+        Assert.Equal("房主甲", startedProfiles[0].Name);
+        Assert.Equal("嘉宾乙", startedProfiles[1].Name);
+        for (int seat = 2; seat < 4; seat++)
+        {
+            Assert.True(startedProfiles[seat].IsBot);
+            Assert.Equal(string.Empty, startedProfiles[seat].Name);
+            Assert.InRange(startedProfiles[seat].AvatarId, (ushort)1, (ushort)18);
+            Assert.True(startedProfiles[seat].VoiceGender is VoiceGenders.Female or VoiceGenders.Male);
+        }
+    }
+
+    [Fact]
+    public async Task ReturnToLobbyOnGameEnd_ResetsToWaitingKeepsConnectionsAndAllowsSecondMatch()
+    {
+        SessionConfig template = new(
+            HumanSeat: null,
+            BotCount: 4,
+            TickRate: 255,
+            TurnTimeoutTicks: 1,
+            ResponseTimeoutTicks: 1,
+            GraceTicks: 1);
+        TcpSessionHostOptions options = new(
+            "",
+            "",
+            template,
+            SessionTestSupport.Content,
+            _tables.Catalog,
+            ReturnToLobbyOnGameEnd: true);
+        await using TcpSessionHost host = NetworkTestKit.CreateHost(options, factory: new FastGameSessionFactory());
+        await using LoopbackClient hostClient = new(host);
+        await using LoopbackClient guestClient = new(host);
+
+        await hostClient.SendAsync(NetworkTestKit.BuildHello(SessionTestSupport.Content, name: "房主", avatarId: 1, voiceGender: VoiceGenders.Male));
+        _ = await hostClient.ReadWelcomeAsync();
+        await guestClient.SendAsync(NetworkTestKit.BuildHello(SessionTestSupport.Content, name: "嘉宾", avatarId: 2, voiceGender: VoiceGenders.Female));
+        _ = await guestClient.ReadWelcomeAsync();
+
+        // 开第 1 场并等待打完 8 局后回到 Waiting（连接保活、Ready 清零、Bot 档案清空）
+        await hostClient.SendAsync(Mahjong.Tests.Session.Reconnect.ResumeReplayTests.BuildCommand(0, 1, LobbyVerbs.Start));
+        await NetworkTestKit.WaitUntilAsync(() => host.Lobby.IsPlaying, "等待第 1 场开始。");
+
+        static async Task VerifyMatchThenReturnToWaitingAsync(LoopbackClient client)
+        {
+            bool sawFirstBatchSeq1 = false;
+            bool sawWaitingAfterPlaying = false;
+            bool sawClearedBots = false;
+            bool sawPlaying = false;
+            using CancellationTokenSource timeout = new(NetworkTestKit.FrameTimeout);
+            while (!sawFirstBatchSeq1 || !sawWaitingAfterPlaying || !sawClearedBots)
+            {
+                (byte Type, byte[] Payload)? frame = await client.ReadFrameAsync(timeout.Token);
+                Assert.NotNull(frame);
+                if (frame.Value.Type == FrameTypes.SyncBatch
+                    && !sawFirstBatchSeq1
+                    && SyncBatchCodec.TryReadPayload(frame.Value.Payload, out SyncBatchHeader header, out _)
+                    && header.SeqBase > 0)
+                {
+                    Assert.Equal(1, header.SeqBase);
+                    sawFirstBatchSeq1 = true;
+                }
+                else if (frame.Value.Type == FrameTypes.Sync && frame.Value.Payload.Length >= SyncEncoder.KindBytes)
+                {
+                    if (frame.Value.Payload[0] == SyncKinds.Lobby
+                        && frame.Value.Payload.Length == SyncEncoder.KindBytes + LobbyStatePayload.PayloadBytes)
+                    {
+                        byte state = frame.Value.Payload[1];
+                        if (state == LobbyStates.Playing)
+                        {
+                            sawPlaying = true;
+                        }
+                        else if (sawPlaying && state == LobbyStates.Waiting && frame.Value.Payload[4] == 0)
+                        {
+                            sawWaitingAfterPlaying = true;
+                        }
+                    }
+                    else if (sawWaitingAfterPlaying
+                        && frame.Value.Payload[0] == SyncKinds.SeatProfiles
+                        && SeatProfilesCodec.TryReadPayload(frame.Value.Payload.AsSpan(1), out SeatProfileEntry[] profiles)
+                        && profiles[0].Occupied && !profiles[0].IsBot
+                        && profiles[1].Occupied && !profiles[1].IsBot
+                        && !profiles[2].Occupied && !profiles[3].Occupied)
+                    {
+                        sawClearedBots = true;
+                    }
+                }
+            }
+        }
+
+        await Task.WhenAll(
+            VerifyMatchThenReturnToWaitingAsync(hostClient),
+            VerifyMatchThenReturnToWaitingAsync(guestClient));
+
+        await NetworkTestKit.WaitUntilAsync(() => host.Lobby.IsWaiting && host.ActiveSession is null, "等待第 1 场终局返回房间。");
+        Assert.Equal(2, host.Lobby.PlayerCount);
+        Assert.Equal((byte)0, host.Lobby.ReadyMask);
+        Assert.False(host.Lobby.IsClosed);
+
+        // 嘉宾准备，房主开第 2 场：原连接继续从 seqBase == 1 推流
+        await guestClient.SendAsync(Mahjong.Tests.Session.Reconnect.ResumeReplayTests.BuildCommand(0, 1, LobbyVerbs.Ready));
+        await NetworkTestKit.WaitUntilAsync(() => (host.Lobby.ReadyMask & 0b0010) != 0, "等待嘉宾准备。");
+        await hostClient.SendAsync(Mahjong.Tests.Session.Reconnect.ResumeReplayTests.BuildCommand(0, 2, LobbyVerbs.Start));
+        await NetworkTestKit.WaitUntilAsync(() => host.Lobby.IsPlaying, "等待第 2 场开始。");
+
+        static async Task<long> WaitForFirstSyncBatchSeqBaseAsync(LoopbackClient client)
+        {
+            using CancellationTokenSource timeout = new(NetworkTestKit.FrameTimeout);
+            while (true)
+            {
+                (byte Type, byte[] Payload)? frame = await client.ReadFrameAsync(timeout.Token);
+                Assert.NotNull(frame);
+                if (frame.Value.Type == FrameTypes.SyncBatch
+                    && SyncBatchCodec.TryReadPayload(frame.Value.Payload, out SyncBatchHeader header, out _)
+                    && header.SeqBase > 0)
+                {
+                    return header.SeqBase;
+                }
+            }
+        }
+
+        Assert.Equal(1, await WaitForFirstSyncBatchSeqBaseAsync(hostClient));
+        Assert.Equal(1, await WaitForFirstSyncBatchSeqBaseAsync(guestClient));
+    }
+
+    private sealed class FastGameSessionFactory : ISessionHostFactory
+    {
+        public GameSession Create(
+            SessionConfig config,
+            Mahjong.Core.Content.ContentCatalog content,
+            TableCatalog tables,
+            ulong seed,
+            Mahjong.Session.Sync.ISyncRecorder? recorder,
+            string replayId) =>
+            NetworkSessionFactory.Create(config with { TickRate = 1 }, content, tables, seed, recorder, replayId);
+    }
+
     private TcpSessionHostOptions Options() =>
         NetworkTestKit.CreateOptions(SessionTestSupport.Content, _tables.Catalog);
 }

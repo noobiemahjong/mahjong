@@ -18,6 +18,7 @@ namespace Mahjong.Session.Network;
 /// <param name="SpectatorLimit">观战人数上限，默认 8。</param>
 /// <param name="OmniscientSpectator">是否允许全知观战，默认 false。</param>
 /// <param name="HandshakeTimeoutSeconds">握手超时秒数，默认 5。</param>
+/// <param name="ReturnToLobbyOnGameEnd">终局后是否保持房间与连接并复位为 Waiting 大厅，默认 false。</param>
 public sealed record TcpSessionHostOptions(
     string RoomCode,
     string Password,
@@ -26,7 +27,8 @@ public sealed record TcpSessionHostOptions(
     TableCatalog Tables,
     int SpectatorLimit = 8,
     bool OmniscientSpectator = false,
-    int HandshakeTimeoutSeconds = 5);
+    int HandshakeTimeoutSeconds = 5,
+    bool ReturnToLobbyOnGameEnd = false);
 
 /// <summary>
 /// 同构权威会话工厂：宿主只经它创建未启动的 <see cref="GameSession"/>，

@@ -170,6 +170,9 @@ public sealed class LanConnection : IAsyncDisposable
     /// <summary>当前已分配的最大 <c>clientSeq</c>（供重连后构造新连接延续单调序）。</summary>
     public long LastClientSeq => Volatile.Read(ref _clientSeq);
 
+    /// <summary>最近一次收到任意有效入站帧的单调时钟戳（<see cref="TimeProvider.GetTimestamp"/>）。</summary>
+    public long LastInboundTimestamp => Volatile.Read(ref _lastInboundTimestamp);
+
     /// <summary>下一个客户端序号：单调递增，只用于 <c>Command.clientSeq</c>。</summary>
     /// <returns>新的 clientSeq。</returns>
     public long NextClientSeq() => Interlocked.Increment(ref _clientSeq);

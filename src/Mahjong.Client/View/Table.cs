@@ -69,6 +69,7 @@ public partial class Table : Control
     private Label _wallNum = null!;
     private HBoxContainer _horseZone = null!;
     private Control _actionsRoot = null!;
+    private Control _compassRotor = null!;
 
     private Texture2D? _avatarBorderTex;
     private Texture2D? _nameBgTex;
@@ -166,6 +167,7 @@ public partial class Table : Control
         _wallNum = GetNode<Label>("%WallNum");
         _horseZone = GetNode<HBoxContainer>("%HorseZone");
         _actionsRoot = GetNode<Control>("%Actions");
+        _compassRotor = GetNode<Control>("%CompassRotor");
         _actionsRestOffsetLeft = _actionsRoot.OffsetLeft;
         _actionsRestOffsetRight = _actionsRoot.OffsetRight;
 
@@ -282,10 +284,10 @@ public partial class Table : Control
     public void PlayRevealHandSfx(float delaySeconds = 0f) => _animations?.PlayRevealHandSfx(delaySeconds);
 
     /// <summary>播放弃牌音效并在 0.15s 后播报牌名语音。</summary>
-    public void PlayDiscardAudio(TileType type) => _animations?.PlayDiscardAudio(type);
+    public void PlayDiscardAudio(TileType type, string? voiceGender = null) => _animations?.PlayDiscardAudio(type, voiceGender);
 
     /// <summary>在对应相对座位上方播放碰/杠/自摸特效并联动语音。</summary>
-    public void PlaySkillFx(byte relativeSeat, SkillFxKind kind) => _animations?.PlaySkillFx(relativeSeat, kind);
+    public void PlaySkillFx(byte relativeSeat, SkillFxKind kind, string? voiceGender = null) => _animations?.PlaySkillFx(relativeSeat, kind, voiceGender);
 
     /// <summary>启动从庄家开始的 4-4-4-1 分段发牌动画（末段补齐庄家第 14 张摸牌）。</summary>
     public void StartDealSequence(byte bankerRelativeSeat, Action? onCompleted = null)
@@ -791,6 +793,7 @@ public partial class Table : Control
 
         _roundNum.Text = Math.Clamp(9 - Math.Max(1, (int)state.RoundNo), 1, 8).ToString();
         _timerLabel.Text = state.CountdownSeconds >= 0 ? state.CountdownSeconds.ToString("D2") : "--";
+        _compassRotor.RotationDegrees = state.ViewerSeat < SeatCount ? state.ViewerSeat * 90f : 0f;
 
         ushort? highlightedTypeId = !_dealActive
             && state.ViewerSeat != byte.MaxValue
@@ -808,7 +811,7 @@ public partial class Table : Control
 
             if (player.IsCurrent)
             {
-                activeDir = relativeSeat;
+                activeDir = player.Seat;
             }
 
             widgets.Avatar.Texture = _textures.GetAvatar(player.AvatarId);

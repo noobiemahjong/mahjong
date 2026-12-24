@@ -218,6 +218,16 @@ public sealed class LobbyState
     /// <summary>转 Closed；<c>GameEnded</c> 后由宿主调用，转后 Join/SetReady/开局都不再生效。</summary>
     public void Close() => _state = LobbyStates.Closed;
 
+    /// <summary>对局结束后返回 Waiting 态：清零全部座位的 Ready 位，保留已加入座位与房主座位。</summary>
+    public void ResetToWaiting()
+    {
+        _state = LobbyStates.Waiting;
+        for (int seat = 0; seat < _ready.Length; seat++)
+        {
+            _ready[seat] = false;
+        }
+    }
+
     private LobbyCommandResult StartWith(
         LobbyStartPlan plan,
         Func<LobbyStartPlan, GameSession?> startSession,

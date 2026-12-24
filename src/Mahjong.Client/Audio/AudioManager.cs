@@ -147,13 +147,16 @@ public partial class AudioManager : Node
         player.Play();
     }
 
-    /// <summary>按当前语音性别播放牌名。</summary>
-    public void PlayTileVoice(TileType type) =>
-        PlayVoice(AudioPaths.TileVoice(ClientSettings.Current.VoiceGender, type));
+    /// <summary>按指定语音性别（未指定则取本机设置）播放牌名。</summary>
+    public void PlayTileVoice(TileType type, string? voiceGender = null) =>
+        PlayVoice(AudioPaths.TileVoice(ResolveVoiceGender(voiceGender), type));
 
-    /// <summary>按当前语音性别播放技能语音。</summary>
-    public void PlaySkillVoice(SkillVoiceKind kind) =>
-        PlayVoice(AudioPaths.SkillVoice(ClientSettings.Current.VoiceGender, kind));
+    /// <summary>按指定语音性别（未指定则取本机设置）播放技能语音。</summary>
+    public void PlaySkillVoice(SkillVoiceKind kind, string? voiceGender = null) =>
+        PlayVoice(AudioPaths.SkillVoice(ResolveVoiceGender(voiceGender), kind));
+
+    private static string ResolveVoiceGender(string? voiceGender) =>
+        string.IsNullOrWhiteSpace(voiceGender) ? ClientSettings.Current.VoiceGender : voiceGender;
 
     private void PlayVoice(string path)
     {

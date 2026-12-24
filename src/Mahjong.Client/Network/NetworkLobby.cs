@@ -122,6 +122,9 @@ public sealed class NetworkLobby : IAsyncDisposable
     /// <summary>收到 <c>Sync kind 4</c> 大厅态（五字段，T-2 §3）。</summary>
     public event Action<LobbyStatePayload>? LobbyChanged;
 
+    /// <summary>收到 <c>Sync kind 5</c> 四座档案快照。</summary>
+    public event Action<SeatProfileEntry[]>? SeatProfilesChanged;
+
     /// <summary>读循环结束（对端关闭、坏帧、失步或本端释放）；关闭原因见 <see cref="CloseReason"/>。</summary>
     public event Action? Closed;
 
@@ -139,6 +142,15 @@ public sealed class NetworkLobby : IAsyncDisposable
 
     /// <summary>最近一次 <c>Sync kind 4</c> 大厅态；未收到时为 null。</summary>
     public LobbyStatePayload? Lobby { get; private set; }
+
+    /// <summary>最近一次 <c>Sync kind 5</c> 四座档案；未收到时为 null。</summary>
+    public SeatProfileEntry[]? SeatProfiles { get; private set; }
+
+    /// <summary>加入成功时使用的房间候选（供局域网对局断线重连）。</summary>
+    public RoomCandidate? JoinedCandidate { get; private set; }
+
+    /// <summary>加入成功时使用的房间密码（供局域网对局断线重连）。</summary>
+    public string JoinedPassword { get; private set; } = string.Empty;
 
     /// <summary>加入成功后的活动连接；未加入、已移交或已释放时为 null。</summary>
     public LanConnection? Connection => _connection;
@@ -193,7 +205,16 @@ public sealed class NetworkLobby : IAsyncDisposable
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _token);
         ClientSettingsData profile = ClientSettings.Current;
         RoomJoinResult result = await _joiner
-            .JoinAsync(candidate, new RoomJoinRequest(profile.PlayerName, password, profile.AvatarId, Role), linked.Token)
+            .JoinAsync(
+                candidate,
+                new RoomJoinRequest(
+                    profile.PlayerName,
+                    password,
+                    profile.AvatarId,
+                    Role,
+                    PlayerToken: null,
+                    VoiceGender: VoiceGenders.FromSetting(profile.VoiceGender)),
+                linked.Token)
             .ConfigureAwait(false);
 
         // 加入与释放竞争时以本端取消为准：交还连接所有权，不进入已释放的读循环。
@@ -227,6 +248,8 @@ public sealed class NetworkLobby : IAsyncDisposable
                         _connection = lan;
                         SelfSeat = welcome.SelfSeat;
                         Welcome = welcome;
+                        JoinedCandidate = candidate;
+                        JoinedPassword = password;
                         lan.Start();
                         GD.Print(JoinedMarkerPrefix + welcome.SelfSeat.ToString());
                     }
@@ -298,6 +321,28 @@ public sealed class NetworkLobby : IAsyncDisposable
         }
 
         SendLobbyCommand(LobbyVerbs.Start);
+    }
+
+    /// <summary>从已结束对局的 <see cref="LanMatch"/> 接管活动连接返回房间大厅，不关闭、不重启读循环。</summary>
+    /// <param name="match">当前对局上下文。</param>
+    /// <returns>接管后的大厅实例。</returns>
+    public static NetworkLobby Adopt(LanMatch match)
+    {
+        ArgumentNullException.ThrowIfNull(match);
+        LanConnection connection = match.DetachConnectionForLobby();
+        var lobby = new NetworkLobby(match.Role, match.Content)
+        {
+            _connection = connection,
+            SelfSeat = match.SelfSeat,
+            Welcome = match.Welcome,
+            Lobby = match.LatestLobbyState,
+            SeatProfiles = match.SeatProfiles,
+            JoinedCandidate = match.Candidate,
+            JoinedPassword = match.Password,
+        };
+        connection.Closed += lobby.OnConnectionClosed;
+        connection.SyncReceived += lobby.OnSyncReceived;
+        return lobby;
     }
 
     /// <summary>
@@ -443,20 +488,25 @@ public sealed class NetworkLobby : IAsyncDisposable
         Closed?.Invoke();
     }
 
-    /// <summary>Sync：只解析 kind 4（5 字节大厅态），其余 kind 由后续档位消费。</summary>
+    /// <summary>Sync：解析 kind 4（大厅态）与 kind 5（四座档案）。</summary>
     /// <param name="kind">kind 字节。</param>
     /// <param name="payload">kind 之后的载荷。</param>
     private void OnSyncReceived(byte kind, ReadOnlyMemory<byte> payload)
     {
-        if (kind != SyncKinds.Lobby || payload.Length != LobbyStatePayload.PayloadBytes)
+        if (kind == SyncKinds.Lobby && payload.Length == LobbyStatePayload.PayloadBytes)
         {
+            ReadOnlySpan<byte> body = payload.Span;
+            var lobby = new LobbyStatePayload(body[0], body[1], body[2], body[3], body[4]);
+            Lobby = lobby;
+            LobbyChanged?.Invoke(lobby);
             return;
         }
 
-        ReadOnlySpan<byte> body = payload.Span;
-        var lobby = new LobbyStatePayload(body[0], body[1], body[2], body[3], body[4]);
-        Lobby = lobby;
-        LobbyChanged?.Invoke(lobby);
+        if (kind == SyncKinds.SeatProfiles && SeatProfilesCodec.TryReadPayload(payload.Span, out SeatProfileEntry[] profiles))
+        {
+            SeatProfiles = profiles;
+            SeatProfilesChanged?.Invoke(profiles);
+        }
     }
 }
 

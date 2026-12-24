@@ -120,7 +120,7 @@ public sealed class TableAnimationQueue
     }
 
     /// <summary>播放弃牌音效并在 0.15s 后播报牌名语音。</summary>
-    public void PlayDiscardAudio(TileType type)
+    public void PlayDiscardAudio(TileType type, string? voiceGender = null)
     {
         if (Suppressed || type.Id == TileType.UnknownId)
         {
@@ -132,7 +132,7 @@ public sealed class TableAnimationQueue
         {
             if (!Suppressed)
             {
-                AudioManager.Instance?.PlayTileVoice(type);
+                AudioManager.Instance?.PlayTileVoice(type, voiceGender);
             }
         });
     }
@@ -155,7 +155,7 @@ public sealed class TableAnimationQueue
     }
 
     /// <summary>在触发者/赢家座位锚点上播放对应技能的独立动作签名特效，并联动语音。</summary>
-    public void PlaySkillFx(byte relativeSeat, SkillFxKind kind)
+    public void PlaySkillFx(byte relativeSeat, SkillFxKind kind, string? voiceGender = null)
     {
         if (Suppressed || relativeSeat >= SkillAnchorFactors.Length)
         {
@@ -170,7 +170,7 @@ public sealed class TableAnimationQueue
             _ => ("art/skills/ui_Self_Drawn.png", SkillVoiceKind.Win, 220f, 2.15f),
         };
 
-        AudioManager.Instance?.PlaySkillVoice(voice);
+        AudioManager.Instance?.PlaySkillVoice(voice, voiceGender);
 
         Texture2D? mainTex = _textures.Get(mainPath);
         if (mainTex is null)

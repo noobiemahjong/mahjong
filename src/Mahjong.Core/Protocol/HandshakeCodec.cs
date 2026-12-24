@@ -21,14 +21,16 @@ public static class HandshakeCodec
 
     /// <summary>Hello payload 的最小字节数：定长字段 + 三个零长字符串。</summary>
     public const int MinHelloPayloadBytes =
-        (2 * sizeof(ushort)) + ContentHashBytes + PlayerTokenBytes + 1 + 1 + 1 + sizeof(ushort) + sizeof(ushort);
+        (2 * sizeof(ushort)) + ContentHashBytes + PlayerTokenBytes + 1 + 1 + 1 + sizeof(ushort) + sizeof(ushort) + VoiceGenderBytes;
 
     private const int AvatarIdBytes = sizeof(ushort);
+    private const int VoiceGenderBytes = 1;
+    private const int HelloTailBytes = AvatarIdBytes + VoiceGenderBytes;
 
     /// <summary>
     /// 解析 Hello 的 payload。字段序：<c>protocolVersion u16, rulesVersion u16, contentHash 32B, playerToken 32B,
-    /// role u8, roomCodeLen u8 + UTF8, passwordLen u8 + UTF8, nameLen u16 + UTF8, avatarId u16</c>。
-    /// 长度不足或多余、role 不在 0/1、UTF-8 非法都返回 false。
+    /// role u8, roomCodeLen u8 + UTF8, passwordLen u8 + UTF8, nameLen u16 + UTF8, avatarId u16, voiceGender u8</c>。
+    /// 长度不足或多余、role 不在 0/1、voiceGender 不在 0/1、UTF-8 非法都返回 false。
     /// </summary>
     /// <param name="payload">帧 payload。</param>
     /// <param name="hello">成功时为解码结果，哈希与 token 是 32 字节副本。</param>
@@ -57,19 +59,24 @@ public static class HandshakeCodec
             return false;
         }
 
-        if (!TryReadUtf8(payload, ref offset, 1, AvatarIdBytes, out string roomCode)
-            || !TryReadUtf8(payload, ref offset, 1, AvatarIdBytes, out string password)
-            || !TryReadUtf8(payload, ref offset, sizeof(ushort), AvatarIdBytes, out string name))
+        if (!TryReadUtf8(payload, ref offset, 1, HelloTailBytes, out string roomCode)
+            || !TryReadUtf8(payload, ref offset, 1, HelloTailBytes, out string password)
+            || !TryReadUtf8(payload, ref offset, sizeof(ushort), HelloTailBytes, out string name))
         {
             return false;
         }
 
-        if (payload.Length - offset != AvatarIdBytes)
+        if (payload.Length - offset != HelloTailBytes)
         {
             return false;
         }
 
         ushort avatarId = BinaryPrimitives.ReadUInt16LittleEndian(payload[offset..]);
+        byte voiceGender = payload[offset + AvatarIdBytes];
+        if (voiceGender is not (VoiceGenders.Female or VoiceGenders.Male))
+        {
+            return false;
+        }
 
         hello = new HelloMessage(
             protocolVersion,
@@ -80,7 +87,8 @@ public static class HandshakeCodec
             roomCode,
             password,
             name,
-            avatarId);
+            avatarId,
+            voiceGender);
         return true;
     }
 
@@ -222,6 +230,11 @@ public static class HandshakeCodec
             throw new ArgumentOutOfRangeException(nameof(hello), hello.Role, "role 只能是 0（玩家）或 1（观战）。");
         }
 
+        if (hello.VoiceGender is not (VoiceGenders.Female or VoiceGenders.Male))
+        {
+            throw new ArgumentOutOfRangeException(nameof(hello), hello.VoiceGender, "voiceGender 只能是 0（女声）或 1（男声）。");
+        }
+
         int roomCodeBytes = Encoding.UTF8.GetByteCount(hello.RoomCode);
         if (roomCodeBytes > byte.MaxValue)
         {
@@ -241,7 +254,7 @@ public static class HandshakeCodec
         }
 
         long payloadLength = (2 * sizeof(ushort)) + ContentHashBytes + PlayerTokenBytes + 1
-            + 1 + roomCodeBytes + 1 + passwordBytes + sizeof(ushort) + nameBytes + AvatarIdBytes;
+            + 1 + roomCodeBytes + 1 + passwordBytes + sizeof(ushort) + nameBytes + HelloTailBytes;
         if (payloadLength > FrameCodec.MaxPayloadBytes)
         {
             throw new ArgumentOutOfRangeException(nameof(hello), payloadLength, "Hello payload 超过 64KB 帧上限。");
@@ -268,7 +281,9 @@ public static class HandshakeCodec
         Encoding.UTF8.GetBytes(hello.Name, destination[offset..]);
         offset += nameBytes;
         BinaryPrimitives.WriteUInt16LittleEndian(destination[offset..], hello.AvatarId);
-        return offset + AvatarIdBytes;
+        offset += AvatarIdBytes;
+        destination[offset++] = hello.VoiceGender;
+        return offset;
     }
 
     /// <summary>写出完整 Resume 帧（<c>playerToken 32B, lastAckSeq i64</c>），与 <see cref="TryReadResume"/> 互逆。</summary>

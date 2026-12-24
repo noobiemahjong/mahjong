@@ -41,6 +41,7 @@ public partial class NetworkLobby : Control
     private byte _role = HandshakeRoles.Player;
     private byte _selfSeat = byte.MaxValue;
     private LobbyStatePayload? _lastLobbyState;
+    private SeatProfileEntry[]? _lastSeatProfiles;
     private bool _joined;
     private bool _closed;
     private bool _matchTaken;
@@ -130,6 +131,47 @@ public partial class NetworkLobby : Control
 
         AudioManager.Instance?.PlayBgm(BgmKind.MainMenu);
         RefreshSeatSlots();
+
+        LobbyClient? returned = Startup.TakePendingReturnLobby();
+        if (returned is not null && returned.Connection is { IsOpen: true })
+        {
+            _lobby = returned;
+            _role = returned.Role;
+            _selfSeat = returned.SelfSeat;
+            _joined = true;
+            returned.Joined += OnJoined;
+            returned.Rejected += OnRejected;
+            returned.Failed += OnFailed;
+            returned.LobbyChanged += OnLobbyChanged;
+            returned.SeatProfilesChanged += OnSeatProfilesChanged;
+            returned.Closed += OnClosed;
+
+            HideBrowse();
+            SetLobbyPanelVisible(true);
+            _seatLine.Text = _selfSeat == byte.MaxValue ? "座位：观战（255）" : "座位：" + _selfSeat;
+            _statusLine.Text = "已返回房间。";
+            _spectatorCountLabel.Text = _selfSeat == byte.MaxValue ? "观战人数：≥ 1（当前为观战席）" : "观战人数：由房主同步";
+            _lastSeatProfiles = returned.SeatProfiles;
+            if (returned.Lobby is { } returnedState)
+            {
+                OnLobbyChanged(returnedState);
+            }
+            else
+            {
+                _readyButton.Text = "准备";
+                _readyButton.Disabled = _role != HandshakeRoles.Player || _selfSeat == byte.MaxValue;
+                _startButton.Visible = false;
+                _startButton.Disabled = true;
+                RefreshSeatSlots();
+            }
+
+            return;
+        }
+
+        if (returned is not null)
+        {
+            _ = returned.DisposeAsync();
+        }
 
         // 先判模式：Browse 没有 JoinOptions 也不早退；未知模式按房间列表处理。
         _mode = ResolveMode();
@@ -248,6 +290,7 @@ public partial class NetworkLobby : Control
         lobby.Rejected += OnRejected;
         lobby.Failed += OnFailed;
         lobby.LobbyChanged += OnLobbyChanged;
+        lobby.SeatProfilesChanged += OnSeatProfilesChanged;
         lobby.Closed += OnClosed;
         return lobby;
     }
@@ -269,6 +312,7 @@ public partial class NetworkLobby : Control
             previous.Rejected -= OnRejected;
             previous.Failed -= OnFailed;
             previous.LobbyChanged -= OnLobbyChanged;
+            previous.SeatProfilesChanged -= OnSeatProfilesChanged;
             previous.Closed -= OnClosed;
             previous.AttachRoomList(null);
             _ = previous.DisposeAsync();
@@ -423,7 +467,8 @@ public partial class NetworkLobby : Control
                 _startButton.Disabled = !isHost
                     || _closed
                     || payload.State != LobbyStates.Waiting
-                    || payload.Players < 1;
+                    || payload.Players < 1
+                    || !AreAllNonHostPlayersReady(payload);
             }
 
             if (payload.State == LobbyStates.Playing
@@ -431,6 +476,45 @@ public partial class NetworkLobby : Control
                 && _lobby is not null)
             {
                 TakeMatch();
+            }
+        });
+
+    private bool AreAllNonHostPlayersReady(LobbyStatePayload payload)
+    {
+        for (int seat = 0; seat < LobbyStatePayload.SeatCount; seat++)
+        {
+            if (seat == payload.HostSeat)
+            {
+                continue;
+            }
+
+            bool isHumanOccupied = _lastSeatProfiles is { Length: 4 }
+                ? _lastSeatProfiles[seat] is { Occupied: true, IsBot: false }
+                : seat < payload.Players;
+            if (isHumanOccupied && (payload.ReadyMask & (1 << seat)) == 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void OnSeatProfilesChanged(SeatProfileEntry[] profiles) =>
+        PostToMainThread(() =>
+        {
+            _lastSeatProfiles = profiles;
+            RefreshSeatSlots();
+            if (_lastLobbyState is { } latest && _role == HandshakeRoles.Player)
+            {
+                bool isHost = _selfSeat < LobbyStatePayload.SeatCount
+                    && latest.HostSeat == _selfSeat;
+                _startButton.Visible = isHost;
+                _startButton.Disabled = !isHost
+                    || _closed
+                    || latest.State != LobbyStates.Waiting
+                    || latest.Players < 1
+                    || !AreAllNonHostPlayersReady(latest);
             }
         });
 
@@ -641,9 +725,19 @@ public partial class NetworkLobby : Control
             bool isSelf = _selfSeat == seat;
             bool isHost = hostSeat == seat;
             bool isReady = (readyMask & (1 << seat)) != 0;
-            bool occupied = isSelf || isHost || isReady || seat < players;
-            string name = isSelf ? profile.PlayerName : (isHost ? "房主" : $"玩家 {seat + 1}");
-            ushort avatarId = isSelf ? profile.AvatarId : (ushort)((seat % 4) + 1);
+            SeatProfileEntry? remote = _lastSeatProfiles is { Length: 4 } ? _lastSeatProfiles[seat] : null;
+            bool isHumanOccupied = remote is { Occupied: true, IsBot: false };
+            bool occupied = isSelf || isHost || isReady || isHumanOccupied || seat < players;
+            string name = isSelf
+                ? profile.PlayerName
+                : (isHumanOccupied && !string.IsNullOrWhiteSpace(remote!.Value.Name)
+                    ? remote.Value.Name
+                    : (isHost ? "房主" : $"玩家 {seat + 1}"));
+            ushort avatarId = isSelf
+                ? profile.AvatarId
+                : (isHumanOccupied && remote!.Value.AvatarId is >= 1 and <= 18
+                    ? remote.Value.AvatarId
+                    : (ushort)((seat % 4) + 1));
             _seatSlots[seat].UpdateSlot(seat, occupied, name, avatarId, isHost, isReady, isSelf);
         }
     }

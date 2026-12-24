@@ -144,18 +144,26 @@ public partial class RoundResultDialog : Control
 
         PopulateHorses(data.Horses);
 
-        if (data.IsSpectator)
+        if (data.IsFinalRound)
+        {
+            _continueButton.Visible = true;
+            _continueButton.Disabled = false;
+            _continueButton.Text = "查看总结算";
+            UpdateCountdown(-1);
+        }
+        else if (data.IsSpectator)
         {
             _continueButton.Visible = false;
+            UpdateCountdown(data.CountdownSeconds);
         }
         else
         {
             _continueButton.Visible = true;
             _continueButton.Disabled = false;
             _continueButton.Text = "继续";
+            UpdateCountdown(data.CountdownSeconds);
         }
 
-        UpdateCountdown(data.CountdownSeconds);
         Visible = true;
     }
 
@@ -177,7 +185,7 @@ public partial class RoundResultDialog : Control
         }
 
         _countdownLabel.Visible = true;
-        _countdownLabel.Text = $"{seconds}s";
+        _countdownLabel.Text = seconds.ToString();
     }
 
     /// <summary>隐藏单局结算弹窗。</summary>

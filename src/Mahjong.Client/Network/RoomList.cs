@@ -24,6 +24,7 @@ public partial class RoomList : Control
     private const string EmptyHintText = "未发现房间，可手动输入 IP";
     private const string ConnectingText = "连接中…";
     private const int RecentLimit = 8;
+    private const double AutoRefreshIntervalSeconds = 2.0;
     private static readonly TimeSpan RowLifetime = TimeSpan.FromSeconds(10);
 
     private readonly Dictionary<RoomRowKey, RowEntry> _rows = [];
@@ -54,6 +55,7 @@ public partial class RoomList : Control
     private bool _refreshing;
     private bool _connecting;
     private bool _disposed;
+    private double _autoRefreshElapsed;
 
     /// <summary>
     /// 用户确认连接时触发：第一参为发现或手动合成的候选，第二参为密码输入框内容（未填为空串）。
@@ -96,7 +98,22 @@ public partial class RoomList : Control
         _connectButton.Pressed += OnConnectPressed;
 
         LoadRecent();
-        _ = RefreshAsync();
+        _ = RefreshAsync(isManual: false);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_disposed || !IsVisibleInTree() || _refreshing || _connecting)
+        {
+            return;
+        }
+
+        _autoRefreshElapsed += delta;
+        if (_autoRefreshElapsed >= AutoRefreshIntervalSeconds)
+        {
+            _autoRefreshElapsed = 0;
+            _ = RefreshAsync(isManual: false);
+        }
     }
 
     /// <summary>嵌入在大厅外壳内时隐藏重复背景、外层安全区边距与内层标题栏；单独打开场景时保留完整视觉壳。</summary>
@@ -205,7 +222,7 @@ public partial class RoomList : Control
     private void OnRefreshPressed()
     {
         AudioManager.Instance?.PlaySfx(SfxKind.Button);
-        _ = RefreshAsync();
+        _ = RefreshAsync(isManual: true);
     }
 
     /// <summary>点「连接」：校验手动 IPv4 与端口，合法才合成候选并进入连接中状态。</summary>
@@ -236,15 +253,19 @@ public partial class RoomList : Control
         BeginConnect(candidate, _password.Text);
     }
 
-    private async Task RefreshAsync()
+    private async Task RefreshAsync(bool isManual = false)
     {
         if (_refreshing || _disposed)
         {
             return;
         }
 
+        _autoRefreshElapsed = 0;
         _refreshing = true;
-        _refreshButton.Disabled = true;
+        if (isManual)
+        {
+            _refreshButton.Disabled = true;
+        }
 
         CancellationTokenSource source = new();
         _refreshSource = source;

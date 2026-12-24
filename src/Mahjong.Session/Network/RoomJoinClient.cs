@@ -28,11 +28,15 @@ public enum RoomJoinStatus : byte
 /// <param name="Password">房间密码；无密码为空串。</param>
 /// <param name="AvatarId">头像 id。</param>
 /// <param name="Role">0 玩家 / 1 观战。</param>
+/// <param name="PlayerToken">重连时携带的原 32 字节 playerToken；首次加入为 null（发送全 0）。</param>
+/// <param name="VoiceGender">语音性别：0 女声 / 1 男声。</param>
 public sealed record RoomJoinRequest(
     string Name = "",
     string Password = "",
     ushort AvatarId = 0,
-    byte Role = HandshakeRoles.Player);
+    byte Role = HandshakeRoles.Player,
+    ReadOnlyMemory<byte>? PlayerToken = null,
+    byte VoiceGender = VoiceGenders.Female);
 
 /// <summary>
 /// 加入结果：三态之一；<see cref="Joined"/> 时 <see cref="Welcome"/> 与 <see cref="Connection"/> 非空，
@@ -78,6 +82,9 @@ public sealed class RoomJoinClient
 
     /// <summary>整次加入的总预算：5 秒。</summary>
     public static readonly TimeSpan TotalTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>握手期收到大厅 Closed 状态的终局失败原因（不再重试其它端点）。</summary>
+    public const string RoomClosedReason = "room-closed";
 
     private readonly ITransport _transport;
     private readonly TimeProvider _clock;
@@ -251,6 +258,17 @@ public sealed class RoomJoinClient
                     return RoomJoinResult.Rejected(reason, attempts);
                 }
 
+                if (type == FrameTypes.Sync
+                    && framePayload.Length >= SyncEncoder.KindBytes + LobbyStatePayload.PayloadBytes
+                    && framePayload[0] == SyncKinds.Lobby
+                    && framePayload[1] == LobbyStates.Closed)
+                {
+                    IConnection closed = connection;
+                    connection = null;
+                    await closed.DisposeAsync().ConfigureAwait(false);
+                    return RoomJoinResult.Failed(RoomClosedReason, attempts);
+                }
+
                 if (type != FrameTypes.Welcome)
                 {
                     continue;
@@ -277,16 +295,30 @@ public sealed class RoomJoinClient
 
     private byte[] CreateHelloFrame(RoomCandidate candidate, RoomJoinRequest request)
     {
+        byte[] playerToken = new byte[HandshakeCodec.PlayerTokenBytes];
+        if (request.PlayerToken is { } token)
+        {
+            if (token.Length != HandshakeCodec.PlayerTokenBytes)
+            {
+                throw new ArgumentException(
+                    $"playerToken 必须 {HandshakeCodec.PlayerTokenBytes} 字节。",
+                    nameof(request));
+            }
+
+            token.Span.CopyTo(playerToken);
+        }
+
         HelloMessage hello = new(
             ProtocolVersion.Value,
             RulesVersion.Value,
             ResolveContentHash().ToArray(),
-            new byte[HandshakeCodec.PlayerTokenBytes],
+            playerToken,
             request.Role,
             candidate.RoomCode,
             request.Password,
             request.Name,
-            request.AvatarId);
+            request.AvatarId,
+            request.VoiceGender);
 
         int payloadBytes = HandshakeCodec.MinHelloPayloadBytes
             + Encoding.UTF8.GetByteCount(candidate.RoomCode)

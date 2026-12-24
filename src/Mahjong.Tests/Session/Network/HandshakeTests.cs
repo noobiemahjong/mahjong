@@ -385,7 +385,8 @@ internal static class NetworkTestKit
         ushort avatarId = 7,
         ushort? protocolVersion = null,
         ushort? rulesVersion = null,
-        byte[]? contentHash = null)
+        byte[]? contentHash = null,
+        byte voiceGender = VoiceGenders.Female)
     {
         HelloMessage hello = new(
             protocolVersion ?? ProtocolVersion.Value,
@@ -396,7 +397,8 @@ internal static class NetworkTestKit
             roomCode,
             password,
             name,
-            avatarId);
+            avatarId,
+            voiceGender);
         int payloadBytes = HandshakeCodec.MinHelloPayloadBytes
             + Encoding.UTF8.GetByteCount(roomCode)
             + Encoding.UTF8.GetByteCount(password)

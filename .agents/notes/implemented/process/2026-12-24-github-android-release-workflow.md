@@ -18,7 +18,7 @@ Status: implemented — 新增 `.github/workflows/release-android.yml`，通过 
 
 签名凭据通过 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_ALIAS`、`ANDROID_KEYSTORE_PASSWORD` 三个 GitHub Actions secrets 注入；运行期解码至 `${RUNNER_TEMP}/mahjong-release.keystore`，通过 `GODOT_ANDROID_KEYSTORE_RELEASE_*` 传递给 Godot `--export-release "Android"`，导出后用 `apksigner verify` 校验签名并生成 `SHA256SUMS.txt`，`if: always()` 步骤负责清理临时 keystore 文件。
 
-产物命名固定为 `Mahjong-<tag>-android-arm64.apk` 并附带 `SHA256SUMS.txt`；tag 包含 `-` 时由 `softprops/action-gh-release@v2` 自动标记为 Pre-release，并开启 `generate_release_notes: true`。
+产物命名固定为 `Mahjong-<tag>-android-arm64.apk` 并附带 `SHA256SUMS.txt`；流水线检出完整历史（`fetch-depth: 0`），按上个 `v*` 标签到当前提交的 Conventional Commits 分类生成 `build/android/RELEASE_NOTES.md`（含安装包元数据表、SHA-256、安装说明、更新内容与构建环境），由 `softprops/action-gh-release@v2` 通过 `body_path` 写入 Release 正文，tag 包含 `-` 时自动标记为 Pre-release。
 
 ## Alternatives considered
 

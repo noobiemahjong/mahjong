@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Resolve version and validate secrets
         id: meta
@@ -293,6 +295,136 @@ jobs:
         shell: bash
         run: rm -f "${RUNNER_TEMP}/mahjong-release.keystore"
 
+      - name: Generate release notes
+        shell: bash
+        env:
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+
+          tag_name = os.environ["TAG_NAME"]
+          version_name = os.environ["VERSION_NAME"]
+          version_code = os.environ["VERSION_CODE"]
+          repo = os.environ["REPOSITORY"]
+          commit_sha = os.environ["COMMIT_SHA"]
+          short_sha = commit_sha[:7]
+
+          apk_name = f"Mahjong-{tag_name}-android-arm64.apk"
+          apk_path = os.path.join("build", "android", apk_name)
+          sha_path = os.path.join("build", "android", "SHA256SUMS.txt")
+          out_path = os.path.join("build", "android", "RELEASE_NOTES.md")
+
+          size_mb = os.path.getsize(apk_path) / (1024 * 1024)
+          with open(sha_path, "r", encoding="utf-8") as f:
+              sha256 = f.read().strip().split()[0]
+
+          tag_proc = subprocess.run(
+              ["git", "tag", "--list", "v*", "--sort=-creatordate"],
+              check=True,
+              capture_output=True,
+              text=True,
+          )
+          prev_tag = None
+          for candidate in tag_proc.stdout.splitlines():
+              c = candidate.strip()
+              if c and c != tag_name:
+                  prev_tag = c
+                  break
+
+          if prev_tag:
+              log_args = ["git", "log", "--no-merges", "--format=%H%x1f%h%x1f%s", f"{prev_tag}..HEAD"]
+              compare_url = f"https://github.com/{repo}/compare/{prev_tag}...{tag_name}"
+          else:
+              log_args = ["git", "log", "--no-merges", "-n", "30", "--format=%H%x1f%h%x1f%s", "HEAD"]
+              compare_url = f"https://github.com/{repo}/commits/{tag_name}"
+
+          log_proc = subprocess.run(log_args, check=True, capture_output=True, text=True)
+
+          groups = {
+              "✨ 新特性": [],
+              "🐛 问题修复": [],
+              "⚡ 性能与优化": [],
+              "🔧 工程与文档": [],
+          }
+          prefix_re = re.compile(r"^([a-zA-Z]+)(?:\([^)]*\))?!?:\s*(.+)$")
+
+          for line in log_proc.stdout.splitlines():
+              parts = line.split("\x1f")
+              if len(parts) != 3:
+                  continue
+              _, c_short, subject = parts
+              m = prefix_re.match(subject.strip())
+              kind = m.group(1).lower() if m else ""
+              entry = f"- {subject.strip()} (`{c_short}`)"
+              if kind == "feat":
+                  groups["✨ 新特性"].append(entry)
+              elif kind == "fix":
+                  groups["🐛 问题修复"].append(entry)
+              elif kind in ("perf", "refactor"):
+                  groups["⚡ 性能与优化"].append(entry)
+              else:
+                  groups["🔧 工程与文档"].append(entry)
+
+          lines = [
+              f"## 安装包信息",
+              "",
+              "| 项目 | 值 |",
+              "| --- | --- |",
+              f"| 文件 | `{apk_name}` |",
+              "| 平台与架构 | Android (`arm64-v8a`) |",
+              "| 最低系统 | Android 8.0 (API 26) |",
+              f"| 版本号 | `{version_name}` (`versionCode: {version_code}`) |",
+              f"| 文件大小 | {size_mb:.1f} MB |",
+              f"| SHA-256 | `{sha256}` |",
+              "",
+              "## 安装说明",
+              "",
+              "- 下载上方 APK 后直接在手机安装（如系统提示，请允许当前来源安装未知应用）。",
+              "- 使用本项目正式签名证书打包，旧版本可直接覆盖安装升级。",
+              "- 可通过附件 `SHA256SUMS.txt` 校验文件完整性：`sha256sum -c SHA256SUMS.txt`。",
+              "",
+              "## 更新内容",
+              "",
+          ]
+
+          any_commit = False
+          for title, items in groups.items():
+              if not items:
+                  continue
+              any_commit = True
+              lines.append(f"### {title}")
+              lines.append("")
+              lines.extend(items)
+              lines.append("")
+
+          if not any_commit:
+              lines.append("- 本次发布无新增非合并提交。")
+              lines.append("")
+
+          lines.extend([
+              "## 构建环境",
+              "",
+              f"- `Godot 4.7.2-stable mono` · `.NET 10.0.401 NativeAOT` · `Android NDK 27.2.12479018` · Commit `{short_sha}`",
+              "",
+              f"**完整变更记录**: {compare_url}",
+              "",
+          ])
+
+          with open(out_path, "w", encoding="utf-8", newline="\n") as out:
+              out.write("\n".join(lines))
+
+          print(f"Generated {out_path} ({len(lines)} lines, prev_tag={prev_tag})")
+          PY
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -309,7 +441,8 @@ jobs:
           tag_name: ${{ steps.meta.outputs.tag_name }}
           name: Mahjong ${{ steps.meta.outputs.tag_name }}
           prerelease: ${{ steps.meta.outputs.is_prerelease == 'true' }}
-          generate_release_notes: true
+          body_path: build/android/RELEASE_NOTES.md
+          generate_release_notes: false
           files: |
             build/android/Mahjong-${{ steps.meta.outputs.tag_name }}-android-arm64.apk
             build/android/SHA256SUMS.txt

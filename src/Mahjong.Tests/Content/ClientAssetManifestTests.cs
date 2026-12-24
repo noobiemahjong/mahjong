@@ -58,11 +58,11 @@ public sealed class ClientAssetManifestTests
         }
 
         Assert.Equal(art.Count, art.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(278, art.Count(t => t.EndsWith(".png", StringComparison.Ordinal)));
+        Assert.Equal(280, art.Count(t => t.EndsWith(".png", StringComparison.Ordinal)));
         Assert.Equal(0, art.Count(t => t.EndsWith(".jpg", StringComparison.Ordinal)));
         Assert.Equal(4, fonts.Count(t => t.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase)));
         Assert.Equal(83, audio.Count(t => t.EndsWith(".mp3", StringComparison.Ordinal)));
-        Assert.Equal(278, art.Count);
+        Assert.Equal(280, art.Count);
         Assert.Equal(4, fonts.Count);
         Assert.Equal(83, audio.Count);
 

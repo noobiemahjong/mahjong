@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Mahjong.Session.Network.Discovery;
 
 namespace Mahjong.Session.Settings;
 
@@ -13,6 +14,8 @@ namespace Mahjong.Session.Settings;
 /// <param name="VoiceGender">语音性别，<c>female</c> 或 <c>male</c>。</param>
 /// <param name="PlayerName">昵称，1–16 字符。</param>
 /// <param name="AvatarId">头像编号 1–18。</param>
+/// <param name="LanGamePort">局域网 TCP 游戏端口，1–65535。</param>
+/// <param name="LanDiscoveryPort">局域网 UDP 发现端口，1–65535。</param>
 public sealed record ClientSettingsData(
     bool SoundOn = true,
     bool MusicOn = true,
@@ -20,7 +23,9 @@ public sealed record ClientSettingsData(
     float SfxVolume = 0.8f,
     string VoiceGender = ClientSettingsData.FemaleVoice,
     string PlayerName = ClientSettingsData.DefaultPlayerName,
-    ushort AvatarId = ClientSettingsData.MinAvatarId)
+    ushort AvatarId = ClientSettingsData.MinAvatarId,
+    int LanGamePort = ClientSettingsData.DefaultLanGamePort,
+    int LanDiscoveryPort = ClientSettingsData.DefaultLanDiscoveryPort)
 {
     /// <summary>女声。</summary>
     public const string FemaleVoice = "female";
@@ -39,6 +44,18 @@ public sealed record ClientSettingsData(
 
     /// <summary>头像编号上界（含）。</summary>
     public const ushort MaxAvatarId = 18;
+
+    /// <summary>局域网 TCP 游戏端口默认值。</summary>
+    public const int DefaultLanGamePort = 5001;
+
+    /// <summary>局域网 UDP 发现端口默认值。</summary>
+    public const int DefaultLanDiscoveryPort = DiscoveryOptions.DefaultDiscoveryPort;
+
+    /// <summary>端口号下界（含）。</summary>
+    public const int MinPort = 1;
+
+    /// <summary>端口号上界（含）。</summary>
+    public const int MaxPort = 65535;
 
     /// <summary>
     /// 返回规范化副本：音量钳制 0–1（NaN 回退缺省）；性别只留 female/male；
@@ -70,6 +87,8 @@ public sealed record ClientSettingsData(
             VoiceGender = gender,
             PlayerName = name,
             AvatarId = AvatarId is >= MinAvatarId and <= MaxAvatarId ? AvatarId : MinAvatarId,
+            LanGamePort = LanGamePort is >= MinPort and <= MaxPort ? LanGamePort : DefaultLanGamePort,
+            LanDiscoveryPort = LanDiscoveryPort is >= MinPort and <= MaxPort ? LanDiscoveryPort : DefaultLanDiscoveryPort,
         };
     }
 

@@ -59,8 +59,9 @@ public partial class RoomRow : Control
     /// </summary>
     /// <param name="model">发现结果的展示模型；不得为 null。</param>
     /// <param name="canSpectate">该房间是否允许观战（版本兼容即可）。</param>
+    /// <param name="canJoinPasswordRoom">是否为需要密码但当前可点击加入的房间（版本兼容、未满且未开局）。</param>
     /// <exception cref="ArgumentNullException"><paramref name="model"/> 为 null。</exception>
-    public void Assign(RoomRowModel model, bool canSpectate)
+    public void Assign(RoomRowModel model, bool canSpectate, bool canJoinPasswordRoom = false)
     {
         ArgumentNullException.ThrowIfNull(model);
 
@@ -70,7 +71,7 @@ public partial class RoomRow : Control
         _version.Text = "v" + model.ProtocolVersion.ToString() + " / r" + model.RulesVersion.ToString();
         _state.Text = model.StatusText;
         _lock.Text = model.HasPassword ? "锁" : string.Empty;
-        _join.Disabled = !model.CanJoin;
+        _join.Disabled = !(model.CanJoin || canJoinPasswordRoom);
         _join.TooltipText = string.IsNullOrWhiteSpace(model.StatusText) ? "加入房间" : model.StatusText;
         _spectate.Disabled = !canSpectate;
         _spectate.TooltipText = string.IsNullOrWhiteSpace(model.StatusText) ? "观战" : model.StatusText;

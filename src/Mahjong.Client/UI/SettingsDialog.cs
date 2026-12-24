@@ -1,3 +1,4 @@
+using System.Globalization;
 using Godot;
 using Mahjong.Client.Audio;
 using Mahjong.Client.Settings;
@@ -78,6 +79,15 @@ public partial class SettingsDialog : Control
         LineEdit name = GetNode<LineEdit>("%NameInput");
         name.TextSubmitted += _ => CommitName();
         name.FocusExited += CommitName;
+
+        LineEdit gamePort = GetNode<LineEdit>("%GamePortInput");
+        gamePort.TextSubmitted += _ => CommitPorts();
+        gamePort.FocusExited += CommitPorts;
+
+        LineEdit discoveryPort = GetNode<LineEdit>("%DiscoveryPortInput");
+        discoveryPort.TextSubmitted += _ => CommitPorts();
+        discoveryPort.FocusExited += CommitPorts;
+
         GetNode<Button>("%RandomNameButton").Pressed += OnRandomNamePressed;
         GetNode<Button>("%CloseButton").Pressed += Close;
 
@@ -97,6 +107,7 @@ public partial class SettingsDialog : Control
     public void Close()
     {
         CommitName();
+        CommitPorts();
         AudioManager.Instance?.PlaySfx(SfxKind.Button);
         (_layer as Node ?? this).QueueFree();
     }
@@ -254,6 +265,33 @@ public partial class SettingsDialog : Control
         }
     }
 
+    private void CommitPorts()
+    {
+        LineEdit gamePortInput = GetNode<LineEdit>("%GamePortInput");
+        LineEdit discoveryPortInput = GetNode<LineEdit>("%DiscoveryPortInput");
+        ClientSettingsData current = ClientSettings.Current;
+
+        int nextGamePort = TryParsePort(gamePortInput.Text, out int parsedGame)
+            ? parsedGame
+            : current.LanGamePort;
+        int nextDiscoveryPort = TryParsePort(discoveryPortInput.Text, out int parsedDiscovery)
+            ? parsedDiscovery
+            : current.LanDiscoveryPort;
+
+        if (nextGamePort != current.LanGamePort || nextDiscoveryPort != current.LanDiscoveryPort)
+        {
+            Change(s => s with { LanGamePort = nextGamePort, LanDiscoveryPort = nextDiscoveryPort });
+            return;
+        }
+
+        gamePortInput.Text = current.LanGamePort.ToString(CultureInfo.InvariantCulture);
+        discoveryPortInput.Text = current.LanDiscoveryPort.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static bool TryParsePort(string text, out int port) =>
+        int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out port)
+        && port is >= ClientSettingsData.MinPort and <= ClientSettingsData.MaxPort;
+
     private void Change(Func<ClientSettingsData, ClientSettingsData> change, bool click = false)
     {
         if (_populating)
@@ -306,6 +344,18 @@ public partial class SettingsDialog : Control
         if (!name.HasFocus())
         {
             name.Text = settings.PlayerName;
+        }
+
+        LineEdit gamePort = GetNode<LineEdit>("%GamePortInput");
+        if (!gamePort.HasFocus())
+        {
+            gamePort.Text = settings.LanGamePort.ToString(CultureInfo.InvariantCulture);
+        }
+
+        LineEdit discoveryPort = GetNode<LineEdit>("%DiscoveryPortInput");
+        if (!discoveryPort.HasFocus())
+        {
+            discoveryPort.Text = settings.LanDiscoveryPort.ToString(CultureInfo.InvariantCulture);
         }
 
         GetNode<TextureRect>("%PreviewAvatar").Texture = _textures.GetAvatar(settings.AvatarId);

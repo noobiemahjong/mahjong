@@ -33,11 +33,13 @@ public sealed class LanHostOptions
     /// <param name="discoveryPort">UDP 发现端口，1–65535。</param>
     /// <param name="gamePort">TCP 游戏端口，1–65535。</param>
     /// <param name="roomName">房间名；只进发现应答，不影响握手。</param>
-    /// <exception cref="ArgumentNullException"><paramref name="roomName"/> 为 null。</exception>
+    /// <param name="password">房间密码；空串表示无密码。</param>
+    /// <exception cref="ArgumentNullException"><paramref name="roomName"/> 或 <paramref name="password"/> 为 null。</exception>
     /// <exception cref="ArgumentOutOfRangeException">房间码不是空串且不是 6 个可见 ASCII 字符，或端口越界。</exception>
-    public LanHostOptions(string roomCode, int discoveryPort, int gamePort, string roomName = DefaultRoomName)
+    public LanHostOptions(string roomCode, int discoveryPort, int gamePort, string roomName = DefaultRoomName, string password = "")
     {
         ArgumentNullException.ThrowIfNull(roomName);
+        ArgumentNullException.ThrowIfNull(password);
         ValidateRoomCode(roomCode);
         ArgumentOutOfRangeException.ThrowIfLessThan(discoveryPort, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(discoveryPort, 65535);
@@ -48,6 +50,7 @@ public sealed class LanHostOptions
         RoomName = roomName;
         DiscoveryPort = discoveryPort;
         GamePort = gamePort;
+        Password = password;
     }
 
     /// <summary>房间码；空串表示单房（应答写 6 个 0）。</summary>
@@ -55,6 +58,9 @@ public sealed class LanHostOptions
 
     /// <summary>房间名；只进发现应答，不参与握手。</summary>
     public string RoomName { get; }
+
+    /// <summary>房间密码；空串表示无密码。</summary>
+    public string Password { get; }
 
     /// <summary>UDP 发现端口。</summary>
     public int DiscoveryPort { get; }
@@ -177,7 +183,7 @@ public sealed class LanHostMode : IAsyncDisposable
 
         var hostOptions = new TcpSessionHostOptions(
             options.RoomCode,
-            string.Empty,
+            options.Password,
             LanHostOptions.CreateTemplate(),
             content,
             tables);
@@ -193,7 +199,12 @@ public sealed class LanHostMode : IAsyncDisposable
             throw;
         }
 
-        var advertisement = new ClientRoomAdvertisement(options.RoomCode, options.RoomName, HostNameText, content);
+        var advertisement = new ClientRoomAdvertisement(
+            options.RoomCode,
+            options.RoomName,
+            HostNameText,
+            content,
+            options.Password.Length > 0);
         advertisement.SetGamePort(host.Port);
 
         // READY 以「监听成功」为终点：发现端口冲突要到 BeginAdvertising 才暴露，届时调用方打 LAN HOST FAILED 退 1。
@@ -304,13 +315,20 @@ internal sealed class ClientRoomAdvertisement : IRoomAdvertisement
     /// <param name="roomName">房间名。</param>
     /// <param name="hostName">房主名。</param>
     /// <param name="content">内容目录，提供 32 字节内容哈希。</param>
-    internal ClientRoomAdvertisement(string roomCode, string roomName, string hostName, ContentCatalog content)
+    /// <param name="hasPassword">房间是否设置了密码。</param>
+    internal ClientRoomAdvertisement(
+        string roomCode,
+        string roomName,
+        string hostName,
+        ContentCatalog content,
+        bool hasPassword = false)
     {
         RoomCode = roomCode;
         RoomName = roomName;
         HostName = hostName;
         ContentHash = content.ContentHash;
         RoomId = EntropySource.GetBytes(16);
+        HasPassword = hasPassword;
     }
 
     /// <summary>房间身份的 16 字节原始值；不透明、不展示。</summary>
@@ -346,8 +364,8 @@ internal sealed class ClientRoomAdvertisement : IRoomAdvertisement
     /// <summary>逻辑 tick 率；与房主会话模板一致。</summary>
     public byte TickRate => (byte)LanHostOptions.TickRate;
 
-    /// <summary>房间未设密码。</summary>
-    public bool HasPassword => false;
+    /// <summary>房间是否设置了密码。</summary>
+    public bool HasPassword { get; }
 
     /// <summary>房间是否在对局中；默认 false，由大厅层同步。</summary>
     public bool IsPlaying => Volatile.Read(ref _isPlaying) != 0;

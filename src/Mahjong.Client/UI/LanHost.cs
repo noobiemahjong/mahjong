@@ -106,10 +106,13 @@ public partial class LanHost : Control
             return;
         }
 
-        _roomLine.Text = "房间码：" + (_options.RoomCode.Length == 0 ? "单房" : _options.RoomCode)
-            + "   发现端口：" + _options.DiscoveryPort
+        string roomCodePart = _options.RoomCode.Length == 0 ? string.Empty : "   房间码：" + _options.RoomCode;
+        string passwordPart = _options.Password.Length > 0 ? "已设" : "无";
+        _roomLine.Text = "房间名：" + _options.RoomName
+            + roomCodePart
             + "   游戏端口：" + _mode.GamePort
-            + "   房间名：" + _options.RoomName;
+            + "   发现端口：" + _options.DiscoveryPort
+            + "   密码：" + passwordPart;
         _statusLine.Text = "正在自加入…";
         _connectingOverlay.ShowConnecting("正在建立房主大厅…");
 
@@ -232,7 +235,7 @@ public partial class LanHost : Control
                 (byte)LanHostOptions.TickRate);
 
             RoomJoinResult result = await lobby
-                .JoinCandidateAsync(candidate, string.Empty, CancellationToken.None)
+                .JoinCandidateAsync(candidate, options.Password, CancellationToken.None)
                 .ConfigureAwait(false);
             if (result.Status != RoomJoinStatus.Joined)
             {

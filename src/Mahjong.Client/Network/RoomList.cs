@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using Godot;
 using Mahjong.Client.Audio;
+using Mahjong.Client.Settings;
 using Mahjong.Client.UI;
 using Mahjong.Client.View;
 using Mahjong.Core.Content;
@@ -30,6 +31,7 @@ public partial class RoomList : Control
     // 生产默认只探网卡广播；同机联调由宿主显式开启回环探测。
     // 延迟到首次刷新时传入 Startup.Content.ContentHash，避免在安卓 AOT 下回退到 ContentPaths.Resolve()。
     private LanDiscoveryClient? _client;
+    private int _clientDiscoveryPort;
 
     private Label _title = null!;
     private Button _refreshButton = null!;
@@ -248,9 +250,16 @@ public partial class RoomList : Control
 
         try
         {
-            _client ??= new LanDiscoveryClient(
-                new DiscoveryOptions { ProbeLoopback = false },
-                localContentHash: Startup.Content.ContentHash);
+            int discoveryPort = ClientSettings.Current.LanDiscoveryPort;
+            if (_client is null || _clientDiscoveryPort != discoveryPort)
+            {
+                _client?.Dispose();
+                _client = new LanDiscoveryClient(
+                    new DiscoveryOptions { DiscoveryPort = discoveryPort, ProbeLoopback = false },
+                    localContentHash: Startup.Content.ContentHash);
+                _clientDiscoveryPort = discoveryPort;
+            }
+
             IReadOnlyList<RoomCandidate> candidates =
                 await _client.RefreshAsync(source.Token).ConfigureAwait(true);
             _pendingSnapshot = candidates;
@@ -335,10 +344,14 @@ public partial class RoomList : Control
             }
 
             RoomRowModel model = RoomRowModel.FromCandidate(candidate);
+            bool canJoinPasswordRoom = candidate.Compatible
+                && !candidate.IsPlaying
+                && candidate.Players < candidate.MaxPlayers
+                && candidate.HasPassword;
             if (_rows.TryGetValue(key, out RowEntry? existing))
             {
                 existing.Candidate = candidate;
-                existing.Row.Assign(model, candidate.Compatible);
+                existing.Row.Assign(model, candidate.Compatible, canJoinPasswordRoom);
                 continue;
             }
 
@@ -356,7 +369,7 @@ public partial class RoomList : Control
             RoomRowKey rowKey = key;
             row.JoinPressed += () => OnRowJoinPressed(rowKey);
             row.SpectatePressed += () => OnRowSpectatePressed(rowKey);
-            row.Assign(model, candidate.Compatible);
+            row.Assign(model, candidate.Compatible, canJoinPasswordRoom);
             _rows[key] = new RowEntry(row, candidate);
         }
 
@@ -413,10 +426,19 @@ public partial class RoomList : Control
     /// <param name="key">行键。</param>
     private void OnRowJoinPressed(RoomRowKey key)
     {
-        if (_rows.TryGetValue(key, out RowEntry? entry))
+        if (!_rows.TryGetValue(key, out RowEntry? entry))
         {
-            BeginConnect(entry.Candidate, _password.Text);
+            return;
         }
+
+        if (entry.Candidate.HasPassword && string.IsNullOrEmpty(_password.Text))
+        {
+            _errorLine.Text = "该房间需要密码，请先在下方输入密码";
+            _password.GrabFocus();
+            return;
+        }
+
+        BeginConnect(entry.Candidate, _password.Text);
     }
 
     /// <summary>行「观战」：同一连接流程，事件带观战意图（role 由订阅方定）。</summary>

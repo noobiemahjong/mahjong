@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using Godot;
 using Mahjong.Client.Audio;
@@ -36,9 +35,6 @@ public partial class NetworkLobby : Control
     /// <summary>创建面板的缺省房间名。</summary>
     private const string DefaultRoomName = "玩家 的房间";
 
-    /// <summary>创建面板的缺省 TCP 游戏端口。</summary>
-    private const int DefaultGamePort = 5001;
-
     private LanUiMode _mode = LanUiMode.Browse;
     private LobbyClient? _lobby;
     private RoomList? _roomList;
@@ -64,9 +60,7 @@ public partial class NetworkLobby : Control
     private Control _lobbyPane = null!;
     private Control _createPanel = null!;
     private LineEdit _roomNameInput = null!;
-    private LineEdit _roomCodeInput = null!;
-    private LineEdit _gamePortInput = null!;
-    private LineEdit _discoveryPortInput = null!;
+    private LineEdit _roomPasswordInput = null!;
     private Button _createButton = null!;
     private Button _cancelButton = null!;
     private Label _createErrorLine = null!;
@@ -93,9 +87,7 @@ public partial class NetworkLobby : Control
         _lobbyPane = GetNode<Control>("%LobbyPane");
         _createPanel = GetNode<Control>("%CreatePanel");
         _roomNameInput = GetNode<LineEdit>("%RoomName");
-        _roomCodeInput = GetNode<LineEdit>("%RoomCode");
-        _gamePortInput = GetNode<LineEdit>("%GamePort");
-        _discoveryPortInput = GetNode<LineEdit>("%DiscoveryPort");
+        _roomPasswordInput = GetNode<LineEdit>("%RoomPassword");
         _createButton = GetNode<Button>("%CreateButton");
         _cancelButton = GetNode<Button>("%CancelButton");
         _createErrorLine = GetNode<Label>("%ErrorLine");
@@ -125,10 +117,7 @@ public partial class NetworkLobby : Control
         _roomNameInput.Text = string.IsNullOrWhiteSpace(profile.PlayerName)
             ? DefaultRoomName
             : profile.PlayerName + " 的房间";
-        _roomCodeInput.Text = string.Empty;
-        _roomCodeInput.PlaceholderText = "房间码（可选，留空默认无）";
-        _gamePortInput.Text = DefaultGamePort.ToString(CultureInfo.InvariantCulture);
-        _discoveryPortInput.Text = LanHostOptions.DefaultDiscoveryPort.ToString(CultureInfo.InvariantCulture);
+        _roomPasswordInput.Text = string.Empty;
 
         _createRoomButton.Pressed += OnCreateRoomPressed;
         _createButton.Pressed += OnCreatePressed;
@@ -494,6 +483,7 @@ public partial class NetworkLobby : Control
     private void OnCreateRoomPressed()
     {
         AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        _roomPasswordInput.Text = string.Empty;
         _createErrorLine.Text = string.Empty;
         _createPanel.Visible = true;
     }
@@ -511,27 +501,23 @@ public partial class NetworkLobby : Control
     /// </summary>
     private void OnCreatePressed()
     {
-        if (!TryParsePort(_gamePortInput.Text, out int gamePort))
-        {
-            _createErrorLine.Text = "游戏端口无效：请输入 1-65535";
-            return;
-        }
-
-        if (!TryParsePort(_discoveryPortInput.Text, out int discoveryPort))
-        {
-            _createErrorLine.Text = "发现端口无效：请输入 1-65535";
-            return;
-        }
-
         string roomName = _roomNameInput.Text.Trim();
         if (roomName.Length == 0)
         {
             roomName = DefaultRoomName;
         }
 
+        string password = _roomPasswordInput.Text.Trim();
+        ClientSettingsData settings = ClientSettings.Current;
+
         try
         {
-            var options = new LanHostOptions(roomCode: _roomCodeInput.Text.Trim(), discoveryPort, gamePort, roomName);
+            var options = new LanHostOptions(
+                LanHostOptions.SingleRoomCode,
+                settings.LanDiscoveryPort,
+                settings.LanGamePort,
+                roomName,
+                password);
             LanHostMode mode = LanHostMode.Start(options, Startup.Content, deferAdvertising: true);
             Startup.SetHost(options, mode);
         }
@@ -649,14 +635,6 @@ public partial class NetworkLobby : Control
             _seatSlots[seat].UpdateSlot(seat, occupied, name, avatarId, isHost, isReady, isSelf);
         }
     }
-
-    /// <summary>端口文本校验：1–65535 的十进制整数。</summary>
-    /// <param name="text">输入框内容。</param>
-    /// <param name="port">成功时的端口。</param>
-    /// <returns>合法时 true。</returns>
-    private static bool TryParsePort(string text, out int port) =>
-        int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out port)
-        && port is >= 1 and <= 65535;
 
     /// <summary>三态结果的中文文案，只上界面不上线。</summary>
     /// <param name="result">加入三态结果。</param>

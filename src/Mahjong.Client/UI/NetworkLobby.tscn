@@ -308,32 +308,13 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 18
 placeholder_text = "房间名"
 
-[node name="RoomCode" type="LineEdit" parent="CreatePanel/Center/Card/ShellVBox/FormMargin/VBox"]
+[node name="RoomPassword" type="LineEdit" parent="CreatePanel/Center/Card/ShellVBox/FormMargin/VBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
-placeholder_text = "房间码（6 个可见 ASCII，可改）"
-
-[node name="PortsRow" type="HBoxContainer" parent="CreatePanel/Center/Card/ShellVBox/FormMargin/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="GamePort" type="LineEdit" parent="CreatePanel/Center/Card/ShellVBox/FormMargin/VBox/PortsRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 18
-placeholder_text = "游戏端口"
-
-[node name="DiscoveryPort" type="LineEdit" parent="CreatePanel/Center/Card/ShellVBox/FormMargin/VBox/PortsRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 18
-placeholder_text = "发现端口"
+placeholder_text = "密码（可选，留空无密码）"
+max_length = 32
 
 [node name="ErrorLine" type="Label" parent="CreatePanel/Center/Card/ShellVBox/FormMargin/VBox"]
 unique_name_in_owner = true

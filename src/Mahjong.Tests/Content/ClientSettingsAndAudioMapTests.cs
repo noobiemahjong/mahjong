@@ -118,4 +118,26 @@ public sealed class ClientSettingsAndAudioMapTests
             current = picked;
         }
     }
+
+    [Fact]
+    public void SettingsLanPorts_RoundTripAndNormalizeInvalidValues()
+    {
+        var defaults = new ClientSettingsData();
+        Assert.Equal(5001, defaults.LanGamePort);
+        Assert.Equal(47777, defaults.LanDiscoveryPort);
+
+        string path = TempFile();
+        var custom = new ClientSettingsData(LanGamePort: 6001, LanDiscoveryPort: 48888);
+        Assert.True(ClientSettingsStore.Save(path, custom));
+        var loaded = ClientSettingsStore.Load(path);
+        Assert.Equal(6001, loaded.LanGamePort);
+        Assert.Equal(48888, loaded.LanDiscoveryPort);
+
+        Assert.Equal(5001, new ClientSettingsData(LanGamePort: 0).Normalize().LanGamePort);
+        Assert.Equal(5001, new ClientSettingsData(LanGamePort: -1).Normalize().LanGamePort);
+        Assert.Equal(5001, new ClientSettingsData(LanGamePort: 70000).Normalize().LanGamePort);
+        Assert.Equal(47777, new ClientSettingsData(LanDiscoveryPort: 0).Normalize().LanDiscoveryPort);
+        Assert.Equal(47777, new ClientSettingsData(LanDiscoveryPort: -1).Normalize().LanDiscoveryPort);
+        Assert.Equal(47777, new ClientSettingsData(LanDiscoveryPort: 70000).Normalize().LanDiscoveryPort);
+    }
 }

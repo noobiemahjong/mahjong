@@ -43,6 +43,7 @@ public partial class LanHost : Control
     private bool _joined;
     private bool _failed;
     private bool _matchTaken;
+    private bool _leaving;
 
     private static readonly Color SwitchOnColor = new(0.322f, 0.820f, 0.588f, 1f);
     private static readonly Color SwitchOffColor = new(0.58f, 0.68f, 0.64f, 1f);
@@ -50,13 +51,11 @@ public partial class LanHost : Control
     private Label _title = null!;
     private Label _roomLine = null!;
     private Label _statusLine = null!;
-    private Label _hintLine = null!;
     private Label _spectatorCountLabel = null!;
     private Label _omniscientStateLabel = null!;
     private Button _startButton = null!;
     private ToggleSwitch _omniscientToggle = null!;
-    private Button _quitButton = null!;
-    private Button _settingsButton = null!;
+    private Button _backButton = null!;
     private ConnectingOverlay _connectingOverlay = null!;
     private readonly LobbySeatSlot[] _seatSlots = new LobbySeatSlot[4];
 
@@ -68,13 +67,11 @@ public partial class LanHost : Control
         _title = GetNode<Label>("%Title");
         _roomLine = GetNode<Label>("%RoomLine");
         _statusLine = GetNode<Label>("%StatusLine");
-        _hintLine = GetNode<Label>("%HintLine");
         _spectatorCountLabel = GetNode<Label>("%SpectatorCountLabel");
         _omniscientStateLabel = GetNode<Label>("%OmniscientStateLabel");
         _startButton = GetNode<Button>("%StartButton");
         _omniscientToggle = GetNode<ToggleSwitch>("%OmniscientToggle");
-        _quitButton = GetNode<Button>("%QuitButton");
-        _settingsButton = GetNode<Button>("%SettingsButton");
+        _backButton = GetNode<Button>("%BackButton");
         _connectingOverlay = GetNode<ConnectingOverlay>("%ConnectingOverlay");
         for (int index = 0; index < _seatSlots.Length; index++)
         {
@@ -83,8 +80,6 @@ public partial class LanHost : Control
 
         _title.Text = "局域网房主";
         _startButton.Text = "开始对局";
-        _quitButton.Text = "退出";
-        _hintLine.Text = "房主自己占 0 号座；人数够 1 人即可开局。";
         _spectatorCountLabel.Text = "观战人数：0";
         _startButton.Disabled = true;
 
@@ -92,8 +87,7 @@ public partial class LanHost : Control
         UpdateOmniscientLabel(false);
         _omniscientToggle.Toggled += OnOmniscientToggled;
         _startButton.Pressed += OnStartPressed;
-        _quitButton.Pressed += OnQuitPressed;
-        _settingsButton.Pressed += OnSettingsPressed;
+        _backButton.Pressed += OnBackPressed;
 
         AudioManager.Instance?.PlayBgm(BgmKind.MainMenu);
         RefreshSeatSlots();
@@ -110,8 +104,6 @@ public partial class LanHost : Control
         string passwordPart = _options.Password.Length > 0 ? "已设" : "无";
         _roomLine.Text = "房间名：" + _options.RoomName
             + roomCodePart
-            + "   游戏端口：" + _mode.GamePort
-            + "   发现端口：" + _options.DiscoveryPort
             + "   密码：" + passwordPart;
         _statusLine.Text = "正在自加入…";
         _connectingOverlay.ShowConnecting("正在建立房主大厅…");
@@ -137,11 +129,20 @@ public partial class LanHost : Control
         _ = SelfJoinAsync();
     }
 
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (@event.IsActionPressed("ui_cancel"))
+        {
+            GetViewport().SetInputAsHandled();
+            OnBackPressed();
+        }
+    }
+
     /// <summary>自加入超时计时：5 秒内没有 Welcome 即失败退出（不重试）。</summary>
     /// <param name="delta">距上一帧的秒数。</param>
     public override void _Process(double delta)
     {
-        if (_joined || _failed || _matchTaken)
+        if (_joined || _failed || _matchTaken || _leaving)
         {
             return;
         }
@@ -200,17 +201,38 @@ public partial class LanHost : Control
         _statusLine.Text = "已请求开局，等待大厅切换。";
     }
 
-    /// <summary>退出客户端进程；宿主随进程结束。</summary>
-    private void OnQuitPressed()
+    /// <summary>停止宿主并返回局域网房间列表。</summary>
+    private void OnBackPressed()
     {
-        AudioManager.Instance?.PlaySfx(SfxKind.Button);
-        GetTree().Quit();
-    }
+        if (_leaving || _matchTaken)
+        {
+            return;
+        }
 
-    private void OnSettingsPressed()
-    {
+        _leaving = true;
         AudioManager.Instance?.PlaySfx(SfxKind.Button);
-        SettingsDialog.Open(this);
+
+        LobbyClient? lobby = _lobby;
+        _lobby = null;
+        if (lobby is not null)
+        {
+            _ = lobby.DisposeAsync();
+        }
+
+        LanHostMode? mode = _mode;
+        _mode = null;
+        Startup.ClearHost();
+        if (mode is not null)
+        {
+            _ = mode.DisposeAsync();
+        }
+
+        Startup.LanUiMode = LanUiMode.Browse;
+        Error sceneError = GetTree().ChangeSceneToFile(Startup.NetworkLobbyScenePath);
+        if (sceneError != Error.Ok)
+        {
+            GD.PrintErr(FailurePrefix + "返回局域网房间列表失败：" + sceneError.ToString());
+        }
     }
 
     /// <summary>自加入：本地端点 + 房主房间码 + 进程级内容哈希，走与远端相同的加入路径。</summary>
@@ -253,7 +275,7 @@ public partial class LanHost : Control
     private void OnJoined(WelcomeMessage welcome) =>
         PostToMainThread(() =>
         {
-            if (_failed)
+            if (_failed || _leaving)
             {
                 return;
             }
@@ -277,20 +299,35 @@ public partial class LanHost : Control
             }
 
             _statusLine.Text = "已加入（座位 " + welcome.SelfSeat.ToString() + "），等待玩家加入。";
-            _hintLine.Text = "房主 / 0 号座：tickRate=" + welcome.TickRate.ToString();
             RefreshSeatSlots();
         });
 
     private void OnRejected(byte reason) =>
-        PostToMainThread(() => Fail("自加入被拒绝（原因 " + reason.ToString() + "）。"));
+        PostToMainThread(() =>
+        {
+            if (_leaving)
+            {
+                return;
+            }
+
+            Fail("自加入被拒绝（原因 " + reason.ToString() + "）。");
+        });
 
     private void OnFailed(string reason) =>
-        PostToMainThread(() => Fail("自加入失败：" + reason));
+        PostToMainThread(() =>
+        {
+            if (_leaving)
+            {
+                return;
+            }
+
+            Fail("自加入失败：" + reason);
+        });
 
     private void OnClosed() =>
         PostToMainThread(() =>
         {
-            if (_matchTaken || _failed)
+            if (_matchTaken || _failed || _leaving)
             {
                 return;
             }
@@ -313,7 +350,7 @@ public partial class LanHost : Control
     private void OnLobbyChanged(LobbyStatePayload payload) =>
         PostToMainThread(() =>
         {
-            if (_failed || _matchTaken)
+            if (_failed || _matchTaken || _leaving)
             {
                 return;
             }
@@ -408,7 +445,7 @@ public partial class LanHost : Control
     /// <param name="reason">人类可读原因；换行会被压成空格，保证只打一行。</param>
     private void Fail(string reason)
     {
-        if (_failed)
+        if (_failed || _leaving)
         {
             return;
         }
@@ -417,7 +454,6 @@ public partial class LanHost : Control
         _connectingOverlay.HideConnecting();
         string line = reason.Replace('\r', ' ').Replace('\n', ' ');
         _statusLine.Text = line;
-        _hintLine.Text = string.Empty;
         _startButton.Disabled = true;
         _omniscientToggle.Disabled = true;
         GD.PrintErr(FailurePrefix + line);

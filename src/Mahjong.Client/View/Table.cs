@@ -547,11 +547,13 @@ public partial class Table : Control
         _tenpaiBody.AddThemeConstantOverride("separation", 4);
         _tenpaiPanel.AddChild(_tenpaiBody);
         _playfield.AddChild(_tenpaiPanel);
-        _tenpaiPanel.SetAnchorsPreset(LayoutPreset.CenterBottom);
+        _tenpaiPanel.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterBottom);
         _tenpaiPanel.GrowHorizontal = GrowDirection.Both;
         _tenpaiPanel.GrowVertical = GrowDirection.Begin;
-        _tenpaiPanel.OffsetBottom = -148;
-        _tenpaiPanel.OffsetTop = -148;
+        _tenpaiPanel.OffsetLeft = 0f;
+        _tenpaiPanel.OffsetRight = 0f;
+        _tenpaiPanel.OffsetBottom = -148f;
+        _tenpaiPanel.OffsetTop = -148f;
 
         Texture2D? tipsTexture = _textures.Get("art/ui/ui_btn_tips.png");
         _tipsButton = new TextureButton
@@ -1720,8 +1722,12 @@ public partial class Table : Control
         RebuildTenpaiPanel(shown, isAny);
         _tenpaiPanel.Visible = true;
         _tenpaiPanel.ResetSize();
-        _tenpaiPanel.OffsetBottom = -148;
-        _tenpaiPanel.OffsetTop = -148;
+        Vector2 panelSize = _tenpaiPanel.GetCombinedMinimumSize();
+        float halfW = MathF.Round(panelSize.X * 0.5f);
+        _tenpaiPanel.OffsetLeft = -halfW;
+        _tenpaiPanel.OffsetRight = halfW;
+        _tenpaiPanel.OffsetBottom = -148f;
+        _tenpaiPanel.OffsetTop = -148f - panelSize.Y;
     }
 
     private static TileType? FindHandType(TableViewState state, ushort tileId)

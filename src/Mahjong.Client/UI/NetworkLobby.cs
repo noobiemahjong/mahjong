@@ -127,8 +127,7 @@ public partial class NetworkLobby : Control
         _title.Text = "局域网大厅";
         _readyButton.Text = "准备";
         _startButton.Text = "开始对局";
-        // 创建房间按钮贴图 ui_btn_create_room.png 自带文字，避免叠加重影。
-        _createRoomButton.Text = string.Empty;
+        _createRoomButton.Text = "创建房间";
         _createButton.Text = "创建";
         _cancelButton.Text = "取消";
         _seatLine.Text = "座位：—";

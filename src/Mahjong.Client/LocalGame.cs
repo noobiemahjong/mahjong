@@ -29,7 +29,7 @@ public partial class LocalGame : Control
     private const double TickSeconds = 1.0 / SessionTickRate;
     private const int MaxStepsPerFrame = 5;
     private const byte HumanSeat = 0;
-    private const double SkillPauseSeconds = 0.95;
+    private const double SkillPauseSeconds = 1.15;
     private const double RoundRevealPauseSeconds = 1.0;
     private const ulong DoubleClickWindowMsec = 600;
 
@@ -931,9 +931,12 @@ public partial class LocalGame : Control
             if (!result.IsDraw && result.WinnerSeat < GameState.PlayerCount)
             {
                 byte relativeSeat = (byte)((result.WinnerSeat - HumanSeat + GameState.PlayerCount) % GameState.PlayerCount);
-                _host._table.PlaySkillFx(relativeSeat, SkillFxKind.Win);
+                SkillFxKind winFx = (result.ActionType & ScoreActionType.RobbingTheKong) != 0
+                    ? SkillFxKind.RobKong
+                    : SkillFxKind.Win;
+                _host._table.PlaySkillFx(relativeSeat, winFx);
                 _host._table.PlayRevealHandSfx(0.75f);
-                _host.RequestPresentationPause(RoundRevealPauseSeconds + 0.75);
+                _host.RequestPresentationPause(RoundRevealPauseSeconds + 1.25);
             }
             else
             {

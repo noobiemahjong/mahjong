@@ -15,6 +15,12 @@ public partial class RoundResultDialog : Control
 {
     private const string AvatarBorderPath = "art/ui/ui_avatar_border.png";
     private const string BankerMarkPath = "art/ui/ui_game_over_banker.png";
+    private const string HeaderWinTexPath = "art/ui_v2/header_win_filigree.png";
+    private const string HeaderLoseTexPath = "art/ui_v2/header_emerald_filigree.png";
+    private const string HeaderDrawTexPath = "art/ui_v2/header_draw_filigree.png";
+    private const string RowWhiteTexPath = "art/ui_v2/row_white.png";
+    private const string RowWinnerTexPath = "art/ui_v2/row_winner.png";
+    private const string RibbonHuTexPath = "art/ui_v2/ribbon_hu.png";
 
     private const float BaseTileWidth = 38f;
     private const float BaseTileHeight = 59f;
@@ -26,7 +32,6 @@ public partial class RoundResultDialog : Control
     private static readonly Color HeaderLoseBg = new(0.067f, 0.420f, 0.294f, 1f);
     private static readonly Color HeaderDrawBg = new(0.353f, 0.431f, 0.400f, 1f);
     private static readonly Color HeaderBorderGold = new(0.949f, 0.788f, 0.298f, 0.92f);
-    private static readonly Color LeftColumnBg = new(0.937f, 0.969f, 0.953f, 1f);
     private static readonly Color RowBgNormal = Colors.White;
     private static readonly Color RowBgWinner = new(1.000f, 0.992f, 0.961f, 1f);
     private static readonly Color RowBorderColor = new(0.863f, 0.925f, 0.894f, 1f);
@@ -54,6 +59,12 @@ public partial class RoundResultDialog : Control
     private Texture2D? _bankerMarkTex;
     private Texture2D? _jokerMarkTex;
     private Texture2D? _winningMarkTex;
+    private Texture2D? _headerWinTex;
+    private Texture2D? _headerLoseTex;
+    private Texture2D? _headerDrawTex;
+    private Texture2D? _rowWhiteTex;
+    private Texture2D? _rowWinnerTex;
+    private Texture2D? _ribbonHuTex;
 
     /// <summary>用户点击「继续」按钮时触发。</summary>
     public event Action? ContinuePressed;
@@ -74,6 +85,12 @@ public partial class RoundResultDialog : Control
         _bankerMarkTex = _textures.Get(BankerMarkPath);
         _jokerMarkTex = _textures.GetMark("joker");
         _winningMarkTex = _textures.GetMark("winning");
+        _headerWinTex = _textures.Get(HeaderWinTexPath);
+        _headerLoseTex = _textures.Get(HeaderLoseTexPath);
+        _headerDrawTex = _textures.Get(HeaderDrawTexPath);
+        _rowWhiteTex = _textures.Get(RowWhiteTexPath);
+        _rowWinnerTex = _textures.Get(RowWinnerTexPath);
+        _ribbonHuTex = _textures.Get(RibbonHuTexPath);
 
         _continueButton.Pressed += OnContinueClicked;
         Visible = false;
@@ -84,25 +101,38 @@ public partial class RoundResultDialog : Control
     {
         ArgumentNullException.ThrowIfNull(data);
 
-        (string titleText, Color headerBg) = data.BannerKind switch
+        (string titleText, Color headerBg, Texture2D? headerTex) = data.BannerKind switch
         {
-            RoundResultBannerKind.Win => ("自 摸 胡 牌", HeaderWinBg),
-            RoundResultBannerKind.Lose => ("他 家 胡 牌", HeaderLoseBg),
-            _ => ("本 局 流 局", HeaderDrawBg),
+            RoundResultBannerKind.Win => ("自 摸 胡 牌", HeaderWinBg, _headerWinTex),
+            RoundResultBannerKind.Lose => ("他 家 胡 牌", HeaderLoseBg, _headerLoseTex),
+            _ => ("本 局 流 局", HeaderDrawBg, _headerDrawTex),
         };
         _bannerTitle.Text = titleText;
-        var headerStyle = new StyleBoxFlat
-        {
-            BgColor = headerBg,
-            BorderColor = HeaderBorderGold,
-            BorderWidthBottom = 3,
-            CornerRadiusTopLeft = 16,
-            CornerRadiusTopRight = 16,
-            ContentMarginLeft = 20,
-            ContentMarginRight = 20,
-            ContentMarginTop = 10,
-            ContentMarginBottom = 10,
-        };
+        StyleBox headerStyle = headerTex is not null
+            ? new StyleBoxTexture
+            {
+                Texture = headerTex,
+                TextureMarginLeft = 68,
+                TextureMarginRight = 68,
+                TextureMarginTop = 22,
+                TextureMarginBottom = 22,
+                ContentMarginLeft = 28,
+                ContentMarginRight = 28,
+                ContentMarginTop = 10,
+                ContentMarginBottom = 14,
+            }
+            : new StyleBoxFlat
+            {
+                BgColor = headerBg,
+                BorderColor = HeaderBorderGold,
+                BorderWidthBottom = 3,
+                CornerRadiusTopLeft = 16,
+                CornerRadiusTopRight = 16,
+                ContentMarginLeft = 20,
+                ContentMarginRight = 20,
+                ContentMarginTop = 10,
+                ContentMarginBottom = 10,
+            };
         _headerBar.AddThemeStyleboxOverride("panel", headerStyle);
         _roundBadge.Text = $"第 {data.RoundNo} 局";
 
@@ -169,15 +199,28 @@ public partial class RoundResultDialog : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0, 96),
         };
-        panel.AddThemeStyleboxOverride(
-            "panel",
-            MakeBox(
+        Texture2D? rowTex = row.IsWinner ? _rowWinnerTex : _rowWhiteTex;
+        StyleBox rowStyle = rowTex is not null
+            ? new StyleBoxTexture
+            {
+                Texture = rowTex,
+                TextureMarginLeft = 14,
+                TextureMarginRight = 14,
+                TextureMarginTop = 14,
+                TextureMarginBottom = 14,
+                ContentMarginLeft = 14,
+                ContentMarginRight = 14,
+                ContentMarginTop = 10,
+                ContentMarginBottom = 10,
+            }
+            : MakeBox(
                 row.IsWinner ? RowBgWinner : RowBgNormal,
                 row.IsWinner ? RowWinnerBorder : RowBorderColor,
                 row.IsWinner ? 2 : 1,
                 10,
                 8,
-                6));
+                6);
+        panel.AddThemeStyleboxOverride("panel", rowStyle);
 
         var root = new HBoxContainer
         {
@@ -200,7 +243,7 @@ public partial class RoundResultDialog : Control
             CustomMinimumSize = new Vector2(104, 82),
             SizeFlagsVertical = SizeFlags.ExpandFill,
         };
-        frame.AddThemeStyleboxOverride("panel", MakeBox(LeftColumnBg, Colors.Transparent, 0, 8, 6, 4));
+        frame.AddThemeStyleboxOverride("panel", MakeBox(Colors.Transparent, Colors.Transparent, 0, 0, 6, 4));
 
         var stack = new VBoxContainer
         {
@@ -496,7 +539,7 @@ public partial class RoundResultDialog : Control
 
         var huSlot = new Control
         {
-            CustomMinimumSize = new Vector2(48, 48),
+            CustomMinimumSize = new Vector2(68, 44),
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
         if (row.IsWinner)
@@ -504,17 +547,27 @@ public partial class RoundResultDialog : Control
             var badge = new PanelContainer
             {
                 Position = Vector2.Zero,
-                Size = new Vector2(48, 48),
+                Size = new Vector2(68, 44),
             };
-            badge.AddThemeStyleboxOverride("panel", MakeBox(new Color(0.910f, 0.329f, 0.267f, 1f), new Color(0.949f, 0.788f, 0.298f, 1f), 2, 10, 2, 2));
+            StyleBox badgeStyle = _ribbonHuTex is not null
+                ? new StyleBoxTexture
+                {
+                    Texture = _ribbonHuTex,
+                    ContentMarginLeft = 6,
+                    ContentMarginRight = 6,
+                    ContentMarginTop = 2,
+                    ContentMarginBottom = 4,
+                }
+                : MakeBox(new Color(0.910f, 0.329f, 0.267f, 1f), new Color(0.949f, 0.788f, 0.298f, 1f), 2, 10, 2, 2);
+            badge.AddThemeStyleboxOverride("panel", badgeStyle);
             var huLabel = new Label
             {
                 Text = "胡",
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            huLabel.AddThemeFontSizeOverride("font_size", 28);
-            huLabel.AddThemeColorOverride("font_color", Colors.White);
+            huLabel.AddThemeFontSizeOverride("font_size", 24);
+            huLabel.AddThemeColorOverride("font_color", new Color(1f, 0.96f, 0.80f, 1f));
             badge.AddChild(huLabel);
             huSlot.AddChild(badge);
         }

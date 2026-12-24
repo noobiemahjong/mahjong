@@ -29,7 +29,7 @@ public partial class LanGame : Control
 {
     private const int SeatCount = GameState.PlayerCount;
     private const int MaxLiveStepsPerFrame = 256;
-    private const double SkillPauseSeconds = 0.95;
+    private const double SkillPauseSeconds = 1.15;
     private const double RoundRevealPauseSeconds = 1.0;
     private const ulong DoubleClickWindowMsec = 600;
     private const string StartupScenePath = "res://Startup.tscn";
@@ -1270,11 +1270,14 @@ public partial class LanGame : Control
             {
                 byte viewer = _host._isSpectator ? (byte)0 : _host._selfSeat;
                 byte relativeSeat = (byte)((result.WinnerSeat - viewer + SeatCount) % SeatCount);
-                _host._table.PlaySkillFx(relativeSeat, SkillFxKind.Win);
+                SkillFxKind winFx = (result.ActionType & ScoreActionType.RobbingTheKong) != 0
+                    ? SkillFxKind.RobKong
+                    : SkillFxKind.Win;
+                _host._table.PlaySkillFx(relativeSeat, winFx);
                 if (!isCatchup)
                 {
                     _host._table.PlayRevealHandSfx(0.75f);
-                    _host.RequestPresentationPause(RoundRevealPauseSeconds + 0.75);
+                    _host.RequestPresentationPause(RoundRevealPauseSeconds + 1.25);
                 }
             }
             else if (!isCatchup)

@@ -63,8 +63,6 @@ mouse_default_cursor_shape = 2
 theme_type_variation = &"FrostedButton"
 theme_override_font_sizes/font_size = 20
 text = "返回"
-icon = ExtResource("5_exit")
-expand_icon = true
 
 [node name="Title" type="Label" parent="SafeArea/Shell/Root/HeaderBar/Header"]
 layout_mode = 2
@@ -98,8 +96,6 @@ mouse_default_cursor_shape = 2
 theme_type_variation = &"FrostedButton"
 theme_override_font_sizes/font_size = 20
 text = "设置"
-icon = ExtResource("6_settings")
-expand_icon = true
 
 [node name="BodyMargin" type="MarginContainer" parent="SafeArea/Shell/Root"]
 layout_mode = 2

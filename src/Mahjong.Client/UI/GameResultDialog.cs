@@ -13,6 +13,8 @@ namespace Mahjong.Client.UI;
 public partial class GameResultDialog : Control
 {
     private const string AvatarBorderPath = "art/ui/ui_avatar_border.png";
+    private const string RowWhiteTexPath = "art/ui_v2/row_white.png";
+    private const string RowWinnerTexPath = "art/ui_v2/row_winner.png";
 
     private static readonly Color ScorePositiveColor = new(0.910f, 0.329f, 0.267f, 1f);
     private static readonly Color ScoreNegativeColor = new(0.106f, 0.478f, 0.345f, 1f);
@@ -28,6 +30,8 @@ public partial class GameResultDialog : Control
     private Button _backButton = null!;
 
     private Texture2D? _avatarBorderTex;
+    private Texture2D? _rowWhiteTex;
+    private Texture2D? _rowWinnerTex;
 
     /// <summary>用户点击「再来一局」时触发（仅单机可见）。</summary>
     public event Action? RestartPressed;
@@ -44,6 +48,8 @@ public partial class GameResultDialog : Control
         _backButton = GetNode<Button>("%BackButton");
 
         _avatarBorderTex = _textures.Get(AvatarBorderPath);
+        _rowWhiteTex = _textures.Get(RowWhiteTexPath);
+        _rowWinnerTex = _textures.Get(RowWinnerTexPath);
 
         _restartButton.Pressed += OnRestartClicked;
         _backButton.Pressed += OnBackClicked;
@@ -100,23 +106,40 @@ public partial class GameResultDialog : Control
             CustomMinimumSize = new Vector2(236, 308),
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
-        var cardStyle = new StyleBoxFlat
-        {
-            BgColor = isFirst ? new Color(1.000f, 0.992f, 0.961f, 1f) : Colors.White,
-            BorderColor = isFirst ? new Color(0.949f, 0.788f, 0.298f, 1f) : new Color(0.816f, 0.902f, 0.863f, 1f),
-            CornerRadiusTopLeft = 14,
-            CornerRadiusTopRight = 14,
-            CornerRadiusBottomLeft = 14,
-            CornerRadiusBottomRight = 14,
-            ContentMarginLeft = 16,
-            ContentMarginRight = 16,
-            ContentMarginTop = 18,
-            ContentMarginBottom = 18,
-            ShadowColor = new Color(0.03f, 0.16f, 0.12f, isFirst ? 0.16f : 0.08f),
-            ShadowSize = isFirst ? 10 : 4,
-            ShadowOffset = new Vector2(0, 3),
-        };
-        cardStyle.SetBorderWidthAll(isFirst ? 3 : 2);
+        Texture2D? cardTex = isFirst ? _rowWinnerTex : _rowWhiteTex;
+        StyleBox cardStyle = cardTex is not null
+            ? new StyleBoxTexture
+            {
+                Texture = cardTex,
+                TextureMarginLeft = 14,
+                TextureMarginRight = 14,
+                TextureMarginTop = 14,
+                TextureMarginBottom = 14,
+                ContentMarginLeft = 18,
+                ContentMarginRight = 18,
+                ContentMarginTop = 20,
+                ContentMarginBottom = 20,
+            }
+            : new StyleBoxFlat
+            {
+                BgColor = isFirst ? new Color(1.000f, 0.992f, 0.961f, 1f) : Colors.White,
+                BorderColor = isFirst ? new Color(0.949f, 0.788f, 0.298f, 1f) : new Color(0.816f, 0.902f, 0.863f, 1f),
+                BorderWidthLeft = isFirst ? 3 : 2,
+                BorderWidthTop = isFirst ? 3 : 2,
+                BorderWidthRight = isFirst ? 3 : 2,
+                BorderWidthBottom = isFirst ? 3 : 2,
+                CornerRadiusTopLeft = 14,
+                CornerRadiusTopRight = 14,
+                CornerRadiusBottomLeft = 14,
+                CornerRadiusBottomRight = 14,
+                ContentMarginLeft = 16,
+                ContentMarginRight = 16,
+                ContentMarginTop = 18,
+                ContentMarginBottom = 18,
+                ShadowColor = new Color(0.03f, 0.16f, 0.12f, isFirst ? 0.16f : 0.08f),
+                ShadowSize = isFirst ? 10 : 4,
+                ShadowOffset = new Vector2(0, 3),
+            };
         card.AddThemeStyleboxOverride("panel", cardStyle);
 
         var content = new VBoxContainer

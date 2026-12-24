@@ -675,7 +675,7 @@ alignment = 2
 
 [node name="Win" type="TextureButton" parent="SafeArea/BoardRoot/Actions"]
 visible = false
-custom_minimum_size = Vector2(76, 76)
+custom_minimum_size = Vector2(96, 96)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 2
@@ -685,7 +685,7 @@ stretch_mode = 5
 
 [node name="Kong" type="TextureButton" parent="SafeArea/BoardRoot/Actions"]
 visible = false
-custom_minimum_size = Vector2(76, 76)
+custom_minimum_size = Vector2(84, 84)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 2
@@ -695,7 +695,7 @@ stretch_mode = 5
 
 [node name="Pong" type="TextureButton" parent="SafeArea/BoardRoot/Actions"]
 visible = false
-custom_minimum_size = Vector2(76, 76)
+custom_minimum_size = Vector2(84, 84)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 2
@@ -705,7 +705,7 @@ stretch_mode = 5
 
 [node name="Pass" type="TextureButton" parent="SafeArea/BoardRoot/Actions"]
 visible = false
-custom_minimum_size = Vector2(60, 60)
+custom_minimum_size = Vector2(62, 62)
 layout_mode = 2
 size_flags_vertical = 4
 focus_mode = 0

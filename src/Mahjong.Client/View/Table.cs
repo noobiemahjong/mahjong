@@ -99,6 +99,7 @@ public partial class Table : Control
     private float _actionsRestOffsetRight;
     private bool _actionsWereVisible;
     private Tween? _actionsTween;
+    private Tween? _winPulseTween;
 
     private const int TenpaiColumns = 7;
     private const float TenpaiFadeSeconds = 0.3f;
@@ -417,24 +418,41 @@ public partial class Table : Control
             MouseFilter = MouseFilterEnum.Ignore,
             ZIndex = 5,
         };
-        var style = new StyleBoxFlat
-        {
-            BgColor = TenpaiPanelFill,
-            BorderColor = TenpaiPanelBorder,
-            CornerRadiusTopLeft = 14,
-            CornerRadiusTopRight = 14,
-            CornerRadiusBottomLeft = 14,
-            CornerRadiusBottomRight = 14,
-            ContentMarginLeft = 14,
-            ContentMarginRight = 14,
-            ContentMarginTop = 8,
-            ContentMarginBottom = 10,
-            ShadowColor = new Color(0.027f, 0.141f, 0.110f, 0.28f),
-            ShadowSize = 12,
-            ShadowOffset = new Vector2(0, 4),
-        };
-        style.SetBorderWidthAll(2);
-        _tenpaiPanel.AddThemeStyleboxOverride("panel", style);
+        Texture2D? tenpaiTex = _textures.Get("art/ui_v2/tenpai_card.png");
+        StyleBox tenpaiStyle = tenpaiTex is not null
+            ? new StyleBoxTexture
+            {
+                Texture = tenpaiTex,
+                TextureMarginLeft = 16,
+                TextureMarginRight = 16,
+                TextureMarginTop = 16,
+                TextureMarginBottom = 16,
+                ContentMarginLeft = 18,
+                ContentMarginRight = 18,
+                ContentMarginTop = 14,
+                ContentMarginBottom = 16,
+            }
+            : new StyleBoxFlat
+            {
+                BgColor = TenpaiPanelFill,
+                BorderColor = TenpaiPanelBorder,
+                BorderWidthLeft = 2,
+                BorderWidthTop = 2,
+                BorderWidthRight = 2,
+                BorderWidthBottom = 2,
+                CornerRadiusTopLeft = 14,
+                CornerRadiusTopRight = 14,
+                CornerRadiusBottomLeft = 14,
+                CornerRadiusBottomRight = 14,
+                ContentMarginLeft = 14,
+                ContentMarginRight = 14,
+                ContentMarginTop = 8,
+                ContentMarginBottom = 10,
+                ShadowColor = new Color(0.027f, 0.141f, 0.110f, 0.28f),
+                ShadowSize = 12,
+                ShadowOffset = new Vector2(0, 4),
+            };
+        _tenpaiPanel.AddThemeStyleboxOverride("panel", tenpaiStyle);
         _tenpaiBody = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         _tenpaiBody.AddThemeConstantOverride("separation", 4);
         _tenpaiPanel.AddChild(_tenpaiBody);
@@ -1433,6 +1451,7 @@ public partial class Table : Control
         }
 
         _actionsTween = null;
+        UpdateWinButtonPulse(false);
         _actionsWereVisible = false;
         if (_actionsRoot is not null && GodotObject.IsInstanceValid(_actionsRoot))
         {
@@ -1440,6 +1459,48 @@ public partial class Table : Control
             _actionsRoot.OffsetRight = _actionsRestOffsetRight;
             _actionsRoot.Modulate = Colors.White;
         }
+    }
+
+    private void UpdateWinButtonPulse(bool winVisible)
+    {
+        if (!_actionButtons.TryGetValue(CommandVerb.Win, out BaseButton? winButton) || !GodotObject.IsInstanceValid(winButton))
+        {
+            return;
+        }
+
+        if (!winVisible || _animations is { Suppressed: true })
+        {
+            if (_winPulseTween is not null && GodotObject.IsInstanceValid(_winPulseTween))
+            {
+                _winPulseTween.Kill();
+            }
+
+            _winPulseTween = null;
+            winButton.Scale = Vector2.One;
+            winButton.Modulate = Colors.White;
+            return;
+        }
+
+        if (_winPulseTween is not null && GodotObject.IsInstanceValid(_winPulseTween) && _winPulseTween.IsRunning())
+        {
+            return;
+        }
+
+        winButton.PivotOffset = winButton.CustomMinimumSize * 0.5f;
+        Tween pulse = winButton.CreateTween().SetLoops();
+        pulse.TweenProperty(winButton, "scale", new Vector2(1.09f, 1.09f), 0.45f)
+            .SetTrans(Tween.TransitionType.Sine)
+            .SetEase(Tween.EaseType.InOut);
+        pulse.Parallel().TweenProperty(winButton, "modulate", new Color(1.16f, 1.12f, 1.04f, 1f), 0.45f)
+            .SetTrans(Tween.TransitionType.Sine)
+            .SetEase(Tween.EaseType.InOut);
+        pulse.Chain().TweenProperty(winButton, "scale", Vector2.One, 0.45f)
+            .SetTrans(Tween.TransitionType.Sine)
+            .SetEase(Tween.EaseType.InOut);
+        pulse.Parallel().TweenProperty(winButton, "modulate", Colors.White, 0.45f)
+            .SetTrans(Tween.TransitionType.Sine)
+            .SetEase(Tween.EaseType.InOut);
+        _winPulseTween = pulse;
     }
 
     private void ApplyActions(TableViewState state)
@@ -1476,6 +1537,7 @@ public partial class Table : Control
         bool becameVisible = !_actionsWereVisible;
         _actionsWereVisible = true;
         _actionsRoot.Visible = true;
+        UpdateWinButtonPulse(Contains(state.EnabledActions, CommandVerb.Win));
         if (!becameVisible || _animations is { Suppressed: true })
         {
             return;

@@ -103,11 +103,22 @@ public partial class SettingsDialog : Control
 
     private void InitControlStyles()
     {
-        // 关闭按钮：顶栏内半透明磨砂圆钮，悬停珊瑚红。
+        // 关闭按钮：统一风格珊瑚红圆形关闭图标按钮。
         Button close = GetNode<Button>("%CloseButton");
-        close.AddThemeStyleboxOverride("normal", MakeBox(new Color(1f, 1f, 1f, 0.16f), new Color(1f, 1f, 1f, 0.28f), 1, 19));
-        close.AddThemeStyleboxOverride("hover", MakeBox(new Color(0.910f, 0.329f, 0.267f, 1f), new Color(1f, 0.85f, 0.82f, 0.9f), 1, 19));
-        close.AddThemeStyleboxOverride("pressed", MakeBox(new Color(0.788f, 0.239f, 0.184f, 1f), new Color(1f, 0.85f, 0.82f, 0.9f), 1, 19));
+        Texture2D? closeTex = _textures.Get("art/ui/ui_btn_close.png");
+        if (closeTex is not null)
+        {
+            close.Text = string.Empty;
+            close.AddThemeStyleboxOverride("normal", new StyleBoxTexture { Texture = closeTex });
+            close.AddThemeStyleboxOverride("hover", new StyleBoxTexture { Texture = closeTex, ModulateColor = new Color(1.12f, 1.12f, 1.10f, 1f) });
+            close.AddThemeStyleboxOverride("pressed", new StyleBoxTexture { Texture = closeTex, ModulateColor = new Color(0.86f, 0.86f, 0.86f, 1f) });
+        }
+        else
+        {
+            close.AddThemeStyleboxOverride("normal", MakeBox(new Color(1f, 1f, 1f, 0.16f), new Color(1f, 1f, 1f, 0.28f), 1, 19));
+            close.AddThemeStyleboxOverride("hover", MakeBox(new Color(0.910f, 0.329f, 0.267f, 1f), new Color(1f, 0.85f, 0.82f, 0.9f), 1, 19));
+            close.AddThemeStyleboxOverride("pressed", MakeBox(new Color(0.788f, 0.239f, 0.184f, 1f), new Color(1f, 0.85f, 0.82f, 0.9f), 1, 19));
+        }
         close.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
 
         // 滑条：轨道与填充取自 MahjongTheme.tres，仅挂载抗锯齿圆钮。

@@ -58,11 +58,11 @@ public sealed class ClientAssetManifestTests
         }
 
         Assert.Equal(art.Count, art.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(278, art.Count(t => t.EndsWith(".png", StringComparison.Ordinal)));
-        Assert.Equal(2, art.Count(t => t.EndsWith(".jpg", StringComparison.Ordinal)));
+        Assert.Equal(276, art.Count(t => t.EndsWith(".png", StringComparison.Ordinal)));
+        Assert.Equal(0, art.Count(t => t.EndsWith(".jpg", StringComparison.Ordinal)));
         Assert.Equal(4, fonts.Count(t => t.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase)));
         Assert.Equal(83, audio.Count(t => t.EndsWith(".mp3", StringComparison.Ordinal)));
-        Assert.Equal(280, art.Count);
+        Assert.Equal(276, art.Count);
         Assert.Equal(4, fonts.Count);
         Assert.Equal(83, audio.Count);
 
@@ -123,8 +123,10 @@ public sealed class ClientAssetManifestTests
     public void TileArtPaths_LegacyCodesFollowSuitRanges()
     {
         Assert.Equal(11, TileArtPaths.ToLegacyCode(new TileType(0, SuitType.Character, 1)));
-        Assert.Equal(29, TileArtPaths.ToLegacyCode(new TileType(26, SuitType.Bamboo, 9)));
-        Assert.Equal(35, TileArtPaths.ToLegacyCode(new TileType(13, SuitType.Dot, 5)));
+        Assert.Equal(21, TileArtPaths.ToLegacyCode(new TileType(9, SuitType.Dot, 1)));
+        Assert.Equal(25, TileArtPaths.ToLegacyCode(new TileType(13, SuitType.Dot, 5)));
+        Assert.Equal(31, TileArtPaths.ToLegacyCode(new TileType(18, SuitType.Bamboo, 1)));
+        Assert.Equal(39, TileArtPaths.ToLegacyCode(new TileType(26, SuitType.Bamboo, 9)));
         Assert.Equal(44, TileArtPaths.ToLegacyCode(new TileType(30, SuitType.Wind, 4)));
         Assert.Equal(53, TileArtPaths.ToLegacyCode(new TileType(33, SuitType.Dragon, 3)));
     }

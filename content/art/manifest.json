@@ -910,17 +910,6 @@
     "usage": "mark ui_winning_mark"
   },
   {
-    "source": "Textures/UI/ui_alert_bg.png",
-    "target": "art/ui/ui_alert_bg.png",
-    "usage": "ui ui_alert_bg",
-    "ninePatch": [
-      6,
-      7,
-      90,
-      111
-    ]
-  },
-  {
     "source": "Textures/UI/ui_avatar_border.png",
     "target": "art/ui/ui_avatar_border.png",
     "usage": "ui ui_avatar_border"
@@ -937,65 +926,14 @@
     ]
   },
   {
-    "source": "Textures/UI/ui_bamboo.png",
-    "target": "art/ui/ui_bamboo.png",
-    "usage": "ui ui_bamboo"
-  },
-  {
-    "source": "Textures/UI/ui_bg_loading.png",
-    "target": "art/ui/ui_bg_loading.png",
-    "usage": "ui ui_bg_loading"
-  },
-  {
-    "source": "Textures/UI/ui_bg_settings.png",
-    "target": "art/ui/ui_bg_settings.png",
-    "usage": "ui ui_bg_settings",
-    "ninePatch": [
-      8,
-      11,
-      8,
-      95
-    ]
-  },
-  {
-    "source": "Textures/UI/ui_big_winner.png",
-    "target": "art/ui/ui_big_winner.png",
-    "usage": "ui ui_big_winner"
-  },
-  {
     "source": "Textures/UI/ui_blanker.png",
     "target": "art/ui/ui_blanker.png",
     "usage": "ui ui_blanker"
   },
   {
-    "source": "Textures/UI/ui_blue_toggle.png",
-    "target": "art/ui/ui_blue_toggle.png",
-    "usage": "ui ui_blue_toggle"
-  },
-  {
-    "source": "Textures/UI/ui_bottom.png",
-    "target": "art/ui/ui_bottom.png",
-    "usage": "ui ui_bottom"
-  },
-  {
-    "source": "Textures/UI/ui_btn_blue_long.png",
-    "target": "art/ui/ui_btn_blue_long.png",
-    "usage": "ui ui_btn_blue_long"
-  },
-  {
-    "source": "Textures/UI/ui_btn_close_small.png",
-    "target": "art/ui/ui_btn_close_small.png",
-    "usage": "ui ui_btn_close_small"
-  },
-  {
     "source": "Textures/UI/ui_btn_close.png",
     "target": "art/ui/ui_btn_close.png",
     "usage": "ui ui_btn_close"
-  },
-  {
-    "source": "Textures/UI/ui_btn_create_room.png",
-    "target": "art/ui/ui_btn_create_room.png",
-    "usage": "ui ui_btn_create_room"
   },
   {
     "source": "Textures/UI/ui_btn_dice.png",
@@ -1008,17 +946,6 @@
     "usage": "ui ui_btn_exit"
   },
   {
-    "source": "Textures/UI/ui_btn_green_big.png",
-    "target": "art/ui/ui_btn_green_big.png",
-    "usage": "ui ui_btn_green_big",
-    "ninePatch": [
-      17,
-      0,
-      64,
-      0
-    ]
-  },
-  {
     "source": "Textures/UI/ui_btn_join.png",
     "target": "art/ui/ui_btn_join.png",
     "usage": "ui ui_btn_join"
@@ -1027,22 +954,6 @@
     "source": "Textures/UI/ui_btn_menu.png",
     "target": "art/ui/ui_btn_menu.png",
     "usage": "ui ui_btn_menu"
-  },
-  {
-    "source": "Textures/UI/ui_btn_orange_big.png",
-    "target": "art/ui/ui_btn_orange_big.png",
-    "usage": "ui ui_btn_orange_big",
-    "ninePatch": [
-      16,
-      0,
-      67,
-      0
-    ]
-  },
-  {
-    "source": "Textures/UI/ui_btn_settings_close.png",
-    "target": "art/ui/ui_btn_settings_close.png",
-    "usage": "ui ui_btn_settings_close"
   },
   {
     "source": "Textures/UI/ui_btn_settings.png",
@@ -1055,57 +966,6 @@
     "usage": "ui ui_btn_tips"
   },
   {
-    "source": "Textures/UI/ui_btn_yellow_long.png",
-    "target": "art/ui/ui_btn_yellow_long.png",
-    "usage": "ui ui_btn_yellow_long"
-  },
-  {
-    "source": "Textures/UI/ui_Button_bg1.png",
-    "target": "art/ui/ui_Button_bg1.png",
-    "usage": "ui ui_Button_bg1"
-  },
-  {
-    "source": "Textures/UI/ui_Button_bg2.png",
-    "target": "art/ui/ui_Button_bg2.png",
-    "usage": "ui ui_Button_bg2"
-  },
-  {
-    "source": "Textures/UI/ui_Button_bg3.png",
-    "target": "art/ui/ui_Button_bg3.png",
-    "usage": "ui ui_Button_bg3"
-  },
-  {
-    "source": "Textures/UI/ui_Button_bg4.png",
-    "target": "art/ui/ui_Button_bg4.png",
-    "usage": "ui ui_Button_bg4"
-  },
-  {
-    "source": "Textures/UI/ui_button_blue.png",
-    "target": "art/ui/ui_button_blue.png",
-    "usage": "ui ui_button_blue"
-  },
-  {
-    "source": "Textures/UI/ui_button_yellow.png",
-    "target": "art/ui/ui_button_yellow.png",
-    "usage": "ui ui_button_yellow",
-    "ninePatch": [
-      66,
-      0,
-      71,
-      0
-    ]
-  },
-  {
-    "source": "Textures/UI/ui_check_background.png",
-    "target": "art/ui/ui_check_background.png",
-    "usage": "ui ui_check_background"
-  },
-  {
-    "source": "Textures/UI/ui_check_mask.png",
-    "target": "art/ui/ui_check_mask.png",
-    "usage": "ui ui_check_mask"
-  },
-  {
     "source": "Textures/UI/ui_connecting.png",
     "target": "art/ui/ui_connecting.png",
     "usage": "ui ui_connecting"
@@ -1116,50 +976,9 @@
     "usage": "ui ui_dragon"
   },
   {
-    "source": "Textures/UI/ui_end_game_result_negative.png",
-    "target": "art/ui/ui_end_game_result_negative.png",
-    "usage": "ui ui_end_game_result_negative"
-  },
-  {
-    "source": "Textures/UI/ui_end_game_result_positive.png",
-    "target": "art/ui/ui_end_game_result_positive.png",
-    "usage": "ui ui_end_game_result_positive"
-  },
-  {
-    "source": "Textures/UI/ui_flag_background.png",
-    "target": "art/ui/ui_flag_background.png",
-    "usage": "ui ui_flag_background",
-    "ninePatch": [
-      15,
-      19,
-      15,
-      21
-    ]
-  },
-  {
     "source": "Textures/UI/ui_game_over_banker.png",
     "target": "art/ui/ui_game_over_banker.png",
     "usage": "ui ui_game_over_banker"
-  },
-  {
-    "source": "Textures/UI/ui_game_result_draw.png",
-    "target": "art/ui/ui_game_result_draw.png",
-    "usage": "ui ui_game_result_draw"
-  },
-  {
-    "source": "Textures/UI/ui_game_result_lose.png",
-    "target": "art/ui/ui_game_result_lose.png",
-    "usage": "ui ui_game_result_lose"
-  },
-  {
-    "source": "Textures/UI/ui_game_result_win.png",
-    "target": "art/ui/ui_game_result_win.png",
-    "usage": "ui ui_game_result_win"
-  },
-  {
-    "source": "Textures/UI/ui_health_game.png",
-    "target": "art/ui/ui_health_game.png",
-    "usage": "ui ui_health_game"
   },
   {
     "source": "Textures/UI/ui_highlight.png",
@@ -1188,11 +1007,6 @@
     "usage": "ui ui_indicator_north"
   },
   {
-    "source": "Textures/UI/ui_indicator_overlay.png",
-    "target": "art/ui/ui_indicator_overlay.png",
-    "usage": "ui ui_indicator_overlay"
-  },
-  {
     "source": "Textures/UI/ui_indicator_south.png",
     "target": "art/ui/ui_indicator_south.png",
     "usage": "ui ui_indicator_south"
@@ -1201,38 +1015,6 @@
     "source": "Textures/UI/ui_indicator_west.png",
     "target": "art/ui/ui_indicator_west.png",
     "usage": "ui ui_indicator_west"
-  },
-  {
-    "source": "Textures/UI/ui_input.png",
-    "target": "art/ui/ui_input.png",
-    "usage": "ui ui_input",
-    "ninePatch": [
-      12,
-      12,
-      13,
-      11
-    ]
-  },
-  {
-    "source": "Textures/UI/ui_line.png",
-    "target": "art/ui/ui_line.png",
-    "usage": "ui ui_line",
-    "ninePatch": [
-      94,
-      0,
-      94,
-      0
-    ]
-  },
-  {
-    "source": "Textures/UI/ui_mask.png",
-    "target": "art/ui/ui_mask.png",
-    "usage": "ui ui_mask"
-  },
-  {
-    "source": "Textures/UI/ui_music.png",
-    "target": "art/ui/ui_music.png",
-    "usage": "ui ui_music"
   },
   {
     "source": "Textures/UI/ui_name_bg.png",
@@ -1261,11 +1043,6 @@
     "usage": "ui ui_offline_flag"
   },
   {
-    "source": "Textures/UI/ui_round_background.png",
-    "target": "art/ui/ui_round_background.png",
-    "usage": "ui ui_round_background"
-  },
-  {
     "source": "Textures/UI/ui_score.png",
     "target": "art/ui/ui_score.png",
     "usage": "ui ui_score",
@@ -1273,28 +1050,6 @@
       11,
       0,
       11,
-      0
-    ]
-  },
-  {
-    "source": "Textures/UI/ui_sider_bg.png",
-    "target": "art/ui/ui_sider_bg.png",
-    "usage": "ui ui_sider_bg",
-    "ninePatch": [
-      12,
-      0,
-      12,
-      0
-    ]
-  },
-  {
-    "source": "Textures/UI/ui_sider_fill.png",
-    "target": "art/ui/ui_sider_fill.png",
-    "usage": "ui ui_sider_fill",
-    "ninePatch": [
-      14,
-      0,
-      14,
       0
     ]
   },
@@ -1307,43 +1062,6 @@
     "source": "Textures/UI/ui_tick.png",
     "target": "art/ui/ui_tick.png",
     "usage": "ui ui_tick"
-  },
-  {
-    "source": "Textures/UI/ui_time_bg.png",
-    "target": "art/ui/ui_time_bg.png",
-    "usage": "ui ui_time_bg"
-  },
-  {
-    "source": "Textures/UI/ui_toggle_background.png",
-    "target": "art/ui/ui_toggle_background.png",
-    "usage": "ui ui_toggle_background",
-    "ninePatch": [
-      25,
-      0,
-      25,
-      0
-    ]
-  },
-  {
-    "source": "Textures/UI/ui_tooltip_bg.png",
-    "target": "art/ui/ui_tooltip_bg.png",
-    "usage": "ui ui_tooltip_bg",
-    "ninePatch": [
-      5,
-      9,
-      5,
-      16
-    ]
-  },
-  {
-    "source": "Textures/UI/ui_bg_mainmenu.jpg",
-    "target": "art/ui/ui_bg_mainmenu.jpg",
-    "usage": "background ui_bg_mainmenu"
-  },
-  {
-    "source": "Textures/UI/ui_lobby_bg.jpg",
-    "target": "art/ui/ui_lobby_bg.jpg",
-    "usage": "background ui_lobby_bg"
   },
   {
     "source": "Textures/UI/ui_game_room_bg.jpg",
@@ -1466,19 +1184,9 @@
     "usage": "skill ui_button_skill_win"
   },
   {
-    "source": "Textures/UI/Skill/ui_kong_fade.png",
-    "target": "art/skills/ui_kong_fade.png",
-    "usage": "skill ui_kong_fade"
-  },
-  {
     "source": "Textures/UI/Skill/ui_Kong.png",
     "target": "art/skills/ui_Kong.png",
     "usage": "skill ui_Kong"
-  },
-  {
-    "source": "Textures/UI/Skill/ui_pong_fade.png",
-    "target": "art/skills/ui_pong_fade.png",
-    "usage": "skill ui_pong_fade"
   },
   {
     "source": "Textures/UI/Skill/ui_Pong.png",
@@ -1486,13 +1194,213 @@
     "usage": "skill ui_Pong"
   },
   {
-    "source": "Textures/UI/Skill/ui_self_drawn_fade.png",
-    "target": "art/skills/ui_self_drawn_fade.png",
-    "usage": "skill ui_self_drawn_fade"
-  },
-  {
     "source": "Textures/UI/Skill/ui_Self_Drawn.png",
     "target": "art/skills/ui_Self_Drawn.png",
     "usage": "skill ui_Self_Drawn"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/btn_coral_h.png",
+    "usage": "ui_v2 btn_coral_h"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/btn_coral_n.png",
+    "usage": "ui_v2 btn_coral_n"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/btn_coral_p.png",
+    "usage": "ui_v2 btn_coral_p"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/btn_disabled.png",
+    "usage": "ui_v2 btn_disabled"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/btn_emerald_h.png",
+    "usage": "ui_v2 btn_emerald_h"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/btn_emerald_n.png",
+    "usage": "ui_v2 btn_emerald_n"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/btn_emerald_p.png",
+    "usage": "ui_v2 btn_emerald_p"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/btn_frosted_h.png",
+    "usage": "ui_v2 btn_frosted_h"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/btn_frosted_n.png",
+    "usage": "ui_v2 btn_frosted_n"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/btn_frosted_p.png",
+    "usage": "ui_v2 btn_frosted_p"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/btn_gold_h.png",
+    "usage": "ui_v2 btn_gold_h"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/btn_gold_n.png",
+    "usage": "ui_v2 btn_gold_n"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/btn_gold_p.png",
+    "usage": "ui_v2 btn_gold_p"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/btn_pearl_h.png",
+    "usage": "ui_v2 btn_pearl_h"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/btn_pearl_n.png",
+    "usage": "ui_v2 btn_pearl_n"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/btn_pearl_p.png",
+    "usage": "ui_v2 btn_pearl_p"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/card_pearl.png",
+    "usage": "ui_v2 card_pearl"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/header_draw_filigree.png",
+    "usage": "ui_v2 header_draw_filigree"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/header_emerald_filigree.png",
+    "usage": "ui_v2 header_emerald_filigree"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/header_win_filigree.png",
+    "usage": "ui_v2 header_win_filigree"
+  },
+  {
+    "source": "tools/slice-ai-ui-kit.py",
+    "target": "art/ui_v2/icon_lan.png",
+    "usage": "ui_v2 icon_lan"
+  },
+  {
+    "source": "tools/slice-ai-ui-kit.py",
+    "target": "art/ui_v2/icon_play.png",
+    "usage": "ui_v2 icon_play"
+  },
+  {
+    "source": "tools/slice-ai-ui-kit.py",
+    "target": "art/ui_v2/icon_replay.png",
+    "usage": "ui_v2 icon_replay"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/input_focus.png",
+    "usage": "ui_v2 input_focus"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/input_normal.png",
+    "usage": "ui_v2 input_normal"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/ribbon_hu.png",
+    "usage": "ui_v2 ribbon_hu"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/row_white.png",
+    "usage": "ui_v2 row_white"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/row_winner.png",
+    "usage": "ui_v2 row_winner"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/slider_fill.png",
+    "usage": "ui_v2 slider_fill"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/slider_track.png",
+    "usage": "ui_v2 slider_track"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/subcard_mint.png",
+    "usage": "ui_v2 subcard_mint"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/tenpai_card.png",
+    "usage": "ui_v2 tenpai_card"
+  },
+  {
+    "source": "ai/nano-banana/ui_kit",
+    "target": "art/ui_v2/title_logo.png",
+    "usage": "ui_v2 title_logo"
+  },
+  {
+    "source": "ai/nano-banana/skill_fx",
+    "target": "art/skills/ui_Rob_Kong.png",
+    "usage": "skill ui_Rob_Kong"
+  },
+  {
+    "source": "tools/slice-ai-skill-fx.py",
+    "target": "art/skills/fx_ring.png",
+    "usage": "skill fx_ring"
+  },
+  {
+    "source": "tools/slice-ai-skill-fx.py",
+    "target": "art/skills/fx_glow.png",
+    "usage": "skill fx_glow"
+  },
+  {
+    "source": "tools/slice-ai-skill-fx.py",
+    "target": "art/skills/fx_spark.png",
+    "usage": "skill fx_spark"
+  },
+  {
+    "source": "tools/slice-ai-skill-fx.py",
+    "target": "art/skills/fx_sunburst.png",
+    "usage": "skill fx_sunburst"
+  },
+  {
+    "source": "tools/slice-ai-skill-fx.py",
+    "target": "art/skills/fx_slash.png",
+    "usage": "skill fx_slash"
+  },
+  {
+    "source": "tools/slice-ai-skill-fx.py",
+    "target": "art/skills/fx_lightning.png",
+    "usage": "skill fx_lightning"
+  },
+  {
+    "source": "tools/slice-ai-skill-fx.py",
+    "target": "art/skills/fx_pillar.png",
+    "usage": "skill fx_pillar"
   }
 ]

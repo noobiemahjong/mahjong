@@ -68,15 +68,13 @@ vertical_alignment = 1
 
 [node name="CloseButton" type="Button" parent="Center/Panel/Root/HeaderBar/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(38, 38)
+custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
 size_flags_vertical = 4
+tooltip_text = "关闭"
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
-theme_override_font_sizes/font_size = 20
-text = "✕"
+text = ""
 
 [node name="BodyMargin" type="MarginContainer" parent="Center/Panel/Root"]
 layout_mode = 2

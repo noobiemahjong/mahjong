@@ -37,7 +37,7 @@ public static class TileArtPaths
     private const string BackCode = "00";
 
     /// <summary>
-    /// 把牌种映射为贴图文件名里的两位编码：11–19 万、21–29 条、31–39 筒、41–44 风、51–53 箭。
+    /// 把牌种映射为贴图文件名里的两位编码：11–19 万、21–29 筒、31–39 条、41–44 风、51–53 箭。
     /// </summary>
     /// <param name="type">逻辑牌种；花色必须是五种已知花色之一。</param>
     /// <returns>两位十进制编码。</returns>
@@ -47,8 +47,8 @@ public static class TileArtPaths
         var (tens, maxRank) = type.Suit switch
         {
             SuitType.Character => (1, 9),
-            SuitType.Bamboo => (2, 9),
-            SuitType.Dot => (3, 9),
+            SuitType.Dot => (2, 9),
+            SuitType.Bamboo => (3, 9),
             SuitType.Wind => (4, 4),
             SuitType.Dragon => (5, 3),
             _ => throw new ArgumentOutOfRangeException(nameof(type), type.Suit, "unknown suit"),

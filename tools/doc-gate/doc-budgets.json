@@ -370,6 +370,10 @@
       "limitBytes": 8192
     },
     {
+      "path": ".agents/notes/implemented/process/2026-12-24-readme-rewrite-and-budget-raise.md",
+      "limitBytes": 8192
+    },
+    {
       "path": ".agents/notes/implemented/testing/2026-10-29-perf-baseline-method.md",
       "limitBytes": 8192
     },
@@ -387,7 +391,7 @@
     },
     {
       "path": "README.md",
-      "limitBytes": 4096
+      "limitBytes": 8192
     },
     {
       "path": "docs/AGENTS.md",

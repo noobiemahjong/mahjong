@@ -1,41 +1,106 @@
-# mahjong
+<div align="center">
+  <img src="content/art/ui/icon.png" alt="Mahjong" width="96" />
+  <h1>Mahjong</h1>
+  <p><strong>开源四人麻将 · Godot 4.7.2 + .NET 10 NativeAOT</strong></p>
+  <p>
+    <a href="https://github.com/noobiemahjong/mahjong/actions/workflows/ci.yml"><img src="https://github.com/noobiemahjong/mahjong/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/noobiemahjong/mahjong/releases"><img src="https://img.shields.io/github/v/release/noobiemahjong/mahjong?include_prereleases&label=Release" alt="Release" /></a>
+    <img src="https://img.shields.io/badge/Godot-4.7.2%20Mono-478CBF?logo=godotengine&logoColor=white" alt="Godot 4.7.2 Mono" />
+    <img src="https://img.shields.io/badge/.NET-10%20NativeAOT-512BD4?logo=dotnet&logoColor=white" alt=".NET 10 NativeAOT" />
+    <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Android%20arm64-2ea44f" alt="Platform" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License Apache-2.0" /></a>
+  </p>
+</div>
 
-开源的四人麻将游戏，使用 Godot 4.7.2 与 C#（.NET 10）实现。玩法设计为简化地方规则：无立直、无花牌，红中作鬼牌，一场 8 局，只有自摸（含七对），无点炮；目标支持单机（1 真人 + 3 Bot）、局域网 IP 直连、公网房间码对战，并提供赛后全景回放与观战。
+开源的四人麻将游戏，基于 Godot 4.7.2 与 C#（.NET 10）构建。内核与引擎解耦、采用确定性 10Hz tick 与同构同步架构，支持单机人机、局域网联机、观战、断线重连与赛后全景回放。
 
-项目处于早期开发阶段，尚无可玩版本；进度与任务状态以 [里程碑](docs/milestones/README.md) 任务表为准。
+## 游戏截图
 
-## 文档
+### 主界面
 
-- [开发手册](docs/handbook.md)：环境、构建、运行与工作方式
-- [设计文档](docs/DESIGN.md)：目标架构、游戏循环、网络协议、回放、部署
-- [架构说明](docs/architecture.md)：当前代码怎么运转
-- [里程碑](docs/milestones/README.md)：阶段计划与任务状态
-- [查表数据](docs/TABLES.md)：`content/tables/` 的格式与来源
-- [决策记录](.agents/notes/README.md)：为什么这样设计、放弃了哪些方案
+![主界面](docs/assets/screenshots/main-menu.png)
 
-## 构建与运行
+*主界面支持单机游玩、局域网联机、本地回放与个人档案设置。*
 
-前提：
+### 对局中
 
-- Windows 10/11
-- [Godot 4.7.2](https://godotengine.org/)（mono / .NET 版）
-- [.NET SDK 10](https://dotnet.microsoft.com/download)（客户端 net10.0 + NativeAOT，服务器 JIT 发布）
-- Windows AOT 导出另需 MSVC C++ 工作负载 + Windows 10 SDK
+![对局中](docs/assets/screenshots/in-game.png)
 
-构建、测试与文档门禁：
+*四朝向牌桌呈现手牌、弃牌河、副露、听牌提示与倒计时罗盘。*
 
-```sh
-dotnet build Mahjong.sln
-dotnet test  Mahjong.sln
-pwsh -File tools/doc-gate/doc-gate.ps1 -Fail
+### 局间结算
+
+![局间结算](docs/assets/screenshots/round-settlement.png)
+
+*每局结束展示赢家牌型、中马结果与四家得分变动。*
+
+## 核心特性
+
+- **单机对局**：1 名真人与 3 名 Bot 完整跑完 8 局闭环，支持牌效表驱动的 `TableBotPolicy` 与听牌提示。
+- **局域网联机**：UDP 自动发现与房间码直连，支持房主内嵌权威会话、多端镜像同步、观战与断线重连。
+- **全景同构回放**：支持 `--record` 录制 `.mjr` v2 回放文件，并通过只读播放器按同构镜像流重建任意帧。
+- **确定性内核**：`Mahjong.Core` 零引擎与网络依赖，固定种子可复现整场发牌、裁决与状态哈希。
+- **跨端原生发布**：桌面端 Windows 与移动端 Android `arm64-v8a` 均支持 NativeAOT 导出，GitHub Actions 标签自动发版。
+
+## 玩法规则速览
+
+| 项目 | 说明 |
+| --- | --- |
+| 牌副与鬼牌 | 136 张无花牌，红中作鬼牌 |
+| 局数 | 一场 8 局，维护连庄计数 |
+| 胡牌方式 | 自摸与抢杠（含平胡、七对、十三幺），无点炮、无立直 |
+| 碰杠与跟庄 | 支持明杠、暗杠、补杠、首圈跟庄与抢杠承包 |
+| 中马计分 | 翻 4 匹马（含红中马），按胡牌金额、跟庄、连庄、中马、收尾五步结算 |
+
+详细配置与计分细则见 [规则变体](docs/cookbook/rules-variants.md) 与 [计分系统](docs/subsystems/scoring.md)。
+
+## 架构概览
+
+```mermaid
+flowchart LR
+  Client["Mahjong.Client (Godot 4.7.2)"] --> Session["Mahjong.Session"]
+  Server["Mahjong.Server"] --> Session
+  Session --> Core["Mahjong.Core (纯 C# 确定性内核)"]
+  Core --> Tables["content/tables/*.bytes"]
 ```
 
-运行客户端：用 Godot 打开 `src/Mahjong.Client`，运行 `Startup.tscn`；完整步骤见 [开发手册](docs/handbook.md)。
+模块职责、tick 循环与同步原语见 [架构说明](docs/architecture.md)，目标架构与协议设计见 [设计文档](docs/DESIGN.md)。
 
-## 参与开发
+## 下载与试玩
 
-开发约定见 [AGENTS.md](AGENTS.md)，构建与提交流程见 [开发工作流](docs/development.md)，文档写法见 [docs/AGENTS.md](docs/AGENTS.md)；提交前请通过构建、单测与文档门禁。
+前往 [GitHub Releases](https://github.com/noobiemahjong/mahjong/releases) 获取最新 Android `arm64-v8a` APK 及对应的 `SHA256SUMS.txt` 校验文件。
+
+## 从源码构建
+
+环境前提：
+
+- Windows 10/11（桌面端 AOT 导出另需 MSVC C++ 工作负载与 Windows 10 SDK）
+- [.NET SDK 10.0.401](https://dotnet.microsoft.com/download)（由 `global.json` 锁定）
+- [Godot 4.7.2](https://godotengine.org/)（mono / .NET 版）
+
+常用命令：
+
+```sh
+pwsh -NoProfile -File tools/sync-content.ps1
+dotnet build Mahjong.sln -warnaserror
+dotnet test Mahjong.sln
+pwsh -NoProfile -File tools/doc-gate/doc-gate.ps1 -Fail
+```
+
+用 Godot 打开 `src/Mahjong.Client` 运行 `Startup.tscn` 即可启动客户端；完整步骤与导出指南见 [开发手册](docs/handbook.md) 与 [构建指南](docs/cookbook/build.md)。
+
+## 文档与路线
+
+| 文档 | 内容 |
+| --- | --- |
+| [开发手册](docs/handbook.md) | 环境准备、跑起来、工作方式与目录导览 |
+| [架构说明](docs/architecture.md) | 模块组成、核心循环、seam 与扩展点 |
+| [设计文档](docs/DESIGN.md) | 目标架构、游戏循环、网络协议、回放与部署 |
+| [里程碑](docs/milestones/README.md) | 阶段计划与任务状态 |
+| [查表数据](docs/TABLES.md) | `content/tables/` 二进制表格式与来源 |
+| [决策记录](.agents/notes/README.md) | 设计取舍与被否决方案 |
+| [开发约定](AGENTS.md) | 跨目录规矩、提交格式与红线 |
 
 ## 许可证
 
-[Apache License 2.0](LICENSE)。
+本项目基于 [Apache License 2.0](LICENSE) 开源。

@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://UI/LobbySeatSlot.cs" id="1_script"]
 [ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
@@ -6,6 +6,24 @@
 [ext_resource type="Texture2D" path="res://content/art/ui/ui_avatar_border.png" id="4_border"]
 [ext_resource type="Texture2D" path="res://content/art/ui/ui_blanker.png" id="5_host"]
 [ext_resource type="Texture2D" path="res://content/art/ui/ui_tick.png" id="6_tick"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_ReadyBadge"]
+content_margin_left = 6.0
+content_margin_top = 6.0
+content_margin_right = 6.0
+content_margin_bottom = 6.0
+bg_color = Color(0.086, 0.620, 0.365, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+shadow_color = Color(0, 0, 0, 0.28)
+shadow_size = 3
 
 [node name="LobbySeatSlot" type="PanelContainer"]
 custom_minimum_size = Vector2(220, 236)
@@ -74,7 +92,7 @@ texture = ExtResource("4_border")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ReadyTick" type="TextureRect" parent="VBox/AvatarCenter/AvatarFrame"]
+[node name="ReadyBadge" type="PanelContainer" parent="VBox/AvatarCenter/AvatarFrame"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
@@ -89,6 +107,10 @@ offset_right = 2.0
 offset_bottom = 2.0
 grow_horizontal = 0
 grow_vertical = 0
+theme_override_styles/panel = SubResource("StyleBox_ReadyBadge")
+
+[node name="ReadyTick" type="TextureRect" parent="VBox/AvatarCenter/AvatarFrame/ReadyBadge"]
+layout_mode = 2
 texture = ExtResource("6_tick")
 expand_mode = 1
 stretch_mode = 5

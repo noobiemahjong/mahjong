@@ -12,6 +12,14 @@ namespace Mahjong.Session.Network;
 internal delegate bool LobbyCommandFilter(byte verb, byte seat);
 
 /// <summary>
+/// 带 slot 参数的大厅命令消费委托：与 <see cref="TcpSessionHost.TryHandleLobbyCommand"/> 同构。
+/// </summary>
+/// <param name="verb">命令动词。</param>
+/// <param name="seat">连接绑定的座位；观战/未加入为 255。</param>
+/// <param name="slot">命令 slot 字段（用于区分准备与取消准备）。</param>
+internal delegate bool LobbyCommandWithSlotFilter(byte verb, byte seat, ushort slot);
+
+/// <summary>
 /// 命令提交委托：与 <see cref="NetworkSessionAdapter.Submit(in GameCommand)"/> 同构。
 /// 宿主注入适配器，测试用替身统计提交次数。
 /// </summary>
@@ -97,6 +105,28 @@ internal sealed class CommandIngress
         CommandSubmitter? submit,
         out string? closeReason,
         out SubmitResult result,
+        bool deduplicate = true) =>
+        HandleWithSlot(
+            seat,
+            payload,
+            receivedTick,
+            tryLobbyCommand is null ? null : (verb, targetSeat, _) => tryLobbyCommand(verb, targetSeat),
+            submit,
+            out closeReason,
+            out result,
+            deduplicate);
+
+    /// <summary>
+    /// 处理一帧 Command，并将 <c>slot</c> 透传给大厅命令消费委托。
+    /// </summary>
+    internal bool HandleWithSlot(
+        byte seat,
+        ReadOnlySpan<byte> payload,
+        long receivedTick,
+        LobbyCommandWithSlotFilter? tryLobbyCommand,
+        CommandSubmitter? submit,
+        out string? closeReason,
+        out SubmitResult result,
         bool deduplicate = true)
     {
         closeReason = null;
@@ -129,7 +159,7 @@ internal sealed class CommandIngress
         }
 
         // 大厅命令先消费：verb 6/7 由 LobbyState 处理、不进 Submit。
-        if (tryLobbyCommand is not null && tryLobbyCommand(message.Verb, seat))
+        if (tryLobbyCommand is not null && tryLobbyCommand(message.Verb, seat, message.Slot))
         {
             // 观战或未加入座位发 Command 一律断开：大厅命令也不例外。
             if (seat == TcpSessionHost.UnboundSeat)

@@ -21,6 +21,10 @@ public partial class SafeAreaContainer : MarginContainer
     [Export]
     public int BaseBottom { get; set; } = 20;
 
+    /// <summary>是否叠加系统安全区缩进；嵌入在其他 <see cref="SafeAreaContainer"/> 内时置为 false 避免重复扣减。</summary>
+    [Export]
+    public bool ApplyDisplayInsets { get; set; } = true;
+
     private Viewport? _viewport;
 
     public override void _Ready()
@@ -56,7 +60,8 @@ public partial class SafeAreaContainer : MarginContainer
         Vector2I windowSize = DisplayServer.WindowGetSize();
         Vector2 viewportSize = GetViewportRect().Size;
 
-        if (safeArea.Size.X > 0 && safeArea.Size.Y > 0
+        if (ApplyDisplayInsets
+            && safeArea.Size.X > 0 && safeArea.Size.Y > 0
             && windowSize.X > 0 && windowSize.Y > 0
             && viewportSize.X > 0f && viewportSize.Y > 0f
             && ShouldApplyDisplayInsets())

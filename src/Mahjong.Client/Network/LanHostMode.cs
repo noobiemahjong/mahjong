@@ -273,11 +273,17 @@ public sealed class LanHostMode : IAsyncDisposable
     public bool TryUpdateLobbySettings(int? spectatorLimit, bool? omniscientSpectator) =>
         Host.TryUpdateLobbySettings(spectatorLimit, omniscientSpectator);
 
+    /// <summary>停止 UDP 发现应答，可重复调用。</summary>
+    public void StopAdvertising()
+    {
+        Interlocked.Exchange(ref _responder, null)?.Dispose();
+        Volatile.Write(ref _advertising, 0);
+    }
+
     /// <summary>先停发现应答再停宿主；可重复调用。</summary>
     public async ValueTask DisposeAsync()
     {
-        _responder?.Dispose();
-        _responder = null;
+        StopAdvertising();
         await Host.DisposeAsync().ConfigureAwait(false);
     }
 

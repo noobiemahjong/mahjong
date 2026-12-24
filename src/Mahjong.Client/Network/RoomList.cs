@@ -114,6 +114,7 @@ public partial class RoomList : Control
 
         if (GodotObject.IsInstanceValid(_safeArea))
         {
+            _safeArea.ApplyDisplayInsets = !embedded;
             _safeArea.BaseLeft = embedded ? 0 : 28;
             _safeArea.BaseTop = embedded ? 0 : 20;
             _safeArea.BaseRight = embedded ? 0 : 28;

@@ -139,6 +139,74 @@ public sealed class LobbyTests
     }
 
     [Fact]
+    public async Task Ready_CancelSlot_ClearsBitAndPreventsAutoStartUntilReReady()
+    {
+        LobbyState lobby = new();
+        int created = 0;
+
+        GameSession? StartSession(LobbyStartPlan plan)
+        {
+            created++;
+            return NetworkSessionFactory.Create(plan.ToSessionConfig(template: null), SessionTestSupport.Content, _tables.Catalog, seed: 42);
+        }
+
+        for (byte seat = 0; seat < LobbyStatePayload.SeatCount; seat++)
+        {
+            Assert.True(lobby.Join(seat));
+        }
+
+        // 前三座准备后，座位 1 取消准备（幂等），第 4 座准备不应触发自动开局。
+        Assert.Equal(LobbyCommandResult.Handled, lobby.HandleCommand(LobbyVerbs.Ready, 0, StartSession, out _, LobbyVerbs.ReadySlotSet));
+        Assert.Equal(LobbyCommandResult.Handled, lobby.HandleCommand(LobbyVerbs.Ready, 1, StartSession, out _, LobbyVerbs.ReadySlotSet));
+        Assert.Equal(LobbyCommandResult.Handled, lobby.HandleCommand(LobbyVerbs.Ready, 2, StartSession, out _, LobbyVerbs.ReadySlotSet));
+        Assert.Equal((byte)0b0111, lobby.ReadyMask);
+
+        Assert.Equal(LobbyCommandResult.Handled, lobby.HandleCommand(LobbyVerbs.Ready, 1, StartSession, out _, LobbyVerbs.ReadySlotCancel));
+        Assert.Equal(LobbyCommandResult.Handled, lobby.HandleCommand(LobbyVerbs.Ready, 1, StartSession, out _, LobbyVerbs.ReadySlotCancel));
+        Assert.Equal((byte)0b0101, lobby.ReadyMask);
+
+        Assert.Equal(LobbyCommandResult.Handled, lobby.HandleCommand(LobbyVerbs.Ready, 3, StartSession, out _, LobbyVerbs.ReadySlotSet));
+        Assert.Equal((byte)0b1101, lobby.ReadyMask);
+        Assert.Equal(0, created);
+        Assert.True(lobby.IsWaiting);
+
+        // 座位 1 重新准备后应自动开局。
+        Assert.Equal(LobbyCommandResult.StartRequested, lobby.HandleCommand(LobbyVerbs.Ready, 1, StartSession, out GameSession? started, LobbyVerbs.ReadySlotSet));
+        Assert.NotNull(started);
+        Assert.Equal(1, created);
+        Assert.True(lobby.IsPlaying);
+        Assert.Equal((byte)0x0F, lobby.ReadyMask);
+
+        // 经 TcpSessionHost.TryHandleLobbyCommand 同样支持取消准备与重新准备自动开局。
+        TestSessionHostFactory factory = new();
+        TcpSessionHost host = new(Options(), factory, TimeProvider.System, _ => { });
+        try
+        {
+            for (byte seat = 0; seat < LobbyStatePayload.SeatCount; seat++)
+            {
+                Assert.True(host.Lobby.Join(seat));
+            }
+
+            Assert.True(host.TryHandleLobbyCommand(LobbyVerbs.Ready, 0, LobbyVerbs.ReadySlotSet));
+            Assert.True(host.TryHandleLobbyCommand(LobbyVerbs.Ready, 1, LobbyVerbs.ReadySlotSet));
+            Assert.True(host.TryHandleLobbyCommand(LobbyVerbs.Ready, 1, LobbyVerbs.ReadySlotCancel));
+            Assert.Equal((byte)0b0001, host.Lobby.ReadyMask);
+            Assert.True(host.TryHandleLobbyCommand(LobbyVerbs.Ready, 2, LobbyVerbs.ReadySlotSet));
+            Assert.True(host.TryHandleLobbyCommand(LobbyVerbs.Ready, 3, LobbyVerbs.ReadySlotSet));
+            Assert.True(host.Lobby.IsWaiting);
+            Assert.Empty(factory.Sessions);
+
+            Assert.True(host.TryHandleLobbyCommand(LobbyVerbs.Ready, 1, LobbyVerbs.ReadySlotSet));
+            Assert.True(host.Lobby.IsPlaying);
+            Assert.Single(factory.Sessions);
+        }
+        finally
+        {
+            await host.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task AllFourReady_AutoStartsThroughTheSameSessionPath()
     {
         TestSessionHostFactory factory = new();

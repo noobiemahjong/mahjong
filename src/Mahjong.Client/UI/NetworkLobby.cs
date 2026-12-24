@@ -110,6 +110,7 @@ public partial class NetworkLobby : Control
         _lobbyLine.Text = "大厅：—";
         _spectatorCountLabel.Text = "观战人数：—";
         _readyButton.Disabled = true;
+        _startButton.Visible = false;
         _startButton.Disabled = true;
         _createPanel.Visible = false;
         _createErrorLine.Text = string.Empty;
@@ -361,8 +362,10 @@ public partial class NetworkLobby : Control
                 : "座位：" + welcome.SelfSeat;
             _statusLine.Text = welcome.SelfSeat == byte.MaxValue ? "已加入（观战）。" : "已加入。";
             _spectatorCountLabel.Text = welcome.SelfSeat == byte.MaxValue ? "观战人数：≥ 1（当前为观战席）" : "观战人数：由房主同步";
+            _readyButton.Text = "准备";
             _readyButton.Disabled = welcome.SelfSeat == byte.MaxValue;
-            _startButton.Disabled = welcome.SelfSeat == byte.MaxValue || _role != HandshakeRoles.Player;
+            _startButton.Visible = false;
+            _startButton.Disabled = true;
             RefreshSeatSlots();
         });
     }
@@ -406,12 +409,21 @@ public partial class NetworkLobby : Control
             if (_role != HandshakeRoles.Player)
             {
                 _readyButton.Disabled = true;
+                _startButton.Visible = false;
                 _startButton.Disabled = true;
             }
             else
             {
+                _readyButton.Text = IsSelfReady ? "取消准备" : "准备";
                 _readyButton.Disabled = _closed
                     || payload.State != LobbyStates.Waiting;
+                bool isHost = _selfSeat < LobbyStatePayload.SeatCount
+                    && payload.HostSeat == _selfSeat;
+                _startButton.Visible = isHost;
+                _startButton.Disabled = !isHost
+                    || _closed
+                    || payload.State != LobbyStates.Waiting
+                    || payload.Players < 1;
             }
 
             if (payload.State == LobbyStates.Playing
@@ -435,11 +447,17 @@ public partial class NetworkLobby : Control
             }
         });
 
-    /// <summary>Ready（verb 7）：直写帧、不经 <c>InputRouter</c>，重复发送幂等。</summary>
+    /// <summary>本座当前是否处于已准备状态。</summary>
+    private bool IsSelfReady =>
+        _selfSeat < LobbyStatePayload.SeatCount
+        && _lastLobbyState is { } state
+        && (state.ReadyMask & (1 << _selfSeat)) != 0;
+
+    /// <summary>Ready（verb 7）：直写帧、不经 <c>InputRouter</c>，按当前状态切换准备/取消准备。</summary>
     private void OnReadyPressed()
     {
         AudioManager.Instance?.PlaySfx(SfxKind.Button);
-        _lobby?.SendReady();
+        _lobby?.SendReady(!IsSelfReady);
     }
 
     /// <summary>Start（verb 6）：只对房主座有效，非房主发送被服务端忽略。</summary>

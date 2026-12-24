@@ -19,7 +19,7 @@ public partial class LobbySeatSlot : PanelContainer
     private Label _seatLabel = null!;
     private TextureRect _avatarIcon = null!;
     private TextureRect _hostBadge = null!;
-    private TextureRect _readyTick = null!;
+    private Control _readyBadge = null!;
     private Label _nameLabel = null!;
     private Label _statusLabel = null!;
 
@@ -28,7 +28,7 @@ public partial class LobbySeatSlot : PanelContainer
         _seatLabel = GetNode<Label>("%SeatLabel");
         _avatarIcon = GetNode<TextureRect>("%AvatarIcon");
         _hostBadge = GetNode<TextureRect>("%HostBadge");
-        _readyTick = GetNode<TextureRect>("%ReadyTick");
+        _readyBadge = GetNode<Control>("%ReadyBadge");
         _nameLabel = GetNode<Label>("%NameLabel");
         _statusLabel = GetNode<Label>("%StatusLabel");
     }
@@ -51,7 +51,7 @@ public partial class LobbySeatSlot : PanelContainer
         string wind = seatIndex >= 0 && seatIndex < SeatWinds.Length ? SeatWinds[seatIndex] : "?";
         _seatLabel.Text = $"座位 {seatIndex + 1}（{wind}）";
         _hostBadge.Visible = isHost;
-        _readyTick.Visible = occupied && isReady;
+        _readyBadge.Visible = occupied && isReady;
 
         if (occupied)
         {

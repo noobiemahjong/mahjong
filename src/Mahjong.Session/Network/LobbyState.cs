@@ -6,8 +6,14 @@ public static class LobbyVerbs
     /// <summary>房主开始对局。</summary>
     public const byte Start = 6;
 
-    /// <summary>座位就绪（幂等）。</summary>
+    /// <summary>座位就绪（幂等）。<c>slot=0</c> 设为已准备，<c>slot=1</c> 取消准备。</summary>
     public const byte Ready = 7;
+
+    /// <summary><see cref="Ready"/> 的 slot：设为已准备。</summary>
+    public const ushort ReadySlotSet = 0;
+
+    /// <summary><see cref="Ready"/> 的 slot：取消准备。</summary>
+    public const ushort ReadySlotCancel = 1;
 }
 
 /// <summary>大厅命令处理结论：非大厅命令、已消费、或需要宿主创建并启动会话。</summary>
@@ -163,13 +169,14 @@ public sealed class LobbyState
     }
 
     /// <summary>
-    /// 处理一条大厅命令。verb 6 校验房主座位与人数、verb 7 幂等置 Ready；命中开局时调用
+    /// 处理一条大厅命令。verb 6 校验房主座位与人数、verb 7 幂等设置或取消 Ready；命中开局时调用
     /// <paramref name="startSession"/> 建会话并在成功返回后转 <see cref="LobbyStates.Playing"/>。
     /// </summary>
     /// <param name="verb">命令动词；只有 6/7 属于大厅。</param>
     /// <param name="seat">发起命令的连接座位 0–3。</param>
     /// <param name="startSession">建会话委托；返回 null 表示创建失败，状态保持 Waiting。</param>
     /// <param name="startedSession">需要启动的会话；未开局为 null。</param>
+    /// <param name="slot">Ready 命令的目标标志：<see cref="LobbyVerbs.ReadySlotSet"/> 准备，<see cref="LobbyVerbs.ReadySlotCancel"/> 取消准备。</param>
     /// <returns>命令归属与是否需要宿主启动会话。</returns>
     /// <exception cref="ArgumentNullException"><paramref name="startSession"/> 为 null。</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="seat"/> 不在 0–3。</exception>
@@ -177,7 +184,8 @@ public sealed class LobbyState
         byte verb,
         byte seat,
         Func<LobbyStartPlan, GameSession?> startSession,
-        out GameSession? startedSession)
+        out GameSession? startedSession,
+        ushort slot = LobbyVerbs.ReadySlotSet)
     {
         ArgumentNullException.ThrowIfNull(startSession);
         ValidateSeat(seat);
@@ -195,7 +203,8 @@ public sealed class LobbyState
 
         if (verb == LobbyVerbs.Ready)
         {
-            if (!SetReady(seat, true) || !AllReady || !TryAutoStart(out LobbyStartPlan plan))
+            bool ready = slot == LobbyVerbs.ReadySlotSet;
+            if (!SetReady(seat, ready) || !ready || !AllReady || !TryAutoStart(out LobbyStartPlan plan))
             {
                 return LobbyCommandResult.Handled;
             }

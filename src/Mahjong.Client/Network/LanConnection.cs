@@ -210,11 +210,12 @@ public sealed class LanConnection : IAsyncDisposable
     /// <summary>发送大厅命令（verb 6/7）：decisionId 为 0，clientSeq 由本类取下一个；写失败静默。</summary>
     /// <param name="verb">大厅动词（<c>LobbyVerbs.Start</c>/<c>Ready</c>）。</param>
     /// <param name="cancellationToken">外部取消令牌。</param>
+    /// <param name="slot">Ready 命令的目标标志（0 准备 / 1 取消准备）。</param>
     /// <returns>写出完成的任务。</returns>
-    public Task SendLobbyCommandAsync(byte verb, CancellationToken cancellationToken)
+    public Task SendLobbyCommandAsync(byte verb, CancellationToken cancellationToken, ushort slot = 0)
     {
         byte[] frame = new byte[FrameCodec.HeaderBytes + CommandPayloadBytes];
-        int written = FrameCodec.WriteCommand(frame, new CommandMessage(0, NextClientSeq(), verb, 0, 0));
+        int written = FrameCodec.WriteCommand(frame, new CommandMessage(0, NextClientSeq(), verb, slot, 0));
         return SendFrameAsync(frame, written, cancellationToken);
     }
 

@@ -230,7 +230,19 @@ public partial class LanGame : Control
 
         LanMatch? match = _match;
         _match = null;
-        match?.Dispose();
+        try
+        {
+            match?.Dispose();
+        }
+        finally
+        {
+            LanHostMode? hostMode = Startup.HostMode;
+            if (hostMode is not null)
+            {
+                Startup.ClearHost();
+                _ = hostMode.DisposeAsync();
+            }
+        }
     }
 
     private TableViewState BuildFrame(double delta)
@@ -432,14 +444,12 @@ public partial class LanGame : Control
 
     private int ComputeCountdownSeconds()
     {
-        if (_channel is null || _session is null || _connectionLost || _gameOverShown)
+        if (_channel is null || _channel.IsCatchupPending || _session is null || _connectionLost || _gameOverShown)
         {
             return -1;
         }
 
-        DecisionContext? activeDecision = _isSpectator
-            ? _session.ActiveDecision
-            : _lanProxy?.ActiveDecision;
+        DecisionContext? activeDecision = _session.ActiveDecision;
         if (activeDecision is not DecisionContext decision)
         {
             return -1;
@@ -925,10 +935,15 @@ public partial class LanGame : Control
             return;
         }
 
+        string body = _isSpectator
+            ? "确定要退出观战并返回主菜单吗？"
+            : Startup.HostMode is not null
+                ? "你是房主，退出对局将关闭房间并返回主菜单，确定退出吗？"
+                : "确定要退出当前对局并返回主菜单吗？";
         ConfirmDialog.Open(
             this,
             _isSpectator ? "退出观战" : "退出对局",
-            _isSpectator ? "确定要退出观战并返回主菜单吗？" : "确定要退出当前对局并返回主菜单吗？",
+            body,
             "退出",
             "取消",
             OnBackToMenuPressed);
@@ -1311,6 +1326,7 @@ public partial class LanGame : Control
 
         public void OnGameEnded(IReadOnlyList<short> totalScores, IReadOnlyList<byte> ranking, string replayId)
         {
+            Startup.HostMode?.StopAdvertising();
             _host._gameResult = (totalScores, ranking);
             _host._lastAction = "牌局结束";
         }

@@ -277,7 +277,8 @@ public sealed class NetworkLobby : IAsyncDisposable
     }
 
     /// <summary>发送大厅 Ready（verb 7）：观战不发按钮命令；经 <see cref="LanConnection"/> 直写 Command 帧，重复发送幂等。</summary>
-    public void SendReady()
+    /// <param name="ready">true 设为准备，false 取消准备。</param>
+    public void SendReady(bool ready = true)
     {
         // 观战的 selfSeat 恒 255，宿主侧一律按 seat-not-bound 断开；角色早退让任何调用方都发不出这条命令。
         if (Role != HandshakeRoles.Player)
@@ -285,7 +286,7 @@ public sealed class NetworkLobby : IAsyncDisposable
             return;
         }
 
-        SendLobbyCommand(LobbyVerbs.Ready);
+        SendLobbyCommand(LobbyVerbs.Ready, ready ? LobbyVerbs.ReadySlotSet : LobbyVerbs.ReadySlotCancel);
     }
 
     /// <summary>发送大厅 Start（verb 6）：观战不发按钮命令；仅房主座有效，非房主发送被服务端忽略。</summary>
@@ -421,7 +422,8 @@ public sealed class NetworkLobby : IAsyncDisposable
 
     /// <summary>直写一条大厅命令帧；未加入或连接已关时只打一行错误、不抛。</summary>
     /// <param name="verb">大厅动词 6/7。</param>
-    private void SendLobbyCommand(byte verb)
+    /// <param name="slot">Ready 命令的目标标志（0 准备 / 1 取消准备）。</param>
+    private void SendLobbyCommand(byte verb, ushort slot = 0)
     {
         LanConnection? connection = _connection;
         if (connection is null || !connection.IsOpen)
@@ -430,7 +432,7 @@ public sealed class NetworkLobby : IAsyncDisposable
             return;
         }
 
-        _ = connection.SendLobbyCommandAsync(verb, _token);
+        _ = connection.SendLobbyCommandAsync(verb, _token, slot);
     }
 
     /// <summary>连接层关闭：记下原因，再向 UI 抛 <see cref="Closed"/>。</summary>

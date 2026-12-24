@@ -38,8 +38,7 @@ public partial class RoomRow : Control
         _join = GetNode<Button>("%Join");
         _spectate = GetNode<Button>("%Spectate");
 
-        // 加入按钮贴图 ui_btn_join.png 自带「加入房间」文字，避免叠加重影。
-        _join.Text = string.Empty;
+        _join.Text = "加入";
         _spectate.Text = "观战";
         _join.Pressed += () =>
         {

@@ -371,6 +371,45 @@ public sealed class CommandIngressTests
         Assert.Equal(0, calls);
     }
 
+    [Fact]
+    public void Handle_LobbyCommandWithSlotFilter_ForwardsSlotField()
+    {
+        CommandIngress ingress = new();
+        byte capturedVerb = 0;
+        byte capturedSeat = 0;
+        ushort capturedSlot = 0;
+        int submitCalls = 0;
+
+        SubmitResult Submit(in GameCommand _)
+        {
+            submitCalls++;
+            return new SubmitResult(true, null, 0);
+        }
+
+        bool handled = ingress.HandleWithSlot(
+            2,
+            CommandPayload(requestId: 0, clientSeq: 3, verb: LobbyVerbs.Ready, slot: LobbyVerbs.ReadySlotCancel),
+            0,
+            (verb, seat, slot) =>
+            {
+                capturedVerb = verb;
+                capturedSeat = seat;
+                capturedSlot = slot;
+                return verb == LobbyVerbs.Ready;
+            },
+            Submit,
+            out string? closeReason,
+            out SubmitResult result);
+
+        Assert.True(handled);
+        Assert.Null(closeReason);
+        Assert.True(result.Accepted);
+        Assert.Equal(LobbyVerbs.Ready, capturedVerb);
+        Assert.Equal((byte)2, capturedSeat);
+        Assert.Equal(LobbyVerbs.ReadySlotCancel, capturedSlot);
+        Assert.Equal(0, submitCalls);
+    }
+
     /// <summary>写出完整 Command 帧后切出 payload，保证入站看到的是线上字节。</summary>
     private static byte[] CommandPayload(long requestId, long clientSeq, byte verb, ushort slot = 0, ushort cardId = 0)
     {

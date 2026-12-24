@@ -776,11 +776,11 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         }
 
         CommandSubmitter? submit = _adapter is null ? null : _adapter.Submit;
-        bool handled = _commandIngress.Handle(
+        bool handled = _commandIngress.HandleWithSlot(
             connection.Seat,
             frame.Payload,
             _session?.Tick ?? 0,
-            TryHandleLobbyCommand,
+            (verb, seat, slot) => TryHandleLobbyCommand(verb, seat, slot),
             submit,
             out string? closeReason,
             out SubmitResult result,
@@ -1055,8 +1055,9 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     /// </summary>
     /// <param name="verb">命令动词。</param>
     /// <param name="seat">连接绑定的座位；观战为 255。</param>
+    /// <param name="slot">Ready 命令的目标标志：<see cref="LobbyVerbs.ReadySlotSet"/> 准备，<see cref="LobbyVerbs.ReadySlotCancel"/> 取消准备。</param>
     /// <returns>是大厅命令（6/7）返回 true；其余返回 false。</returns>
-    internal bool TryHandleLobbyCommand(byte verb, byte seat)
+    internal bool TryHandleLobbyCommand(byte verb, byte seat, ushort slot = LobbyVerbs.ReadySlotSet)
     {
         if (verb is not (LobbyVerbs.Start or LobbyVerbs.Ready))
         {
@@ -1068,7 +1069,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             return true;
         }
 
-        LobbyCommandResult result = _lobby.HandleCommand(verb, seat, CreateLobbySession, out GameSession? started);
+        LobbyCommandResult result = _lobby.HandleCommand(verb, seat, CreateLobbySession, out GameSession? started, slot);
         if (result == LobbyCommandResult.StartRequested && started is not null)
         {
             Session = started;

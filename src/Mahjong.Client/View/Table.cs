@@ -18,24 +18,28 @@ namespace Mahjong.Client.View;
 public partial class Table : Control
 {
     private const int SeatCount = 4;
-    private const int DefaultBaseBottom = 10;
-    private const int DrawGapPixels = 22;
-    private const int HorzDiscardTilesPerRow = 10;
-    private const int SideDiscardTilesPerColumn = 9;
+    private const int DefaultBaseBottom = 6;
+    private const int DrawGapPixels = 20;
+    private const int SelfDrawGapPixels = 36;
+    private const int HorzDiscardTilesPerRow = 12;
+    private const int SideDiscardTilesPerColumn = 10;
     private const int HorzHandSeparation = -1;
-    private const int SideFlatSeparation = -14;
-    private const int SideBackSeparation = -32;
+    private const int SideFlatSeparation = -18;
+    private const int SideBackSeparation = -36;
+    private const float SelfHandMaxWidth = 1240f;
+    private const float SideHandMaxHeight = 436f;
+    private static readonly Vector2 PlayfieldDesignSize = new(1256f, 708f);
 
-    private static readonly Vector2 SelfHandTileSize = new(52, 81);
-    private static readonly Vector2 SelfSpectatorTileSize = new(36, 56);
-    private static readonly Vector2 TopHandTileSize = new(34, 53);
-    private static readonly Vector2 SideBackTileSize = new(22, 52);
-    private static readonly Vector2 SideFlatTileSize = new(42, 40);
-    private static readonly Vector2 HorzFlatTileSize = new(32, 50);
-    private static readonly Vector2 SelfMeldTileSize = new(40, 62);
-    private static readonly Vector2 TopMeldTileSize = new(30, 47);
-    private static readonly Vector2 SideMeldTileSize = new(38, 36);
-    private static readonly Vector2 HorseTileSize = new(28, 44);
+    private static readonly Vector2 SelfHandTileSize = new(74, 114);
+    private static readonly Vector2 SelfSpectatorTileSize = new(46, 70);
+    private static readonly Vector2 TopHandTileSize = new(44, 66);
+    private static readonly Vector2 SideBackTileSize = new(30, 64);
+    private static readonly Vector2 SideFlatTileSize = new(62, 54);
+    private static readonly Vector2 HorzFlatTileSize = new(44, 66);
+    private static readonly Vector2 SelfMeldTileSize = new(54, 84);
+    private static readonly Vector2 TopMeldTileSize = new(36, 54);
+    private static readonly Vector2 SideMeldTileSize = new(54, 48);
+    private static readonly Vector2 HorseTileSize = new(34, 52);
 
     private static readonly Color ActiveNameColor = new(1f, 0.94f, 0.62f, 1f);
     private static readonly Color NormalNameColor = new(0.96f, 0.97f, 0.94f, 1f);
@@ -43,7 +47,7 @@ public partial class Table : Control
     private static readonly Color ScoreOutlineColor = new(0.06f, 0.08f, 0.05f, 0.95f);
     private static readonly Color HorseHighlightColor = new(1f, 0.85f, 0.25f, 0.88f);
     private static readonly Color MatchHighlightColor = new(0.25f, 0.58f, 1.0f, 0.42f);
-    private const float SelectedLiftY = -20f;
+    private const float SelectedLiftY = -24f;
     private const float SelectedLiftSeconds = 0.10f;
     private const float DirLightMinAlpha = 0.32f;
     private const float DirLightHalfPeriodSeconds = 0.50f;
@@ -60,6 +64,11 @@ public partial class Table : Control
     private readonly Dictionary<CommandVerb, BaseButton> _actionButtons = [];
 
     private SafeAreaContainer _safeArea = null!;
+    private Control _boardRoot = null!;
+    private Control _playfield = null!;
+    private HBoxContainer _selfHandAndMelds = null!;
+    private VBoxContainer _rightHandColumn = null!;
+    private VBoxContainer _leftHandColumn = null!;
     private Control _spectatorBanner = null!;
     private Label _spectatorLabel = null!;
     private TextureButton _settingsButton = null!;
@@ -104,8 +113,8 @@ public partial class Table : Control
 
     private const int TenpaiColumns = 7;
     private const float TenpaiFadeSeconds = 0.3f;
-    private static readonly Vector2 TenpaiCellSize = new(40, 62);
-    private static readonly Vector2 TenpaiSignSize = new(28, 38);
+    private static readonly Vector2 TenpaiCellSize = new(44, 68);
+    private static readonly Vector2 TenpaiSignSize = new(30, 40);
     private static readonly Color TenpaiGreyModulate = new(0.52f, 0.52f, 0.52f, 1f);
     private static readonly Color TenpaiPanelFill = new(0.973f, 0.988f, 0.980f, 0.97f);
     private static readonly Color TenpaiPanelBorder = new(0.400f, 0.890f, 0.933f, 0.95f);
@@ -158,6 +167,12 @@ public partial class Table : Control
         LoadSharedTextures();
 
         _safeArea = GetNode<SafeAreaContainer>("%SafeArea");
+        _boardRoot = GetNode<Control>("SafeArea/BoardRoot");
+        _playfield = GetNode<Control>("%Playfield");
+        _selfHandAndMelds = GetNode<HBoxContainer>("SafeArea/BoardRoot/Playfield/Players/Player0/HandAndMelds");
+        _rightHandColumn = GetNode<VBoxContainer>("SafeArea/BoardRoot/Playfield/Players/Player1/HandColumn");
+        _leftHandColumn = GetNode<VBoxContainer>("SafeArea/BoardRoot/Playfield/Players/Player3/HandColumn");
+        _boardRoot.Resized += UpdatePlayfieldLayout;
         _spectatorBanner = GetNode<Control>("%SpectatorBanner");
         _spectatorLabel = GetNode<Label>("%SpectatorLabel");
         _settingsButton = GetNode<TextureButton>("%SettingsButton");
@@ -181,28 +196,28 @@ public partial class Table : Control
         _menuButton.Pressed += OnMenuButtonPressed;
 
         _players[0] = BuildPlayerWidgets(
-            "SafeArea/BoardRoot/Players/Player0",
+            "SafeArea/BoardRoot/Playfield/Players/Player0",
             "InfoSlot",
             "HandAndMelds/Hand",
             "HandAndMelds/Melds",
             "Discards",
             "Revealed");
         _players[1] = BuildPlayerWidgets(
-            "SafeArea/BoardRoot/Players/Player1",
+            "SafeArea/BoardRoot/Playfield/Players/Player1",
             "InfoSlot",
             "HandColumn/Hand",
             "HandColumn/Melds",
             "Discards",
             "Revealed");
         _players[2] = BuildPlayerWidgets(
-            "SafeArea/BoardRoot/Players/Player2",
+            "SafeArea/BoardRoot/Playfield/Players/Player2",
             "InfoSlot",
             "TopRow/Hand",
             "TopRow/Melds",
             "Discards",
             "TopRow/Revealed");
         _players[3] = BuildPlayerWidgets(
-            "SafeArea/BoardRoot/Players/Player3",
+            "SafeArea/BoardRoot/Playfield/Players/Player3",
             "InfoSlot",
             "HandColumn/Hand",
             "HandColumn/Melds",
@@ -221,11 +236,17 @@ public partial class Table : Control
 
         BuildTenpaiNodes();
         BuildFxLayer();
+        UpdatePlayfieldLayout();
     }
 
     /// <summary>退出场景树时彻底清理所有在途动画与特效节点。</summary>
     public override void _ExitTree()
     {
+        if (_boardRoot is not null && GodotObject.IsInstanceValid(_boardRoot))
+        {
+            _boardRoot.Resized -= UpdatePlayfieldLayout;
+        }
+
         StopDirLightTween();
         StopDealSequence();
         StopActionsTween();
@@ -233,17 +254,86 @@ public partial class Table : Control
         _horseRevealPanel?.Cancel();
     }
 
+    /// <summary>按可用区域等比缩放核心牌桌；高屏（如 3:2 平板）垂直偏下便于拇指操作，超宽屏水平居中避免拉散。</summary>
+    private void UpdatePlayfieldLayout()
+    {
+        if (_boardRoot is null || _playfield is null || !GodotObject.IsInstanceValid(_boardRoot) || !GodotObject.IsInstanceValid(_playfield))
+        {
+            return;
+        }
+
+        Vector2 avail = _boardRoot.Size;
+        if (avail.X <= 1f || avail.Y <= 1f)
+        {
+            avail = PlayfieldDesignSize;
+        }
+
+        float scale = MathF.Min(avail.X / PlayfieldDesignSize.X, avail.Y / PlayfieldDesignSize.Y);
+        _playfield.Size = PlayfieldDesignSize;
+        _playfield.Scale = new Vector2(scale, scale);
+
+        Vector2 scaled = PlayfieldDesignSize * scale;
+        float posX = MathF.Round((avail.X - scaled.X) * 0.5f);
+        float posY = avail.Y > scaled.Y
+            ? MathF.Round((avail.Y - scaled.Y) * 0.70f)
+            : MathF.Round((avail.Y - scaled.Y) * 0.5f);
+        _playfield.Position = new Vector2(posX, posY);
+    }
+
+    /// <summary>当自己手牌与副露总宽超出牌桌宽度时等比微缩并贴底居中，防止裁边。</summary>
+    private void FitSelfHandRow()
+    {
+        if (_selfHandAndMelds is null || !GodotObject.IsInstanceValid(_selfHandAndMelds))
+        {
+            return;
+        }
+
+        float neededWidth = _selfHandAndMelds.GetCombinedMinimumSize().X;
+        Vector2 boxSize = _selfHandAndMelds.Size;
+        _selfHandAndMelds.PivotOffset = new Vector2(boxSize.X * 0.5f, boxSize.Y);
+        if (neededWidth > SelfHandMaxWidth && neededWidth > 1f)
+        {
+            float factor = SelfHandMaxWidth / neededWidth;
+            _selfHandAndMelds.Scale = new Vector2(factor, factor);
+        }
+        else
+        {
+            _selfHandAndMelds.Scale = Vector2.One;
+        }
+    }
+
+    /// <summary>当左右家手牌与副露总高超出可用高度时等比居中微缩，防止副露向下探入底牌或抬牌区。</summary>
+    private static void FitSideHandColumn(Control handColumn)
+    {
+        if (handColumn is null || !GodotObject.IsInstanceValid(handColumn))
+        {
+            return;
+        }
+
+        float neededHeight = handColumn.GetCombinedMinimumSize().Y;
+        Vector2 boxSize = handColumn.Size;
+        handColumn.PivotOffset = boxSize * 0.5f;
+        if (neededHeight > SideHandMaxHeight && neededHeight > 1f)
+        {
+            float factor = SideHandMaxHeight / neededHeight;
+            handColumn.Scale = new Vector2(factor, factor);
+        }
+        else
+        {
+            handColumn.Scale = Vector2.One;
+        }
+    }
+
     /// <summary>创建技能特效层并初始化 <see cref="TableAnimationQueue"/> 与 <see cref="HorseRevealPanel"/>。</summary>
     private void BuildFxLayer()
     {
-        Control boardRoot = GetNode<Control>("SafeArea/BoardRoot");
         _skillFxLayer = new Control
         {
             Name = "SkillFxLayer",
             MouseFilter = MouseFilterEnum.Ignore,
             ZIndex = 10,
         };
-        boardRoot.AddChild(_skillFxLayer);
+        _playfield.AddChild(_skillFxLayer);
         _skillFxLayer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _animations = new TableAnimationQueue(_skillFxLayer, _textures);
 
@@ -405,10 +495,9 @@ public partial class Table : Control
     /// <summary>取消并隐藏在途翻马面板。</summary>
     public void CancelHorseReveal() => _horseRevealPanel?.Cancel();
 
-    /// <summary>创建 <c>TenpaiPanel</c> 与 <c>TipsButton</c>：都挂在 BoardRoot 下，不拦截输入，点击由 ClickRouter 命中。</summary>
+    /// <summary>创建 <c>TenpaiPanel</c> 与 <c>TipsButton</c>：都挂在 Playfield 下，不拦截输入，点击由 ClickRouter 命中。</summary>
     private void BuildTenpaiNodes()
     {
-        Control boardRoot = GetNode<Control>("SafeArea/BoardRoot");
         _numFont = ResourceLoader.Exists("res://content/fonts/num.ttf")
             ? ResourceLoader.Load<Font>("res://content/fonts/num.ttf")
             : null;
@@ -458,12 +547,12 @@ public partial class Table : Control
         _tenpaiBody = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         _tenpaiBody.AddThemeConstantOverride("separation", 4);
         _tenpaiPanel.AddChild(_tenpaiBody);
-        boardRoot.AddChild(_tenpaiPanel);
+        _playfield.AddChild(_tenpaiPanel);
         _tenpaiPanel.SetAnchorsPreset(LayoutPreset.CenterBottom);
         _tenpaiPanel.GrowHorizontal = GrowDirection.Both;
         _tenpaiPanel.GrowVertical = GrowDirection.Begin;
-        _tenpaiPanel.OffsetBottom = -134;
-        _tenpaiPanel.OffsetTop = -134;
+        _tenpaiPanel.OffsetBottom = -148;
+        _tenpaiPanel.OffsetTop = -148;
 
         Texture2D? tipsTexture = _textures.Get("art/ui/ui_btn_tips.png");
         _tipsButton = new TextureButton
@@ -476,16 +565,15 @@ public partial class Table : Control
             StretchMode = TextureButton.StretchModeEnum.KeepAspectCentered,
             ZIndex = 4,
         };
-        boardRoot.AddChild(_tipsButton);
-        _tipsButton.SetAnchorsPreset(LayoutPreset.CenterLeft);
-        _tipsButton.GrowVertical = GrowDirection.Both;
+        _playfield.AddChild(_tipsButton);
+        _tipsButton.SetAnchorsPreset(LayoutPreset.TopLeft);
         _tipsButton.OffsetLeft = TipsRestX;
-        _tipsButton.OffsetRight = TipsRestX + 64;
-        _tipsButton.OffsetTop = 90;
-        _tipsButton.OffsetBottom = 90 + 66;
+        _tipsButton.OffsetRight = TipsRestX + 64f;
+        _tipsButton.OffsetTop = 514f;
+        _tipsButton.OffsetBottom = 578f;
     }
 
-    private const float TipsRestX = 6f;
+    private const float TipsRestX = 34f;
 
     /// <summary>调整牌桌底部安全边距（回放播放器用，避免底栏遮挡 0 号位手牌）。</summary>
     public void SetBottomInset(int pixels)
@@ -591,23 +679,23 @@ public partial class Table : Control
         Control root = GetNode<Control>(playerRootPath);
         Control infoSlot = root.GetNode<Control>(infoSlotPath);
 
-        var row = new HBoxContainer
+        var card = new VBoxContainer
         {
             MouseFilter = MouseFilterEnum.Ignore,
-            Alignment = BoxContainer.AlignmentMode.Begin,
+            Alignment = BoxContainer.AlignmentMode.Center,
         };
-        row.AddThemeConstantOverride("separation", 6);
-        infoSlot.AddChild(row);
-        row.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        card.AddThemeConstantOverride("separation", 2);
+        infoSlot.AddChild(card);
+        card.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
         var avatarFrame = new Control
         {
-            CustomMinimumSize = new Vector2(48, 48),
-            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
+            CustomMinimumSize = new Vector2(54, 54),
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        row.AddChild(avatarFrame);
+        card.AddChild(avatarFrame);
 
         var avatar = new TextureRect
         {
@@ -703,52 +791,43 @@ public partial class Table : Control
         offlineMark.AddChild(statePill);
         statePill.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
-        var metaCol = new VBoxContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ShrinkCenter,
-            MouseFilter = MouseFilterEnum.Ignore,
-            Alignment = BoxContainer.AlignmentMode.Center,
-        };
-        metaCol.AddThemeConstantOverride("separation", 3);
-        row.AddChild(metaCol);
-
         var nameBg = new TextureRect
         {
-            CustomMinimumSize = new Vector2(114, 24),
+            CustomMinimumSize = new Vector2(82, 22),
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.Scale,
             MouseFilter = MouseFilterEnum.Ignore,
             Texture = _nameBgTex,
         };
-        metaCol.AddChild(nameBg);
+        card.AddChild(nameBg);
 
         var nameLabel = new Label
         {
             MouseFilter = MouseFilterEnum.Ignore,
-            HorizontalAlignment = HorizontalAlignment.Left,
+            HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
         };
-        nameLabel.AddThemeFontSizeOverride("font_size", 15);
+        nameLabel.AddThemeFontSizeOverride("font_size", 13);
         nameLabel.AddThemeColorOverride("font_color", NormalNameColor);
         nameLabel.AddThemeColorOverride("font_outline_color", new Color(0.05f, 0.08f, 0.06f, 0.95f));
         nameLabel.AddThemeConstantOverride("outline_size", 2);
         nameBg.AddChild(nameLabel);
         nameLabel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        nameLabel.OffsetLeft = 6;
+        nameLabel.OffsetLeft = 4;
         nameLabel.OffsetRight = -4;
 
         var scoreBg = new TextureRect
         {
-            CustomMinimumSize = new Vector2(96, 22),
-            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
+            CustomMinimumSize = new Vector2(82, 20),
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.Scale,
             MouseFilter = MouseFilterEnum.Ignore,
             Texture = _scoreBgTex,
         };
-        metaCol.AddChild(scoreBg);
+        card.AddChild(scoreBg);
 
         var scoreLabel = new Label
         {
@@ -757,7 +836,7 @@ public partial class Table : Control
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        scoreLabel.AddThemeFontSizeOverride("font_size", 15);
+        scoreLabel.AddThemeFontSizeOverride("font_size", 14);
         scoreLabel.AddThemeColorOverride("font_color", ScoreTextColor);
         scoreLabel.AddThemeColorOverride("font_outline_color", ScoreOutlineColor);
         scoreLabel.AddThemeConstantOverride("outline_size", 3);
@@ -861,6 +940,9 @@ public partial class Table : Control
         }
 
         _wallNum.Text = (state.WallCount + hiddenWallTiles).ToString();
+        FitSelfHandRow();
+        FitSideHandColumn(_rightHandColumn);
+        FitSideHandColumn(_leftHandColumn);
         UpdateActiveDirLight(activeDir);
         ApplyHorses(state.HorseTiles);
         ApplyActions(state);
@@ -1005,6 +1087,7 @@ public partial class Table : Control
             return;
         }
 
+        int selfHorzSpacer = SelfDrawGapPixels - HorzHandSeparation;
         int selfCount = Math.Min(state.Hand.Count, maxVisible);
         bool drawGap = _dealActive
             ? (dealShowDrawGap && selfCount == state.Hand.Count && selfCount >= 2)
@@ -1017,7 +1100,7 @@ public partial class Table : Control
         {
             if (drawGap && index == selfCount - 1)
             {
-                container.AddChild(CreateHorizontalSpacer(horzSpacer));
+                container.AddChild(CreateHorizontalSpacer(selfHorzSpacer));
             }
 
             HandTileView tile = state.Hand[index];
@@ -1038,7 +1121,7 @@ public partial class Table : Control
 
         if (!_dealActive && !drawGap && selfCount > 0)
         {
-            AppendDrawSlotPlaceholder(container, vertical: false, horzSpacer, SelfHandTileSize);
+            AppendDrawSlotPlaceholder(container, vertical: false, selfHorzSpacer, SelfHandTileSize);
         }
     }
 
@@ -1178,7 +1261,7 @@ public partial class Table : Control
 
     private Control BuildMeldGroupNode(byte relativeSeat, MeldGroupView group, bool vertical, Vector2 tileSize, ushort? highlightedTypeId)
     {
-        int separation = vertical ? -14 : -1;
+        int separation = vertical ? -16 : -1;
         if (group.Kind is MeldKind.KongExposed or MeldKind.KongSupplement && group.Tiles.Count == 4)
         {
             Vector2 wrapperSize = vertical
@@ -1206,7 +1289,7 @@ public partial class Table : Control
 
             Control topTile = CreateMeldTileNode(relativeSeat, group.Tiles[3], tileSize, highlightedTypeId);
             topTile.Size = tileSize;
-            float lift = relativeSeat == 0 ? 12f : 9f;
+            float lift = relativeSeat == 0 ? 14f : 9f;
             topTile.Position = vertical
                 ? new Vector2(0f, (wrapperSize.Y - tileSize.Y) * 0.5f - lift)
                 : new Vector2((wrapperSize.X - tileSize.X) * 0.5f, -lift);
@@ -1305,7 +1388,7 @@ public partial class Table : Control
                 MouseFilter = MouseFilterEnum.Ignore,
                 Alignment = relativeSeat == 1 ? BoxContainer.AlignmentMode.End : BoxContainer.AlignmentMode.Begin,
             };
-            col.AddThemeConstantOverride("separation", -14);
+            col.AddThemeConstantOverride("separation", SideFlatSeparation);
             container.AddChild(col);
             if (relativeSeat == 1)
             {
@@ -1638,8 +1721,8 @@ public partial class Table : Control
         RebuildTenpaiPanel(shown, isAny);
         _tenpaiPanel.Visible = true;
         _tenpaiPanel.ResetSize();
-        _tenpaiPanel.OffsetBottom = -134;
-        _tenpaiPanel.OffsetTop = -134;
+        _tenpaiPanel.OffsetBottom = -148;
+        _tenpaiPanel.OffsetTop = -148;
     }
 
     private static TileType? FindHandType(TableViewState state, ushort tileId)

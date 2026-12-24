@@ -68,16 +68,23 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("4_safe")
-BaseLeft = 16
-BaseTop = 10
-BaseRight = 16
-BaseBottom = 10
+BaseLeft = 12
+BaseTop = 6
+BaseRight = 12
+BaseBottom = 6
 
 [node name="BoardRoot" type="Control" parent="SafeArea"]
 layout_mode = 2
 mouse_filter = 2
 
-[node name="TableEmblem" type="TextureRect" parent="SafeArea/BoardRoot"]
+[node name="Playfield" type="Control" parent="SafeArea/BoardRoot"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_right = 1256.0
+offset_bottom = 708.0
+mouse_filter = 2
+
+[node name="TableEmblem" type="TextureRect" parent="SafeArea/BoardRoot/Playfield"]
 modulate = Color(0.03, 0.16, 0.09, 0.4)
 layout_mode = 1
 anchors_preset = 8
@@ -85,10 +92,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -200.0
-offset_top = -200.0
-offset_right = 200.0
-offset_bottom = 200.0
+offset_left = -170.0
+offset_top = -196.0
+offset_right = 170.0
+offset_bottom = 144.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
@@ -96,20 +103,496 @@ texture = ExtResource("18_dragon")
 expand_mode = 1
 stretch_mode = 5
 
+[node name="CenterCompass" type="Control" parent="SafeArea/BoardRoot/Playfield"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -240.0
+offset_top = -136.0
+offset_right = 240.0
+offset_bottom = 84.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="CompassDisc" type="Control" parent="SafeArea/BoardRoot/Playfield/CenterCompass"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -63.0
+offset_top = -63.0
+offset_right = 63.0
+offset_bottom = 63.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="CompassRotor" type="Control" parent="SafeArea/BoardRoot/Playfield/CenterCompass/CompassDisc"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+pivot_offset = Vector2(63, 63)
+mouse_filter = 2
+
+[node name="CompassBg" type="TextureRect" parent="SafeArea/BoardRoot/Playfield/CenterCompass/CompassDisc/CompassRotor"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("7_compass_bg")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Dir0" type="TextureRect" parent="SafeArea/BoardRoot/Playfield/CenterCompass/CompassDisc/CompassRotor"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 13.0
+offset_top = 91.0
+offset_right = 113.0
+offset_bottom = 116.0
+mouse_filter = 2
+texture = ExtResource("8_dir_east")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Dir1" type="TextureRect" parent="SafeArea/BoardRoot/Playfield/CenterCompass/CompassDisc/CompassRotor"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 91.0
+offset_top = 13.0
+offset_right = 116.0
+offset_bottom = 113.0
+mouse_filter = 2
+texture = ExtResource("9_dir_south")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Dir2" type="TextureRect" parent="SafeArea/BoardRoot/Playfield/CenterCompass/CompassDisc/CompassRotor"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 13.0
+offset_top = 8.0
+offset_right = 113.0
+offset_bottom = 33.0
+mouse_filter = 2
+texture = ExtResource("10_dir_west")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Dir3" type="TextureRect" parent="SafeArea/BoardRoot/Playfield/CenterCompass/CompassDisc/CompassRotor"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 9.0
+offset_top = 14.0
+offset_right = 34.0
+offset_bottom = 114.0
+mouse_filter = 2
+texture = ExtResource("11_dir_north")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TimerLabel" type="Label" parent="SafeArea/BoardRoot/Playfield/CenterCompass/CompassDisc"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 32.0
+offset_top = 32.0
+offset_right = 94.0
+offset_bottom = 94.0
+mouse_filter = 2
+theme_type_variation = &"TimerLabel"
+theme_override_colors/font_color = Color(0.95, 0.92, 0.65, 1)
+theme_override_font_sizes/font_size = 28
+text = "--"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="WallBadge" type="TextureRect" parent="SafeArea/BoardRoot/Playfield/CenterCompass"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = 74.0
+offset_top = -17.0
+offset_right = 208.0
+offset_bottom = 17.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("13_wall_badge")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="WallNum" type="Label" parent="SafeArea/BoardRoot/Playfield/CenterCompass/WallBadge"]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 0.47
+anchor_right = 0.71
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_type_variation = &"ScoreLabel"
+theme_override_colors/font_color = Color(0.84, 0.98, 0.88, 1)
+theme_override_font_sizes/font_size = 16
+text = "0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HorseZone" type="HBoxContainer" parent="SafeArea/BoardRoot/Playfield/CenterCompass"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -210.0
+offset_top = 68.0
+offset_right = 210.0
+offset_bottom = 122.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="Players" type="Control" parent="SafeArea/BoardRoot/Playfield"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Player0" type="Control" parent="SafeArea/BoardRoot/Playfield/Players"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="InfoSlot" type="Control" parent="SafeArea/BoardRoot/Playfield/Players/Player0"]
+layout_mode = 1
+offset_left = 24.0
+offset_top = 400.0
+offset_right = 108.0
+offset_bottom = 504.0
+mouse_filter = 2
+
+[node name="Discards" type="VBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player0"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 368.0
+offset_top = 403.0
+offset_right = 888.0
+offset_bottom = 525.0
+mouse_filter = 2
+theme_override_constants/separation = -14
+alignment = 2
+
+[node name="Revealed" type="HBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player0"]
+layout_mode = 1
+offset_left = 348.0
+offset_top = 496.0
+offset_right = 908.0
+offset_bottom = 576.0
+mouse_filter = 2
+theme_override_constants/separation = -1
+alignment = 1
+
+[node name="HandAndMelds" type="HBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player0"]
+layout_mode = 1
+offset_left = 8.0
+offset_top = 584.0
+offset_right = 1248.0
+offset_bottom = 702.0
+mouse_filter = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="Melds" type="HBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player0/HandAndMelds"]
+layout_mode = 2
+size_flags_vertical = 8
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="Hand" type="HBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player0/HandAndMelds"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 8
+mouse_filter = 2
+theme_override_constants/separation = -1
+alignment = 1
+
+[node name="Player1" type="Control" parent="SafeArea/BoardRoot/Playfield/Players"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="InfoSlot" type="Control" parent="SafeArea/BoardRoot/Playfield/Players/Player1"]
+layout_mode = 1
+offset_left = 1148.0
+offset_top = 264.0
+offset_right = 1232.0
+offset_bottom = 368.0
+mouse_filter = 2
+
+[node name="HandColumn" type="VBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player1"]
+layout_mode = 1
+offset_left = 1046.0
+offset_top = 112.0
+offset_right = 1100.0
+offset_bottom = 548.0
+mouse_filter = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="Hand" type="VBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player1/HandColumn"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = -36
+alignment = 1
+
+[node name="Melds" type="VBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player1/HandColumn"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="Revealed" type="VBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player1"]
+layout_mode = 1
+offset_left = 982.0
+offset_top = 104.0
+offset_right = 1044.0
+offset_bottom = 552.0
+mouse_filter = 2
+theme_override_constants/separation = -18
+alignment = 1
+
+[node name="Discards" type="HBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player1"]
+layout_mode = 1
+offset_left = 900.0
+offset_top = 138.0
+offset_right = 1034.0
+offset_bottom = 518.0
+mouse_filter = 2
+theme_override_constants/separation = -1
+alignment = 2
+
+[node name="Player2" type="Control" parent="SafeArea/BoardRoot/Playfield/Players"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="InfoSlot" type="Control" parent="SafeArea/BoardRoot/Playfield/Players/Player2"]
+layout_mode = 1
+offset_left = 1024.0
+offset_top = 4.0
+offset_right = 1108.0
+offset_bottom = 108.0
+mouse_filter = 2
+
+[node name="TopRow" type="HBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player2"]
+layout_mode = 1
+offset_left = 308.0
+offset_top = 4.0
+offset_right = 948.0
+offset_bottom = 72.0
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Hand" type="HBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player2/TopRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = -1
+alignment = 1
+
+[node name="Melds" type="HBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player2/TopRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="Revealed" type="HBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player2/TopRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = -1
+alignment = 1
+
+[node name="Discards" type="GridContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player2"]
+layout_mode = 1
+offset_left = 368.0
+offset_top = 128.0
+offset_right = 888.0
+offset_bottom = 250.0
+mouse_filter = 2
+theme_override_constants/h_separation = -1
+theme_override_constants/v_separation = -14
+columns = 12
+
+[node name="Player3" type="Control" parent="SafeArea/BoardRoot/Playfield/Players"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="InfoSlot" type="Control" parent="SafeArea/BoardRoot/Playfield/Players/Player3"]
+layout_mode = 1
+offset_left = 24.0
+offset_top = 180.0
+offset_right = 108.0
+offset_bottom = 284.0
+mouse_filter = 2
+
+[node name="HandColumn" type="VBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player3"]
+layout_mode = 1
+offset_left = 156.0
+offset_top = 112.0
+offset_right = 210.0
+offset_bottom = 548.0
+mouse_filter = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="Melds" type="VBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player3/HandColumn"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="Hand" type="VBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player3/HandColumn"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = -36
+alignment = 1
+
+[node name="Revealed" type="VBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player3"]
+layout_mode = 1
+offset_left = 212.0
+offset_top = 104.0
+offset_right = 274.0
+offset_bottom = 552.0
+mouse_filter = 2
+theme_override_constants/separation = -18
+alignment = 1
+
+[node name="Discards" type="HBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player3"]
+layout_mode = 1
+offset_left = 222.0
+offset_top = 138.0
+offset_right = 356.0
+offset_bottom = 518.0
+mouse_filter = 2
+theme_override_constants/separation = -1
+alignment = 0
+
+[node name="Actions" type="HBoxContainer" parent="SafeArea/BoardRoot/Playfield"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -540.0
+offset_top = -216.0
+offset_right = -96.0
+offset_bottom = -124.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 18
+alignment = 2
+
+[node name="Win" type="TextureButton" parent="SafeArea/BoardRoot/Playfield/Actions"]
+visible = false
+custom_minimum_size = Vector2(92, 92)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 2
+texture_normal = ExtResource("16_btn_win")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="Kong" type="TextureButton" parent="SafeArea/BoardRoot/Playfield/Actions"]
+visible = false
+custom_minimum_size = Vector2(82, 82)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 2
+texture_normal = ExtResource("15_btn_kong")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="Pong" type="TextureButton" parent="SafeArea/BoardRoot/Playfield/Actions"]
+visible = false
+custom_minimum_size = Vector2(82, 82)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 2
+texture_normal = ExtResource("14_btn_pong")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="Pass" type="TextureButton" parent="SafeArea/BoardRoot/Playfield/Actions"]
+visible = false
+custom_minimum_size = Vector2(60, 60)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+mouse_filter = 2
+texture_normal = ExtResource("17_btn_pass")
+ignore_texture_size = true
+stretch_mode = 5
+
 [node name="TopBar" type="Control" parent="SafeArea/BoardRoot"]
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 50.0
+offset_bottom = 44.0
 grow_horizontal = 2
 mouse_filter = 2
 
 [node name="RoundBadge" type="TextureRect" parent="SafeArea/BoardRoot/TopBar"]
 layout_mode = 0
-offset_left = 20.0
-offset_top = 10.0
-offset_right = 160.0
-offset_bottom = 46.0
+offset_left = 10.0
+offset_top = 4.0
+offset_right = 150.0
+offset_bottom = 40.0
 mouse_filter = 2
 texture = ExtResource("12_round_badge")
 expand_mode = 1
@@ -139,9 +622,9 @@ anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -124.0
-offset_top = 1.0
+offset_top = 2.0
 offset_right = 124.0
-offset_bottom = 37.0
+offset_bottom = 36.0
 grow_horizontal = 2
 mouse_filter = 2
 theme_override_styles/panel = SubResource("SpectatorPill_style")
@@ -161,8 +644,9 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -92.0
-offset_bottom = 40.0
+offset_left = -88.0
+offset_top = 4.0
+offset_bottom = 42.0
 grow_horizontal = 0
 mouse_filter = 2
 theme_override_constants/separation = 8
@@ -170,7 +654,7 @@ alignment = 2
 
 [node name="SettingsButton" type="TextureButton" parent="SafeArea/BoardRoot/TopBar/TopButtons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(40, 40)
+custom_minimum_size = Vector2(38, 38)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
@@ -180,548 +664,11 @@ stretch_mode = 5
 
 [node name="MenuButton" type="TextureButton" parent="SafeArea/BoardRoot/TopBar/TopButtons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(40, 40)
+custom_minimum_size = Vector2(38, 38)
 layout_mode = 2
 tooltip_text = "返回主菜单"
 focus_mode = 0
 mouse_default_cursor_shape = 2
 texture_normal = ExtResource("6_menu")
-ignore_texture_size = true
-stretch_mode = 5
-
-[node name="CenterCompass" type="Control" parent="SafeArea/BoardRoot"]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -240.0
-offset_top = -90.0
-offset_right = 240.0
-offset_bottom = 130.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="CompassDisc" type="Control" parent="SafeArea/BoardRoot/CenterCompass"]
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -70.0
-offset_top = -90.0
-offset_right = 69.0
-offset_bottom = 49.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="CompassRotor" type="Control" parent="SafeArea/BoardRoot/CenterCompass/CompassDisc"]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-pivot_offset = Vector2(69.5, 69.5)
-mouse_filter = 2
-
-[node name="CompassBg" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/CompassDisc/CompassRotor"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-texture = ExtResource("7_compass_bg")
-expand_mode = 1
-stretch_mode = 5
-
-[node name="Dir0" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/CompassDisc/CompassRotor"]
-unique_name_in_owner = true
-layout_mode = 0
-offset_left = 14.0
-offset_top = 100.0
-offset_right = 124.0
-offset_bottom = 128.0
-mouse_filter = 2
-texture = ExtResource("8_dir_east")
-expand_mode = 1
-stretch_mode = 5
-
-[node name="Dir1" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/CompassDisc/CompassRotor"]
-unique_name_in_owner = true
-layout_mode = 0
-offset_left = 100.0
-offset_top = 14.0
-offset_right = 128.0
-offset_bottom = 124.0
-mouse_filter = 2
-texture = ExtResource("9_dir_south")
-expand_mode = 1
-stretch_mode = 5
-
-[node name="Dir2" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/CompassDisc/CompassRotor"]
-unique_name_in_owner = true
-layout_mode = 0
-offset_left = 14.0
-offset_top = 9.0
-offset_right = 124.0
-offset_bottom = 37.0
-mouse_filter = 2
-texture = ExtResource("10_dir_west")
-expand_mode = 1
-stretch_mode = 5
-
-[node name="Dir3" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass/CompassDisc/CompassRotor"]
-unique_name_in_owner = true
-layout_mode = 0
-offset_left = 10.0
-offset_top = 15.0
-offset_right = 38.0
-offset_bottom = 125.0
-mouse_filter = 2
-texture = ExtResource("11_dir_north")
-expand_mode = 1
-stretch_mode = 5
-
-[node name="TimerLabel" type="Label" parent="SafeArea/BoardRoot/CenterCompass/CompassDisc"]
-unique_name_in_owner = true
-layout_mode = 0
-offset_left = 36.0
-offset_top = 36.0
-offset_right = 103.0
-offset_bottom = 103.0
-mouse_filter = 2
-theme_type_variation = &"TimerLabel"
-theme_override_colors/font_color = Color(0.95, 0.92, 0.65, 1)
-theme_override_font_sizes/font_size = 30
-text = "--"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="WallBadge" type="TextureRect" parent="SafeArea/BoardRoot/CenterCompass"]
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = 82.0
-offset_top = -38.0
-offset_right = 222.0
-offset_bottom = -2.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-texture = ExtResource("13_wall_badge")
-expand_mode = 1
-stretch_mode = 5
-
-[node name="WallNum" type="Label" parent="SafeArea/BoardRoot/CenterCompass/WallBadge"]
-unique_name_in_owner = true
-layout_mode = 1
-anchor_left = 0.47
-anchor_right = 0.71
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_type_variation = &"ScoreLabel"
-theme_override_colors/font_color = Color(0.84, 0.98, 0.88, 1)
-theme_override_font_sizes/font_size = 16
-text = "0"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="HorseZone" type="HBoxContainer" parent="SafeArea/BoardRoot/CenterCompass"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -196.0
-offset_top = 56.0
-offset_right = 196.0
-offset_bottom = 104.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_constants/separation = 4
-alignment = 1
-
-[node name="Players" type="Control" parent="SafeArea/BoardRoot"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="Player0" type="Control" parent="SafeArea/BoardRoot/Players"]
-layout_mode = 1
-anchors_preset = 12
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_top = -230.0
-grow_horizontal = 2
-grow_vertical = 0
-mouse_filter = 2
-
-[node name="InfoSlot" type="Control" parent="SafeArea/BoardRoot/Players/Player0"]
-layout_mode = 1
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 8.0
-offset_top = -62.0
-offset_right = 182.0
-offset_bottom = -8.0
-grow_vertical = 0
-mouse_filter = 2
-
-[node name="Discards" type="VBoxContainer" parent="SafeArea/BoardRoot/Players/Player0"]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -165.0
-offset_top = -222.0
-offset_right = 165.0
-offset_bottom = -96.0
-grow_horizontal = 2
-grow_vertical = 0
-mouse_filter = 2
-theme_override_constants/separation = -11
-alignment = 2
-
-[node name="Revealed" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player0"]
-layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -240.0
-offset_top = -142.0
-offset_right = 240.0
-offset_bottom = -92.0
-grow_horizontal = 2
-grow_vertical = 0
-mouse_filter = 2
-theme_override_constants/separation = -1
-alignment = 1
-
-[node name="HandAndMelds" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player0"]
-layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -580.0
-offset_top = -88.0
-offset_right = 580.0
-offset_bottom = -2.0
-grow_horizontal = 2
-grow_vertical = 0
-mouse_filter = 2
-theme_override_constants/separation = 14
-alignment = 1
-
-[node name="Melds" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player0/HandAndMelds"]
-layout_mode = 2
-size_flags_vertical = 8
-mouse_filter = 2
-theme_override_constants/separation = 8
-alignment = 1
-
-[node name="Hand" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player0/HandAndMelds"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 8
-mouse_filter = 2
-theme_override_constants/separation = -1
-alignment = 1
-
-[node name="Player1" type="Control" parent="SafeArea/BoardRoot/Players"]
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = 185.0
-offset_top = -188.0
-offset_right = 495.0
-offset_bottom = 262.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="InfoSlot" type="Control" parent="SafeArea/BoardRoot/Players/Player1"]
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -174.0
-offset_bottom = 54.0
-grow_horizontal = 0
-mouse_filter = 2
-
-[node name="HandColumn" type="VBoxContainer" parent="SafeArea/BoardRoot/Players/Player1"]
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -90.0
-offset_top = 56.0
-offset_right = -44.0
-offset_bottom = 440.0
-grow_horizontal = 0
-mouse_filter = 2
-theme_override_constants/separation = 10
-alignment = 1
-
-[node name="Hand" type="VBoxContainer" parent="SafeArea/BoardRoot/Players/Player1/HandColumn"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = -32
-alignment = 1
-
-[node name="Melds" type="VBoxContainer" parent="SafeArea/BoardRoot/Players/Player1/HandColumn"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 6
-alignment = 1
-
-[node name="Revealed" type="VBoxContainer" parent="SafeArea/BoardRoot/Players/Player1"]
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -140.0
-offset_top = 56.0
-offset_right = -94.0
-offset_bottom = 440.0
-grow_horizontal = 0
-mouse_filter = 2
-theme_override_constants/separation = -14
-alignment = 1
-
-[node name="Discards" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player1"]
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -263.0
-offset_top = 64.0
-offset_right = -98.0
-offset_bottom = 364.0
-grow_horizontal = 0
-mouse_filter = 2
-theme_override_constants/separation = -1
-alignment = 2
-
-[node name="Player2" type="Control" parent="SafeArea/BoardRoot/Players"]
-layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
-offset_top = 46.0
-offset_bottom = 232.0
-grow_horizontal = 2
-mouse_filter = 2
-
-[node name="InfoSlot" type="Control" parent="SafeArea/BoardRoot/Players/Player2"]
-layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = 252.0
-offset_right = 426.0
-offset_bottom = 54.0
-grow_horizontal = 2
-mouse_filter = 2
-
-[node name="TopRow" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player2"]
-layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -246.0
-offset_right = 246.0
-offset_bottom = 54.0
-grow_horizontal = 2
-mouse_filter = 2
-theme_override_constants/separation = 12
-alignment = 1
-
-[node name="Hand" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player2/TopRow"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = -1
-alignment = 1
-
-[node name="Melds" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player2/TopRow"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 8
-alignment = 1
-
-[node name="Revealed" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player2/TopRow"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = -1
-alignment = 1
-
-[node name="Discards" type="GridContainer" parent="SafeArea/BoardRoot/Players/Player2"]
-layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -165.0
-offset_top = 56.0
-offset_right = 165.0
-offset_bottom = 182.0
-grow_horizontal = 2
-mouse_filter = 2
-theme_override_constants/h_separation = -1
-theme_override_constants/v_separation = -11
-columns = 10
-
-[node name="Player3" type="Control" parent="SafeArea/BoardRoot/Players"]
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -495.0
-offset_top = -188.0
-offset_right = -185.0
-offset_bottom = 262.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="InfoSlot" type="Control" parent="SafeArea/BoardRoot/Players/Player3"]
-layout_mode = 1
-offset_right = 174.0
-offset_bottom = 54.0
-mouse_filter = 2
-
-[node name="HandColumn" type="VBoxContainer" parent="SafeArea/BoardRoot/Players/Player3"]
-layout_mode = 1
-offset_left = 44.0
-offset_top = 56.0
-offset_right = 90.0
-offset_bottom = 440.0
-mouse_filter = 2
-theme_override_constants/separation = 10
-alignment = 1
-
-[node name="Melds" type="VBoxContainer" parent="SafeArea/BoardRoot/Players/Player3/HandColumn"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 6
-alignment = 1
-
-[node name="Hand" type="VBoxContainer" parent="SafeArea/BoardRoot/Players/Player3/HandColumn"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = -32
-alignment = 1
-
-[node name="Revealed" type="VBoxContainer" parent="SafeArea/BoardRoot/Players/Player3"]
-layout_mode = 1
-offset_left = 94.0
-offset_top = 56.0
-offset_right = 140.0
-offset_bottom = 440.0
-mouse_filter = 2
-theme_override_constants/separation = -14
-alignment = 1
-
-[node name="Discards" type="HBoxContainer" parent="SafeArea/BoardRoot/Players/Player3"]
-layout_mode = 1
-offset_left = 98.0
-offset_top = 64.0
-offset_right = 263.0
-offset_bottom = 364.0
-mouse_filter = 2
-theme_override_constants/separation = -1
-alignment = 0
-
-[node name="Actions" type="HBoxContainer" parent="SafeArea/BoardRoot"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 1
-anchors_preset = 3
-anchor_left = 1.0
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -520.0
-offset_top = -178.0
-offset_right = -120.0
-offset_bottom = -94.0
-grow_horizontal = 0
-grow_vertical = 0
-mouse_filter = 2
-theme_override_constants/separation = 18
-alignment = 2
-
-[node name="Win" type="TextureButton" parent="SafeArea/BoardRoot/Actions"]
-visible = false
-custom_minimum_size = Vector2(96, 96)
-layout_mode = 2
-focus_mode = 0
-mouse_filter = 2
-texture_normal = ExtResource("16_btn_win")
-ignore_texture_size = true
-stretch_mode = 5
-
-[node name="Kong" type="TextureButton" parent="SafeArea/BoardRoot/Actions"]
-visible = false
-custom_minimum_size = Vector2(84, 84)
-layout_mode = 2
-focus_mode = 0
-mouse_filter = 2
-texture_normal = ExtResource("15_btn_kong")
-ignore_texture_size = true
-stretch_mode = 5
-
-[node name="Pong" type="TextureButton" parent="SafeArea/BoardRoot/Actions"]
-visible = false
-custom_minimum_size = Vector2(84, 84)
-layout_mode = 2
-focus_mode = 0
-mouse_filter = 2
-texture_normal = ExtResource("14_btn_pong")
-ignore_texture_size = true
-stretch_mode = 5
-
-[node name="Pass" type="TextureButton" parent="SafeArea/BoardRoot/Actions"]
-visible = false
-custom_minimum_size = Vector2(62, 62)
-layout_mode = 2
-size_flags_vertical = 4
-focus_mode = 0
-mouse_filter = 2
-texture_normal = ExtResource("17_btn_pass")
 ignore_texture_size = true
 stretch_mode = 5

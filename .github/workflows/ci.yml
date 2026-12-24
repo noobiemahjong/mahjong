@@ -10,6 +10,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Sync content
+        run: pwsh -NoProfile -File tools/sync-content.ps1
+
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:

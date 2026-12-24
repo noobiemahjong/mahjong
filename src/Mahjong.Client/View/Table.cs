@@ -27,7 +27,7 @@ public partial class Table : Control
     private const int SideFlatSeparation = -18;
     private const int SideBackSeparation = -36;
     private const float SelfHandMaxWidth = 1240f;
-    private const float SideHandMaxHeight = 436f;
+    private const float SideHandMaxHeight = 416f;
     private static readonly Vector2 PlayfieldDesignSize = new(1256f, 708f);
 
     private static readonly Vector2 SelfHandTileSize = new(74, 114);
@@ -38,7 +38,7 @@ public partial class Table : Control
     private static readonly Vector2 HorzFlatTileSize = new(44, 66);
     private static readonly Vector2 SelfMeldTileSize = new(54, 84);
     private static readonly Vector2 TopMeldTileSize = new(36, 54);
-    private static readonly Vector2 SideMeldTileSize = new(54, 48);
+    private static readonly Vector2 SideMeldTileSize = new(48, 42);
     private static readonly Vector2 HorseTileSize = new(34, 52);
 
     private static readonly Color ActiveNameColor = new(1f, 0.94f, 0.62f, 1f);
@@ -302,7 +302,7 @@ public partial class Table : Control
         }
     }
 
-    /// <summary>当左右家手牌与副露总高超出可用高度时等比居中微缩，防止副露向下探入底牌或抬牌区。</summary>
+    /// <summary>当左右家手牌与副露总高超出可用高度时以顶部居中为轴心等比微缩，严格锁住底缘不探入底牌区。</summary>
     private static void FitSideHandColumn(Control handColumn)
     {
         if (handColumn is null || !GodotObject.IsInstanceValid(handColumn))
@@ -311,8 +311,7 @@ public partial class Table : Control
         }
 
         float neededHeight = handColumn.GetCombinedMinimumSize().Y;
-        Vector2 boxSize = handColumn.Size;
-        handColumn.PivotOffset = boxSize * 0.5f;
+        handColumn.PivotOffset = new Vector2(handColumn.Size.X * 0.5f, 0f);
         if (neededHeight > SideHandMaxHeight && neededHeight > 1f)
         {
             float factor = SideHandMaxHeight / neededHeight;
@@ -1261,7 +1260,7 @@ public partial class Table : Control
 
     private Control BuildMeldGroupNode(byte relativeSeat, MeldGroupView group, bool vertical, Vector2 tileSize, ushort? highlightedTypeId)
     {
-        int separation = vertical ? -16 : -1;
+        int separation = vertical ? -14 : -1;
         if (group.Kind is MeldKind.KongExposed or MeldKind.KongSupplement && group.Tiles.Count == 4)
         {
             Vector2 wrapperSize = vertical

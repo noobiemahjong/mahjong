@@ -28,7 +28,8 @@ public partial class RoomList : Control
     private readonly Dictionary<RoomRowKey, RowEntry> _rows = [];
     private readonly List<RecentRoom> _recent = [];
     // 生产默认只探网卡广播；同机联调由宿主显式开启回环探测。
-    private readonly LanDiscoveryClient _client = new(new DiscoveryOptions { ProbeLoopback = false });
+    // 延迟到首次刷新时传入 Startup.Content.ContentHash，避免在安卓 AOT 下回退到 ContentPaths.Resolve()。
+    private LanDiscoveryClient? _client;
 
     private Label _title = null!;
     private Button _refreshButton = null!;
@@ -134,7 +135,8 @@ public partial class RoomList : Control
             source.Dispose();
         }
 
-        _client.Dispose();
+        _client?.Dispose();
+        _client = null;
     }
 
     /// <summary>
@@ -246,6 +248,9 @@ public partial class RoomList : Control
 
         try
         {
+            _client ??= new LanDiscoveryClient(
+                new DiscoveryOptions { ProbeLoopback = false },
+                localContentHash: Startup.Content.ContentHash);
             IReadOnlyList<RoomCandidate> candidates =
                 await _client.RefreshAsync(source.Token).ConfigureAwait(true);
             _pendingSnapshot = candidates;

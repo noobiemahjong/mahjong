@@ -1,9 +1,24 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://UI/SettingsDialog.cs" id="1_dialog"]
 [ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
 [ext_resource type="Script" path="res://UI/ToggleSwitch.cs" id="3_toggle"]
 [ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_dice.png" id="4_dice"]
+[ext_resource type="Texture2D" path="res://content/art/ui_v2/header_emerald_filigree.png" id="5_hdr"]
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_HeaderBar"]
+content_margin_left = 24.0
+content_margin_top = 0.0
+content_margin_right = 24.0
+content_margin_bottom = 22.0
+texture = ExtResource("5_hdr")
+texture_margin_left = 68.0
+texture_margin_top = 22.0
+texture_margin_right = 68.0
+texture_margin_bottom = 22.0
+expand_margin_left = 14.0
+expand_margin_top = 14.0
+expand_margin_right = 14.0
 
 [node name="SettingsDialog" type="Control"]
 layout_mode = 3
@@ -47,18 +62,20 @@ theme_override_constants/separation = 0
 custom_minimum_size = Vector2(0, 62)
 layout_mode = 2
 theme_type_variation = &"EmeraldHeader"
+theme_override_styles/panel = SubResource("StyleBox_HeaderBar")
 
 [node name="Header" type="HBoxContainer" parent="Center/Panel/Root/HeaderBar"]
 layout_mode = 2
 
 [node name="Spacer" type="Control" parent="Center/Panel/Root/HeaderBar/Header"]
-custom_minimum_size = Vector2(38, 0)
+custom_minimum_size = Vector2(40, 0)
 layout_mode = 2
 
 [node name="Title" type="Label" parent="Center/Panel/Root/HeaderBar/Header"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_vertical = 4
 theme_type_variation = &"TitleLabel"
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 28

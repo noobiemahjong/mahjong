@@ -14,7 +14,7 @@ Status: implemented — 新增 `.github/workflows/release-android.yml`，通过 
 
 打包前先跑一次 `dotnet restore`、`dotnet build -c Release -warnaserror` 与 `dotnet test --no-build -c Release` 作为最低质量闸门。随后安装 JDK 17、Android SDK 36 / build-tools 36.1.0 / NDK 27.2.12479018，并缓存下载 Godot 4.7.2 mono Linux 编辑器与导出模板，按与 [Android Gradle 导出与包内内容解包](../architecture/2026-11-30-android-gradle-export-and-content-unpack.md) 一致的布局准备 `src/Mahjong.Client/android/` 与 `~/.config/godot/editor_settings-4.7.tres`。
 
-内容同步使用 `rsync` 将 `content/{tables,art,fonts,audio}` 与顶层 `content/*.json` 镜像到 `src/Mahjong.Client/content/`，再用 Python 原地写入本次构建的 `project.godot`（`config/version`）与 `export_presets.cfg`（`version/name`、`version/code`），不回写仓库提交。
+内容同步使用 `rsync` 将 `content/{tables,art,fonts,audio}` 与顶层 `content/*.json` 镜像到 `src/Mahjong.Client/content/`，且置于 `dotnet test` 之前，以满足 `ClientAssetManifestTests.ClientContentRulesAndManifest_MatchRootContent` 在干净检出目录上的校验；随后在导出前用 Python 原地写入本次构建的 `project.godot`（`config/version`）与 `export_presets.cfg`（`version/name`、`version/code`），不回写仓库提交。
 
 签名凭据通过 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_ALIAS`、`ANDROID_KEYSTORE_PASSWORD` 三个 GitHub Actions secrets 注入；运行期解码至 `${RUNNER_TEMP}/mahjong-release.keystore`，通过 `GODOT_ANDROID_KEYSTORE_RELEASE_*` 传递给 Godot `--export-release "Android"`，导出后用 `apksigner verify` 校验签名并生成 `SHA256SUMS.txt`，`if: always()` 步骤负责清理临时 keystore 文件。
 

@@ -104,6 +104,25 @@ jobs:
           print(f"Resolved tag={tag_name} version_name={version_name} version_code={version_code} prerelease={is_prerelease} is_release={is_release}")
           PY
 
+      - name: Sync content
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          DST="src/Mahjong.Client/content"
+          mkdir -p "${DST}"
+          for d in tables art fonts audio; do
+            if [ -d "content/${d}" ]; then
+              mkdir -p "${DST}/${d}"
+              rsync -a --delete --exclude='*.import' --exclude='*.uid' "content/${d}/" "${DST}/${d}/"
+            elif [ -d "${DST}/${d}" ]; then
+              rm -rf "${DST}/${d}"
+            fi
+          done
+
+          find "${DST}" -maxdepth 1 -type f -name '*.json' -delete
+          find content -maxdepth 1 -type f -name '*.json' -exec cp -f {} "${DST}/" \;
+
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
@@ -192,27 +211,13 @@ jobs:
           export/android/java_sdk_path = "${JAVA_HOME}"
           EOF
 
-      - name: Sync content and inject version
+      - name: Inject version
         shell: bash
         env:
           VERSION_NAME: ${{ steps.meta.outputs.version_name }}
           VERSION_CODE: ${{ steps.meta.outputs.version_code }}
         run: |
           set -euo pipefail
-
-          DST="src/Mahjong.Client/content"
-          mkdir -p "${DST}"
-          for d in tables art fonts audio; do
-            if [ -d "content/${d}" ]; then
-              mkdir -p "${DST}/${d}"
-              rsync -a --delete --exclude='*.import' --exclude='*.uid' "content/${d}/" "${DST}/${d}/"
-            elif [ -d "${DST}/${d}" ]; then
-              rm -rf "${DST}/${d}"
-            fi
-          done
-
-          find "${DST}" -maxdepth 1 -type f -name '*.json' -delete
-          find content -maxdepth 1 -type f -name '*.json' -exec cp -f {} "${DST}/" \;
 
           python3 - <<'PY'
           import os

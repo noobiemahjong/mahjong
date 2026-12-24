@@ -6,7 +6,6 @@ using Mahjong.Client.Network;
 using Mahjong.Client.Settings;
 using Mahjong.Client.View;
 using Mahjong.Core.Content;
-using Mahjong.Core.Crypto;
 using Mahjong.Core.Protocol;
 using Mahjong.Session.Network;
 using Mahjong.Session.Network.Discovery;
@@ -39,21 +38,6 @@ public partial class NetworkLobby : Control
 
     /// <summary>创建面板的缺省 TCP 游戏端口。</summary>
     private const int DefaultGamePort = 5001;
-
-    /// <summary>房间码长度：6 个 0x20–0x7E 的可见 ASCII 字符（D-M2-49）。</summary>
-    private const int RoomCodeLength = 6;
-
-    /// <summary>可见 ASCII 起点与取值个数（0x20 到 0x7E 共 0x5F 个）。</summary>
-    private const int RoomCodeFirst = 0x20;
-
-    /// <summary>房间码字符数。</summary>
-    private const int RoomCodeRange = 0x5F;
-
-    /// <summary>首/末位起点 0x21：默认随机码不含首尾空格（创建时房间码会 Trim，首尾空格会让长度变 5）。</summary>
-    private const int RoomCodeEdgeFirst = 0x21;
-
-    /// <summary>首/末位取值个数（0x21 到 0x7E 共 0x5E 个）。</summary>
-    private const int RoomCodeEdgeRange = 0x5E;
 
     private LanUiMode _mode = LanUiMode.Browse;
     private LobbyClient? _lobby;
@@ -141,7 +125,8 @@ public partial class NetworkLobby : Control
         _roomNameInput.Text = string.IsNullOrWhiteSpace(profile.PlayerName)
             ? DefaultRoomName
             : profile.PlayerName + " 的房间";
-        _roomCodeInput.Text = CreateRandomRoomCode();
+        _roomCodeInput.Text = string.Empty;
+        _roomCodeInput.PlaceholderText = "房间码（可选，留空默认无）";
         _gamePortInput.Text = DefaultGamePort.ToString(CultureInfo.InvariantCulture);
         _discoveryPortInput.Text = LanHostOptions.DefaultDiscoveryPort.ToString(CultureInfo.InvariantCulture);
 
@@ -672,24 +657,6 @@ public partial class NetworkLobby : Control
     private static bool TryParsePort(string text, out int port) =>
         int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out port)
         && port is >= 1 and <= 65535;
-
-    /// <summary>随机房间码：6 个 0x20–0x7E 的可见 ASCII 字符，首末位避开空格（D-M2-49）。</summary>
-    /// <returns>可直接进 <see cref="LanHostOptions"/> 且经 Trim 后仍是 6 位的房间码。</returns>
-    private static string CreateRandomRoomCode()
-    {
-        Span<byte> bytes = stackalloc byte[RoomCodeLength];
-        EntropySource.Fill(bytes);
-        var characters = new char[RoomCodeLength];
-        for (int index = 0; index < characters.Length; index++)
-        {
-            bool edge = index == 0 || index == characters.Length - 1;
-            int first = edge ? RoomCodeEdgeFirst : RoomCodeFirst;
-            int range = edge ? RoomCodeEdgeRange : RoomCodeRange;
-            characters[index] = (char)(first + (bytes[index] % range));
-        }
-
-        return new string(characters);
-    }
 
     /// <summary>三态结果的中文文案，只上界面不上线。</summary>
     /// <param name="result">加入三态结果。</param>

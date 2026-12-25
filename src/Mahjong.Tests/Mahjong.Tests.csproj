@@ -22,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Mahjong.Core\Mahjong.Core.csproj" />
     <ProjectReference Include="..\Mahjong.Session\Mahjong.Session.csproj" />
+    <ProjectReference Include="..\Mahjong.Server\Mahjong.Server.csproj" />
   </ItemGroup>
 
 </Project>

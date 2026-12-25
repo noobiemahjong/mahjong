@@ -2,6 +2,7 @@ using System.Globalization;
 using Mahjong.Core.Content;
 using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Protocol;
+using Mahjong.Server.Http;
 using Mahjong.Session;
 using Mahjong.Session.Network;
 using Mahjong.Session.Network.Discovery;
@@ -18,6 +19,9 @@ namespace Mahjong.Server;
 /// </summary>
 internal static class Program
 {
+    /// <summary>进入公网多房间 + HTTP Minimal API 模式的开关。</summary>
+    private const string ServeArgument = "--serve";
+
     /// <summary>进入房主模式的开关。</summary>
     private const string HostArgument = "--host";
 
@@ -38,6 +42,11 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        if (args.Length > 0 && HasArgument(args, ServeArgument))
+        {
+            return RunServer(args);
+        }
+
         if (args.Length == 0 || !HasArgument(args, HostArgument))
         {
             Console.WriteLine("M0.1 SERVER OK");
@@ -45,6 +54,102 @@ internal static class Program
         }
 
         return RunHost(args);
+    }
+
+    /// <summary>装配并运行公网多房间 TCP 宿主与 HTTP Minimal API，直到 Ctrl+C。</summary>
+    private static int RunServer(string[] args)
+    {
+        int httpPort = ReadEnvInt("MAHJONG_HTTP_PORT", 8080, 1, 65535);
+        int tcpPort = ReadEnvInt("MAHJONG_TCP_PORT", 9000, 1, 65535);
+        int maxRooms = ReadEnvInt("MAHJONG_MAX_ROOMS", 64, 1, 1024);
+        string? publicHost = Environment.GetEnvironmentVariable("MAHJONG_PUBLIC_HOST");
+        int? publicTcpPort = int.TryParse(
+            Environment.GetEnvironmentVariable("MAHJONG_PUBLIC_TCP_PORT"),
+            NumberStyles.None,
+            CultureInfo.InvariantCulture,
+            out int parsedPublicPort) && parsedPublicPort is >= 1 and <= 65535
+            ? parsedPublicPort
+            : null;
+
+        RoomManager? rooms = null;
+        MultiRoomTcpHost? tcpHost = null;
+        WebApplication? webApp = null;
+        try
+        {
+            string contentDirectory = ContentPaths.Resolve();
+            ContentCatalog content = ContentCatalog.Load(contentDirectory);
+            TableCatalog tables = TableCatalog.Load(Path.Combine(contentDirectory, "tables"));
+
+            rooms = new RoomManager(
+                content,
+                tables,
+                new ServerSessionFactory(),
+                TimeProvider.System,
+                LogLine,
+                new RoomManagerOptions(MaxRooms: maxRooms));
+            tcpHost = new MultiRoomTcpHost(rooms, TimeProvider.System, LogLine);
+            tcpHost.Bind(tcpPort);
+            tcpHost.Start();
+
+            var httpOptions = new ServerHttpOptions(
+                HttpPort: httpPort,
+                TcpPort: tcpPort,
+                PublicHost: publicHost,
+                PublicTcpPort: publicTcpPort);
+            webApp = ServerWebApp.Build(
+                rooms,
+                () => tcpHost.Port,
+                EmptyReplayCatalog.Instance,
+                new ReplayTokenService(TimeProvider.System),
+                TimeProvider.System,
+                httpOptions,
+                args);
+            webApp.StartAsync().GetAwaiter().GetResult();
+
+            Console.WriteLine($"SERVER READY http={httpPort} tcp={tcpHost.Port}");
+            Console.Error.WriteLine("公网多房间服务器已启动，按 Ctrl+C 停止。");
+
+            using var exit = new ManualResetEventSlim(false);
+            Console.CancelKeyPress += (_, eventArgs) =>
+            {
+                eventArgs.Cancel = true;
+                exit.Set();
+            };
+            exit.Wait();
+            return 0;
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine($"SERVER FAILED: {exception.GetType().Name}: {exception.Message}");
+            return 1;
+        }
+        finally
+        {
+            if (webApp is not null)
+            {
+                webApp.StopAsync().GetAwaiter().GetResult();
+                webApp.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
+
+            if (tcpHost is not null)
+            {
+                tcpHost.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
+
+            rooms?.Dispose();
+        }
+    }
+
+    private static int ReadEnvInt(string name, int fallback, int min, int max)
+    {
+        string? raw = Environment.GetEnvironmentVariable(name);
+        if (int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out int value)
+            && value >= min && value <= max)
+        {
+            return value;
+        }
+
+        return fallback;
     }
 
     /// <summary>装配并运行一个房间，直到 Ctrl+C；成功返回 0，任何装配失败返回 1。</summary>

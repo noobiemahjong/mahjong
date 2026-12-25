@@ -13,8 +13,11 @@ public readonly record struct TileView(
     bool IsBack = false,
     bool IsWinning = false);
 
-/// <summary>一组副露的展示快照：种类与其中 3–4 张牌（暗杠前三张标记牌背）。</summary>
-public sealed record MeldGroupView(MeldKind Kind, IReadOnlyList<TileView> Tiles);
+/// <summary>一组副露的展示快照：种类、其中 3–4 张牌（暗杠前三张标记牌背）与目标在当前视角下的屏幕相对座位（无目标为 <see cref="Meld.NoTargetSeat"/>）。</summary>
+public sealed record MeldGroupView(
+    MeldKind Kind,
+    IReadOnlyList<TileView> Tiles,
+    byte TargetRelativeSeat = Meld.NoTargetSeat);
 
 /// <summary>
 /// 一个座位的展示快照。相对座位 0 是自己、1 下家、2 对家、3 上家；

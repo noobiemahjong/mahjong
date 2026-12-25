@@ -246,7 +246,7 @@ internal static class TableViewProjection
                 seatState,
                 seatState == SeatState.Online,
                 avatarId,
-                ProjectMeldGroups(player, effectiveJokerType),
+                ProjectMeldGroups(player, effectiveJokerType, viewerSeat),
                 lastDrawnTileId,
                 hasDrawnTile);
         }
@@ -497,13 +497,17 @@ internal static class TableViewProjection
         return melds;
     }
 
-    internal static IReadOnlyList<MeldGroupView> ProjectMeldGroups(PlayerState player, TileType? jokerType)
+    internal static IReadOnlyList<MeldGroupView> ProjectMeldGroups(
+        PlayerState player,
+        TileType? jokerType,
+        byte viewerSeat = PanoramaSeat)
     {
         if (player.Melds.Count == 0)
         {
             return Array.Empty<MeldGroupView>();
         }
 
+        bool panorama = viewerSeat == PanoramaSeat;
         var groups = new MeldGroupView[player.Melds.Count];
         for (int index = 0; index < player.Melds.Count; index++)
         {
@@ -521,7 +525,17 @@ internal static class TableViewProjection
                     IsBack: isBack);
             }
 
-            groups[index] = new MeldGroupView(meld.Kind, tiles);
+            byte targetRelativeSeat = Meld.NoTargetSeat;
+            if (meld.Kind is MeldKind.Pong or MeldKind.KongExposed
+                && meld.TargetSeat < GameState.PlayerCount
+                && meld.TargetSeat != player.Seat)
+            {
+                targetRelativeSeat = panorama
+                    ? meld.TargetSeat
+                    : (byte)((meld.TargetSeat - viewerSeat + GameState.PlayerCount) % GameState.PlayerCount);
+            }
+
+            groups[index] = new MeldGroupView(meld.Kind, tiles, targetRelativeSeat);
         }
 
         return groups;

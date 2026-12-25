@@ -1269,6 +1269,10 @@ public partial class Table : Control
     private Control BuildMeldGroupNode(byte relativeSeat, MeldGroupView group, bool vertical, Vector2 tileSize, ushort? highlightedTypeId)
     {
         int separation = vertical ? -14 : -1;
+        bool showBadge = group.Kind is MeldKind.Pong or MeldKind.KongExposed
+            && group.TargetRelativeSeat < GameState.PlayerCount;
+        float badgeDiameter = relativeSeat == 2 ? 17f : 22f;
+
         if (group.Kind is MeldKind.KongExposed or MeldKind.KongSupplement && group.Tiles.Count == 4)
         {
             Vector2 wrapperSize = vertical
@@ -1301,6 +1305,17 @@ public partial class Table : Control
                 ? new Vector2(0f, (wrapperSize.Y - tileSize.Y) * 0.5f - lift)
                 : new Vector2((wrapperSize.X - tileSize.X) * 0.5f, -lift);
             wrapper.AddChild(topTile);
+
+            if (showBadge)
+            {
+                var badge = new MeldDirectionBadge();
+                badge.Configure(group.TargetRelativeSeat, isExposedKong: true, badgeDiameter);
+                badge.Position = topTile.Position + new Vector2(
+                    (tileSize.X - badgeDiameter) * 0.5f,
+                    tileSize.Y * (vertical ? 0.54f : 0.64f) - badgeDiameter * 0.5f);
+                wrapper.AddChild(badge);
+            }
+
             return wrapper;
         }
 
@@ -1311,6 +1326,32 @@ public partial class Table : Control
         foreach (TileView tile in group.Tiles)
         {
             groupBox.AddChild(CreateMeldTileNode(relativeSeat, tile, tileSize, highlightedTypeId));
+        }
+
+        if (showBadge && group.Kind == MeldKind.Pong && group.Tiles.Count == 3)
+        {
+            Vector2 wrapperSize = vertical
+                ? new Vector2(tileSize.X, tileSize.Y * 3 + separation * 2)
+                : new Vector2(tileSize.X * 3 + separation * 2, tileSize.Y);
+            var wrapper = new Control
+            {
+                CustomMinimumSize = wrapperSize,
+                MouseFilter = MouseFilterEnum.Ignore,
+                ClipContents = false,
+            };
+            groupBox.Position = Vector2.Zero;
+            groupBox.Size = wrapperSize;
+            wrapper.AddChild(groupBox);
+
+            var badge = new MeldDirectionBadge();
+            badge.Configure(group.TargetRelativeSeat, isExposedKong: false, badgeDiameter);
+            float badgeX = (wrapperSize.X - badgeDiameter) * 0.5f;
+            float badgeY = vertical
+                ? (tileSize.Y + separation) + (tileSize.Y + separation) * 0.55f - badgeDiameter * 0.5f
+                : tileSize.Y * 0.64f - badgeDiameter * 0.5f;
+            badge.Position = new Vector2(badgeX, badgeY);
+            wrapper.AddChild(badge);
+            return wrapper;
         }
 
         return groupBox;
@@ -2406,6 +2447,7 @@ public partial class Table : Control
         for (int index = 0; index < current.Count; index++)
         {
             if (current[index].Kind != next[index].Kind
+                || current[index].TargetRelativeSeat != next[index].TargetRelativeSeat
                 || !SameTiles(current[index].Tiles, next[index].Tiles))
             {
                 return false;
@@ -2464,5 +2506,81 @@ public partial class Table : Control
         }
 
         return true;
+    }
+}
+
+/// <summary>
+/// 副露来源指向徽章：在碰（白色箭头）与明杠（暖金色箭头）上绘制半透明深黑圆底与正交实心箭头，
+/// 指向目标玩家在当前视角下的屏幕方位（0 下、1 右、2 上、3 左）。
+/// </summary>
+internal sealed partial class MeldDirectionBadge : Control
+{
+    private static readonly Color BadgeBgColor = new(0.05f, 0.07f, 0.09f, 0.76f);
+    private static readonly Color BadgeBorderColor = new(1f, 1f, 1f, 0.28f);
+    private static readonly Color PongArrowColor = new(1f, 1f, 1f, 0.96f);
+    private static readonly Color ExposedKongArrowColor = new(1f, 0.80f, 0.26f, 0.98f);
+
+    private static readonly Vector2[] BaseArrowPoints =
+    [
+        new(0.62f, 0f),
+        new(0.02f, -0.50f),
+        new(0.02f, -0.21f),
+        new(-0.56f, -0.21f),
+        new(-0.56f, 0.21f),
+        new(0.02f, 0.21f),
+        new(0.02f, 0.50f),
+    ];
+
+    private byte _targetRelativeSeat;
+    private bool _isExposedKong;
+
+    public MeldDirectionBadge()
+    {
+        MouseFilter = MouseFilterEnum.Ignore;
+    }
+
+    public void Configure(byte targetRelativeSeat, bool isExposedKong, float diameter)
+    {
+        _targetRelativeSeat = targetRelativeSeat;
+        _isExposedKong = isExposedKong;
+        Vector2 size = new(diameter, diameter);
+        CustomMinimumSize = size;
+        Size = size;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        float diameter = MathF.Min(Size.X, Size.Y);
+        if (diameter <= 0f)
+        {
+            return;
+        }
+
+        float radius = diameter * 0.5f;
+        Vector2 center = Size * 0.5f;
+        DrawCircle(center, radius, BadgeBgColor, antialiased: true);
+        DrawArc(center, radius - 0.75f, 0f, Mathf.Tau, 24, BadgeBorderColor, 1.2f, antialiased: true);
+
+        float angle = _targetRelativeSeat switch
+        {
+            0 => Mathf.Pi * 0.5f,
+            1 => 0f,
+            2 => -Mathf.Pi * 0.5f,
+            _ => Mathf.Pi,
+        };
+        float cos = MathF.Cos(angle);
+        float sin = MathF.Sin(angle);
+        var points = new Vector2[BaseArrowPoints.Length];
+        for (int index = 0; index < BaseArrowPoints.Length; index++)
+        {
+            Vector2 p = BaseArrowPoints[index] * radius;
+            points[index] = center + new Vector2(
+                p.X * cos - p.Y * sin,
+                p.X * sin + p.Y * cos);
+        }
+
+        Color arrowColor = _isExposedKong ? ExposedKongArrowColor : PongArrowColor;
+        DrawPolygon(points, [arrowColor]);
     }
 }

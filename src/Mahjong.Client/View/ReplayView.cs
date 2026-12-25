@@ -38,7 +38,7 @@ public sealed class ReplayView
 
         _content = content;
         _tables = tables;
-        _config = BuildConfig(header);
+        _config = BuildConfig(header, content);
         _avatarIds = new ushort[GameState.PlayerCount];
         _playerNames = new string[GameState.PlayerCount];
         for (int seat = 0; seat < GameState.PlayerCount; seat++)
@@ -75,7 +75,7 @@ public sealed class ReplayView
     public void Reset()
     {
         _channel = new MirrorSyncChannel(SyncStreamViewer.Panorama);
-        _tracker = new PresentationTracker(_content);
+        _tracker = new PresentationTracker(_content, () => _mirror is null ? default : _mirror.CurrentJoker);
         _presentation = new DetachablePresentationSink(_tracker, initiallyDetached: false);
         _mirror = LocalSessionFactory.CreateMirror(
             _config,
@@ -191,7 +191,7 @@ public sealed class ReplayView
         }
     }
 
-    private static SessionConfig BuildConfig(ReplayHeader header)
+    private static SessionConfig BuildConfig(ReplayHeader header, ContentCatalog content)
     {
         SessionConfig defaults = new(HumanSeat: null, BotCount: GameState.PlayerCount, TickRate: header.TickRate);
         int turnTimeout = defaults.TurnTimeoutTicks;
@@ -218,13 +218,15 @@ public sealed class ReplayView
             }
         }
 
+        MatchRules rules = MatchRulesCodec.ParseOrDefault(header.Settings, content);
         return new SessionConfig(
             HumanSeat: null,
             BotCount: GameState.PlayerCount,
             TickRate: header.TickRate,
             TurnTimeoutTicks: turnTimeout,
             ResponseTimeoutTicks: responseTimeout,
-            RoundContinueTimeoutTicks: roundContinueTimeout);
+            RoundContinueTimeoutTicks: roundContinueTimeout,
+            Rules: rules);
     }
 
     private static string PlayerName(byte seat) => "玩家" + (seat + 1).ToString(CultureInfo.InvariantCulture);
@@ -233,12 +235,14 @@ public sealed class ReplayView
     private sealed class PresentationTracker : IPresentationSink
     {
         private readonly ContentCatalog _content;
+        private readonly Func<TileType> _jokerProvider;
         private readonly List<(byte HorseSeat, ushort TileId)> _horses = [];
         private sbyte _roundWinnerSeat = -1;
 
-        internal PresentationTracker(ContentCatalog content)
+        internal PresentationTracker(ContentCatalog content, Func<TileType> jokerProvider)
         {
             _content = content;
+            _jokerProvider = jokerProvider;
         }
 
         internal string StatusLine { get; private set; } = "全景回放";
@@ -258,12 +262,15 @@ public sealed class ReplayView
                 return null;
             }
 
+            TileType currentJoker = _jokerProvider();
+            bool jokerActive = currentJoker.Id < 34
+                && (byte)currentJoker.Suit is >= (byte)SuitType.Character and <= (byte)SuitType.Dragon;
             var views = new TileView[_horses.Count];
             for (int index = 0; index < _horses.Count; index++)
             {
                 (byte horseSeat, ushort tileId) = _horses[index];
                 TileType type = _content.GetTileType((ushort)((tileId - 1) / 4));
-                bool isJoker = _content.Joker.Type is { } jt && jt.Id == type.Id;
+                bool isJoker = jokerActive && currentJoker.Id == type.Id;
                 views[index] = new TileView(
                     tileId,
                     TableViewProjection.Label(type),

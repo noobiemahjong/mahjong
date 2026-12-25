@@ -25,8 +25,11 @@ public sealed partial class GameSession
     private readonly IPresentationSink _presentation;
     private readonly ISyncRecorder? _recorder;
     private readonly IDecisionTraceRecorder? _traceRecorder;
-    private readonly TileType _joker;
-    private readonly bool _jokerActive;
+    private readonly MatchRules _rules;
+    private readonly ushort[] _deckTileIds;
+    private TileType _joker;
+    private bool _jokerActive;
+    private Tile? _jokerIndicator;
     private readonly IReadOnlyList<int> _dealerStreakBonus;
     private readonly int _followingBanker;
     private readonly int _horseBonus;
@@ -37,9 +40,9 @@ public sealed partial class GameSession
 
     private readonly GameState _state = new();
     private readonly ScoreManager _scores = new();
-    private readonly CardAndSkillVerifier _verifier;
-    private readonly PongSkill _pongSkill;
-    private readonly KongSkill _kongSkill;
+    private CardAndSkillVerifier _verifier;
+    private PongSkill _pongSkill;
+    private KongSkill _kongSkill;
     private readonly ActionScheduler _scheduler;
     private readonly IPlayerProxy[] _originalProxies = new IPlayerProxy[GameState.PlayerCount];
     private readonly IPlayerProxy[] _activeProxies = new IPlayerProxy[GameState.PlayerCount];
@@ -123,14 +126,19 @@ public sealed partial class GameSession
         _traceRecorder = traceRecorder;
         _replayId = replayId;
 
-        _joker = content.Joker.Mode == JokerMode.FixedType && content.Joker.Type.HasValue
-            ? content.Joker.Type.GetValueOrDefault()
+        _rules = config.Rules ?? MatchRules.FromContent(content);
+        _rules.Validate();
+        _deckTileIds = _rules.BuildPhysicalTileIds();
+
+        _joker = _rules.Joker.Mode == JokerMode.FixedType && _rules.Joker.Type.HasValue
+            ? _rules.Joker.Type.GetValueOrDefault()
             : default;
         _jokerActive = IsJokerActive(_joker);
+        _jokerIndicator = null;
         _dealerStreakBonus = content.Variants.DealerStreakBonus;
         _followingBanker = content.Variants.FollowingBanker;
         _horseBonus = content.Variants.HorseBonus;
-        _horseCount = content.Variants.HorseCount;
+        _horseCount = _rules.HorseCount;
         _robbingKong = content.Variants.RobbingKong;
         _kongFlowerContract = content.Variants.KongFlowerContract;
         _twelveCardsContract = content.Variants.TwelveCardsContract;
@@ -144,7 +152,7 @@ public sealed partial class GameSession
             ? fallbackBotPolicy ?? new SimpleBotPolicy(_wins, _verifier)
             : null;
         Func<PlayerState, Tile, bool>? robbingKongPredicate = channel.IsAuthority
-            ? LocalUiPlayerProxy.CreateRobbingKongPredicate(_wins, _joker)
+            ? LocalUiPlayerProxy.CreateRobbingKongPredicate(_wins, () => _joker)
             : null;
         for (byte seat = 0; seat < GameState.PlayerCount; seat++)
         {
@@ -196,6 +204,15 @@ public sealed partial class GameSession
 
     /// <summary>回放标识。</summary>
     public string ReplayId => _replayId;
+
+    /// <summary>本场生效的玩法规则（D29）。</summary>
+    public MatchRules Rules => _rules;
+
+    /// <summary>当前局生效的鬼牌牌种；无鬼或尚未翻鬼时返回 <c>default(TileType)</c>。</summary>
+    public TileType CurrentJoker => _joker;
+
+    /// <summary>翻鬼模式下当前局翻出的指示牌；非翻鬼模式或尚未翻出时为 null。</summary>
+    public Tile? CurrentJokerIndicator => _jokerIndicator;
 
     /// <summary>只读动作校验器。</summary>
     public ICardAndSkillVerifier Verifier => _verifier;

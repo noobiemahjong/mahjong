@@ -15,6 +15,7 @@ public sealed class TenpaiHintBuilder
     private int _cachedMeldCount = -1;
     private ushort _cachedJoker;
     private bool _cachedJokerActive;
+    private TilePoolMode _cachedPoolMode;
     private TenpaiPhase _cachedPhase;
     private IReadOnlyDictionary<ushort, IReadOnlyList<TileType>>? _cachedDiscard;
     private IReadOnlyList<TileType>? _cachedWaits;
@@ -42,13 +43,17 @@ public sealed class TenpaiHintBuilder
     /// <param name="joker">鬼牌牌种；无鬼牌传 <c>default</c>。</param>
     /// <param name="selfDiscardTurn">己方开放请求是否允许出牌。</param>
     /// <param name="inRound">是否处于局中且为己方视角。</param>
+    /// <param name="poolMode">当前牌池模式（用于过滤听牌与剩余张数）。</param>
+    /// <param name="isTileTypeInPool">可选牌池谓词（无风箭时需保留固定鬼牌）。</param>
     public TenpaiHint? Build(
         IReadOnlyList<Tile> selfHand,
         IReadOnlyList<Meld> selfMelds,
         int[] visibleByType,
         TileType joker,
         bool selfDiscardTurn,
-        bool inRound)
+        bool inRound,
+        TilePoolMode poolMode = TilePoolMode.Standard136,
+        Func<ushort, bool>? isTileTypeInPool = null)
     {
         ArgumentNullException.ThrowIfNull(selfHand);
         ArgumentNullException.ThrowIfNull(selfMelds);
@@ -74,14 +79,14 @@ public sealed class TenpaiHintBuilder
             return null;
         }
 
-        Analyze(selfHand, selfMelds, joker, phase);
-        int[] remaining = VisibleTileCounter.Remaining(visibleByType);
+        Analyze(selfHand, selfMelds, joker, phase, poolMode, isTileTypeInPool);
+        int[] remaining = VisibleTileCounter.Remaining(visibleByType, isTileTypeInPool);
         bool jokerActive = IsJokerActive(joker);
 
         if (phase == TenpaiPhase.Waiting)
         {
             IReadOnlyList<TenpaiWait> waits = ToWaits(_cachedWaits!, remaining, joker, jokerActive);
-            bool isAny = TenpaiAnalyzer.IsAnyTileWait(selfHand, selfMelds, _cachedWaits!);
+            bool isAny = TenpaiAnalyzer.IsAnyTileWait(selfHand, selfMelds, _cachedWaits!, isTileTypeInPool);
             return waits.Count == 0
                 ? null
                 : new TenpaiHint(phase, EmptyHints, waits, Sign(phase, null, waits, isAny, null), IsAnyWait: isAny);
@@ -97,7 +102,7 @@ public sealed class TenpaiHintBuilder
         foreach (KeyValuePair<ushort, IReadOnlyList<TileType>> pair in _cachedDiscard)
         {
             hints[pair.Key] = ToWaits(pair.Value, remaining, joker, jokerActive);
-            if (TenpaiAnalyzer.IsAnyTileWaitAfterDiscard(selfHand, selfMelds, pair.Key, pair.Value))
+            if (TenpaiAnalyzer.IsAnyTileWaitAfterDiscard(selfHand, selfMelds, pair.Key, pair.Value, isTileTypeInPool))
             {
                 anyDiscardTypes ??= [];
                 anyDiscardTypes.Add(pair.Key);
@@ -172,7 +177,13 @@ public sealed class TenpaiHintBuilder
         }
     }
 
-    private void Analyze(IReadOnlyList<Tile> hand, IReadOnlyList<Meld> melds, TileType joker, TenpaiPhase phase)
+    private void Analyze(
+        IReadOnlyList<Tile> hand,
+        IReadOnlyList<Meld> melds,
+        TileType joker,
+        TenpaiPhase phase,
+        TilePoolMode poolMode,
+        Func<ushort, bool>? isTileTypeInPool)
     {
         ushort[] ids = new ushort[hand.Count];
         for (int index = 0; index < ids.Length; index++)
@@ -186,6 +197,7 @@ public sealed class TenpaiHintBuilder
             && _cachedMeldCount == melds.Count
             && _cachedJoker == joker.Id
             && _cachedJokerActive == jokerActive
+            && _cachedPoolMode == poolMode
             && _cachedPhase == phase
             && _cachedHand.AsSpan().SequenceEqual(ids))
         {
@@ -197,15 +209,16 @@ public sealed class TenpaiHintBuilder
         _cachedMeldCount = melds.Count;
         _cachedJoker = joker.Id;
         _cachedJokerActive = jokerActive;
+        _cachedPoolMode = poolMode;
         _cachedPhase = phase;
         if (phase == TenpaiPhase.Discarding)
         {
-            _cachedDiscard = _analyzer.GetDiscardWaits(hand, melds, joker);
+            _cachedDiscard = _analyzer.GetDiscardWaits(hand, melds, joker, isTileTypeInPool);
             _cachedWaits = null;
         }
         else
         {
-            _cachedWaits = _analyzer.GetWaits(hand, melds, joker);
+            _cachedWaits = _analyzer.GetWaits(hand, melds, joker, isTileTypeInPool);
             _cachedDiscard = null;
         }
     }

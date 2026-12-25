@@ -33,7 +33,7 @@ public partial class LocalGame : Control
     private const double RoundRevealPauseSeconds = 1.0;
     private const ulong DoubleClickWindowMsec = 600;
 
-    private static readonly SessionConfig SinglePlayerConfig = new(HumanSeat, 3, SessionTickRate, RoundContinueTimeoutTicks: -1);
+    private SessionConfig _sessionConfig = new(HumanSeat, 3, SessionTickRate, RoundContinueTimeoutTicks: -1);
 
     private readonly MousePointerSource _mouse = new();
     private readonly TouchPointerSource _touch = new();
@@ -457,10 +457,17 @@ public partial class LocalGame : Control
         ReleaseRecorder();
 
         ulong seed = GenerateSessionSeed();
+        MatchRules rules = Startup.SinglePlayerRules ?? MatchRules.FromContent(_content);
+        _sessionConfig = new SessionConfig(HumanSeat, 3, SessionTickRate, RoundContinueTimeoutTicks: -1, Rules: rules);
         AssignBotProfiles(ClientSettings.Current.AvatarId);
-        ReplayRecorder? recorder = Startup.CreateRecorder(_content, SinglePlayerConfig, seed, out string replayId);
+        ReplayRecorder? recorder = Startup.CreateRecorder(_content, _sessionConfig, seed, out string replayId);
         _recorder = recorder;
-        _humanProxy = new LocalUiPlayerProxy(HumanSeat, _winChecker, _content.Joker.Type ?? default);
+        TileType initialJoker = rules.Joker.Mode == JokerMode.FixedType && rules.Joker.Type.HasValue
+            ? rules.Joker.Type.GetValueOrDefault()
+            : default;
+        _humanProxy = new LocalUiPlayerProxy(
+            HumanSeat,
+            LocalUiPlayerProxy.CreateRobbingKongPredicate(_winChecker, () => _session is null ? initialJoker : _session.CurrentJoker));
         _session = LocalSessionFactory.CreateSinglePlayer(
             _content,
             _tables,
@@ -470,7 +477,8 @@ public partial class LocalGame : Control
             presentation: new LocalPresentationSink(this),
             replayId: replayId,
             recorder: recorder,
-            roundContinueTimeoutTicks: SinglePlayerConfig.RoundContinueTimeoutTicks);
+            roundContinueTimeoutTicks: _sessionConfig.RoundContinueTimeoutTicks,
+            rules: rules);
         _inputRouter = new InputRouter(_humanProxy, _session.State);
 
         _accumulator = 0;
@@ -572,7 +580,11 @@ public partial class LocalGame : Control
                 : SettlementTagBuilder.Build(result.SeatActionTypes[seat], horseHits);
             (IReadOnlyList<TileView> handTiles, TileView? winningTile) =
                 SettlementTagBuilder.SplitWinningTile(revealedBySeat[seat], isWinner);
-            IReadOnlyList<MeldGroupView> meldGroups = TableViewProjection.ProjectMeldGroups(state.Players[seat], _content);
+            TileType? activeJoker = _session.CurrentJoker.Id < MatchRules.TotalTileTypeCount
+                && (byte)_session.CurrentJoker.Suit is >= (byte)SuitType.Character and <= (byte)SuitType.Dragon
+                ? _session.CurrentJoker
+                : null;
+            IReadOnlyList<MeldGroupView> meldGroups = TableViewProjection.ProjectMeldGroups(state.Players[seat], activeJoker);
 
             rows[relativeSeat] = new RoundSettlementRow(
                 seat,
@@ -763,8 +775,18 @@ public partial class LocalGame : Control
 
     private TileType TileTypeOf(ushort cardId) => _content!.GetTileType((ushort)((cardId - 1) / 4));
 
-    private bool IsJokerTile(ushort cardId) =>
-        _content?.Joker.Type is { } jokerType && (ushort)((cardId - 1) / 4) == jokerType.Id;
+    private bool IsJokerTile(ushort cardId)
+    {
+        if (_session is null)
+        {
+            return false;
+        }
+
+        TileType joker = _session.CurrentJoker;
+        bool active = joker.Id < MatchRules.TotalTileTypeCount
+            && (byte)joker.Suit is >= (byte)SuitType.Character and <= (byte)SuitType.Dragon;
+        return active && (ushort)((cardId - 1) / 4) == joker.Id;
+    }
 
     private IReadOnlyList<TileView>? BuildHorseViews()
     {

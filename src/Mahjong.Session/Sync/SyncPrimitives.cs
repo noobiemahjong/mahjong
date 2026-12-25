@@ -53,6 +53,9 @@ public enum RevealReason : byte
 
     /// <summary>胡牌或流局摊牌（公开）。</summary>
     Showdown = 7,
+
+    /// <summary>翻鬼指示牌（公开）。</summary>
+    JokerIndicator = 8,
 }
 
 /// <summary>座位控制原语子类型。</summary>

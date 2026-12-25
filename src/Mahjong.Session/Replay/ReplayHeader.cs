@@ -314,7 +314,7 @@ public sealed class ReplayHeader
 
             if (rank <= previousRank)
             {
-                throw new ArgumentException("settings 键必须按 rules、turnTimeoutTicks、responseTimeoutTicks、roundContinueTimeoutTicks 的固定序出现。", nameof(settings));
+                throw new ArgumentException("settings 键必须按固定序出现。", nameof(settings));
             }
 
             seen[rank] = true;
@@ -334,6 +334,11 @@ public sealed class ReplayHeader
         ReplayFormat.TurnTimeoutKey => 1,
         ReplayFormat.ResponseTimeoutKey => 2,
         ReplayFormat.RoundContinueTimeoutKey => 3,
+        MatchRulesCodec.JokerModeKey => 4,
+        MatchRulesCodec.JokerTypeIdKey => 5,
+        MatchRulesCodec.TilePoolKey => 6,
+        MatchRulesCodec.TotalRoundsKey => 7,
+        MatchRulesCodec.HorseCountKey => 8,
         _ => -1,
     };
 

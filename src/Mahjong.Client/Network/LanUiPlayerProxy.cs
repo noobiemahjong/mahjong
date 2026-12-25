@@ -17,6 +17,21 @@ public sealed class LanUiPlayerProxy : IPlayerProxy
     private readonly Action<long, CommandVerb, ushort, ushort> _sendCommand;
     private long _lockedDecisionId;
 
+    /// <summary>构造局域网本座真人代理（支持翻鬼每局动态读取鬼牌）。</summary>
+    public LanUiPlayerProxy(
+        byte seat,
+        IWinChecker wins,
+        Func<TileType> jokerProvider,
+        Action<long, CommandVerb, ushort, ushort> sendCommand)
+    {
+        ArgumentNullException.ThrowIfNull(wins);
+        ArgumentNullException.ThrowIfNull(jokerProvider);
+        ArgumentNullException.ThrowIfNull(sendCommand);
+
+        _local = new LocalUiPlayerProxy(seat, LocalUiPlayerProxy.CreateRobbingKongPredicate(wins, jokerProvider));
+        _sendCommand = sendCommand;
+    }
+
     /// <summary>构造局域网本座真人代理。</summary>
     /// <param name="seat">本座座位号 0–3。</param>
     /// <param name="wins">只读胡牌判定器（与服务端同口径判定抢杠胡）。</param>
@@ -27,12 +42,8 @@ public sealed class LanUiPlayerProxy : IPlayerProxy
         IWinChecker wins,
         TileType joker,
         Action<long, CommandVerb, ushort, ushort> sendCommand)
+        : this(seat, wins, () => joker, sendCommand)
     {
-        ArgumentNullException.ThrowIfNull(wins);
-        ArgumentNullException.ThrowIfNull(sendCommand);
-
-        _local = new LocalUiPlayerProxy(seat, wins, joker);
-        _sendCommand = sendCommand;
     }
 
     /// <inheritdoc />

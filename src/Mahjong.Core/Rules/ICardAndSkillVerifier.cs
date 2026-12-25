@@ -6,6 +6,9 @@ namespace Mahjong.Core.Rules;
 /// </summary>
 public interface ICardAndSkillVerifier
 {
+    /// <summary>当前局鬼牌牌种；无鬼时返回 <c>default(TileType)</c>。</summary>
+    TileType Joker { get; }
+
     /// <summary>
     /// 校验一次提交动作是否合法：出牌（<paramref name="skill"/> 为 null）或技能动作。
     /// </summary>

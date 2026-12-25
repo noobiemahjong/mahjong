@@ -63,7 +63,10 @@ public sealed record TableViewState(
     ushort? LastDiscardTileId = null,
     int CountdownSeconds = -1,
     string? SpectatorModeLabel = null,
-    TenpaiHint? Tenpai = null);
+    TenpaiHint? Tenpai = null,
+    byte TotalRounds = 8,
+    TileView? JokerTile = null,
+    TileView? JokerIndicatorTile = null);
 
 /// <summary>听牌提示阶段：打出前（14 张折算）与打出后等待（13 张折算）。</summary>
 public enum TenpaiPhase

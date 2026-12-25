@@ -39,6 +39,9 @@ public sealed class CardAndSkillVerifier : ICardAndSkillVerifier
     }
 
     /// <inheritdoc />
+    public TileType Joker => _joker;
+
+    /// <inheritdoc />
     public bool Verify(GameState state, PlayerState player, SkillId? skill, Tile? card, Tile? targetCard)
     {
         ArgumentNullException.ThrowIfNull(state);

@@ -28,21 +28,32 @@ public sealed class TableBotPolicy : IBotPolicy
 
     private readonly TableCatalog _tables;
     private readonly IWinChecker _wins;
-    private readonly ICardAndSkillVerifier _verifier;
-    private readonly TileType _joker;
-    private readonly bool _jokerActive;
+    private readonly ICardAndSkillVerifier _staticVerifier;
+    private readonly Func<ICardAndSkillVerifier>? _verifierProvider;
+    private readonly Func<ushort, bool>? _isTileTypeInPool;
+    private readonly TileType _staticJoker;
+
+    private ICardAndSkillVerifier ActiveVerifier => _verifierProvider?.Invoke() ?? _staticVerifier;
+
+    private TileType ActiveJoker => _verifierProvider is not null ? ActiveVerifier.Joker : _staticJoker;
+
+    private bool ActiveJokerActive => IsJokerActive(ActiveJoker);
 
     /// <summary>创建牌效查表 Bot 策略。</summary>
     /// <param name="tables">已加载的查表目录（含 <c>ai_dictionary_*</c>）。</param>
     /// <param name="wins">胡牌判定器（用于听牌检测）。</param>
     /// <param name="verifier">动作二次校验器；每个非「过」动作在返回前都经它校验一次。</param>
     /// <param name="joker">当前局鬼牌牌种；<c>default(TileType)</c> 表示本局无鬼。</param>
+    /// <param name="verifierProvider">可选动态校验器提供器（翻鬼模式下每局返回最新校验器与鬼牌）。</param>
+    /// <param name="isTileTypeInPool">可选牌池过滤谓词；不在当前牌池内的牌种按已见满 4 张且不计入听牌。</param>
     /// <exception cref="ArgumentNullException"><paramref name="tables"/>、<paramref name="wins"/> 或 <paramref name="verifier"/> 为 null。</exception>
     public TableBotPolicy(
         TableCatalog tables,
         IWinChecker wins,
         ICardAndSkillVerifier verifier,
-        TileType joker = default)
+        TileType joker = default,
+        Func<ICardAndSkillVerifier>? verifierProvider = null,
+        Func<ushort, bool>? isTileTypeInPool = null)
     {
         ArgumentNullException.ThrowIfNull(tables);
         ArgumentNullException.ThrowIfNull(wins);
@@ -50,9 +61,10 @@ public sealed class TableBotPolicy : IBotPolicy
 
         _tables = tables;
         _wins = wins;
-        _verifier = verifier;
-        _joker = joker;
-        _jokerActive = IsJokerActive(joker);
+        _staticVerifier = verifier;
+        _verifierProvider = verifierProvider;
+        _isTileTypeInPool = isTileTypeInPool;
+        _staticJoker = joker;
     }
 
     /// <inheritdoc />
@@ -62,26 +74,27 @@ public sealed class TableBotPolicy : IBotPolicy
 
         GameState state = context.State;
         PlayerState self = context.Self;
+        ICardAndSkillVerifier verifier = ActiveVerifier;
 
         Span<byte> visibleCounts = stackalloc byte[TileTypeCount];
-        CountVisibleTiles(state, self, visibleCounts);
+        CountVisibleTiles(state, self, visibleCounts, _isTileTypeInPool);
 
         if (state.CurrentSeat == self.Seat)
         {
             if (HasSkill(context, SkillId.SelfDrawnWith13Orphans)
-                && _verifier.Verify(state, self, SkillId.SelfDrawnWith13Orphans, null, null))
+                && verifier.Verify(state, self, SkillId.SelfDrawnWith13Orphans, null, null))
             {
                 return new BotDecision(SkillId.SelfDrawnWith13Orphans, null);
             }
 
             if (HasSkill(context, SkillId.SelfDrawnWith7Pairs)
-                && _verifier.Verify(state, self, SkillId.SelfDrawnWith7Pairs, null, null))
+                && verifier.Verify(state, self, SkillId.SelfDrawnWith7Pairs, null, null))
             {
                 return new BotDecision(SkillId.SelfDrawnWith7Pairs, null);
             }
 
             if (HasSkill(context, SkillId.SelfDrawn)
-                && _verifier.Verify(state, self, SkillId.SelfDrawn, null, null))
+                && verifier.Verify(state, self, SkillId.SelfDrawn, null, null))
             {
                 return new BotDecision(SkillId.SelfDrawn, null);
             }
@@ -119,7 +132,7 @@ public sealed class TableBotPolicy : IBotPolicy
                 continue;
             }
 
-            if (!_verifier.Verify(state, self, null, tile, null))
+            if (!ActiveVerifier.Verify(state, self, null, tile, null))
             {
                 continue;
             }
@@ -154,7 +167,7 @@ public sealed class TableBotPolicy : IBotPolicy
 
         if (HasSkill(context, SkillId.Kong)
             && !state.IsWallEmpty
-            && _verifier.Verify(state, self, SkillId.Kong, null, null))
+            && ActiveVerifier.Verify(state, self, SkillId.Kong, null, null))
         {
             if (TryEvaluateSelfKong(hand, melds, visibleCounts, buffer, out double afterKongScore)
                 && ShouldAcceptKong(bestDiscardScore, afterKongScore))
@@ -175,9 +188,9 @@ public sealed class TableBotPolicy : IBotPolicy
 
         bool canKong = HasSkill(context, SkillId.Kong)
             && !state.IsWallEmpty
-            && _verifier.Verify(state, self, SkillId.Kong, null, targetCard);
+            && ActiveVerifier.Verify(state, self, SkillId.Kong, null, targetCard);
         bool canPong = HasSkill(context, SkillId.Pong)
-            && _verifier.Verify(state, self, SkillId.Pong, null, targetCard);
+            && ActiveVerifier.Verify(state, self, SkillId.Pong, null, targetCard);
 
         if (!canKong && !canPong)
         {
@@ -448,13 +461,14 @@ public sealed class TableBotPolicy : IBotPolicy
         int waitTypeCount = 0;
         int liveWaitCopies = 0;
 
+        TileType joker = ActiveJoker;
         if (mayWinRegular)
         {
-            IReadOnlyList<TileType> regularWaits = _wins.GetWinningTypes(hand, melds, _joker);
+            IReadOnlyList<TileType> regularWaits = _wins.GetWinningTypes(hand, melds, joker);
             for (int index = 0; index < regularWaits.Count; index++)
             {
                 ushort id = regularWaits[index].Id;
-                if (id < TileTypeCount && !seenWaits[id])
+                if (id < TileTypeCount && !seenWaits[id] && (_isTileTypeInPool is null || _isTileTypeInPool(id)))
                 {
                     seenWaits[id] = true;
                     waitTypeCount++;
@@ -465,11 +479,11 @@ public sealed class TableBotPolicy : IBotPolicy
 
         if (mayWinSevenPairs)
         {
-            IReadOnlyList<TileType> sevenPairWaits = _wins.GetSevenPairsWinningTypes(hand, _joker);
+            IReadOnlyList<TileType> sevenPairWaits = _wins.GetSevenPairsWinningTypes(hand, joker);
             for (int index = 0; index < sevenPairWaits.Count; index++)
             {
                 ushort id = sevenPairWaits[index].Id;
-                if (id < TileTypeCount && !seenWaits[id])
+                if (id < TileTypeCount && !seenWaits[id] && (_isTileTypeInPool is null || _isTileTypeInPool(id)))
                 {
                     seenWaits[id] = true;
                     waitTypeCount++;
@@ -480,11 +494,11 @@ public sealed class TableBotPolicy : IBotPolicy
 
         if (mayWinThirteenOrphans)
         {
-            IReadOnlyList<TileType> orphanWaits = _wins.GetThirteenOrphansWinningTypes(hand, _joker);
+            IReadOnlyList<TileType> orphanWaits = _wins.GetThirteenOrphansWinningTypes(hand, joker);
             for (int index = 0; index < orphanWaits.Count; index++)
             {
                 ushort id = orphanWaits[index].Id;
-                if (id < TileTypeCount && !seenWaits[id])
+                if (id < TileTypeCount && !seenWaits[id] && (_isTileTypeInPool is null || _isTileTypeInPool(id)))
                 {
                     seenWaits[id] = true;
                     waitTypeCount++;
@@ -699,12 +713,33 @@ public sealed class TableBotPolicy : IBotPolicy
         return score;
     }
 
-    private static void CountVisibleTiles(GameState state, PlayerState self, Span<byte> visibleCounts)
+    private static void CountVisibleTiles(
+        GameState state,
+        PlayerState self,
+        Span<byte> visibleCounts,
+        Func<ushort, bool>? isTileTypeInPool)
     {
+        if (isTileTypeInPool is not null)
+        {
+            for (ushort typeId = 0; typeId < TileTypeCount; typeId++)
+            {
+                if (!isTileTypeInPool(typeId))
+                {
+                    visibleCounts[typeId] = MaxCopiesPerType;
+                }
+            }
+        }
+
         IReadOnlyList<Tile> selfHand = self.Hand.Items;
         for (int index = 0; index < selfHand.Count; index++)
         {
             AddVisible(visibleCounts, selfHand[index]);
+        }
+
+        IReadOnlyList<Tile> revealed = state.Revealed.Items;
+        for (int index = 0; index < revealed.Count; index++)
+        {
+            AddVisible(visibleCounts, revealed[index]);
         }
 
         for (int seat = 0; seat < GameState.PlayerCount; seat++)
@@ -771,8 +806,11 @@ public sealed class TableBotPolicy : IBotPolicy
         return false;
     }
 
-    private bool IsJokerTile(Tile tile) =>
-        _jokerActive && !tile.IsUnknown && tile.Type.Id == _joker.Id;
+    private bool IsJokerTile(Tile tile)
+    {
+        TileType joker = ActiveJoker;
+        return IsJokerActive(joker) && !tile.IsUnknown && tile.Type.Id == joker.Id;
+    }
 
     private static bool IsJokerActive(TileType joker) =>
         joker.Id < TileTypeCount

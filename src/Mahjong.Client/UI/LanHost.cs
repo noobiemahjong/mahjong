@@ -6,6 +6,7 @@ using Mahjong.Client.Settings;
 using Mahjong.Client.View;
 using Mahjong.Core.Content;
 using Mahjong.Core.Protocol;
+using Mahjong.Core.Rules;
 using Mahjong.Session.Network;
 using Mahjong.Session.Network.Discovery;
 using Mahjong.Session.Settings;
@@ -103,9 +104,11 @@ public partial class LanHost : Control
 
         string roomCodePart = _options.RoomCode.Length == 0 ? string.Empty : "   房间码：" + _options.RoomCode;
         string passwordPart = _options.Password.Length > 0 ? "已设" : "无";
+        MatchRules roomRules = _options.Rules ?? MatchRules.FromContent(Startup.Content);
         _roomLine.Text = "房间名：" + _options.RoomName
             + roomCodePart
-            + "   密码：" + passwordPart;
+            + "   密码：" + passwordPart
+            + "   玩法：" + roomRules.FormatSummary();
         _statusLine.Text = "正在自加入…";
         _connectingOverlay.ShowConnecting("正在建立房主大厅…");
 

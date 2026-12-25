@@ -79,6 +79,10 @@ public partial class Table : Control
     private HBoxContainer _horseZone = null!;
     private Control _actionsRoot = null!;
     private Control _compassRotor = null!;
+    private PanelContainer? _jokerBadge;
+    private HBoxContainer? _jokerBadgeRow;
+    private TileView? _lastJokerBadgeTile;
+    private TileView? _lastJokerBadgeIndicator;
 
     private Texture2D? _avatarBorderTex;
     private Texture2D? _nameBgTex;
@@ -235,6 +239,7 @@ public partial class Table : Control
         }
 
         BuildTenpaiNodes();
+        BuildJokerBadge();
         BuildFxLayer();
         UpdatePlayfieldLayout();
     }
@@ -871,9 +876,10 @@ public partial class Table : Control
             _spectatorLabel.Text = state.SpectatorModeLabel;
         }
 
-        _roundNum.Text = Math.Clamp(9 - Math.Max(1, (int)state.RoundNo), 1, 8).ToString();
+        _roundNum.Text = Math.Clamp(state.TotalRounds + 1 - Math.Max(1, (int)state.RoundNo), 1, state.TotalRounds).ToString();
         _timerLabel.Text = state.CountdownSeconds >= 0 ? state.CountdownSeconds.ToString("D2") : "--";
         _compassRotor.RotationDegrees = state.ViewerSeat < SeatCount ? state.ViewerSeat * 90f : 0f;
+        UpdateJokerBadge(state.JokerTile, state.JokerIndicatorTile);
 
         ushort? highlightedTypeId = !_dealActive
             && state.ViewerSeat != byte.MaxValue
@@ -2226,6 +2232,97 @@ public partial class Table : Control
         return false;
     }
 
+    private void BuildJokerBadge()
+    {
+        var style = new StyleBoxFlat
+        {
+            BgColor = new Color(0.055f, 0.20f, 0.145f, 0.86f),
+            BorderColor = new Color(0.86f, 0.72f, 0.34f, 0.85f),
+            BorderWidthLeft = 2,
+            BorderWidthTop = 2,
+            BorderWidthRight = 2,
+            BorderWidthBottom = 2,
+            CornerRadiusTopLeft = 10,
+            CornerRadiusTopRight = 10,
+            CornerRadiusBottomRight = 10,
+            CornerRadiusBottomLeft = 10,
+            ContentMarginLeft = 10,
+            ContentMarginTop = 5,
+            ContentMarginRight = 10,
+            ContentMarginBottom = 5,
+        };
+
+        var panel = new PanelContainer
+        {
+            Name = "JokerBadge",
+            MouseFilter = MouseFilterEnum.Ignore,
+            ZIndex = 4,
+        };
+        panel.AddThemeStyleboxOverride("panel", style);
+        panel.Position = new Vector2(18, 14);
+
+        var row = new HBoxContainer
+        {
+            MouseFilter = MouseFilterEnum.Ignore,
+            Alignment = BoxContainer.AlignmentMode.Center,
+        };
+        row.AddThemeConstantOverride("separation", 6);
+        panel.AddChild(row);
+
+        _playfield.AddChild(panel);
+        _jokerBadge = panel;
+        _jokerBadgeRow = row;
+        UpdateJokerBadge(null, null);
+    }
+
+    private void UpdateJokerBadge(TileView? jokerTile, TileView? indicatorTile)
+    {
+        if (_jokerBadgeRow is null || _jokerBadge is null)
+        {
+            return;
+        }
+
+        if (_lastJokerBadgeTile == jokerTile && _lastJokerBadgeIndicator == indicatorTile && _jokerBadgeRow.GetChildCount() > 0)
+        {
+            return;
+        }
+
+        _lastJokerBadgeTile = jokerTile;
+        _lastJokerBadgeIndicator = indicatorTile;
+        ClearChildren(_jokerBadgeRow);
+
+        if (indicatorTile is { } ind)
+        {
+            AddBadgeLabel(_jokerBadgeRow, "翻", new Color(0.95f, 0.96f, 0.90f, 1f));
+            _jokerBadgeRow.AddChild(CreateTileNode(0, TileSpritePose.Flat, ind.Type, new Vector2(30, 42), isJoker: false));
+        }
+
+        if (jokerTile is { } joker)
+        {
+            AddBadgeLabel(_jokerBadgeRow, "鬼", new Color(1.0f, 0.85f, 0.35f, 1f));
+            _jokerBadgeRow.AddChild(CreateTileNode(0, TileSpritePose.Flat, joker.Type, new Vector2(30, 42), isJoker: true));
+        }
+        else
+        {
+            AddBadgeLabel(_jokerBadgeRow, "无鬼", new Color(0.84f, 0.92f, 0.88f, 1f));
+        }
+
+        UiFont.Apply(_jokerBadgeRow);
+    }
+
+    private static void AddBadgeLabel(HBoxContainer row, string text, Color color)
+    {
+        var label = new Label
+        {
+            Text = text,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        label.AddThemeFontSizeOverride("font_size", 16);
+        label.AddThemeColorOverride("font_color", color);
+        row.AddChild(label);
+    }
+
     private static string FormatSigned(int value) => value >= 0 ? $"+{value}" : value.ToString();
 
     /// <summary>只比较渲染相关字段；任何视觉字段变化都触发重绘。</summary>
@@ -2237,6 +2334,9 @@ public partial class Table : Control
         }
 
         if (current.RoundNo != next.RoundNo
+            || current.TotalRounds != next.TotalRounds
+            || current.JokerTile != next.JokerTile
+            || current.JokerIndicatorTile != next.JokerIndicatorTile
             || current.ViewerSeat != next.ViewerSeat
             || current.WallCount != next.WallCount
             || current.SelectedTileId != next.SelectedTileId

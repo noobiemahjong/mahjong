@@ -45,11 +45,13 @@
 | D26 | 多张翻马与同构局间确认 | 翻马张数配置化（`variants.horseCount`，默认 `4`，墙空即停），映射为 `(bankerSeat + (tile.Type.Rank - 1)) % 4` 线性叠加，`RulesVersion` 升至 4；第 1–7 局 `OnRoundEnded` 后以 `DecisionKind.RoundContinue` + `SessionConfig.RoundContinueTimeoutTicks` 停顿等待确认（默认 `0` 关闭，单机 `-1`，联机 `150`），经 Settings 键值透传，`ProtocolVersion` 不变 | 规则/会话/表现层 |
 | D27 | 十三幺与 13 倍计分 | 新增十三幺判定/听牌、`SkillId.SelfDrawnWith13Orphans = 5`、`ScoreActionType.ThirteenOrphans = 16384`，优先级 十三幺 > 七对 > 常规胡；自摸与抢杠均按 13 倍基分（有鬼每份 26、无鬼 52），`RulesVersion` 升至 5，`ProtocolVersion` 保持 2 | 规则/内容/会话/表现层 |
 | D28 | 首轮跟庄与鬼牌中马 | 新增 `ScoreActionType.FollowDiscard = 32768`，首轮四家连续打出同牌种且无碰杠时庄家赔三家各 1 分（保留 `FollowingTheBanker`）；翻马翻到本局鬼牌直接算赢家中马，`RulesVersion` 升至 6 | 规则/会话/表现层 |
+| D29 | 可配置广东麻将玩法 | 支持鬼牌模式（无鬼/翻鬼/固定红中鬼/固定白板鬼）、牌池（136 张 / 无风箭 108 张，固定红中或白板鬼自动加回成 112 张）、局数（4/8/16）、马数（0/2/4/6/8）；单机开始与局域网建房可设并持久化，翻鬼指示牌经 `RevealReason.JokerIndicator = 8` 落 `Revealed[0]`，`RulesVersion` 升至 7 | 规则/会话/回放/表现层 |
 
 > 本表只保留结论；每条决策的 why、放弃的方案与后果见 [.agents/notes/](../.agents/notes/README.md)。
 
-D1–D26 的推论：
+D1–D29 的推论：
 
+- D29 决定了 `MatchRules` 与 `MatchRulesCodec` 统一承载可配置广东麻将玩法，翻鬼指示牌复用 `CardReveal`（`RevealReason.JokerIndicator = 8`）落 `Revealed[0]` 且不混入马牌，`TableBotPolicy` 与代理动态跟随每局鬼牌，`MaxRoundNo`/`ReplayFormat.MaxRounds` 扩至 16（`RulesVersion` 6→7，`ProtocolVersion` 与 `contentHash` 不变）；见 [D29 Note](../.agents/notes/implemented/feature/2026-12-25-configurable-guangdong-rules.md)。
 - D28 决定了首轮跟庄独立于 `FollowingTheBanker` 并随本局暂存结算/回滚，翻马鬼牌直接把 `horseSeat` 映射到 `winnerSeat`（`RulesVersion` 5→6，`ProtocolVersion` 保持 2，`contentHash` 不变）；见 [D28 Note](../.agents/notes/implemented/feature/2026-12-23-first-round-follow-discard-and-joker-horse.md)。
 - D27 决定了十三幺独立为 `SkillId.SelfDrawnWith13Orphans` 与 `ScoreActionType.ThirteenOrphans`，鬼牌万能补位且 0 副露，按固定 13 倍结算（`RulesVersion` 4→5、`contentHash` 更新、`ProtocolVersion` 保持 2）；见 [D27 Note](../.agents/notes/implemented/feature/2026-12-23-thirteen-orphans.md)。
 - D26 决定了多张翻马与局末停顿均在权威与镜像同构流内闭环：`horseCount` 与庄家起数映射改变规则语义（`RulesVersion` 3→4、`contentHash` 更新），局间确认复用 `DecisionKind` + `ActionAnswer` 而不新增协议帧（`ProtocolVersion` 保持 2）；见 [D26 Note](../.agents/notes/implemented/feature/2026-12-19-multi-horse-and-round-continue.md)。

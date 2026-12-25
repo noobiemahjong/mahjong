@@ -47,8 +47,8 @@ public static class ReplayFormat
     /// <summary>一条 settings 的固定开销：keyLen 2 + valLen 2。</summary>
     public const int SettingsEntryHeaderSize = 4;
 
-    /// <summary>settings 允许的键数上限；基础三键固定，可选第 4 键为 roundContinueTimeoutTicks。</summary>
-    public const int SettingsKeyCount = 4;
+    /// <summary>settings 允许的键数上限；基础三键固定，可选 roundContinueTimeoutTicks 与五项玩法规则键。</summary>
+    public const int SettingsKeyCount = 9;
 
     /// <summary>单机样例 settings 总字节：计数 2 + 三组 (4 + key + value)，合计 62 字节。</summary>
     public const int SinglePlayerSettingsSize = 2 + (4 + 5 + 1) + (4 + 16 + 3) + (4 + 20 + 3);
@@ -65,8 +65,8 @@ public static class ReplayFormat
     /// <summary>Index 固定段：roundsCount 1 + checkpointsCount 2，合计 3 字节。</summary>
     public const int IndexFixedSize = 1 + 2;
 
-    /// <summary>一局的局数上限。</summary>
-    public const int MaxRounds = 8;
+    /// <summary>一场的局数上限。</summary>
+    public const int MaxRounds = 16;
 
     /// <summary>满局 Index 长度：3 + 34 × 8，合计 275 字节。</summary>
     public const int MaxIndexSize = IndexFixedSize + (IndexEntrySize * MaxRounds);

@@ -29,8 +29,13 @@ public sealed class TenpaiAnalyzer
     /// <param name="hand">手牌；只读。</param>
     /// <param name="melds">副露；只读。</param>
     /// <param name="joker">鬼牌牌种；无鬼牌传 <c>default(TileType)</c>。</param>
+    /// <param name="isTileTypeInPool">可选牌池过滤谓词；非空时剔除不在当前牌池内的牌种。</param>
     /// <exception cref="ArgumentNullException"><paramref name="hand"/> 或 <paramref name="melds"/> 为 null。</exception>
-    public IReadOnlyList<TileType> GetWaits(IReadOnlyList<Tile> hand, IReadOnlyList<Meld> melds, TileType joker)
+    public IReadOnlyList<TileType> GetWaits(
+        IReadOnlyList<Tile> hand,
+        IReadOnlyList<Meld> melds,
+        TileType joker,
+        Func<ushort, bool>? isTileTypeInPool = null)
     {
         ArgumentNullException.ThrowIfNull(hand);
         ArgumentNullException.ThrowIfNull(melds);
@@ -50,23 +55,42 @@ public sealed class TenpaiAnalyzer
             : Array.Empty<TileType>();
         if (sevenPairs.Count == 0 && thirteenOrphans.Count == 0)
         {
-            return regular.Count == 0 ? Array.Empty<TileType>() : regular.ToArray();
+            if (regular.Count == 0)
+            {
+                return Array.Empty<TileType>();
+            }
+
+            if (isTileTypeInPool is null)
+            {
+                return regular.ToArray();
+            }
+
+            return regular.Where(type => isTileTypeInPool(type.Id)).ToArray();
         }
 
         var byId = new SortedDictionary<ushort, TileType>();
         foreach (TileType type in regular)
         {
-            byId[type.Id] = type;
+            if (isTileTypeInPool is null || isTileTypeInPool(type.Id))
+            {
+                byId[type.Id] = type;
+            }
         }
 
         foreach (TileType type in sevenPairs)
         {
-            byId[type.Id] = type;
+            if (isTileTypeInPool is null || isTileTypeInPool(type.Id))
+            {
+                byId[type.Id] = type;
+            }
         }
 
         foreach (TileType type in thirteenOrphans)
         {
-            byId[type.Id] = type;
+            if (isTileTypeInPool is null || isTileTypeInPool(type.Id))
+            {
+                byId[type.Id] = type;
+            }
         }
 
         return byId.Values.ToArray();
@@ -79,11 +103,13 @@ public sealed class TenpaiAnalyzer
     /// <param name="hand">手牌；只读。</param>
     /// <param name="melds">副露；只读。</param>
     /// <param name="joker">鬼牌牌种；无鬼牌传 <c>default(TileType)</c>。</param>
+    /// <param name="isTileTypeInPool">可选牌池过滤谓词；非空时剔除不在当前牌池内的牌种。</param>
     /// <exception cref="ArgumentNullException"><paramref name="hand"/> 或 <paramref name="melds"/> 为 null。</exception>
     public IReadOnlyDictionary<ushort, IReadOnlyList<TileType>> GetDiscardWaits(
         IReadOnlyList<Tile> hand,
         IReadOnlyList<Meld> melds,
-        TileType joker)
+        TileType joker,
+        Func<ushort, bool>? isTileTypeInPool = null)
     {
         ArgumentNullException.ThrowIfNull(hand);
         ArgumentNullException.ThrowIfNull(melds);
@@ -115,7 +141,7 @@ public sealed class TenpaiAnalyzer
                 }
             }
 
-            IReadOnlyList<TileType> waits = GetWaits(rest, melds, joker);
+            IReadOnlyList<TileType> waits = GetWaits(rest, melds, joker, isTileTypeInPool);
             if (waits.Count > 0)
             {
                 result[typeId] = waits;
@@ -136,13 +162,14 @@ public sealed class TenpaiAnalyzer
     public static bool IsAnyTileWait(
         IReadOnlyList<Tile> hand,
         IReadOnlyList<Meld> melds,
-        IReadOnlyList<TileType> waits)
+        IReadOnlyList<TileType> waits,
+        Func<ushort, bool>? isTileTypeInPool = null)
     {
         ArgumentNullException.ThrowIfNull(hand);
         ArgumentNullException.ThrowIfNull(melds);
         ArgumentNullException.ThrowIfNull(waits);
 
-        return IsAnyTileWaitInternal(hand, melds, hasDiscard: false, discardTypeId: 0, waits);
+        return IsAnyTileWaitInternal(hand, melds, hasDiscard: false, discardTypeId: 0, waits, isTileTypeInPool);
     }
 
     /// <summary>
@@ -152,18 +179,20 @@ public sealed class TenpaiAnalyzer
     /// <param name="melds">己方副露；只读。</param>
     /// <param name="discardTypeId">模拟打出的牌种 Id。</param>
     /// <param name="waits">打出该牌种后的听牌集合。</param>
+    /// <param name="isTileTypeInPool">可选牌池过滤谓词。</param>
     /// <exception cref="ArgumentNullException">任一参数为 null。</exception>
     public static bool IsAnyTileWaitAfterDiscard(
         IReadOnlyList<Tile> hand,
         IReadOnlyList<Meld> melds,
         ushort discardTypeId,
-        IReadOnlyList<TileType> waits)
+        IReadOnlyList<TileType> waits,
+        Func<ushort, bool>? isTileTypeInPool = null)
     {
         ArgumentNullException.ThrowIfNull(hand);
         ArgumentNullException.ThrowIfNull(melds);
         ArgumentNullException.ThrowIfNull(waits);
 
-        return IsAnyTileWaitInternal(hand, melds, hasDiscard: true, discardTypeId, waits);
+        return IsAnyTileWaitInternal(hand, melds, hasDiscard: true, discardTypeId, waits, isTileTypeInPool);
     }
 
     private static bool IsAnyTileWaitInternal(
@@ -171,7 +200,8 @@ public sealed class TenpaiAnalyzer
         IReadOnlyList<Meld> melds,
         bool hasDiscard,
         ushort discardTypeId,
-        IReadOnlyList<TileType> waits)
+        IReadOnlyList<TileType> waits,
+        Func<ushort, bool>? isTileTypeInPool)
     {
         Span<byte> counts = stackalloc byte[TileTypeCount];
         for (int index = 0; index < hand.Count; index++)
@@ -204,6 +234,11 @@ public sealed class TenpaiAnalyzer
         int drawableTypes = 0;
         for (int typeId = 0; typeId < TileTypeCount; typeId++)
         {
+            if (isTileTypeInPool is not null && !isTileTypeInPool((ushort)typeId))
+            {
+                continue;
+            }
+
             if (counts[typeId] < 4)
             {
                 drawableTypes++;

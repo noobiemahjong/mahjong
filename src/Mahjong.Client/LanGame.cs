@@ -199,8 +199,11 @@ public partial class LanGame : Control
             : SyncStreamViewer.ForSeat(_selfSeat);
 
         _channel = new NetworkSyncChannel(viewer, welcome.TickRate, OnAckRequested);
-        TileType joker = _match.Content.Joker.Mode == JokerMode.FixedType && _match.Content.Joker.Type.HasValue
-            ? _match.Content.Joker.Type.GetValueOrDefault()
+        SessionConfig config = BuildSessionConfig(welcome, _isSpectator ? null : _selfSeat);
+        _sessionConfig = config;
+        MatchRules effectiveRules = config.Rules ?? MatchRules.FromContent(_match.Content);
+        TileType initialJoker = effectiveRules.Joker.Mode == JokerMode.FixedType && effectiveRules.Joker.Type.HasValue
+            ? effectiveRules.Joker.Type.GetValueOrDefault()
             : default;
 
         IPlayerProxy[] proxies = new IPlayerProxy[SeatCount];
@@ -209,7 +212,11 @@ public partial class LanGame : Control
         {
             if (!_isSpectator && seat == _selfSeat)
             {
-                _lanProxy = new LanUiPlayerProxy(seat, winChecker, joker, OnSendCommand);
+                _lanProxy = new LanUiPlayerProxy(
+                    seat,
+                    winChecker,
+                    () => _session is null ? initialJoker : _session.CurrentJoker,
+                    OnSendCommand);
                 proxies[seat] = _lanProxy;
             }
             else
@@ -219,8 +226,6 @@ public partial class LanGame : Control
         }
 
         _presentation = new DetachablePresentationSink(new LanPresentationSink(this), initiallyDetached: false);
-        SessionConfig config = BuildSessionConfig(welcome, _isSpectator ? null : _selfSeat);
-        _sessionConfig = config;
         _session = LocalSessionFactory.CreateMirror(
             config,
             _match.Content,
@@ -949,7 +954,11 @@ public partial class LanGame : Control
                 : SettlementTagBuilder.Build(result.SeatActionTypes[seat], horseHits);
             (IReadOnlyList<TileView> handTiles, TileView? winningTile) =
                 SettlementTagBuilder.SplitWinningTile(revealedBySeat[seat], isWinner);
-            IReadOnlyList<MeldGroupView> meldGroups = TableViewProjection.ProjectMeldGroups(state.Players[seat], _match.Content);
+            TileType? activeJoker = _session.CurrentJoker.Id < MatchRules.TotalTileTypeCount
+                && (byte)_session.CurrentJoker.Suit is >= (byte)SuitType.Character and <= (byte)SuitType.Dragon
+                ? _session.CurrentJoker
+                : null;
+            IReadOnlyList<MeldGroupView> meldGroups = TableViewProjection.ProjectMeldGroups(state.Players[seat], activeJoker);
 
             rows[relativeSeat] = new RoundSettlementRow(
                 seat,
@@ -1571,8 +1580,18 @@ public partial class LanGame : Control
 
     private TileType TileTypeOf(ushort cardId) => _match!.Content.GetTileType((ushort)((cardId - 1) / 4));
 
-    private bool IsJokerTile(ushort cardId) =>
-        _match?.Content.Joker.Type is { } jokerType && (ushort)((cardId - 1) / 4) == jokerType.Id;
+    private bool IsJokerTile(ushort cardId)
+    {
+        if (_session is null)
+        {
+            return false;
+        }
+
+        TileType joker = _session.CurrentJoker;
+        bool active = joker.Id < MatchRules.TotalTileTypeCount
+            && (byte)joker.Suit is >= (byte)SuitType.Character and <= (byte)SuitType.Dragon;
+        return active && (ushort)((cardId - 1) / 4) == joker.Id;
+    }
 
     private IReadOnlyList<TileView>? BuildHorseViews()
     {
@@ -1648,7 +1667,7 @@ public partial class LanGame : Control
         return result;
     }
 
-    private static SessionConfig BuildSessionConfig(WelcomeMessage welcome, byte? humanSeat)
+    private SessionConfig BuildSessionConfig(WelcomeMessage welcome, byte? humanSeat)
     {
         int tickRate = Math.Max(1, (int)welcome.TickRate);
         SessionConfig defaults = new(
@@ -1683,11 +1702,15 @@ public partial class LanGame : Control
             }
         }
 
+        MatchRules? rules = _match is null
+            ? null
+            : MatchRulesCodec.ParseOrDefault(welcome.Settings, _match.Content);
         return defaults with
         {
             TurnTimeoutTicks = turnTimeout,
             ResponseTimeoutTicks = responseTimeout,
             RoundContinueTimeoutTicks = roundContinueTimeout,
+            Rules = rules,
         };
     }
 

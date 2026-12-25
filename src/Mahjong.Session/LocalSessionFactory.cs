@@ -49,17 +49,30 @@ public static class LocalSessionFactory
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(tables);
 
+        MatchRules rules = config.Rules ?? MatchRules.FromContent(content);
+        rules.Validate();
         var wins = new WinChecker(tables);
-        TileType joker = ResolveJoker(content);
-        var verifier = new CardAndSkillVerifier(wins, joker);
-        IBotPolicy resolvedPolicy = botPolicy ?? new TableBotPolicy(tables, wins, verifier, joker);
+        TileType initialJoker = ResolveJoker(rules);
+        var initialVerifier = new CardAndSkillVerifier(wins, initialJoker);
+        GameSession? session = null;
+        IBotPolicy resolvedPolicy = botPolicy ?? new TableBotPolicy(
+            tables,
+            wins,
+            initialVerifier,
+            initialJoker,
+            verifierProvider: () => session is null ? initialVerifier : session.Verifier,
+            isTileTypeInPool: rules.IsTileTypeInPool);
         var rng = new Pcg32(seed);
         var hub = new SyncStreamHub();
         var channel = new AuthoritySyncChannel(hub);
 
-        GameSession? session = null;
         IReadOnlyList<IPlayerProxy> resolvedProxies = proxies
-            ?? BuildDefaultProxies(config, wins, joker, resolvedPolicy, () => session is null ? 0 : session.CurrentStepTick);
+            ?? BuildDefaultProxies(
+                config,
+                wins,
+                () => session is null ? initialJoker : session.CurrentJoker,
+                resolvedPolicy,
+                () => session is null ? 0 : session.CurrentStepTick);
 
         session = new GameSession(
             config,
@@ -97,11 +110,15 @@ public static class LocalSessionFactory
         ArgumentNullException.ThrowIfNull(tables);
         ArgumentNullException.ThrowIfNull(channel);
 
+        MatchRules rules = config.Rules ?? MatchRules.FromContent(content);
+        rules.Validate();
         var wins = new WinChecker(tables);
+        TileType initialJoker = ResolveJoker(rules);
+        GameSession? session = null;
         IReadOnlyList<IPlayerProxy> resolvedProxies = proxies
-            ?? BuildMirrorProxies(channel.Viewer, content, wins);
+            ?? BuildMirrorProxies(channel.Viewer, wins, () => session is null ? initialJoker : session.CurrentJoker);
 
-        return new GameSession(
+        session = new GameSession(
             config,
             content,
             wins,
@@ -112,6 +129,7 @@ public static class LocalSessionFactory
             streamHub: null,
             replayId,
             traceRecorder);
+        return session;
     }
 
     /// <summary>创建单人同构权威会话（0 座真人，1–3 座 Bot）；不启动。</summary>
@@ -126,16 +144,20 @@ public static class LocalSessionFactory
         IDecisionTraceRecorder? traceRecorder = null,
         ISyncRecorder? recorder = null,
         int roundContinueTimeoutTicks = 0,
-        IBotPolicy? botPolicy = null)
+        IBotPolicy? botPolicy = null,
+        MatchRules? rules = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(tables);
 
+        MatchRules resolvedRules = rules ?? MatchRules.FromContent(content);
+        resolvedRules.Validate();
         SessionConfig config = new(
             HumanSeat: 0,
             BotCount: 3,
             TickRate: tickRate,
-            RoundContinueTimeoutTicks: roundContinueTimeoutTicks);
+            RoundContinueTimeoutTicks: roundContinueTimeoutTicks,
+            Rules: resolvedRules);
         if (humanProxy is null)
         {
             return CreateAuthority(config, content, tables, seed, proxies: null, presentation, replayId, traceRecorder, recorder, botPolicy);
@@ -147,15 +169,22 @@ public static class LocalSessionFactory
         }
 
         var wins = new WinChecker(tables);
-        TileType joker = ResolveJoker(content);
-        var verifier = new CardAndSkillVerifier(wins, joker);
-        IBotPolicy resolvedPolicy = botPolicy ?? new TableBotPolicy(tables, wins, verifier, joker);
-        Func<PlayerState, Tile, bool> robbingKongPredicate = LocalUiPlayerProxy.CreateRobbingKongPredicate(wins, joker);
+        TileType initialJoker = ResolveJoker(resolvedRules);
+        var initialVerifier = new CardAndSkillVerifier(wins, initialJoker);
+        GameSession? session = null;
+        IBotPolicy resolvedPolicy = botPolicy ?? new TableBotPolicy(
+            tables,
+            wins,
+            initialVerifier,
+            initialJoker,
+            verifierProvider: () => session is null ? initialVerifier : session.Verifier,
+            isTileTypeInPool: resolvedRules.IsTileTypeInPool);
+        Func<PlayerState, Tile, bool> robbingKongPredicate =
+            LocalUiPlayerProxy.CreateRobbingKongPredicate(wins, () => session is null ? initialJoker : session.CurrentJoker);
         var rng = new Pcg32(seed);
         var hub = new SyncStreamHub();
         var channel = new AuthoritySyncChannel(hub);
 
-        GameSession? session = null;
         Func<long> tickProvider = () => session is null ? 0 : session.CurrentStepTick;
         IPlayerProxy[] proxies =
         [
@@ -191,9 +220,10 @@ public static class LocalSessionFactory
         string replayId = "",
         IDecisionTraceRecorder? traceRecorder = null,
         ISyncRecorder? recorder = null,
-        IBotPolicy? botPolicy = null) =>
+        IBotPolicy? botPolicy = null,
+        MatchRules? rules = null) =>
         CreateAuthority(
-            new SessionConfig(HumanSeat: null, BotCount: 4, TickRate: tickRate),
+            new SessionConfig(HumanSeat: null, BotCount: 4, TickRate: tickRate, Rules: rules),
             content,
             tables,
             seed,
@@ -206,15 +236,15 @@ public static class LocalSessionFactory
 
     private static IPlayerProxy[] BuildMirrorProxies(
         SyncStreamViewer viewer,
-        ContentCatalog content,
-        IWinChecker wins)
+        IWinChecker wins,
+        Func<TileType> jokerProvider)
     {
-        TileType joker = ResolveJoker(content);
+        Func<PlayerState, Tile, bool> robbingKongPredicate = LocalUiPlayerProxy.CreateRobbingKongPredicate(wins, jokerProvider);
         IPlayerProxy[] proxies = new IPlayerProxy[GameState.PlayerCount];
         for (byte seat = 0; seat < GameState.PlayerCount; seat++)
         {
             proxies[seat] = viewer.Kind == SyncStreamViewerKind.Seat && viewer.Seat == seat
-                ? new LocalUiPlayerProxy(seat, wins, joker)
+                ? new LocalUiPlayerProxy(seat, robbingKongPredicate)
                 : new SpectatorNullProxy(seat);
         }
 
@@ -224,17 +254,17 @@ public static class LocalSessionFactory
     private static IPlayerProxy[] BuildDefaultProxies(
         SessionConfig config,
         IWinChecker wins,
-        TileType joker,
+        Func<TileType> jokerProvider,
         IBotPolicy botPolicy,
         Func<long> tickProvider)
     {
         bool[] humanSeats = ResolveHumanSeats(config);
-        Func<PlayerState, Tile, bool> robbingKongPredicate = LocalUiPlayerProxy.CreateRobbingKongPredicate(wins, joker);
+        Func<PlayerState, Tile, bool> robbingKongPredicate = LocalUiPlayerProxy.CreateRobbingKongPredicate(wins, jokerProvider);
         IPlayerProxy[] proxies = new IPlayerProxy[GameState.PlayerCount];
         for (byte seat = 0; seat < GameState.PlayerCount; seat++)
         {
             proxies[seat] = humanSeats[seat]
-                ? new LocalUiPlayerProxy(seat, wins, joker)
+                ? new LocalUiPlayerProxy(seat, robbingKongPredicate)
                 : new BotPlayerProxy(seat, botPolicy, config.TickRate, tickProvider, robbingKongPredicate);
         }
 
@@ -265,8 +295,8 @@ public static class LocalSessionFactory
         return humanSeats;
     }
 
-    private static TileType ResolveJoker(ContentCatalog content) =>
-        content.Joker.Mode == JokerMode.FixedType && content.Joker.Type.HasValue
-            ? content.Joker.Type.GetValueOrDefault()
+    private static TileType ResolveJoker(MatchRules rules) =>
+        rules.Joker.Mode == JokerMode.FixedType && rules.Joker.Type.HasValue
+            ? rules.Joker.Type.GetValueOrDefault()
             : default;
 }

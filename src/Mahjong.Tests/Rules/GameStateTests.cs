@@ -69,12 +69,12 @@ public sealed class GameStateTests
     }
 
     [Fact]
-    public void RoundNo_RejectsOutsideOneToEight()
+    public void RoundNo_RejectsOutsideOneToSixteen()
     {
         var state = new GameState();
 
         Assert.Throws<ArgumentOutOfRangeException>(() => state.RoundNo = 0);
-        Assert.Throws<ArgumentOutOfRangeException>(() => state.RoundNo = 9);
+        Assert.Throws<ArgumentOutOfRangeException>(() => state.RoundNo = 17);
         Assert.Throws<ArgumentOutOfRangeException>(() => state.RoundNo = 255);
         Assert.Equal(1, state.RoundNo);
     }

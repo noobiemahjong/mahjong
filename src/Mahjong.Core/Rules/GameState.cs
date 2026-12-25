@@ -22,7 +22,7 @@ public sealed class GameState
     private const int InitialHandSize = 13;
 
     private const byte MinRoundNo = 1;
-    private const byte MaxRoundNo = 8;
+    private const byte MaxRoundNo = 16;
 
     private byte _currentSeat;
     private byte _roundNo = MinRoundNo;
@@ -73,8 +73,10 @@ public sealed class GameState
         }
     }
 
-    /// <summary>局号 1–8。</summary>
-    /// <exception cref="ArgumentOutOfRangeException">赋值不在 1–8；失败时原值不变。</exception>
+    /// <summary>
+    /// 局号 1–16。
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">赋值不在 1–16；失败时原值不变。</exception>
     public byte RoundNo
     {
         get => _roundNo;
@@ -106,6 +108,24 @@ public sealed class GameState
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="bankerSeat"/> 不在 0–3。</exception>
     public void Deal(IRandomSource rng, byte bankerSeat)
     {
+        ushort[] order = new ushort[TotalTiles];
+        for (int index = 0; index < order.Length; index++)
+        {
+            order[index] = (ushort)(index + 1);
+        }
+
+        Deal(rng, bankerSeat, order);
+    }
+
+    /// <summary>
+    /// 使用指定牌池物理牌 id 集合进行确定性洗牌发牌：重置牌墙、公共揭示区、四家手牌/副露/弃牌与庄家标记
+    /// （不动分数与局号），用 Fisher-Yates 洗出排列并装入牌墙，再按 (庄家,+1,+2,+3) mod 4 每座发 13 张。
+    /// </summary>
+    /// <param name="rng">随机源。</param>
+    /// <param name="bankerSeat">庄家座位 0–3。</param>
+    /// <param name="physicalTileIds">牌池物理牌 id（1–136），长度至少 53。</param>
+    public void Deal(IRandomSource rng, byte bankerSeat, ReadOnlySpan<ushort> physicalTileIds)
+    {
         ArgumentNullException.ThrowIfNull(rng);
         if (bankerSeat >= PlayerCount)
         {
@@ -113,6 +133,15 @@ public sealed class GameState
                 nameof(bankerSeat),
                 bankerSeat,
                 $"Seat must be within 0-{PlayerCount - 1}.");
+        }
+
+        const int minDeckSize = (PlayerCount * InitialHandSize) + 1;
+        if (physicalTileIds.Length < minDeckSize || physicalTileIds.Length > TotalTiles)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(physicalTileIds),
+                physicalTileIds.Length,
+                $"Deck size must be within {minDeckSize}-{TotalTiles}.");
         }
 
         Wall.Clear();
@@ -125,19 +154,14 @@ public sealed class GameState
             player.IsBanker = false;
         }
 
-        ushort[] order = new ushort[TotalTiles];
-        for (int index = 0; index < order.Length; index++)
-        {
-            order[index] = (ushort)(index + 1);
-        }
-
-        for (int index = TotalTiles - 1; index >= 1; index--)
+        ushort[] order = physicalTileIds.ToArray();
+        for (int index = order.Length - 1; index >= 1; index--)
         {
             int swapIndex = (int)(rng.NextUInt() % (uint)(index + 1));
             (order[index], order[swapIndex]) = (order[swapIndex], order[index]);
         }
 
-        for (int index = 0; index < TotalTiles; index++)
+        for (int index = 0; index < order.Length; index++)
         {
             Wall.Append(CreateTile(order[index]));
         }
@@ -158,12 +182,12 @@ public sealed class GameState
 
     /// <summary>
     /// 未知牌发牌（镜像模式使用）：重置牌墙、公共揭示区、四家手牌/副露/弃牌与庄家标记（不动分数与局号），
-    /// 向牌墙填入 136 张 <see cref="Tile.Unknown"/>，再按 (庄家,+1,+2,+3) mod 4 每座发 13 张，设庄家与当前座位。
-    /// 产出的手牌数（13）、牌墙余牌（84）、庄家与 <see cref="CurrentSeat"/> 与 <see cref="Deal"/> 完全一致。
+    /// 向牌墙填入 <paramref name="deckTileCount"/> 张 <see cref="Tile.Unknown"/>，再按 (庄家,+1,+2,+3) mod 4 每座发 13 张，设庄家与当前座位。
     /// </summary>
     /// <param name="bankerSeat">庄家座位 0–3。</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="bankerSeat"/> 不在 0–3；失败时状态不变。</exception>
-    public void DealUnknown(byte bankerSeat)
+    /// <param name="deckTileCount">牌池总张数（默认 136；108/112 张牌池必须与权威一致）。</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="bankerSeat"/> 或 <paramref name="deckTileCount"/> 越界；失败时状态不变。</exception>
+    public void DealUnknown(byte bankerSeat, int deckTileCount = TotalTiles)
     {
         if (bankerSeat >= PlayerCount)
         {
@@ -171,6 +195,15 @@ public sealed class GameState
                 nameof(bankerSeat),
                 bankerSeat,
                 $"Seat must be within 0-{PlayerCount - 1}.");
+        }
+
+        const int minDeckSize = (PlayerCount * InitialHandSize) + 1;
+        if (deckTileCount < minDeckSize || deckTileCount > TotalTiles)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(deckTileCount),
+                deckTileCount,
+                $"Deck size must be within {minDeckSize}-{TotalTiles}.");
         }
 
         Wall.Clear();
@@ -183,7 +216,7 @@ public sealed class GameState
             player.IsBanker = false;
         }
 
-        for (int index = 0; index < TotalTiles; index++)
+        for (int index = 0; index < deckTileCount; index++)
         {
             Wall.Append(Tile.Unknown);
         }
@@ -245,6 +278,23 @@ public sealed class GameState
         Tile tile = Wall.RemoveAt(0);
         player.Hand.Append(tile);
         return tile;
+    }
+
+    /// <summary>
+    /// 翻鬼指示牌取牌：从牌墙头端取一张并追加到 <see cref="Revealed"/>（牌墙 −1、物理 id 不变）。
+    /// 牌墙为空时返回 false、不改动任何区域。
+    /// </summary>
+    public bool TryFlipJokerIndicator(out Tile indicatorTile)
+    {
+        if (Wall.Count == 0)
+        {
+            indicatorTile = default;
+            return false;
+        }
+
+        indicatorTile = Wall.RemoveAt(0);
+        Revealed.Append(indicatorTile);
+        return true;
     }
 
     /// <summary>

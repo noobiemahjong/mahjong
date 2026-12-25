@@ -6,6 +6,8 @@ using Mahjong.Client.Settings;
 using Mahjong.Client.View;
 using Mahjong.Core.Content;
 using Mahjong.Core.Protocol;
+using Mahjong.Core.Rules;
+using Mahjong.Session;
 using Mahjong.Session.Network;
 using Mahjong.Session.Network.Discovery;
 using Mahjong.Session.Settings;
@@ -65,6 +67,8 @@ public partial class NetworkLobby : Control
     private Button _createButton = null!;
     private Button _cancelButton = null!;
     private Label _createErrorLine = null!;
+    private MatchRulesSelector _rulesSelector = null!;
+    private string _roomRulesSummary = string.Empty;
     private ConnectingOverlay _connectingOverlay = null!;
     private readonly LobbySeatSlot[] _seatSlots = new LobbySeatSlot[4];
 
@@ -120,6 +124,16 @@ public partial class NetworkLobby : Control
             ? DefaultRoomName
             : profile.PlayerName + " 的房间";
         _roomPasswordInput.Text = string.Empty;
+
+        Control createCard = GetNode<Control>("CreatePanel/Center/Card");
+        createCard.CustomMinimumSize = new Vector2(620, 0);
+        VBoxContainer createForm = GetNode<VBoxContainer>("CreatePanel/Center/Card/ShellVBox/FormMargin/VBox");
+        _rulesSelector = new MatchRulesSelector
+        {
+            Value = profile.ToMatchRules(),
+        };
+        createForm.AddChild(_rulesSelector);
+        createForm.MoveChild(_rulesSelector, _createErrorLine.GetIndex());
 
         _createRoomButton.Pressed += OnCreateRoomPressed;
         _createButton.Pressed += OnCreatePressed;
@@ -404,7 +418,10 @@ public partial class NetworkLobby : Control
             _seatLine.Text = welcome.SelfSeat == byte.MaxValue
                 ? "座位：观战（255）"
                 : "座位：" + welcome.SelfSeat;
-            _statusLine.Text = welcome.SelfSeat == byte.MaxValue ? "已加入（观战）。" : "已加入。";
+            MatchRules roomRules = MatchRulesCodec.ParseOrDefault(welcome.Settings, Startup.Content);
+            _roomRulesSummary = roomRules.FormatSummary();
+            string baseStatus = welcome.SelfSeat == byte.MaxValue ? "已加入（观战）。" : "已加入。";
+            _statusLine.Text = baseStatus + "   玩法：" + _roomRulesSummary;
             _spectatorCountLabel.Text = welcome.SelfSeat == byte.MaxValue ? "观战人数：≥ 1（当前为观战席）" : "观战人数：由房主同步";
             _readyButton.Text = "准备";
             _readyButton.Disabled = welcome.SelfSeat == byte.MaxValue;
@@ -580,6 +597,7 @@ public partial class NetworkLobby : Control
         AudioManager.Instance?.PlaySfx(SfxKind.Button);
         _roomPasswordInput.Text = string.Empty;
         _createErrorLine.Text = string.Empty;
+        _rulesSelector.Value = ClientSettings.Current.ToMatchRules();
         _createPanel.Visible = true;
     }
 
@@ -603,6 +621,8 @@ public partial class NetworkLobby : Control
         }
 
         string password = _roomPasswordInput.Text.Trim();
+        MatchRules selectedRules = _rulesSelector.Value;
+        ClientSettings.Update(current => current.WithMatchRules(selectedRules));
         ClientSettingsData settings = ClientSettings.Current;
 
         try
@@ -612,7 +632,8 @@ public partial class NetworkLobby : Control
                 settings.LanDiscoveryPort,
                 settings.LanGamePort,
                 roomName,
-                password);
+                password,
+                selectedRules);
             LanHostMode mode = LanHostMode.Start(options, Startup.Content, deferAdvertising: true);
             Startup.SetHost(options, mode);
         }

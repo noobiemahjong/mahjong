@@ -161,7 +161,7 @@ public static class SyncBatchCodec
     /// <summary><see cref="SyncBatchRecordKind.SeatControl"/> 载荷字节数（不含 1B kind）。</summary>
     public const int SeatControlPayloadBytes = 1 + 1 + 1;
 
-    private const byte MaxRevealReason = 7;
+    private const byte MaxRevealReason = 8;
     private const byte MaxSeatStateValue = 3;
     private const byte SyncTagBanker = 1;
     private const ushort MinTileId = 1;

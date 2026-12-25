@@ -73,19 +73,28 @@ public static class NetworkSessionFactory
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(tables);
 
+        MatchRules rules = config.Rules ?? MatchRules.FromContent(content);
+        rules.Validate();
         var wins = new WinChecker(tables);
-        TileType joker = content.Joker.Mode == JokerMode.FixedType && content.Joker.Type.HasValue
-            ? content.Joker.Type.GetValueOrDefault()
+        TileType initialJoker = rules.Joker.Mode == JokerMode.FixedType && rules.Joker.Type.HasValue
+            ? rules.Joker.Type.GetValueOrDefault()
             : default;
-        var verifier = new CardAndSkillVerifier(wins, joker);
-        IBotPolicy resolvedPolicy = botPolicy ?? new TableBotPolicy(tables, wins, verifier, joker);
-        Func<PlayerState, Tile, bool> robbingKongPredicate = LocalUiPlayerProxy.CreateRobbingKongPredicate(wins, joker);
+        var initialVerifier = new CardAndSkillVerifier(wins, initialJoker);
+        GameSession? session = null;
+        IBotPolicy resolvedPolicy = botPolicy ?? new TableBotPolicy(
+            tables,
+            wins,
+            initialVerifier,
+            initialJoker,
+            verifierProvider: () => session is null ? initialVerifier : session.Verifier,
+            isTileTypeInPool: rules.IsTileTypeInPool);
+        Func<PlayerState, Tile, bool> robbingKongPredicate =
+            LocalUiPlayerProxy.CreateRobbingKongPredicate(wins, () => session is null ? initialJoker : session.CurrentJoker);
         var rng = new Pcg32(seed);
         var hub = new SyncStreamHub();
         var channel = new AuthoritySyncChannel(hub);
 
         bool[] humanSeats = ResolveHumanSeats(config);
-        GameSession? session = null;
         Func<long> tickProvider = () => session is null ? 0 : session.CurrentStepTick;
 
         IPlayerProxy[] proxies = new IPlayerProxy[GameState.PlayerCount];

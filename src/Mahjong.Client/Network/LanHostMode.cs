@@ -3,6 +3,7 @@ using Mahjong.Core.Content;
 using Mahjong.Core.Crypto;
 using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Protocol;
+using Mahjong.Core.Rules;
 using Mahjong.Session;
 using Mahjong.Session.Network;
 using Mahjong.Session.Network.Discovery;
@@ -34,9 +35,10 @@ public sealed class LanHostOptions
     /// <param name="gamePort">TCP 游戏端口，1–65535。</param>
     /// <param name="roomName">房间名；只进发现应答，不影响握手。</param>
     /// <param name="password">房间密码；空串表示无密码。</param>
+    /// <param name="rules">房间玩法规则（null 使用内容默认）。</param>
     /// <exception cref="ArgumentNullException"><paramref name="roomName"/> 或 <paramref name="password"/> 为 null。</exception>
     /// <exception cref="ArgumentOutOfRangeException">房间码不是空串且不是 6 个可见 ASCII 字符，或端口越界。</exception>
-    public LanHostOptions(string roomCode, int discoveryPort, int gamePort, string roomName = DefaultRoomName, string password = "")
+    public LanHostOptions(string roomCode, int discoveryPort, int gamePort, string roomName = DefaultRoomName, string password = "", MatchRules? rules = null)
     {
         ArgumentNullException.ThrowIfNull(roomName);
         ArgumentNullException.ThrowIfNull(password);
@@ -45,12 +47,14 @@ public sealed class LanHostOptions
         ArgumentOutOfRangeException.ThrowIfGreaterThan(discoveryPort, 65535);
         ArgumentOutOfRangeException.ThrowIfLessThan(gamePort, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(gamePort, 65535);
+        rules?.Validate();
 
         RoomCode = roomCode;
         RoomName = roomName;
         DiscoveryPort = discoveryPort;
         GamePort = gamePort;
         Password = password;
+        Rules = rules;
     }
 
     /// <summary>房间码；空串表示单房（应答写 6 个 0）。</summary>
@@ -68,8 +72,11 @@ public sealed class LanHostOptions
     /// <summary>TCP 游戏端口。</summary>
     public int GamePort { get; }
 
+    /// <summary>本房玩法规则（D29）；为 null 时取内容目录默认规则。</summary>
+    public MatchRules? Rules { get; }
+
     /// <summary>房主缺省会话模板：四 Bot、无真人座位，局间确认默认 250 tick（10Hz 下 25s）；大厅开局时按已加入座位派生最终配置。</summary>
-    internal static SessionConfig CreateTemplate() => new(null, 4, TickRate, RoundContinueTimeoutTicks: 250);
+    internal SessionConfig CreateTemplate() => new(null, 4, TickRate, RoundContinueTimeoutTicks: 250, Rules: Rules);
 
     /// <summary>校验房间码：空串或 6 个 0x20–0x7E 的可见 ASCII 字符。</summary>
     /// <param name="roomCode">待校验的房间码。</param>
@@ -184,7 +191,7 @@ public sealed class LanHostMode : IAsyncDisposable
         var hostOptions = new TcpSessionHostOptions(
             options.RoomCode,
             options.Password,
-            LanHostOptions.CreateTemplate(),
+            options.CreateTemplate(),
             content,
             tables,
             ReturnToLobbyOnGameEnd: true);

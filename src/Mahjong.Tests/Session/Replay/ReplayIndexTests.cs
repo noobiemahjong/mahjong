@@ -109,19 +109,19 @@ public sealed class ReplayIndexTests
     }
 
     [Fact]
-    public void Writer_RejectsNinthRoundStarted()
+    public void Writer_RejectsSeventeenthRoundStarted()
     {
         using ReplayTempDirectory temp = new();
-        string path = temp.PathOf("nine-rounds.mjr");
+        string path = temp.PathOf("seventeen-rounds.mjr");
 
         using ReplayWriter writer = ReplayWriter.Create(path, ReplayTestData.Header());
-        for (byte round = 1; round <= 8; round++)
+        for (byte round = 1; round <= ReplayFormat.MaxRounds; round++)
         {
             writer.MarkRoundStarted(round, round);
             writer.Append(round, ReplayTestData.SyncSeatState(round, 0, SeatState.Online));
         }
 
-        Assert.Throws<ArgumentException>(() => writer.MarkRoundStarted(1, 9));
+        Assert.Throws<ArgumentException>(() => writer.MarkRoundStarted(1, ReplayFormat.MaxRounds + 1));
     }
 
     private static ReplayRound[] WriteEightRounds(string path)

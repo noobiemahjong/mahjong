@@ -22,7 +22,6 @@ namespace Mahjong.Client;
 /// </summary>
 public partial class ReplayPlayer : Control
 {
-    private const int RoundButtonCount = 8;
     private const int BottomDockInset = 108;
 
     private static readonly double[] Speeds = [0.5, 1.0, 2.0, 4.0, 8.0];
@@ -255,8 +254,9 @@ public partial class ReplayPlayer : Control
         }
 
         int bankerSeat = ReadInitialBankerSeat();
+        int roundOptionCount = Math.Max(1, _source.Rounds.Count);
         _roundSelect.Clear();
-        for (int index = 0; index < RoundButtonCount; index++)
+        for (int index = 0; index < roundOptionCount; index++)
         {
             if (index >= _source.Rounds.Count)
             {

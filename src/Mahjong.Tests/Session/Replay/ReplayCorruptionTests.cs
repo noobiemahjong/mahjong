@@ -190,7 +190,7 @@ public sealed class ReplayCorruptionTests
             Tamper.FrameCount =>
                 $"回放格式校验失败（{ReplayErrorKind.FrameCount}）：offset={indexOffset}，expected={frameCount + 1} 个顶层帧，actual={frameCount} 个顶层帧；Trailer 记录与 Body 实际不符。",
             Tamper.RoundsCount =>
-                $"回放格式校验失败（{ReplayErrorKind.IndexBounds}）：offset={indexOffset}，expected=roundsCount <= 8，actual=9。",
+                $"回放格式校验失败（{ReplayErrorKind.IndexBounds}）：offset={indexOffset}，expected=roundsCount <= {ReplayFormat.MaxRounds}，actual={ReplayFormat.MaxRounds + 1}。",
             _ => throw new ArgumentOutOfRangeException(nameof(tamper), tamper, "该篡改种类未固定具体消息。"),
         };
     }
@@ -246,7 +246,7 @@ public sealed class ReplayCorruptionTests
                 break;
 
             case Tamper.RoundsCount:
-                file[(int)indexOffset] = 9;
+                file[(int)indexOffset] = (byte)(ReplayFormat.MaxRounds + 1);
                 break;
 
             case Tamper.CheckpointsCount:

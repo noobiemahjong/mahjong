@@ -21,7 +21,7 @@ public sealed class ReplayGoldenTrailerTests
         (long indexOffset, int indexLength, int trailerFrameCount, byte flags) = ReplayTestData.ReadTrailer(file);
 
         Assert.Equal(ReplayFormat.TrailerSize, file.Length - (int)(indexOffset + indexLength));
-        Assert.Equal(ReplayFormat.MaxIndexSize, indexLength);
+        Assert.Equal(ReplayFormat.IndexFixedSize + (ReplayGoldenFixture.RoundCount * ReplayFormat.IndexEntrySize), indexLength);
         Assert.Equal(ReplayGoldenFixture.FrameCount, trailerFrameCount);
         Assert.Equal(1, flags & 0x01);
         Assert.Equal(0, flags & 0xFE);

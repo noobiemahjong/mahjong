@@ -1,10 +1,11 @@
 using System.Text.Json.Serialization;
+using Mahjong.Core.Rules;
 using Mahjong.Session.Network.Discovery;
 
 namespace Mahjong.Session.Settings;
 
 /// <summary>
-/// 客户端玩家设置与档案：音频开关/音量、牌名与技能语音性别、昵称与头像。
+/// 客户端玩家设置与档案：音频开关/音量、牌名与技能语音性别、昵称与头像、上次选择的玩法规则。
 /// 任何来源（磁盘、滑条、输入框）的值都应经 <see cref="Normalize"/> 后再使用或落盘。
 /// </summary>
 /// <param name="SoundOn">音效总线是否开启。</param>
@@ -16,6 +17,11 @@ namespace Mahjong.Session.Settings;
 /// <param name="AvatarId">头像编号 1–18。</param>
 /// <param name="LanGamePort">局域网 TCP 游戏端口，1–65535。</param>
 /// <param name="LanDiscoveryPort">局域网 UDP 发现端口，1–65535。</param>
+/// <param name="MatchJokerMode">玩法鬼牌模式（0=无鬼，1=固定，2=翻鬼）。</param>
+/// <param name="MatchJokerTypeId">固定鬼牌牌种 id（默认红中 31，可选白板 33）。</param>
+/// <param name="MatchTilePool">牌池模式（0=常规136，1=无风箭108/112）。</param>
+/// <param name="MatchTotalRounds">总局数（4/8/16，默认 8）。</param>
+/// <param name="MatchHorseCount">翻马张数（0/2/4/6/8，默认 4）。</param>
 public sealed record ClientSettingsData(
     bool SoundOn = true,
     bool MusicOn = true,
@@ -25,7 +31,12 @@ public sealed record ClientSettingsData(
     string PlayerName = ClientSettingsData.DefaultPlayerName,
     ushort AvatarId = ClientSettingsData.MinAvatarId,
     int LanGamePort = ClientSettingsData.DefaultLanGamePort,
-    int LanDiscoveryPort = ClientSettingsData.DefaultLanDiscoveryPort)
+    int LanDiscoveryPort = ClientSettingsData.DefaultLanDiscoveryPort,
+    byte MatchJokerMode = (byte)JokerMode.FixedType,
+    ushort MatchJokerTypeId = MatchRules.RedDragonTypeId,
+    byte MatchTilePool = (byte)TilePoolMode.Standard136,
+    byte MatchTotalRounds = MatchRules.DefaultTotalRounds,
+    int MatchHorseCount = MatchRules.DefaultHorseCount)
 {
     /// <summary>女声。</summary>
     public const string FemaleVoice = "female";
@@ -59,7 +70,7 @@ public sealed record ClientSettingsData(
 
     /// <summary>
     /// 返回规范化副本：音量钳制 0–1（NaN 回退缺省）；性别只留 female/male；
-    /// 昵称去首尾空白、空串回退缺省、超长截断；头像越界回退 1。
+    /// 昵称去首尾空白、空串回退缺省、超长截断；头像越界回退 1；玩法参数钳制到预设合法集合。
     /// </summary>
     public ClientSettingsData Normalize()
     {
@@ -80,6 +91,12 @@ public sealed record ClientSettingsData(
             }
         }
 
+        byte jokerMode = MatchJokerMode <= (byte)JokerMode.FlipIndicator ? MatchJokerMode : (byte)JokerMode.FixedType;
+        ushort jokerTypeId = MatchJokerTypeId < MatchRules.TotalTileTypeCount ? MatchJokerTypeId : MatchRules.RedDragonTypeId;
+        byte tilePool = MatchTilePool <= (byte)TilePoolMode.NoHonors108 ? MatchTilePool : (byte)TilePoolMode.Standard136;
+        byte totalRounds = MatchTotalRounds is 4 or 8 or 16 ? MatchTotalRounds : MatchRules.DefaultTotalRounds;
+        int horseCount = MatchHorseCount is 0 or 2 or 4 or 6 or 8 ? MatchHorseCount : MatchRules.DefaultHorseCount;
+
         return this with
         {
             MasterVolume = Clamp01(MasterVolume, defaults.MasterVolume),
@@ -89,7 +106,43 @@ public sealed record ClientSettingsData(
             AvatarId = AvatarId is >= MinAvatarId and <= MaxAvatarId ? AvatarId : MinAvatarId,
             LanGamePort = LanGamePort is >= MinPort and <= MaxPort ? LanGamePort : DefaultLanGamePort,
             LanDiscoveryPort = LanDiscoveryPort is >= MinPort and <= MaxPort ? LanDiscoveryPort : DefaultLanDiscoveryPort,
+            MatchJokerMode = jokerMode,
+            MatchJokerTypeId = jokerTypeId,
+            MatchTilePool = tilePool,
+            MatchTotalRounds = totalRounds,
+            MatchHorseCount = horseCount,
         };
+    }
+
+    /// <summary>还原上次选择的玩法规则。</summary>
+    public MatchRules ToMatchRules()
+    {
+        ClientSettingsData norm = Normalize();
+        JokerRule joker = (JokerMode)norm.MatchJokerMode switch
+        {
+            JokerMode.FixedType => new JokerRule(JokerMode.FixedType, MatchRules.TileTypeFromId(norm.MatchJokerTypeId)),
+            JokerMode.FlipIndicator => new JokerRule(JokerMode.FlipIndicator, null),
+            _ => new JokerRule(JokerMode.None, null),
+        };
+        return new MatchRules(joker, (TilePoolMode)norm.MatchTilePool, norm.MatchTotalRounds, norm.MatchHorseCount);
+    }
+
+    /// <summary>返回写入指定玩法规则后的设置副本。</summary>
+    public ClientSettingsData WithMatchRules(MatchRules rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        rules.Validate();
+        ushort jokerTypeId = rules.Joker.Mode == JokerMode.FixedType && rules.Joker.Type is { } jt
+            ? jt.Id
+            : MatchRules.RedDragonTypeId;
+        return (this with
+        {
+            MatchJokerMode = (byte)rules.Joker.Mode,
+            MatchJokerTypeId = jokerTypeId,
+            MatchTilePool = (byte)rules.TilePool,
+            MatchTotalRounds = rules.TotalRounds,
+            MatchHorseCount = rules.HorseCount,
+        }).Normalize();
     }
 
     private static float Clamp01(float value, float fallback) =>

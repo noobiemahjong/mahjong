@@ -150,7 +150,8 @@ public sealed class AuthoritySyncChannel : ISyncChannel
             or RevealReason.Discard
             or RevealReason.MeldMaterial
             or RevealReason.Horse
-            or RevealReason.Showdown => true,
+            or RevealReason.Showdown
+            or RevealReason.JokerIndicator => true,
         _ => false,
     };
 }

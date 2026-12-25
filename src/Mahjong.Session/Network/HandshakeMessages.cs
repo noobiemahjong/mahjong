@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using Mahjong.Core.Protocol;
+using Mahjong.Core.Rules;
 
 namespace Mahjong.Session.Network;
 
@@ -16,7 +17,8 @@ namespace Mahjong.Session.Network;
 /// <param name="ResponseTimeoutTicks">响应窗口超时 tick，写进 settings。</param>
 /// <param name="SpectatorLimit">观战上限，写进 settings；实际满员判定归 <see cref="SpectatorDirectory"/>。</param>
 /// <param name="OmniscientSpectator">是否全知观战，写进 settings 并决定新观战槽位。</param>
-/// <param name="RoundContinueTimeoutTicks">第 1–7 局局间确认等待 tick；为 0 时不写入 settings 以兼容既有六键。</param>
+/// <param name="RoundContinueTimeoutTicks">第 1–N-1 局局间确认等待 tick；为 0 时不写入 settings 以兼容既有六键。</param>
+/// <param name="Rules">可选玩法规则；非空时追加五项规则键。</param>
 public readonly record struct HandshakeSettings(
     ReadOnlyMemory<byte> ContentHash,
     string RoomCode,
@@ -26,25 +28,13 @@ public readonly record struct HandshakeSettings(
     int ResponseTimeoutTicks,
     int SpectatorLimit,
     bool OmniscientSpectator,
-    int RoundContinueTimeoutTicks = 0)
+    int RoundContinueTimeoutTicks = 0,
+    MatchRules? Rules = null)
 {
-    /// <summary>组织 Welcome 的 settings 条目，顺序与 protocol §2 一致；仅当 <see cref="RoundContinueTimeoutTicks"/> 非 0 时追加可选键。</summary>
+    /// <summary>组织 Welcome 的 settings 条目，顺序与 protocol §2 一致；可选追加局间确认与玩法规则键。</summary>
     public WelcomeSetting[] ToWelcomeSettings()
     {
-        if (RoundContinueTimeoutTicks == 0)
-        {
-            return
-            [
-                new(HandshakeSettingsKeys.Rules, RulesVersion.Value.ToString(CultureInfo.InvariantCulture)),
-                new(HandshakeSettingsKeys.TurnTimeoutTicks, TurnTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
-                new(HandshakeSettingsKeys.ResponseTimeoutTicks, ResponseTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
-                new(HandshakeSettingsKeys.SpectatorLimit, SpectatorLimit.ToString(CultureInfo.InvariantCulture)),
-                new(HandshakeSettingsKeys.OmniscientSpectator, OmniscientSpectator ? "1" : "0"),
-                new(HandshakeSettingsKeys.RoomCode, RoomCode),
-            ];
-        }
-
-        return
+        List<WelcomeSetting> list =
         [
             new(HandshakeSettingsKeys.Rules, RulesVersion.Value.ToString(CultureInfo.InvariantCulture)),
             new(HandshakeSettingsKeys.TurnTimeoutTicks, TurnTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
@@ -52,8 +42,19 @@ public readonly record struct HandshakeSettings(
             new(HandshakeSettingsKeys.SpectatorLimit, SpectatorLimit.ToString(CultureInfo.InvariantCulture)),
             new(HandshakeSettingsKeys.OmniscientSpectator, OmniscientSpectator ? "1" : "0"),
             new(HandshakeSettingsKeys.RoomCode, RoomCode),
-            new(HandshakeSettingsKeys.RoundContinueTimeoutTicks, RoundContinueTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
         ];
+
+        if (RoundContinueTimeoutTicks != 0)
+        {
+            list.Add(new(HandshakeSettingsKeys.RoundContinueTimeoutTicks, RoundContinueTimeoutTicks.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        if (Rules is not null)
+        {
+            list.AddRange(MatchRulesCodec.ToWelcomeSettings(Rules));
+        }
+
+        return list.ToArray();
     }
 
     /// <summary>按 protocol §2 的 Welcome 布局算整帧字节数，供写侧一次性申请缓冲。</summary>

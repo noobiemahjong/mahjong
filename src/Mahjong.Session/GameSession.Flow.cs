@@ -25,7 +25,7 @@ public sealed partial class GameSession
         byte bankerSeat = 0;
         byte dealerStreak = 1;
 
-        for (byte roundNo = 1; roundNo <= RoundController.TotalRounds; roundNo++)
+        for (byte roundNo = 1; roundNo <= _rules.TotalRounds; roundNo++)
         {
             if (roundNo == 1)
             {
@@ -37,6 +37,15 @@ public sealed partial class GameSession
             }
 
             _state.RoundNo = roundNo;
+            if (_rules.Joker.Mode == JokerMode.FixedType && _rules.Joker.Type.HasValue)
+            {
+                ApplyRoundJoker(_rules.Joker.Type.GetValueOrDefault(), indicator: null);
+            }
+            else
+            {
+                ApplyRoundJoker(default, indicator: null);
+            }
+
             DealRound(bankerSeat);
             _recorder?.OnRoundStarted(roundNo, LogicalTick);
             _presentation.OnRoundStarted(roundNo, bankerSeat, (ushort)_state.Wall.Count, dealerStreak);
@@ -46,6 +55,15 @@ public sealed partial class GameSession
             {
                 yield return ActionState.Run(RevealAllHandSlots(seatIndex, RevealReason.Deal, privateViewerSeat: seatIndex));
                 _presentation.OnDealt(seatIndex, _state.Players[seatIndex].Hand.Items);
+            }
+
+            // 翻鬼模式：四家起手 13 张揭示完毕后、庄家摸第 14 张前，翻 1 张指示牌移入公共揭示区 Revealed[0]。
+            if (_rules.Joker.Mode == JokerMode.FlipIndicator && _state.TryFlipJokerIndicator(out Tile indicator))
+            {
+                int indicatorSlot = _state.Revealed.Count - 1;
+                yield return SyncReveal(ZoneKind.Revealed, ZoneId.PublicSeat, indicatorSlot, indicator, RevealReason.JokerIndicator, privateViewerSeat: null);
+                Tile resolvedIndicator = _syncedTile;
+                ApplyRoundJoker(MatchRules.ResolveFlippedJoker(resolvedIndicator.Type), resolvedIndicator);
             }
 
             byte seat = bankerSeat;
@@ -160,7 +178,7 @@ public sealed partial class GameSession
                 hasDrawn = true;
             }
 
-            if (roundNo < RoundController.TotalRounds && _config.RoundContinueTimeoutTicks != 0)
+            if (roundNo < _rules.TotalRounds && _config.RoundContinueTimeoutTicks != 0)
             {
                 yield return ActionState.Run(AskRoundContinue());
             }
@@ -184,17 +202,28 @@ public sealed partial class GameSession
 
     // ------------------------------------------------------------------ 同步原语（就绪时同拍继续，未就绪自动挂起）
 
-    /// <summary>允许不对称点 ①（RNG 与洗牌）：权威端洗牌发真牌，镜像端发未知占位牌。</summary>
+    /// <summary>允许不对称点 ①（RNG 与洗牌）：权威端按当前牌池洗牌发真牌，镜像端按同张数发未知占位牌。</summary>
     private void DealRound(byte bankerSeat)
     {
         if (_channel.IsAuthority)
         {
-            _state.Deal(_rng!, bankerSeat);
+            _state.Deal(_rng!, bankerSeat, _deckTileIds);
         }
         else
         {
-            _state.DealUnknown(bankerSeat);
+            _state.DealUnknown(bankerSeat, _deckTileIds.Length);
         }
+    }
+
+    /// <summary>切换本局生效的鬼牌与（翻鬼模式下的）指示牌，并同步重建校验器与碰/杠技能。</summary>
+    private void ApplyRoundJoker(TileType joker, Tile? indicator)
+    {
+        _joker = joker;
+        _jokerActive = IsJokerActive(joker);
+        _jokerIndicator = indicator;
+        _verifier = new CardAndSkillVerifier(_wins, joker);
+        _pongSkill = new PongSkill(joker);
+        _kongSkill = new KongSkill(joker);
     }
 
     private ActionState SyncValue(SyncTag tag, long authorityValue) =>

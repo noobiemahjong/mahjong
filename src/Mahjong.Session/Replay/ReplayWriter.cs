@@ -131,12 +131,12 @@ public sealed class ReplayWriter : IDisposable
         ThrowIfNotOpen();
         if (roundNo == 0 || roundNo > ReplayFormat.MaxRounds)
         {
-            throw new ArgumentOutOfRangeException(nameof(roundNo), roundNo, "局号必须在 1–8。");
+            throw new ArgumentOutOfRangeException(nameof(roundNo), roundNo, $"局号必须在 1–{ReplayFormat.MaxRounds}。");
         }
 
         if (_rounds.Count + (_pendingRoundStart.HasValue ? 1 : 0) >= ReplayFormat.MaxRounds)
         {
-            throw new ArgumentException("一场最多 8 局。", nameof(roundNo));
+            throw new ArgumentException($"一场最多 {ReplayFormat.MaxRounds} 局。", nameof(roundNo));
         }
 
         if (_hasPending && _pendingTick != authorityTick)

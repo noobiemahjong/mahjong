@@ -229,11 +229,18 @@ public sealed class LocalUiPlayerProxy : IPlayerProxy
         _ => false,
     };
 
-    internal static Func<PlayerState, Tile, bool> CreateRobbingKongPredicate(IWinChecker wins, TileType joker)
+    /// <summary>构造动态读取鬼牌牌种的抢杠胡判定谓词。</summary>
+    public static Func<PlayerState, Tile, bool> CreateRobbingKongPredicate(IWinChecker wins, TileType joker) =>
+        CreateRobbingKongPredicate(wins, () => joker);
+
+    /// <summary>构造每局动态读取鬼牌牌种的抢杠胡判定谓词（兼容翻鬼模式）。</summary>
+    public static Func<PlayerState, Tile, bool> CreateRobbingKongPredicate(IWinChecker wins, Func<TileType> jokerProvider)
     {
         ArgumentNullException.ThrowIfNull(wins);
+        ArgumentNullException.ThrowIfNull(jokerProvider);
         return (player, fourthTile) =>
         {
+            TileType joker = jokerProvider();
             IReadOnlyList<Tile> hand = player.Hand.Items;
             Tile[] combined = new Tile[hand.Count + 1];
             for (int index = 0; index < hand.Count; index++)

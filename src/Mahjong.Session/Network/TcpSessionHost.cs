@@ -1453,7 +1453,8 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             _options.Template?.ResponseTimeoutTicks ?? DefaultResponseTimeoutTicks,
             _spectatorLimit,
             Volatile.Read(ref _omniscientSpectator) != 0,
-            _options.Template?.RoundContinueTimeoutTicks ?? 0);
+            _options.Template?.RoundContinueTimeoutTicks ?? 0,
+            _options.Template?.Rules);
 
     /// <summary>大厅开局：按已加入座位派生 <see cref="SessionConfig"/> 并交给会话工厂；失败返回 null。</summary>
     private GameSession? CreateLobbySession(LobbyStartPlan plan)

@@ -150,6 +150,9 @@ public partial class Startup : Control
         ReplayFilePath = path;
     }
 
+    /// <summary>单机开始弹窗选择的玩法规则；为空时按内容目录默认值开局。</summary>
+    internal static MatchRules? SinglePlayerRules { get; set; }
+
     /// <summary>房主模式的启动参数；只由 <c>--host</c> 分支写入，房主场景只读。</summary>
     internal static LanHostOptions? HostOptions { get; private set; }
 
@@ -458,20 +461,21 @@ public partial class Startup : Control
                 isBot);
         }
 
-        ReplaySettingsEntry[] settings = config.RoundContinueTimeoutTicks == 0
-            ?
-            [
-                new(ReplayFormat.RulesKey, RulesVersion.Value.ToString(CultureInfo.InvariantCulture)),
-                new(ReplayFormat.TurnTimeoutKey, config.TurnTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
-                new(ReplayFormat.ResponseTimeoutKey, config.ResponseTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
-            ]
-            :
-            [
-                new(ReplayFormat.RulesKey, RulesVersion.Value.ToString(CultureInfo.InvariantCulture)),
-                new(ReplayFormat.TurnTimeoutKey, config.TurnTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
-                new(ReplayFormat.ResponseTimeoutKey, config.ResponseTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
-                new(ReplayFormat.RoundContinueTimeoutKey, config.RoundContinueTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
-            ];
+        List<ReplaySettingsEntry> settings =
+        [
+            new(ReplayFormat.RulesKey, RulesVersion.Value.ToString(CultureInfo.InvariantCulture)),
+            new(ReplayFormat.TurnTimeoutKey, config.TurnTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
+            new(ReplayFormat.ResponseTimeoutKey, config.ResponseTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
+        ];
+        if (config.RoundContinueTimeoutTicks != 0)
+        {
+            settings.Add(new(ReplayFormat.RoundContinueTimeoutKey, config.RoundContinueTimeoutTicks.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        if (config.Rules is not null)
+        {
+            settings.AddRange(MatchRulesCodec.ToReplaySettings(config.Rules));
+        }
 
         return new ReplayHeader(
             ProtocolVersion.Value,
@@ -1035,14 +1039,136 @@ public partial class Startup : Control
         nameLabel.Text = settings.PlayerName;
     }
 
+    private Control? _singleRulesOverlay;
+
     private void OnSinglePressed()
     {
         AudioManager.Instance?.PlaySfx(SfxKind.Button);
-        Error sceneError = GetTree().ChangeSceneToFile(LocalGameScenePath);
-        if (sceneError != Error.Ok)
+        OpenSingleRulesDialog();
+    }
+
+    private void OpenSingleRulesDialog()
+    {
+        if (_singleRulesOverlay is not null && GodotObject.IsInstanceValid(_singleRulesOverlay))
         {
-            ReportSceneSwitchFailure(sceneError, LocalGameScenePath);
+            _singleRulesOverlay.Visible = true;
+            return;
         }
+
+        var overlay = new Control
+        {
+            Name = "SingleRulesDialog",
+            ZIndex = 30,
+        };
+        overlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        overlay.Theme = Theme;
+
+        var dimmer = new ColorRect
+        {
+            Color = new Color(0.025f, 0.11f, 0.085f, 0.62f),
+        };
+        dimmer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        overlay.AddChild(dimmer);
+
+        var center = new CenterContainer();
+        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        overlay.AddChild(center);
+
+        var card = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(620, 0),
+        };
+        center.AddChild(card);
+
+        var shell = new VBoxContainer();
+        shell.AddThemeConstantOverride("separation", 0);
+        card.AddChild(shell);
+
+        var headerBar = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(0, 56),
+            ThemeTypeVariation = "EmeraldHeader",
+        };
+        shell.AddChild(headerBar);
+
+        var title = new Label
+        {
+            Text = "单机玩法设置",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            ThemeTypeVariation = "TitleLabel",
+        };
+        title.AddThemeFontSizeOverride("font_size", 26);
+        title.AddThemeColorOverride("font_color", Colors.White);
+        headerBar.AddChild(title);
+
+        var margin = new MarginContainer();
+        margin.AddThemeConstantOverride("margin_left", 24);
+        margin.AddThemeConstantOverride("margin_top", 20);
+        margin.AddThemeConstantOverride("margin_right", 24);
+        margin.AddThemeConstantOverride("margin_bottom", 20);
+        shell.AddChild(margin);
+
+        var body = new VBoxContainer();
+        body.AddThemeConstantOverride("separation", 16);
+        margin.AddChild(body);
+
+        var selector = new MatchRulesSelector
+        {
+            Value = ClientSettings.Current.ToMatchRules(),
+        };
+        body.AddChild(selector);
+
+        var buttons = new HBoxContainer
+        {
+            Alignment = BoxContainer.AlignmentMode.Center,
+        };
+        buttons.AddThemeConstantOverride("separation", 16);
+        body.AddChild(buttons);
+
+        var cancelButton = new Button
+        {
+            Text = "取消",
+            CustomMinimumSize = new Vector2(150, 48),
+            FocusMode = FocusModeEnum.None,
+            MouseDefaultCursorShape = CursorShape.PointingHand,
+            ThemeTypeVariation = "PearlButton",
+        };
+        cancelButton.AddThemeFontSizeOverride("font_size", 20);
+        cancelButton.Pressed += () =>
+        {
+            AudioManager.Instance?.PlaySfx(SfxKind.Button);
+            overlay.QueueFree();
+            _singleRulesOverlay = null;
+        };
+        buttons.AddChild(cancelButton);
+
+        var startButton = new Button
+        {
+            Text = "开始对局",
+            CustomMinimumSize = new Vector2(180, 48),
+            FocusMode = FocusModeEnum.None,
+            MouseDefaultCursorShape = CursorShape.PointingHand,
+            ThemeTypeVariation = "GoldButton",
+        };
+        startButton.AddThemeFontSizeOverride("font_size", 20);
+        startButton.Pressed += () =>
+        {
+            AudioManager.Instance?.PlaySfx(SfxKind.Button);
+            MatchRules selected = selector.Value;
+            ClientSettings.Update(current => current.WithMatchRules(selected));
+            SinglePlayerRules = selected;
+            Error sceneError = GetTree().ChangeSceneToFile(LocalGameScenePath);
+            if (sceneError != Error.Ok)
+            {
+                ReportSceneSwitchFailure(sceneError, LocalGameScenePath);
+            }
+        };
+        buttons.AddChild(startButton);
+
+        UiFont.Apply(overlay);
+        AddChild(overlay);
+        _singleRulesOverlay = overlay;
     }
 
     private void OnLanPressed()

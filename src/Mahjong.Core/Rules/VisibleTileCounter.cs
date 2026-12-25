@@ -26,14 +26,21 @@ public static class VisibleTileCounter
 
     /// <summary>每牌种剩余张数。</summary>
     /// <param name="visibleByType">各牌种可见张数，长度 34；不足的部分按 0 计。</param>
+    /// <param name="isTileTypeInPool">可选牌池过滤谓词；不在当前牌池内的牌种剩余张数固定为 0。</param>
     /// <returns>长度 34 的剩余数组，每项在 0–4。</returns>
     /// <exception cref="ArgumentNullException"><paramref name="visibleByType"/> 为 null。</exception>
-    public static int[] Remaining(IReadOnlyList<int> visibleByType)
+    public static int[] Remaining(IReadOnlyList<int> visibleByType, Func<ushort, bool>? isTileTypeInPool = null)
     {
         ArgumentNullException.ThrowIfNull(visibleByType);
         var remaining = new int[TileTypeCount];
         for (int typeId = 0; typeId < TileTypeCount; typeId++)
         {
+            if (isTileTypeInPool is not null && !isTileTypeInPool((ushort)typeId))
+            {
+                remaining[typeId] = 0;
+                continue;
+            }
+
             int visible = typeId < visibleByType.Count ? visibleByType[typeId] : 0;
             remaining[typeId] = Math.Clamp(CopiesPerType - visible, 0, CopiesPerType);
         }

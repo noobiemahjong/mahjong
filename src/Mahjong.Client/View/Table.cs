@@ -107,6 +107,11 @@ public partial class Table : Control
     private bool _dealShowBankerDraw;
     private bool _dealDirty;
     private Tween? _dealTween;
+    private byte? _lastBankerRelativeSeat;
+    private bool _bankerIntroActive;
+    private int _hiddenBankerRelativeSeat = -1;
+    private int _bankerIntroGeneration;
+    private Tween? _bankerBounceTween;
     private const float ActionsFlyInOffsetX = 140f;
     private const float ActionsFlyInSeconds = 0.22f;
     private float _actionsRestOffsetLeft;
@@ -360,6 +365,7 @@ public partial class Table : Control
         _animations.Suppressed = suppressed;
         if (suppressed)
         {
+            StopBankerIntro();
             StopDealSequence();
             _animations.FlushImmediate();
         }
@@ -464,9 +470,197 @@ public partial class Table : Control
         Array.Clear(_dealVisibleCounts);
     }
 
+    /// <summary>播放庄家确定（首局）、换庄飞行或连庄提示动效。</summary>
+    public void PlayBankerIntro(byte roundNo, byte bankerRelativeSeat, byte dealerStreak, Action? onLanded = null)
+    {
+        StopBankerIntro();
+        byte target = (byte)(bankerRelativeSeat % SeatCount);
+        byte? prev = roundNo == 1 ? null : _lastBankerRelativeSeat;
+        _lastBankerRelativeSeat = target;
+
+        if (_animations is { Suppressed: true })
+        {
+            onLanded?.Invoke();
+            return;
+        }
+
+        BankerAnimMode mode = prev is null
+            ? BankerAnimMode.FirstRound
+            : prev.Value != target
+                ? BankerAnimMode.Transfer
+                : BankerAnimMode.Retain;
+
+        if (mode != BankerAnimMode.Retain)
+        {
+            _hiddenBankerRelativeSeat = target;
+            _players[target].BankerMark.Visible = false;
+        }
+
+        _bankerIntroActive = true;
+        int gen = ++_bankerIntroGeneration;
+
+        bool needsDeferredLayout = !GodotObject.IsInstanceValid(_skillFxLayer)
+            || _skillFxLayer.Size.X <= 1f
+            || _players[target].BankerMark.GetGlobalRect().Size.X <= 1f;
+        if (needsDeferredLayout)
+        {
+            Callable.From(() => LaunchBankerIntro(gen, mode, prev, target, dealerStreak, onLanded)).CallDeferred();
+        }
+        else
+        {
+            LaunchBankerIntro(gen, mode, prev, target, dealerStreak, onLanded);
+        }
+    }
+
+    /// <summary>先播放庄家定庄/换庄/连庄动效，落地瞬间无缝衔接 4-4-4-1 发牌动画。</summary>
+    public void StartRoundIntroAndDeal(byte roundNo, byte bankerRelativeSeat, byte dealerStreak, Action? onCompleted = null)
+    {
+        StopDealSequence();
+        if (_animations is { Suppressed: true })
+        {
+            StartDealSequence(bankerRelativeSeat, onCompleted);
+            return;
+        }
+
+        Array.Clear(_dealVisibleCounts);
+        _dealShowBankerDraw = false;
+        _dealActive = true;
+        _dealDirty = true;
+
+        PlayBankerIntro(roundNo, bankerRelativeSeat, dealerStreak, onLanded: () =>
+        {
+            StartDealSequence(bankerRelativeSeat, onCompleted);
+        });
+    }
+
+    private void LaunchBankerIntro(
+        int gen,
+        BankerAnimMode mode,
+        byte? prev,
+        byte target,
+        byte dealerStreak,
+        Action? onLanded)
+    {
+        if (gen != _bankerIntroGeneration)
+        {
+            return;
+        }
+
+        TextureRect targetMark = _players[target].BankerMark;
+        Vector2 targetPos = GetBankerMarkCenterInSkillLayer(target);
+        Vector2? fromPos = prev.HasValue ? GetBankerMarkCenterInSkillLayer(prev.Value) : null;
+        Vector2 badgeSize = targetMark.Size.X > 1f && targetMark.Size.Y > 1f
+            ? targetMark.Size
+            : new Vector2(22f, 22f);
+
+        if (mode == BankerAnimMode.Retain)
+        {
+            PlayBankerMarkBounce(target);
+        }
+
+        _animations.PlayBankerIntro(
+            mode,
+            fromPos,
+            targetPos,
+            badgeSize,
+            dealerStreak,
+            onLanded: () =>
+            {
+                if (gen != _bankerIntroGeneration)
+                {
+                    return;
+                }
+
+                _bankerIntroActive = false;
+                _hiddenBankerRelativeSeat = -1;
+                RevealAndBounceBankerMark(target, bounce: mode != BankerAnimMode.Retain);
+                onLanded?.Invoke();
+            });
+    }
+
+    private Vector2 GetBankerMarkCenterInSkillLayer(byte relativeSeat)
+    {
+        TextureRect mark = _players[relativeSeat % SeatCount].BankerMark;
+        Vector2 globalCenter = mark.GetGlobalRect().GetCenter();
+        if (!GodotObject.IsInstanceValid(_skillFxLayer))
+        {
+            return globalCenter;
+        }
+
+        return _skillFxLayer.GetGlobalTransformWithCanvas().AffineInverse() * globalCenter;
+    }
+
+    private void RevealAndBounceBankerMark(byte relativeSeat, bool bounce)
+    {
+        TextureRect mark = _players[relativeSeat % SeatCount].BankerMark;
+        if (!GodotObject.IsInstanceValid(mark))
+        {
+            return;
+        }
+
+        mark.Visible = true;
+        if (bounce)
+        {
+            PlayBankerMarkBounce(relativeSeat);
+        }
+    }
+
+    private void PlayBankerMarkBounce(byte relativeSeat)
+    {
+        if (_bankerBounceTween is not null && GodotObject.IsInstanceValid(_bankerBounceTween))
+        {
+            _bankerBounceTween.Kill();
+        }
+
+        TextureRect mark = _players[relativeSeat % SeatCount].BankerMark;
+        if (!GodotObject.IsInstanceValid(mark))
+        {
+            return;
+        }
+
+        mark.PivotOffset = mark.Size * 0.5f;
+        mark.Scale = new Vector2(1.45f, 1.45f);
+
+        Tween tween = mark.CreateTween();
+        tween.TweenProperty(mark, "scale", Vector2.One, 0.24f)
+            .SetTrans(Tween.TransitionType.Back)
+            .SetEase(Tween.EaseType.Out);
+        _bankerBounceTween = tween;
+    }
+
+    private void StopBankerIntro()
+    {
+        _bankerIntroGeneration++;
+        _bankerIntroActive = false;
+        _hiddenBankerRelativeSeat = -1;
+
+        if (_bankerBounceTween is not null && GodotObject.IsInstanceValid(_bankerBounceTween))
+        {
+            _bankerBounceTween.Kill();
+        }
+
+        _bankerBounceTween = null;
+
+        for (int i = 0; i < SeatCount; i++)
+        {
+            TextureRect? mark = _players[i]?.BankerMark;
+            if (mark is null || !GodotObject.IsInstanceValid(mark))
+            {
+                continue;
+            }
+
+            mark.Scale = Vector2.One;
+            if (_lastState is not null && i < _lastState.Players.Count)
+            {
+                mark.Visible = _lastState.Players[i].IsBanker;
+            }
+        }
+    }
+
     /// <summary>瞬间完成并清空在途动效。</summary>
     public void FlushAnimations()
     {
+        StopBankerIntro();
         StopDealSequence();
         StopActionsTween();
         _animations?.FlushImmediate();
@@ -477,6 +671,7 @@ public partial class Table : Control
     public void ResetAnimations()
     {
         _lastSelectedTileId = null;
+        StopBankerIntro();
         StopDirLightTween();
         StopDealSequence();
         StopActionsTween();
@@ -904,7 +1099,11 @@ public partial class Table : Control
             widgets.Name.Text = player.Name;
             widgets.Name.AddThemeColorOverride("font_color", player.IsCurrent ? ActiveNameColor : NormalNameColor);
             widgets.Score.Text = FormatSigned(player.Score);
-            widgets.BankerMark.Visible = player.IsBanker;
+            widgets.BankerMark.Visible = player.IsBanker && relativeSeat != _hiddenBankerRelativeSeat;
+            if (!_bankerIntroActive && player.IsBanker)
+            {
+                _lastBankerRelativeSeat = (byte)relativeSeat;
+            }
 
             ApplyOfflineState(widgets, player);
             ApplyMelds((byte)relativeSeat, widgets.Melds, player, highlightedTypeId);

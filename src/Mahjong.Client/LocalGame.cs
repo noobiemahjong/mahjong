@@ -901,7 +901,7 @@ public partial class LocalGame : Control
 
             byte bankerRelativeSeat = (byte)((bankerSeat - HumanSeat + GameState.PlayerCount) % GameState.PlayerCount);
             _host._dealAnimating = true;
-            _host._table.StartDealSequence(bankerRelativeSeat, () => _host._dealAnimating = false);
+            _host._table.StartRoundIntroAndDeal(roundNo, bankerRelativeSeat, dealerStreak, () => _host._dealAnimating = false);
         }
 
         public void OnDealt(byte seat, IReadOnlyList<Tile> tiles)

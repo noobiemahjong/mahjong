@@ -71,11 +71,17 @@ public sealed class ReplayView
     /// <summary>当前镜像会话是否已终局。</summary>
     public bool IsGameOver => _mirror.IsGameOver;
 
+    /// <summary>正常播放进入新局时触发（<c>roundNo</c>、<c>bankerSeat</c>、<c>dealerStreak</c>）；静默追帧期由 <see cref="DetachablePresentationSink"/> 自动屏蔽。</summary>
+    public event Action<byte, byte, byte>? RoundStarted;
+
     /// <summary>重置镜像会话与追帧器，回到初始状态。</summary>
     public void Reset()
     {
         _channel = new MirrorSyncChannel(SyncStreamViewer.Panorama);
-        _tracker = new PresentationTracker(_content, () => _mirror is null ? default : _mirror.CurrentJoker);
+        _tracker = new PresentationTracker(
+            _content,
+            () => _mirror is null ? default : _mirror.CurrentJoker,
+            (roundNo, bankerSeat, dealerStreak) => RoundStarted?.Invoke(roundNo, bankerSeat, dealerStreak));
         _presentation = new DetachablePresentationSink(_tracker, initiallyDetached: false);
         _mirror = LocalSessionFactory.CreateMirror(
             _config,
@@ -236,13 +242,18 @@ public sealed class ReplayView
     {
         private readonly ContentCatalog _content;
         private readonly Func<TileType> _jokerProvider;
+        private readonly Action<byte, byte, byte>? _onRoundStarted;
         private readonly List<(byte HorseSeat, ushort TileId)> _horses = [];
         private sbyte _roundWinnerSeat = -1;
 
-        internal PresentationTracker(ContentCatalog content, Func<TileType> jokerProvider)
+        internal PresentationTracker(
+            ContentCatalog content,
+            Func<TileType> jokerProvider,
+            Action<byte, byte, byte>? onRoundStarted = null)
         {
             _content = content;
             _jokerProvider = jokerProvider;
+            _onRoundStarted = onRoundStarted;
         }
 
         internal string StatusLine { get; private set; } = "全景回放";
@@ -290,6 +301,7 @@ public sealed class ReplayView
             Array.Clear(LastDrawnTileIds);
             Array.Clear(HasDrawnTile);
             StatusLine = $"第 {roundNo} 局开始";
+            _onRoundStarted?.Invoke(roundNo, bankerSeat, dealerStreak);
         }
 
         public void OnDealt(byte seat, IReadOnlyList<Tile> tiles)

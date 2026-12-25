@@ -98,6 +98,7 @@ public partial class ReplayPlayer : Control
         }
 
         _view = new ReplayView(content, tables, _source.Header);
+        _view.RoundStarted += OnReplayRoundStarted;
         _clock = new ReplayClock(_source.TickRate);
         _clock.SetSpeed(1.0);
         _lastPlayable = _source.LastPlayableFrame;
@@ -197,8 +198,18 @@ public partial class ReplayPlayer : Control
 
     public override void _ExitTree()
     {
+        if (_view is not null)
+        {
+            _view.RoundStarted -= OnReplayRoundStarted;
+        }
+
         _source?.Dispose();
         _source = null;
+    }
+
+    private void OnReplayRoundStarted(byte roundNo, byte bankerSeat, byte dealerStreak)
+    {
+        _table.PlayBankerIntro(roundNo, bankerSeat, dealerStreak);
     }
 
     private void WireNodes()

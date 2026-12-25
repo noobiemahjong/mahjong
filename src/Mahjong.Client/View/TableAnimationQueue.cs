@@ -23,6 +23,19 @@ public enum SkillFxKind : byte
     RobKong = 3,
 }
 
+/// <summary>庄家确定与交接动效种类（纯表现层）。</summary>
+public enum BankerAnimMode : byte
+{
+    /// <summary>第 1 局定庄：从场外上方飞入中央停顿，再抛物线飞往庄家头像。</summary>
+    FirstRound = 0,
+
+    /// <summary>第 2–8 局换庄：从旧庄家抛物线飞向新庄家。</summary>
+    Transfer = 1,
+
+    /// <summary>第 2–8 局连庄：原地弹跳、金环扩散并短暂浮出连庄提示。</summary>
+    Retain = 2,
+}
+
 /// <summary>
 /// 对局纯表现层动效队列：驱动狂放国风飞白书法技能特效与音效/语音联动。
 /// 四种技能拥有完全独立的动作签名并全部锚定在触发者/赢家座位偏内侧：
@@ -32,6 +45,7 @@ public enum SkillFxKind : byte
 public sealed class TableAnimationQueue
 {
     private const float DiscardVoiceDelaySeconds = 0.15f;
+    private const string BankerTexturePath = "art/ui/ui_blanker.png";
     private const string RingTexturePath = "art/skills/fx_ring.png";
     private const string GlowTexturePath = "art/skills/fx_glow.png";
     private const string SparkTexturePath = "art/skills/fx_spark.png";
@@ -1074,6 +1088,535 @@ public sealed class TableAnimationQueue
         TrackTween(t, ownedTweens);
     }
 
+    /// <summary>播放庄家确定、换庄飞行或连庄提示动效；坐标均位于 <c>_skillLayer</c> 局部坐标系。</summary>
+    /// <param name="mode">动效模式。</param>
+    /// <param name="fromPos">换庄起点坐标；第 1 局或连庄时可为空。</param>
+    /// <param name="targetPos">目标庄家角标中心坐标。</param>
+    /// <param name="badgeSize">庄标基础尺寸。</param>
+    /// <param name="dealerStreak">当前连庄计数（1 表示新庄或首局无加番连庄，&gt;1 显示连庄 ×(n-1)）。</param>
+    /// <param name="onLanded">庄标落地/连庄前置提示结束回调（用于点亮真标并无缝衔接发牌）。</param>
+    public void PlayBankerIntro(
+        BankerAnimMode mode,
+        Vector2? fromPos,
+        Vector2 targetPos,
+        Vector2 badgeSize,
+        byte dealerStreak,
+        Action? onLanded = null)
+    {
+        if (Suppressed || !GodotObject.IsInstanceValid(_skillLayer) || _textures.Get(BankerTexturePath) is not { } bankerTex)
+        {
+            onLanded?.Invoke();
+            return;
+        }
+
+        Vector2 layerSize = _skillLayer.Size;
+        if (layerSize.X <= 1f || layerSize.Y <= 1f)
+        {
+            layerSize = new Vector2(1280f, 720f);
+        }
+
+        Vector2 center = layerSize * 0.5f;
+        Vector2 resolvedSize = badgeSize.X > 1f && badgeSize.Y > 1f ? badgeSize : new Vector2(22f, 22f);
+
+        var fxRoot = new Control
+        {
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Position = Vector2.Zero,
+            Size = layerSize,
+        };
+        _skillLayer.AddChild(fxRoot);
+
+        var ownedTweens = new List<Tween>(12);
+        var addMat = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
+
+        if (mode == BankerAnimMode.Retain)
+        {
+            PlayBankerRetainFx(fxRoot, targetPos, center, dealerStreak, addMat, ownedTweens, onLanded);
+            return;
+        }
+
+        const float BankerTrailSpan = 0.44f;
+        BankerRibbonTrail ribbon = CreateBankerRibbonTrail(fxRoot, addMat);
+
+        CpuParticles2D? motes = _textures.Get(GlowTexturePath) is { } moteGlowTex
+            ? CreateBokehMotes(moteGlowTex, addMat)
+            : null;
+        if (motes is not null)
+        {
+            motes.Emitting = false;
+            fxRoot.AddChild(motes);
+        }
+
+        var badgeNode = new Control
+        {
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Size = resolvedSize,
+            PivotOffset = resolvedSize * 0.5f,
+        };
+        fxRoot.AddChild(badgeNode);
+
+        TextureRect? glow = null;
+        if (_textures.Get(GlowTexturePath) is { } glowTex)
+        {
+            Vector2 glowSize = resolvedSize * 2.1f;
+            glow = CreateSizedSprite(glowTex, glowSize);
+            glow.Material = addMat;
+            glow.Modulate = new Color(1f, 0.86f, 0.38f, mode == BankerAnimMode.FirstRound ? 0.42f : 0.32f);
+            glow.Position = (resolvedSize - glowSize) * 0.5f;
+            badgeNode.AddChild(glow);
+        }
+
+        TextureRect sprite = CreateSizedSprite(bankerTex, resolvedSize);
+        badgeNode.AddChild(sprite);
+
+        if (mode == BankerAnimMode.FirstRound)
+        {
+            Vector2 startPos = new(center.X, -resolvedSize.Y * 3.0f);
+            Vector2 halfSize = resolvedSize * 0.5f;
+            badgeNode.Position = startPos - halfSize;
+            badgeNode.Scale = new Vector2(3.0f, 3.0f);
+
+            Vector2 ctrl = ((center + targetPos) * 0.5f)
+                + new Vector2(0f, -Mathf.Clamp(center.DistanceTo(targetPos) * 0.28f, 60f, 130f));
+
+            Tween tween = fxRoot.CreateTween();
+            tween.TweenProperty(badgeNode, "position", center - halfSize, 0.28f)
+                .SetTrans(Tween.TransitionType.Back)
+                .SetEase(Tween.EaseType.Out);
+            tween.TweenProperty(badgeNode, "scale", new Vector2(3.15f, 3.15f), 0.12f)
+                .SetTrans(Tween.TransitionType.Sine)
+                .SetEase(Tween.EaseType.Out);
+            tween.TweenProperty(badgeNode, "scale", new Vector2(3.0f, 3.0f), 0.12f)
+                .SetTrans(Tween.TransitionType.Sine)
+                .SetEase(Tween.EaseType.In);
+            tween.TweenCallback(Callable.From(() =>
+            {
+                if (motes is not null && GodotObject.IsInstanceValid(motes))
+                {
+                    motes.Position = center;
+                    motes.Emitting = true;
+                }
+            }));
+            tween.TweenMethod(
+                Callable.From<float>(t =>
+                {
+                    Vector2 pos = QuadraticBezier(center, ctrl, targetPos, t);
+                    if (GodotObject.IsInstanceValid(badgeNode))
+                    {
+                        badgeNode.Position = pos - halfSize;
+                    }
+
+                    if (motes is not null && GodotObject.IsInstanceValid(motes))
+                    {
+                        motes.Position = pos;
+                    }
+
+                    float outerWidth = Mathf.Lerp(26f, 13f, t);
+                    float coreWidth = Mathf.Lerp(9f, 4.5f, t);
+                    UpdateBankerRibbonTrail(ribbon, center, ctrl, targetPos, Math.Max(0f, t - BankerTrailSpan), t, outerWidth, coreWidth, 20);
+                }),
+                0f,
+                1f,
+                0.40f)
+                .SetTrans(Tween.TransitionType.Cubic)
+                .SetEase(Tween.EaseType.InOut);
+            tween.Parallel().TweenProperty(badgeNode, "scale", Vector2.One, 0.40f)
+                .SetTrans(Tween.TransitionType.Cubic)
+                .SetEase(Tween.EaseType.InOut);
+            if (glow is not null)
+            {
+                tween.Parallel().TweenProperty(glow, "modulate:a", 0.15f, 0.40f)
+                    .SetTrans(Tween.TransitionType.Sine)
+                    .SetEase(Tween.EaseType.Out);
+            }
+
+            tween.TweenCallback(Callable.From(() =>
+            {
+                FinishBankerFlight(fxRoot, badgeNode, ribbon, motes, center, ctrl, targetPos, BankerTrailSpan, 13f, 4.5f, addMat, ownedTweens, onLanded);
+            }));
+            TrackTween(tween, ownedTweens);
+        }
+        else
+        {
+            Vector2 startPos = fromPos ?? center;
+            Vector2 halfSize = resolvedSize * 0.5f;
+            Vector2 ctrl = ((startPos + targetPos) * 0.5f).Lerp(center, 0.42f) + new Vector2(0f, -45f);
+            badgeNode.Position = startPos - halfSize;
+            badgeNode.Scale = Vector2.One;
+            if (motes is not null)
+            {
+                motes.Position = startPos;
+                motes.Emitting = true;
+            }
+
+            Tween moveTween = fxRoot.CreateTween();
+            moveTween.TweenMethod(
+                Callable.From<float>(t =>
+                {
+                    Vector2 pos = QuadraticBezier(startPos, ctrl, targetPos, t);
+                    if (GodotObject.IsInstanceValid(badgeNode))
+                    {
+                        badgeNode.Position = pos - halfSize;
+                    }
+
+                    if (motes is not null && GodotObject.IsInstanceValid(motes))
+                    {
+                        motes.Position = pos;
+                    }
+
+                    float outerWidth = 14f + (8f * Mathf.Sin(t * Mathf.Pi));
+                    float coreWidth = outerWidth * 0.34f;
+                    UpdateBankerRibbonTrail(ribbon, startPos, ctrl, targetPos, Math.Max(0f, t - BankerTrailSpan), t, outerWidth, coreWidth, 20);
+                }),
+                0f,
+                1f,
+                0.56f)
+                .SetTrans(Tween.TransitionType.Cubic)
+                .SetEase(Tween.EaseType.InOut);
+            moveTween.TweenCallback(Callable.From(() =>
+            {
+                FinishBankerFlight(fxRoot, badgeNode, ribbon, motes, startPos, ctrl, targetPos, BankerTrailSpan, 14f, 14f * 0.34f, addMat, ownedTweens, onLanded);
+            }));
+            TrackTween(moveTween, ownedTweens);
+
+            Tween scaleTween = fxRoot.CreateTween();
+            scaleTween.TweenProperty(badgeNode, "scale", new Vector2(1.8f, 1.8f), 0.28f)
+                .SetTrans(Tween.TransitionType.Sine)
+                .SetEase(Tween.EaseType.Out);
+            scaleTween.TweenProperty(badgeNode, "scale", Vector2.One, 0.28f)
+                .SetTrans(Tween.TransitionType.Sine)
+                .SetEase(Tween.EaseType.In);
+            TrackTween(scaleTween, ownedTweens);
+        }
+    }
+
+    private void FinishBankerFlight(
+        Control fxRoot,
+        Control badgeNode,
+        BankerRibbonTrail ribbon,
+        CpuParticles2D? motes,
+        Vector2 startPos,
+        Vector2 ctrl,
+        Vector2 targetPos,
+        float trailSpan,
+        float endOuterWidth,
+        float endCoreWidth,
+        CanvasItemMaterial addMat,
+        List<Tween> ownedTweens,
+        Action? onLanded)
+    {
+        if (motes is not null && GodotObject.IsInstanceValid(motes))
+        {
+            motes.Emitting = false;
+        }
+
+        if (GodotObject.IsInstanceValid(badgeNode))
+        {
+            badgeNode.Visible = false;
+        }
+
+        if (GodotObject.IsInstanceValid(fxRoot))
+        {
+            SpawnBankerLandingBurst(fxRoot, targetPos, addMat, ownedTweens);
+
+            Tween retractTween = fxRoot.CreateTween();
+            retractTween.TweenMethod(
+                Callable.From<float>(progress =>
+                {
+                    float tStart = Mathf.Lerp(Math.Max(0f, 1f - trailSpan), 1f, progress);
+                    float wFactor = 1f - (0.35f * progress);
+                    UpdateBankerRibbonTrail(
+                        ribbon,
+                        startPos,
+                        ctrl,
+                        targetPos,
+                        tStart,
+                        1f,
+                        endOuterWidth * wFactor,
+                        endCoreWidth * wFactor,
+                        14);
+                }),
+                0f,
+                1f,
+                0.18f)
+                .SetTrans(Tween.TransitionType.Cubic)
+                .SetEase(Tween.EaseType.Out);
+            if (GodotObject.IsInstanceValid(ribbon.Outer))
+            {
+                retractTween.Parallel().TweenProperty(ribbon.Outer, "modulate:a", 0f, 0.18f)
+                    .SetTrans(Tween.TransitionType.Sine)
+                    .SetEase(Tween.EaseType.Out);
+            }
+
+            if (GodotObject.IsInstanceValid(ribbon.Core))
+            {
+                retractTween.Parallel().TweenProperty(ribbon.Core, "modulate:a", 0f, 0.18f)
+                    .SetTrans(Tween.TransitionType.Sine)
+                    .SetEase(Tween.EaseType.Out);
+            }
+
+            TrackTween(retractTween, ownedTweens);
+        }
+
+        onLanded?.Invoke();
+        ScheduleBankerCleanup(fxRoot, 0.50f, ownedTweens);
+    }
+
+    private void PlayBankerRetainFx(
+        Control fxRoot,
+        Vector2 targetPos,
+        Vector2 center,
+        byte dealerStreak,
+        CanvasItemMaterial addMat,
+        List<Tween> ownedTweens,
+        Action? onLanded)
+    {
+        SpawnBankerLandingBurst(fxRoot, targetPos, addMat, ownedTweens);
+
+        string text = dealerStreak > 1 ? $"连庄 ×{dealerStreak - 1}" : "连庄";
+        var label = new Label
+        {
+            Text = text,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Modulate = new Color(1f, 1f, 1f, 0f),
+        };
+        label.AddThemeFontSizeOverride("font_size", 18);
+        label.AddThemeColorOverride("font_color", new Color(1f, 0.88f, 0.36f, 1f));
+        label.AddThemeColorOverride("font_outline_color", Colors.Black);
+        label.AddThemeConstantOverride("outline_size", 4);
+        UiFont.Apply(label);
+        fxRoot.AddChild(label);
+
+        Vector2 labelSize = label.GetMinimumSize();
+        Vector2 dir = center - targetPos;
+        dir = dir.LengthSquared() > 0.01f ? dir.Normalized() : Vector2.Down;
+        Vector2 startPos = targetPos + (dir * 42f) - (labelSize * 0.5f);
+        label.Position = startPos;
+
+        Tween labelTween = fxRoot.CreateTween();
+        labelTween.TweenProperty(label, "modulate:a", 1f, 0.12f)
+            .SetTrans(Tween.TransitionType.Sine)
+            .SetEase(Tween.EaseType.Out);
+        labelTween.Parallel().TweenProperty(label, "position:y", startPos.Y - 18f, 0.85f)
+            .SetTrans(Tween.TransitionType.Sine)
+            .SetEase(Tween.EaseType.Out);
+        labelTween.TweenInterval(0.45f);
+        labelTween.TweenProperty(label, "modulate:a", 0f, 0.28f)
+            .SetTrans(Tween.TransitionType.Sine)
+            .SetEase(Tween.EaseType.In);
+        TrackTween(labelTween, ownedTweens);
+
+        Tween callbackTween = fxRoot.CreateTween();
+        callbackTween.TweenInterval(0.32f);
+        callbackTween.TweenCallback(Callable.From(() => onLanded?.Invoke()));
+        TrackTween(callbackTween, ownedTweens);
+
+        ScheduleBankerCleanup(fxRoot, 1.0f, ownedTweens);
+    }
+
+    private void SpawnBankerLandingBurst(
+        Control fxRoot,
+        Vector2 targetPos,
+        CanvasItemMaterial addMat,
+        List<Tween> ownedTweens)
+    {
+        if (!Suppressed)
+        {
+            AudioManager.Instance?.PlaySfx(SfxKind.CardDown);
+        }
+
+        if (_textures.Get(RingTexturePath) is { } ringTex)
+        {
+            Vector2 ringSize = new(46f, 46f);
+            TextureRect ring = CreateSizedSprite(ringTex, ringSize);
+            ring.Material = addMat;
+            ring.PivotOffset = ringSize * 0.5f;
+            ring.Position = targetPos - (ringSize * 0.5f);
+            ring.Scale = new Vector2(0.50f, 0.50f);
+            ring.Modulate = new Color(1f, 0.86f, 0.38f, 0.72f);
+            fxRoot.AddChild(ring);
+
+            Tween ringTween = fxRoot.CreateTween();
+            ringTween.TweenProperty(ring, "scale", new Vector2(1.38f, 1.38f), 0.28f)
+                .SetTrans(Tween.TransitionType.Cubic)
+                .SetEase(Tween.EaseType.Out);
+            ringTween.Parallel().TweenProperty(ring, "modulate:a", 0f, 0.28f)
+                .SetTrans(Tween.TransitionType.Sine)
+                .SetEase(Tween.EaseType.Out);
+            TrackTween(ringTween, ownedTweens);
+        }
+
+        if (_textures.Get(GlowTexturePath) is { } glowTex)
+        {
+            Vector2 glowSize = new(52f, 52f);
+            TextureRect glow = CreateSizedSprite(glowTex, glowSize);
+            glow.Material = addMat;
+            glow.PivotOffset = glowSize * 0.5f;
+            glow.Position = targetPos - (glowSize * 0.5f);
+            glow.Scale = new Vector2(0.65f, 0.65f);
+            glow.Modulate = new Color(1f, 0.92f, 0.55f, 0.50f);
+            fxRoot.AddChild(glow);
+
+            Tween glowTween = fxRoot.CreateTween();
+            glowTween.TweenProperty(glow, "scale", new Vector2(1.15f, 1.15f), 0.20f)
+                .SetTrans(Tween.TransitionType.Sine)
+                .SetEase(Tween.EaseType.Out);
+            glowTween.Parallel().TweenProperty(glow, "modulate:a", 0f, 0.20f)
+                .SetTrans(Tween.TransitionType.Sine)
+                .SetEase(Tween.EaseType.Out);
+            TrackTween(glowTween, ownedTweens);
+        }
+    }
+
+    private void ScheduleBankerCleanup(Control fxRoot, float delaySeconds, List<Tween> ownedTweens)
+    {
+        if (!GodotObject.IsInstanceValid(fxRoot))
+        {
+            return;
+        }
+
+        Tween cleanupTween = fxRoot.CreateTween();
+        cleanupTween.TweenInterval(delaySeconds);
+        cleanupTween.TweenCallback(Callable.From(() =>
+        {
+            for (int index = 0; index < ownedTweens.Count; index++)
+            {
+                _activeTweens.Remove(ownedTweens[index]);
+            }
+
+            ownedTweens.Clear();
+            if (GodotObject.IsInstanceValid(fxRoot))
+            {
+                fxRoot.QueueFree();
+            }
+        }));
+        TrackTween(cleanupTween, ownedTweens);
+    }
+
+    private readonly record struct BankerRibbonTrail(Line2D Outer, Line2D Core);
+
+    private static BankerRibbonTrail CreateBankerRibbonTrail(Control fxRoot, CanvasItemMaterial addMat)
+    {
+        var widthCurve = new Curve();
+        widthCurve.AddPoint(new Vector2(0f, 0f));
+        widthCurve.AddPoint(new Vector2(0.35f, 0.28f));
+        widthCurve.AddPoint(new Vector2(0.80f, 0.85f));
+        widthCurve.AddPoint(new Vector2(1f, 1f));
+
+        var outerGradient = new Gradient();
+        outerGradient.SetColor(0, new Color(1f, 0.72f, 0.18f, 0f));
+        outerGradient.AddPoint(0.45f, new Color(1f, 0.80f, 0.28f, 0.32f));
+        outerGradient.AddPoint(0.90f, new Color(1f, 0.90f, 0.48f, 0.78f));
+        outerGradient.SetColor(outerGradient.GetPointCount() - 1, new Color(1f, 0.96f, 0.72f, 0.88f));
+
+        var coreGradient = new Gradient();
+        coreGradient.SetColor(0, new Color(1f, 0.90f, 0.50f, 0f));
+        coreGradient.AddPoint(0.55f, new Color(1f, 0.94f, 0.65f, 0.50f));
+        coreGradient.SetColor(coreGradient.GetPointCount() - 1, new Color(1f, 0.99f, 0.90f, 0.95f));
+
+        var outer = new Line2D
+        {
+            Material = addMat,
+            JointMode = Line2D.LineJointMode.Round,
+            BeginCapMode = Line2D.LineCapMode.Round,
+            EndCapMode = Line2D.LineCapMode.Round,
+            Antialiased = true,
+            WidthCurve = widthCurve,
+            Gradient = outerGradient,
+        };
+        var core = new Line2D
+        {
+            Material = addMat,
+            JointMode = Line2D.LineJointMode.Round,
+            BeginCapMode = Line2D.LineCapMode.Round,
+            EndCapMode = Line2D.LineCapMode.Round,
+            Antialiased = true,
+            WidthCurve = widthCurve,
+            Gradient = coreGradient,
+        };
+
+        fxRoot.AddChild(outer);
+        fxRoot.AddChild(core);
+        return new BankerRibbonTrail(outer, core);
+    }
+
+    private static void UpdateBankerRibbonTrail(
+        BankerRibbonTrail ribbon,
+        Vector2 p0,
+        Vector2 p1,
+        Vector2 p2,
+        float tStart,
+        float tEnd,
+        float outerWidth,
+        float coreWidth,
+        int segments)
+    {
+        Vector2[] pts = SampleBezierSegment(p0, p1, p2, tStart, tEnd, segments);
+        if (GodotObject.IsInstanceValid(ribbon.Outer))
+        {
+            ribbon.Outer.Width = outerWidth;
+            ribbon.Outer.Points = pts;
+        }
+
+        if (GodotObject.IsInstanceValid(ribbon.Core))
+        {
+            ribbon.Core.Width = coreWidth;
+            ribbon.Core.Points = pts;
+        }
+    }
+
+    private static Vector2[] SampleBezierSegment(Vector2 p0, Vector2 p1, Vector2 p2, float tStart, float tEnd, int segments)
+    {
+        if (tEnd - tStart < 0.001f || segments <= 0)
+        {
+            return [];
+        }
+
+        var pts = new Vector2[segments + 1];
+        for (int i = 0; i <= segments; i++)
+        {
+            float t = Mathf.Lerp(tStart, tEnd, (float)i / segments);
+            pts[i] = QuadraticBezier(p0, p1, p2, t);
+        }
+
+        return pts;
+    }
+
+    private static CpuParticles2D CreateBokehMotes(Texture2D glowTex, CanvasItemMaterial addMat)
+    {
+        var ramp = new Gradient();
+        ramp.SetColor(0, new Color(1f, 0.96f, 0.78f, 0f));
+        ramp.AddPoint(0.25f, new Color(1f, 0.88f, 0.45f, 0.75f));
+        ramp.SetColor(ramp.GetPointCount() - 1, new Color(1f, 0.74f, 0.24f, 0f));
+
+        return new CpuParticles2D
+        {
+            Texture = glowTex,
+            Material = addMat,
+            LocalCoords = false,
+            Amount = 22,
+            Lifetime = 0.30f,
+            EmissionShape = CpuParticles2D.EmissionShapeEnum.Sphere,
+            EmissionSphereRadius = 5f,
+            Spread = 180f,
+            Gravity = new Vector2(0f, -12f),
+            InitialVelocityMin = 6f,
+            InitialVelocityMax = 22f,
+            ScaleAmountMin = 0.014f,
+            ScaleAmountMax = 0.032f,
+            ColorRamp = ramp,
+            Emitting = false,
+        };
+    }
+
+    private static Vector2 QuadraticBezier(Vector2 p0, Vector2 p1, Vector2 p2, float t)
+    {
+        float u = 1f - t;
+        return (u * u * p0) + (2f * u * t * p1) + (t * t * p2);
+    }
+
     /// <summary>瞬间完成并清理全部在途特效（回放高倍速 / 追帧保护）。</summary>
     public void FlushImmediate() => KillAllTweens();
 
@@ -1106,6 +1649,19 @@ public sealed class TableAnimationQueue
     {
         _activeTweens.Add(tween);
         ownedTweens.Add(tween);
+    }
+
+    private static TextureRect CreateSizedSprite(Texture2D texture, Vector2 size)
+    {
+        var rect = new TextureRect
+        {
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        rect.Texture = texture;
+        rect.Size = size;
+        return rect;
     }
 
     private static TextureRect CreateSkillSprite(Texture2D texture, Vector2 size) => new()

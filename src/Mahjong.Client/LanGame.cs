@@ -1793,7 +1793,7 @@ public partial class LanGame : Control
                 byte viewer = _host._isSpectator ? (byte)0 : _host._selfSeat;
                 byte bankerRelativeSeat = (byte)((bankerSeat - viewer + SeatCount) % SeatCount);
                 _host._dealAnimating = true;
-                _host._table.StartDealSequence(bankerRelativeSeat, () => _host._dealAnimating = false);
+                _host._table.StartRoundIntroAndDeal(roundNo, bankerRelativeSeat, dealerStreak, () => _host._dealAnimating = false);
             }
             else
             {

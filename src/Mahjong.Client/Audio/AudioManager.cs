@@ -24,16 +24,18 @@ public partial class AudioManager : Node
 
     private const string ContentRoot = "res://content/";
     private const int SfxVoices = 6;
+    private const int VoiceChannels = 2;
     private const float FadeSeconds = 0.35f;
     private const float SilentDb = -80f;
 
     private readonly Dictionary<string, AudioStream?> _streams = new(StringComparer.Ordinal);
     private readonly List<AudioStreamPlayer> _sfxPlayers = new();
+    private readonly List<AudioStreamPlayer> _voicePlayers = new();
     private AudioStreamPlayer _bgm = null!;
-    private AudioStreamPlayer _voice = null!;
     private Tween? _fade;
     private BgmKind? _currentBgm;
     private int _nextSfx;
+    private int _nextVoice;
 
     /// <summary>进程内唯一实例；Autoload 进入树时赋值，退出时清空。</summary>
     public static AudioManager? Instance { get; private set; }
@@ -61,9 +63,14 @@ public partial class AudioManager : Node
     public override void _Ready()
     {
         _bgm = new AudioStreamPlayer { Name = "Bgm", Bus = MusicBus };
-        _voice = new AudioStreamPlayer { Name = "Voice", Bus = SfxBus };
         AddChild(_bgm);
-        AddChild(_voice);
+        for (int i = 0; i < VoiceChannels; i++)
+        {
+            var voicePlayer = new AudioStreamPlayer { Name = "Voice" + i, Bus = SfxBus };
+            AddChild(voicePlayer);
+            _voicePlayers.Add(voicePlayer);
+        }
+
         for (int i = 0; i < SfxVoices; i++)
         {
             var player = new AudioStreamPlayer { Name = "Sfx" + i, Bus = SfxBus };
@@ -166,8 +173,10 @@ public partial class AudioManager : Node
             return;
         }
 
-        _voice.Stream = stream;
-        _voice.Play();
+        AudioStreamPlayer player = _voicePlayers[_nextVoice];
+        _nextVoice = (_nextVoice + 1) % _voicePlayers.Count;
+        player.Stream = stream;
+        player.Play();
     }
 
     private AudioStream? Load(string relativePath)

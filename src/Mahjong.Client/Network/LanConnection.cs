@@ -241,6 +241,22 @@ public sealed class LanConnection : IAsyncDisposable
         return SendFrameAsync(frame, written, _token);
     }
 
+    /// <summary>窥视队头同步批的 <c>SeqBase</c>（不弹出）；队列为空返回 false。</summary>
+    public bool TryPeekBatchSeqBase(out long seqBase)
+    {
+        lock (_queueGate)
+        {
+            if (_batches.Count == 0)
+            {
+                seqBase = 0;
+                return false;
+            }
+
+            seqBase = _batches.Peek().SeqBase;
+            return true;
+        }
+    }
+
     /// <summary>取一批已解码的同构同步记录；主线程排空入口（首次调用即接管交接 ring）。</summary>
     /// <param name="batch">成功时为该批同步记录。</param>
     /// <returns>取到返回 true。</returns>

@@ -33,6 +33,7 @@ public partial class LanGame : Control
     private const int MaxLiveStepsPerFrame = 256;
     private const double SkillPauseSeconds = 1.15;
     private const double RoundRevealPauseSeconds = 1.0;
+    private const double DiscardPauseSeconds = 0.55;
     private const double ForegroundProbeTimeoutSeconds = 3.0;
     private const ulong DoubleClickWindowMsec = 600;
     private const string StartupScenePath = "res://Startup.tscn";
@@ -356,13 +357,6 @@ public partial class LanGame : Control
         }
 
         double nowMono = NowMonoSeconds();
-        while (connection.TryDequeueBatch(out ReceivedSyncBatch batch))
-        {
-            if (!channel.ApplyBatch(in batch, nowMono))
-            {
-                break;
-            }
-        }
 
         // 消费大厅/开局/运行期 Sync 快照（kind 4 更新大厅态与发现广告，kind 5 更新四座档案），避免队列积压。
         while (connection.TryDequeueSync(out byte syncKind, out ReadOnlyMemory<byte> syncPayload))
@@ -381,6 +375,39 @@ public partial class LanGame : Control
                 if (_gameResult is null)
                 {
                     _seatProfiles = profiles;
+                }
+            }
+        }
+
+        if (_presentationPauseRemaining > 0 && !channel.IsCatchupPending)
+        {
+            _presentationPauseRemaining = Math.Max(0, _presentationPauseRemaining - delta);
+        }
+
+        // 实时态先放行队头带外控制批（SeqBase == 0，如 UiAttachMode），避免追帧标记被前序动画阻塞。
+        if (!channel.IsCatchupPending)
+        {
+            while (connection.TryPeekBatchSeqBase(out long seqBase) && seqBase == 0)
+            {
+                if (!connection.TryDequeueBatch(out ReceivedSyncBatch oobBatch))
+                {
+                    break;
+                }
+
+                if (!channel.ApplyBatch(in oobBatch, nowMono))
+                {
+                    break;
+                }
+            }
+        }
+
+        if (channel.IsCatchupPending)
+        {
+            while (connection.TryDequeueBatch(out ReceivedSyncBatch batch))
+            {
+                if (!channel.ApplyBatch(in batch, nowMono))
+                {
+                    break;
                 }
             }
         }
@@ -419,14 +446,30 @@ public partial class LanGame : Control
             else
             {
                 _table.SetAnimationsSuppressed(false);
-                if (_presentationPauseRemaining > 0)
-                {
-                    _presentationPauseRemaining = Math.Max(0, _presentationPauseRemaining - delta);
-                }
-
-                if (!IsPresentationBusy)
+                if (!IsPresentationBusy && (channel.PendingCount > 0 || channel.PendingSeatControlCount > 0))
                 {
                     StepLiveMirror(session, channel);
+                }
+
+                // 实时态逐批喂入并在每次触发动画/出牌停顿后立即止步，防止发牌与多张 Bot 出牌同帧穿透互掐语音。
+                while (!IsPresentationBusy && !channel.IsCatchupPending && connection.TryDequeueBatch(out ReceivedSyncBatch batch))
+                {
+                    if (!channel.ApplyBatch(in batch, nowMono))
+                    {
+                        break;
+                    }
+
+                    if (channel.IsCatchupPending)
+                    {
+                        break;
+                    }
+
+                    StepLiveMirror(session, channel);
+                }
+
+                if (connection.NeedsResync || channel.NeedsResync)
+                {
+                    HandleDesync();
                 }
             }
         }
@@ -1794,6 +1837,10 @@ public partial class LanGame : Control
             if (!tile.IsUnknown)
             {
                 _host._table.PlayDiscardAudio(tile.Type, _host.VoiceGenderOf(seat));
+                if (_host._channel is not { IsCatchupPending: true })
+                {
+                    _host.RequestPresentationPause(DiscardPauseSeconds);
+                }
             }
 
             _host._lastAction = $"{_host.SeatName(seat)} 打出 {_host.TileLabel(tile.Id)}";

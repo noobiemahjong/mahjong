@@ -5,7 +5,7 @@
 ## 1. 发现（`Mahjong.Session.Network.Discovery`）
 
 - 公开面：`IRoomAdvertisement`（13 属性含 16B `RoomId`）、`DiscoveryLimits`（`MaxDatagramBytes=1024`、`MaxResponseBytes=585`）、`LanDiscoveryResponder`（默认端口 47777，一 responder 只服务一房，单播应答 + 0–50ms 随机抖动）、`LanDiscoveryClient`（单飞 + 500ms 限速 + 1s 收集窗口、按 16B `RoomId` 聚合同房多网卡端点）、`RoomCandidate`（`EndPoints` 去重升序 + `Compatible`/`IncompatibleReasonKey`）、`RoomRowModel`、`RoomTexts`。
-- 版本门控：解析时比对 `ProtocolVersion.Value`（3）、`RulesVersion.Value`（3）、`ContentCatalog.ContentHash`，不匹配写原因键 `incompatible.protocol`/`incompatible.rules`/`incompatible.content` 且列表行置灰。
+- 版本门控：解析时比对 `ProtocolVersion.Value`（3）、`RulesVersion.Value`（7）、`ContentCatalog.ContentHash`，不匹配写原因键 `incompatible.protocol`/`incompatible.rules`/`incompatible.content` 且列表行置灰。
 
 ## 2. 传输与帧协议（`Mahjong.Core.Protocol` + `Mahjong.Session.Network`）
 

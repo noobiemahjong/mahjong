@@ -272,7 +272,7 @@ public sealed class HandshakeProcessor
         RejectReasons.RoomNotFound =>
             settings.RoomCode.Length > 0
             && hello.RoomCode.Length > 0
-            && !string.Equals(hello.RoomCode, settings.RoomCode, StringComparison.Ordinal),
+            && !string.Equals(hello.RoomCode, settings.RoomCode, StringComparison.OrdinalIgnoreCase),
         RejectReasons.Password => !string.Equals(hello.Password, settings.Password, StringComparison.Ordinal),
         _ => false,
     };

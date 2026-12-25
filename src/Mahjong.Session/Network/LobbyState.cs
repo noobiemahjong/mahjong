@@ -134,11 +134,12 @@ public sealed class LobbyState
         return true;
     }
 
-    /// <summary>移除一个玩家座位并清掉它的 Ready 位；房主座位不因此改派。只在 Waiting 期生效。</summary>
+    /// <summary>移除一个玩家座位并清掉它的 Ready 位；可选在房主离座时顺延给最小已加入座位。只在 Waiting 期生效。</summary>
     /// <param name="seat">座位 0–3。</param>
+    /// <param name="reassignHost">为 true 且离座者是房主时，顺延给下一个已加入座位（无人则置 <see cref="LobbyStatePayload.NoHost"/>）。</param>
     /// <returns>大厅态发生了变化返回 true。</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="seat"/> 不在 0–3。</exception>
-    public bool Leave(byte seat)
+    public bool Leave(byte seat, bool reassignHost = false)
     {
         ValidateSeat(seat);
         if (!IsWaiting || !_joined[seat])
@@ -148,6 +149,19 @@ public sealed class LobbyState
 
         _joined[seat] = false;
         _ready[seat] = false;
+        if (reassignHost && _hostSeat == seat)
+        {
+            _hostSeat = LobbyStatePayload.NoHost;
+            for (byte candidate = 0; candidate < LobbyStatePayload.SeatCount; candidate++)
+            {
+                if (_joined[candidate])
+                {
+                    _hostSeat = candidate;
+                    break;
+                }
+            }
+        }
+
         return true;
     }
 

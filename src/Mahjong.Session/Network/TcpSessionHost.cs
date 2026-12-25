@@ -93,6 +93,10 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     private int _lobbyState = LobbyStates.Waiting;
     private int _pendingSpectatorLimit = -1;
     private int _pendingOmniscientSpectator = -1;
+    private readonly Lock _statusGate = new();
+    private LobbyStatePayload _publishedLobbySnapshot = new(LobbyStates.Waiting, 0, LobbyStatePayload.SeatCount, 0, LobbyStatePayload.NoHost);
+    private int _connectedHumanCount;
+    private int _connectedSpectatorCount;
 
     /// <summary>
     /// 创建宿主；不绑定、不启动。
@@ -130,6 +134,64 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
 
     /// <summary>下一个将分配的连接号：首个 1、只增；目录只记录、不分配（CR-M2T2-10）。</summary>
     public long NextConnectionId => Volatile.Read(ref _nextConnectionId);
+
+    /// <summary>线程安全的大厅态快照，由宿主线程在每次变化与 <see cref="Pump"/> 收尾时发布。</summary>
+    public LobbyStatePayload LobbySnapshot
+    {
+        get
+        {
+            lock (_statusGate)
+            {
+                return _publishedLobbySnapshot;
+            }
+        }
+    }
+
+    /// <summary>当前未关闭且已完成握手的真人座位连接数（线程安全快照）。</summary>
+    public int ConnectedHumanCount => Volatile.Read(ref _connectedHumanCount);
+
+    /// <summary>当前未关闭且已完成握手的观战连接数（线程安全快照）。</summary>
+    public int ConnectedSpectatorCount => Volatile.Read(ref _connectedSpectatorCount);
+
+    /// <summary>当前大厅是否处于等待态（线程安全快照）。</summary>
+    public bool IsWaiting => Volatile.Read(ref _lobbyState) == LobbyStates.Waiting;
+
+    /// <summary>当前大厅是否处于对局态（线程安全快照）。</summary>
+    public bool IsPlaying => Volatile.Read(ref _lobbyState) == LobbyStates.Playing;
+
+    /// <summary>当前大厅是否已关闭（线程安全快照）。</summary>
+    public bool IsClosed => Volatile.Read(ref _lobbyState) == LobbyStates.Closed;
+
+    /// <summary>
+    /// 多房间路由入口：把已完成首帧读取（Hello）的连接交给本房间宿主，在下一拍 <see cref="Pump"/> 登记并走握手。
+    /// 宿主已停止或房间已关闭时返回 false，调用方负责回复拒绝并关闭连接。
+    /// </summary>
+    internal bool EnqueueRoutedConnection(IConnection connection, byte frameType, byte[] payload)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(payload);
+        if (Volatile.Read(ref _stopping) || Volatile.Read(ref _stopRequested) != 0 || IsClosed)
+        {
+            return false;
+        }
+
+        return _requests.Writer.TryWrite(HostRequest.AcceptRequest(connection, frameType, payload));
+    }
+
+    /// <summary>请求宿主在下一拍 <see cref="Pump"/> 以当前房主座位触发大厅开局。</summary>
+    internal void RequestStart()
+    {
+        if (Volatile.Read(ref _stopping) || IsClosed)
+        {
+            return;
+        }
+
+        _requests.Writer.TryWrite(HostRequest.StartLobby());
+    }
+
+    /// <summary>请求宿主在下一拍 <see cref="Pump"/> 关闭大厅并断开全部连接。</summary>
+    internal void RequestClose(string reason) =>
+        _requests.Writer.TryWrite(HostRequest.CloseHost(reason));
 
     /// <summary>会话工厂；U4 大厅 <c>Start</c> 用 <c>Sessions.Create(...)</c> 取会话。</summary>
     private ISessionHostFactory Sessions { get; }
@@ -225,6 +287,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
 
         // ⑤ 大厅与目录对账（U4 接线）：GameEnded → Closed、清理已断开连接的座位/观战槽、重发大厅态。
         PumpLobby();
+        PublishStatusSnapshot();
     }
 
     /// <summary>
@@ -366,22 +429,42 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     /// </summary>
     private long AllocateConnectionId() => Interlocked.Increment(ref _nextConnectionId) - 1;
 
-    /// <summary>排空接受/关闭请求；连接表只在这里与 <see cref="CloseConnection"/> 里改。</summary>
+    /// <summary>排空接受/关闭/大厅控制请求；连接表只在这里与 <see cref="CloseConnection"/> 里改。</summary>
     private void DrainRequests()
     {
         while (_requests.Reader.TryRead(out HostRequest request))
         {
-            if (request.Kind == HostRequestKind.AcceptRequest)
+            switch (request.Kind)
             {
-                if (request.Connection is IConnection accepted)
-                {
-                    AcceptConnection(accepted);
-                }
+                case HostRequestKind.AcceptRequest:
+                    if (request.Connection is IConnection accepted)
+                    {
+                        AcceptConnection(accepted, request.HasPreReadFrame, request.PreReadFrameType, request.PreReadPayload);
+                    }
 
-                continue;
+                    break;
+                case HostRequestKind.Close:
+                    CloseConnection(request.ConnectionId, request.Reason ?? "closed");
+                    break;
+                case HostRequestKind.StartLobby:
+                    if (_lobby.IsWaiting && _lobby.HostSeat < SeatDirectory.SeatCount)
+                    {
+                        TryHandleLobbyCommand(LobbyVerbs.Start, _lobby.HostSeat);
+                    }
+
+                    break;
+                case HostRequestKind.CloseHost:
+                    if (!_lobby.IsClosed)
+                    {
+                        _adapter?.ClearAllBuckets();
+                        _lobby.Close();
+                        Volatile.Write(ref _lobbyState, LobbyStates.Closed);
+                        BroadcastLobbyState();
+                        CloseLobbyConnections();
+                    }
+
+                    break;
             }
-
-            CloseConnection(request.ConnectionId, request.Reason ?? "closed");
         }
     }
 
@@ -1277,7 +1360,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
                 }
 
                 _seats.Unbind(seat, reference.ConnectionId);
-                if (_lobby.Leave(seat))
+                if (_lobby.Leave(seat, _options.ReassignHostOnLeave))
                 {
                     _seatProfiles[seat] = default;
                     changed = true;
@@ -1423,6 +1506,10 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     {
         LobbyStatePayload payload = _lobby.Snapshot;
         Volatile.Write(ref _lobbyState, payload.State);
+        lock (_statusGate)
+        {
+            _publishedLobbySnapshot = payload;
+        }
         if (_connections.Count == 0)
         {
             return;
@@ -1497,8 +1584,44 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         }
     }
 
+    /// <summary>更新跨线程只读状态快照；仅在宿主线程调用。</summary>
+    private void PublishStatusSnapshot()
+    {
+        int humans = 0;
+        int spectators = 0;
+        foreach (HostedConnection connection in _connections.Values)
+        {
+            if (connection.Closed || !connection.HandshakeComplete)
+            {
+                continue;
+            }
+
+            if (connection.Seat < SeatDirectory.SeatCount)
+            {
+                humans++;
+            }
+            else if (connection.Seat == UnboundSeat)
+            {
+                spectators++;
+            }
+        }
+
+        Volatile.Write(ref _connectedHumanCount, humans);
+        Volatile.Write(ref _connectedSpectatorCount, spectators);
+        LobbyStatePayload payload = _lobby.Snapshot;
+        Volatile.Write(ref _lobbyState, payload.State);
+        lock (_statusGate)
+        {
+            _publishedLobbySnapshot = payload;
+        }
+    }
+
     /// <summary>登记一条新接受的连接：宿主线程取号、入表，然后放行读/写任务；宿主已在收尾时直接关闭。</summary>
-    private void AcceptConnection(IConnection connection)
+    private void AcceptConnection(
+        IConnection connection,
+        bool hasPreReadFrame = false,
+        byte preReadFrameType = 0,
+        byte[]? preReadPayload = null)
     {
         if (Volatile.Read(ref _stopping))
         {
@@ -1515,6 +1638,11 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             ConnectedTimestamp = now,
             LastFrameTimestamp = now,
         };
+        if (hasPreReadFrame && preReadPayload is not null)
+        {
+            hosted.Inbound.Writer.TryWrite(new InboundFrame(connectionId, preReadFrameType, preReadPayload));
+        }
+
         _connections.Add(connectionId, hosted);
         _heartbeat.Register(connectionId);
 
@@ -1871,15 +1999,25 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         }
     }
 
-    /// <summary>宿主线程的请求（接受/关闭）：I/O 任务与非宿主线程只经它改变连接表。</summary>
+    /// <summary>宿主线程的请求（接受/关闭/大厅控制）：I/O 任务与非宿主线程只经它改变连接表。</summary>
     private readonly struct HostRequest
     {
-        private HostRequest(HostRequestKind kind, long connectionId, IConnection? connection, string? reason)
+        private HostRequest(
+            HostRequestKind kind,
+            long connectionId,
+            IConnection? connection,
+            string? reason,
+            bool hasPreReadFrame = false,
+            byte preReadFrameType = 0,
+            byte[]? preReadPayload = null)
         {
             Kind = kind;
             ConnectionId = connectionId;
             Connection = connection;
             Reason = reason;
+            HasPreReadFrame = hasPreReadFrame;
+            PreReadFrameType = preReadFrameType;
+            PreReadPayload = preReadPayload;
         }
 
         internal HostRequestKind Kind { get; }
@@ -1890,12 +2028,28 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
 
         internal string? Reason { get; }
 
+        internal bool HasPreReadFrame { get; }
+
+        internal byte PreReadFrameType { get; }
+
+        internal byte[]? PreReadPayload { get; }
+
         /// <summary>接受请求（C7 的 <c>AcceptRequest</c>）：携带尚未登记的连接，由 Pump 取号入表。</summary>
         internal static HostRequest AcceptRequest(IConnection connection) =>
             new(HostRequestKind.AcceptRequest, 0, connection, null);
 
+        /// <summary>多房间路由接受请求：附带已预读的首帧（Hello）由下一拍 <c>PumpHandshake</c> 处理。</summary>
+        internal static HostRequest AcceptRequest(IConnection connection, byte frameType, byte[] payload) =>
+            new(HostRequestKind.AcceptRequest, 0, connection, null, true, frameType, payload);
+
         internal static HostRequest Close(long connectionId, string reason) =>
             new(HostRequestKind.Close, connectionId, null, reason);
+
+        internal static HostRequest StartLobby() =>
+            new(HostRequestKind.StartLobby, 0, null, null);
+
+        internal static HostRequest CloseHost(string reason) =>
+            new(HostRequestKind.CloseHost, 0, null, reason);
     }
 
     /// <summary>请求种类；<see cref="AcceptRequest"/> 带连接，<see cref="Close"/> 带连接号与原因。</summary>
@@ -1903,6 +2057,8 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     {
         AcceptRequest = 0,
         Close = 1,
+        StartLobby = 2,
+        CloseHost = 3,
     }
 
     /// <summary>读任务交给宿主线程的一帧：连接号、帧类型与已复制的 payload。</summary>

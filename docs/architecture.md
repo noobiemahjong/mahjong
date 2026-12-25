@@ -48,7 +48,7 @@ Bot 决策在调度器之外：`TableBotPolicy.Decide` 为默认会话策略（�
 - **Content**：`ContentCatalog` 校验 4 个 JSON 与 manifest 哈希，`TableCatalog` 读 6 个 `.bytes`，`ContentPaths` 解析内容根；客户端美术/字体/音频清单不进 `contentHash`，见 [Note](../.agents/notes/implemented/feature/2026-11-30-m25t1-client-assets-theme.md)。
 - **Client 投影/输入**：`TableViewState` 由 `TableViewProjection.Project` 只读 `GameSession.State` 生成，单机、局域网、观战与回放共用同一投影入口；`Table.Render` 不引用 Session 类型。
 - **网络发现/传输/观战**：`LanDiscoveryResponder`/`LanDiscoveryClient`（`RoomId` 聚合与版本门控）、`ITransport`/`IConnection`/`TcpSessionHost`/`NetworkSessionAdapter`（单宿主线程 `Pump`、256/64 有界队列、重连全量重放与幂等）、`SpectatorDirectory`（0–254 上限、身份盲/全知分流与只读门禁）；详述见 [network.md](subsystems/network.md)。
-- **协议/回放**：格式契约在 [specs/protocol.md](specs/protocol.md)、[specs/replay-format.md](specs/replay-format.md) 与 [specs/discovery.md](specs/discovery.md)；Core 里的协议常量是 `CommandVerb`、`AllowedVerbs`、`RequestKind`、`RequestOutcomeKind`、`ProtocolVersion`（2）、`RulesVersion`（3）与 `SyncBatchRecordKind`。
+- **协议/回放**：格式契约在 [specs/protocol.md](specs/protocol.md)、[specs/replay-format.md](specs/replay-format.md) 与 [specs/discovery.md](specs/discovery.md)；Core 里的协议常量是 `CommandVerb`、`AllowedVerbs`、`RequestKind`、`RequestOutcomeKind`、`ProtocolVersion`（3）、`RulesVersion`（7）与 `SyncBatchRecordKind`。
 
 ## 扩展点
 

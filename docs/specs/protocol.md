@@ -6,7 +6,7 @@
 
 ## 0. 版本
 
-- `protocolVersion = 3`、`rulesVersion = 3`；两者在 `Mahjong.Core.Protocol` 的 `ProtocolVersion.Value` / `RulesVersion.Value`（`const ushort`）。
+- `protocolVersion = 3`、`rulesVersion = 7`；两者在 `Mahjong.Core.Protocol` 的 `ProtocolVersion.Value` / `RulesVersion.Value`（`const ushort`）。
 - 改帧/字段/同步原语表 → `protocolVersion + 1`；改规则语义 → `rulesVersion + 1`；改内容/表 → `contentHash` 变。
 - 加入时 `protocolVersion`、`rulesVersion` 或 `contentHash` 不匹配 → [§2](#2-握手加入) 的 `Reject(reason=0/1/2)`；回放侧对不匹配 `.mjr` 的拒播是独立路径，见 [replay-format §5](replay-format.md#5-播放规则)，两者互不替代。
 

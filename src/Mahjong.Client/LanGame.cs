@@ -372,8 +372,11 @@ public partial class LanGame : Control
             else if (syncKind == SyncKinds.SeatProfiles
                 && SeatProfilesCodec.TryReadPayload(syncPayload.Span, out SeatProfileEntry[] profiles))
             {
-                _seatProfiles = profiles;
                 _match?.UpdateSeatProfiles(profiles);
+                if (_gameResult is null)
+                {
+                    _seatProfiles = profiles;
+                }
             }
         }
 
@@ -853,7 +856,7 @@ public partial class LanGame : Control
 
     private void RefreshResultOverlay()
     {
-        if (_connectionLost || _presentationPauseRemaining > 0)
+        if ((_connectionLost && _gameResult is null) || _presentationPauseRemaining > 0)
         {
             return;
         }
@@ -1065,7 +1068,7 @@ public partial class LanGame : Control
         }
 
         _connectionLost = true;
-        if (_gameOverShown)
+        if (_gameOverShown || _gameResult is not null)
         {
             return;
         }
@@ -1418,7 +1421,7 @@ public partial class LanGame : Control
 
     private void OnContinuePressed()
     {
-        if (_connectionLost || !_roundDialog.Visible)
+        if (!_roundDialog.Visible)
         {
             return;
         }
@@ -1429,6 +1432,11 @@ public partial class LanGame : Control
             _roundShown = false;
             _roundDialog.HideDialog();
             RefreshResultOverlay();
+            return;
+        }
+
+        if (_connectionLost)
+        {
             return;
         }
 

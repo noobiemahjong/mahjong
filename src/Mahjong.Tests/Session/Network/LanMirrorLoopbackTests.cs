@@ -393,9 +393,179 @@ public sealed class LanMirrorLoopbackTests
         return frame[..length];
     }
 
+    [Fact]
+    public async Task TcpLoopback_TwoHumans_EightRounds_ReturnToLobby_AndPlaySecondMatch()
+    {
+        SessionConfig template = new(
+            HumanSeat: null,
+            BotCount: 4,
+            TickRate: 200,
+            TurnTimeoutTicks: 4,
+            ResponseTimeoutTicks: 2,
+            RoundContinueTimeoutTicks: 50);
+        TcpSessionHostOptions options = new(
+            "",
+            "",
+            template,
+            SessionTestSupport.Content,
+            _tables.Catalog,
+            ReturnToLobbyOnGameEnd: true);
+        await using TcpSessionHost host = NetworkTestKit.CreateHost(options);
+
+        await using LoopbackClient hostClient = new(host);
+        await using LoopbackClient guestClient = new(host);
+
+        await hostClient.SendAsync(NetworkTestKit.BuildHello(SessionTestSupport.Content, name: "房主", avatarId: 1, voiceGender: VoiceGenders.Male));
+        Assert.Equal((byte)0, (await hostClient.ReadWelcomeAsync()).SelfSeat);
+
+        await guestClient.SendAsync(NetworkTestKit.BuildHello(SessionTestSupport.Content, name: "客机", avatarId: 2, voiceGender: VoiceGenders.Female));
+        Assert.Equal((byte)1, (await guestClient.ReadWelcomeAsync()).SelfSeat);
+
+        long hostClientSeq = 0;
+        long guestClientSeq = 0;
+
+        async Task PlayOneFullMatchAsync(int matchNo, bool sendReadyFirst)
+        {
+            if (sendReadyFirst)
+            {
+                await guestClient.SendAsync(BuildCommandFrame(0, ++guestClientSeq, LobbyVerbs.Ready, LobbyVerbs.ReadySlotSet, 0));
+                await NetworkTestKit.WaitUntilAsync(() => (host.Lobby.ReadyMask & 0b0010) != 0, $"第 {matchNo} 场等待客机准备。");
+            }
+
+            await hostClient.SendAsync(BuildCommandFrame(0, ++hostClientSeq, LobbyVerbs.Start, 0, 0));
+            await NetworkTestKit.WaitUntilAsync(() => host.Lobby.IsPlaying, $"第 {matchNo} 场等待开局。");
+
+            using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
+
+            async Task<(int Rounds, int Games, long MaxSeq)> RunClientAsync(LoopbackClient client, byte seat, bool isHost)
+            {
+                var channel = new MirrorSyncChannel(SyncStreamViewer.ForSeat(seat));
+                var sink = new CountingPresentationSink();
+                var mirror = LocalSessionFactory.CreateMirror(
+                    template with { HumanSeat = seat, BotCount = 3 },
+                    SessionTestSupport.Content,
+                    _tables.Catalog,
+                    channel,
+                    presentation: sink);
+                mirror.Start();
+
+                long maxSeq = 0;
+                long lastAnsweredDecision = 0;
+                bool sawPlaying = false;
+                bool sawWaitingAfterPlaying = false;
+                bool sawClearedBots = false;
+
+                while (!(mirror.IsGameOver && sawWaitingAfterPlaying && sawClearedBots) && !timeout.IsCancellationRequested)
+                {
+                    (byte Type, byte[] Payload)? frame = await client.ReadFrameAsync(timeout.Token);
+                    Assert.NotNull(frame);
+
+                    if (frame.Value.Type == FrameTypes.SyncBatch)
+                    {
+                        Assert.True(SyncBatchCodec.TryReadPayload(frame.Value.Payload, out SyncBatchHeader header, out SyncBatchRecord[] wire));
+                        if (header.SeqBase > 0)
+                        {
+                            long lastSeq = EnqueueWireBatch(channel, header, wire);
+                            if (lastSeq > maxSeq)
+                            {
+                                maxSeq = lastSeq;
+                            }
+
+                            // 故意在收到终局批次后再发 Ack，覆盖「回房后收到在途旧场 Ack」场景
+                            await client.SendAsync(BuildAckFrame(lastSeq));
+                        }
+
+                        StepMirrorUntilIdle(mirror, channel);
+
+                        // 模拟 LanGame 镜像在无挂起批次且 ActiveDecision==null 时继续推进进 AskRoundContinue
+                        for (int step = 0; step < 32 && !mirror.IsGameOver && mirror.ActiveDecision is null; step++)
+                        {
+                            mirror.Step(mirror.Tick + 1);
+                        }
+
+                        if (mirror.GetActiveProxy(seat) is LocalUiPlayerProxy proxy
+                            && proxy.IsPromptOpen
+                            && proxy.ActiveDecision is DecisionContext decision
+                            && decision.DecisionId != lastAnsweredDecision)
+                        {
+                            lastAnsweredDecision = decision.DecisionId;
+                            (CommandVerb verb, ushort slot, ushort cardId) = decision.Kind == DecisionKind.RoundContinue
+                                ? (CommandVerb.Pass, (ushort)0, (ushort)0)
+                                : ChooseSimpleLegalAction(mirror.State, seat, proxy.AvailableVerbs);
+                            long seq = isHost ? ++hostClientSeq : ++guestClientSeq;
+                            await client.SendAsync(BuildCommandFrame(decision.DecisionId, seq, (byte)verb, slot, cardId));
+                        }
+                    }
+                    else if (frame.Value.Type == FrameTypes.Sync && frame.Value.Payload.Length >= SyncEncoder.KindBytes)
+                    {
+                        if (frame.Value.Payload[0] == SyncKinds.Lobby
+                            && frame.Value.Payload.Length == SyncEncoder.KindBytes + LobbyStatePayload.PayloadBytes)
+                        {
+                            byte state = frame.Value.Payload[1];
+                            if (state == LobbyStates.Playing)
+                            {
+                                sawPlaying = true;
+                            }
+                            else if (sawPlaying && state == LobbyStates.Waiting && frame.Value.Payload[4] == 0)
+                            {
+                                sawWaitingAfterPlaying = true;
+                            }
+                        }
+                        else if (sawWaitingAfterPlaying
+                            && frame.Value.Payload[0] == SyncKinds.SeatProfiles
+                            && SeatProfilesCodec.TryReadPayload(frame.Value.Payload.AsSpan(1), out SeatProfileEntry[] profiles)
+                            && profiles[0].Occupied && !profiles[0].IsBot
+                            && profiles[1].Occupied && !profiles[1].IsBot
+                            && !profiles[2].Occupied && !profiles[3].Occupied)
+                        {
+                            sawClearedBots = true;
+                        }
+                    }
+                }
+
+                // 再次发送本场最终 seq 的 Ack 并校验 Ping/Pong 仍存活
+                await client.SendAsync(BuildAckFrame(maxSeq));
+                byte[] ping = new byte[FrameCodec.HeaderBytes];
+                int pingLen = FrameCodec.WritePing(ping);
+                await client.SendAsync(ping[..pingLen]);
+                while (!timeout.IsCancellationRequested)
+                {
+                    (byte Type, byte[] Payload)? frame = await client.ReadFrameAsync(timeout.Token);
+                    Assert.NotNull(frame);
+                    if (frame.Value.Type == FrameTypes.Pong)
+                    {
+                        break;
+                    }
+                }
+
+                return (sink.RoundEndedCount, sink.GameEndedCount, maxSeq);
+            }
+
+            (int Rounds, int Games, long MaxSeq)[] results = await Task.WhenAll(
+                RunClientAsync(hostClient, 0, isHost: true),
+                RunClientAsync(guestClient, 1, isHost: false));
+
+            Assert.Equal(8, results[0].Rounds);
+            Assert.Equal(1, results[0].Games);
+            Assert.Equal(8, results[1].Rounds);
+            Assert.Equal(1, results[1].Games);
+            Assert.True(results[0].MaxSeq > 0);
+            Assert.True(results[1].MaxSeq > 0);
+            Assert.True(host.Lobby.IsWaiting);
+            Assert.Null(host.ActiveSession);
+            Assert.Equal(2, host.Lobby.PlayerCount);
+            Assert.Equal((byte)0, host.Lobby.ReadyMask);
+        }
+
+        await PlayOneFullMatchAsync(matchNo: 1, sendReadyFirst: false);
+        await PlayOneFullMatchAsync(matchNo: 2, sendReadyFirst: true);
+    }
+
     private sealed class CountingPresentationSink : IPresentationSink
     {
         public int TotalCallbacks { get; private set; }
+        public int RoundEndedCount { get; private set; }
+        public int GameEndedCount { get; private set; }
 
         public void OnRoundStarted(byte roundNo, byte bankerSeat, ushort wallCount, byte dealerStreak) => TotalCallbacks++;
         public void OnDealt(byte seat, IReadOnlyList<Tile> tiles) => TotalCallbacks++;
@@ -405,8 +575,18 @@ public sealed class LanMirrorLoopbackTests
         public void OnMeld(byte seat, MeldKind kind, IReadOnlyList<Tile> tiles, byte targetSeat) => TotalCallbacks++;
         public void OnHorseRevealed(byte horseSeat, Tile tile) => TotalCallbacks++;
         public void OnTilesRevealed(byte seat, IReadOnlyList<Tile> tiles) => TotalCallbacks++;
-        public void OnRoundEnded(RoundResult result) => TotalCallbacks++;
-        public void OnGameEnded(IReadOnlyList<short> totalScores, IReadOnlyList<byte> ranking, string replayId) => TotalCallbacks++;
+        public void OnRoundEnded(RoundResult result)
+        {
+            TotalCallbacks++;
+            RoundEndedCount++;
+        }
+
+        public void OnGameEnded(IReadOnlyList<short> totalScores, IReadOnlyList<byte> ranking, string replayId)
+        {
+            TotalCallbacks++;
+            GameEndedCount++;
+        }
+
         public void OnSeatStateChanged(byte seat, SeatState state) => TotalCallbacks++;
     }
 }

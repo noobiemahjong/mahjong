@@ -424,9 +424,10 @@ public sealed class LobbyTests
         await hostClient.SendAsync(Mahjong.Tests.Session.Reconnect.ResumeReplayTests.BuildCommand(0, 1, LobbyVerbs.Start));
         await NetworkTestKit.WaitUntilAsync(() => host.Lobby.IsPlaying, "等待第 1 场开始。");
 
-        static async Task VerifyMatchThenReturnToWaitingAsync(LoopbackClient client)
+        static async Task<long> VerifyMatchThenReturnToWaitingAsync(LoopbackClient client)
         {
             bool sawFirstBatchSeq1 = false;
+            long maxSeq = 0;
             bool sawWaitingAfterPlaying = false;
             bool sawClearedBots = false;
             bool sawPlaying = false;
@@ -436,12 +437,20 @@ public sealed class LobbyTests
                 (byte Type, byte[] Payload)? frame = await client.ReadFrameAsync(timeout.Token);
                 Assert.NotNull(frame);
                 if (frame.Value.Type == FrameTypes.SyncBatch
-                    && !sawFirstBatchSeq1
                     && SyncBatchCodec.TryReadPayload(frame.Value.Payload, out SyncBatchHeader header, out _)
                     && header.SeqBase > 0)
                 {
-                    Assert.Equal(1, header.SeqBase);
-                    sawFirstBatchSeq1 = true;
+                    if (!sawFirstBatchSeq1)
+                    {
+                        Assert.Equal(1, header.SeqBase);
+                        sawFirstBatchSeq1 = true;
+                    }
+
+                    long batchEnd = header.SeqBase + header.Count - 1;
+                    if (batchEnd > maxSeq)
+                    {
+                        maxSeq = batchEnd;
+                    }
                 }
                 else if (frame.Value.Type == FrameTypes.Sync && frame.Value.Payload.Length >= SyncEncoder.KindBytes)
                 {
@@ -469,9 +478,11 @@ public sealed class LobbyTests
                     }
                 }
             }
+
+            return maxSeq;
         }
 
-        await Task.WhenAll(
+        long[] match1MaxSeq = await Task.WhenAll(
             VerifyMatchThenReturnToWaitingAsync(hostClient),
             VerifyMatchThenReturnToWaitingAsync(guestClient));
 
@@ -480,7 +491,36 @@ public sealed class LobbyTests
         Assert.Equal((byte)0, host.Lobby.ReadyMask);
         Assert.False(host.Lobby.IsClosed);
 
-        // 嘉宾准备，房主开第 2 场：原连接继续从 seqBase == 1 推流
+        // 模拟客户端在终局回房后发出在途的旧场 Ack：不得被 ack-out-of-range 踢断
+        static async Task SendAckAndVerifyPingAliveAsync(LoopbackClient client, long ackSeq)
+        {
+            byte[] ack = new byte[FrameCodec.HeaderBytes + sizeof(long)];
+            int ackLen = FrameCodec.WriteAck(ack, ackSeq);
+            await client.SendAsync(ack[..ackLen]);
+
+            byte[] ping = new byte[FrameCodec.HeaderBytes];
+            int pingLen = FrameCodec.WritePing(ping);
+            await client.SendAsync(ping[..pingLen]);
+
+            using CancellationTokenSource timeout = new(NetworkTestKit.FrameTimeout);
+            while (true)
+            {
+                (byte Type, byte[] Payload)? frame = await client.ReadFrameAsync(timeout.Token);
+                Assert.NotNull(frame);
+                if (frame.Value.Type == FrameTypes.Pong)
+                {
+                    return;
+                }
+            }
+        }
+
+        Assert.True(match1MaxSeq[0] > 0);
+        Assert.True(match1MaxSeq[1] > 0);
+        await Task.WhenAll(
+            SendAckAndVerifyPingAliveAsync(hostClient, match1MaxSeq[0]),
+            SendAckAndVerifyPingAliveAsync(guestClient, match1MaxSeq[1]));
+
+        // 嘉宾准备，房主开第 2 场：原连接继续从 seqBase == 1 推流，新场 Ack 同样正常
         await guestClient.SendAsync(Mahjong.Tests.Session.Reconnect.ResumeReplayTests.BuildCommand(0, 1, LobbyVerbs.Ready));
         await NetworkTestKit.WaitUntilAsync(() => (host.Lobby.ReadyMask & 0b0010) != 0, "等待嘉宾准备。");
         await hostClient.SendAsync(Mahjong.Tests.Session.Reconnect.ResumeReplayTests.BuildCommand(0, 2, LobbyVerbs.Start));
@@ -504,6 +544,9 @@ public sealed class LobbyTests
 
         Assert.Equal(1, await WaitForFirstSyncBatchSeqBaseAsync(hostClient));
         Assert.Equal(1, await WaitForFirstSyncBatchSeqBaseAsync(guestClient));
+        await Task.WhenAll(
+            SendAckAndVerifyPingAliveAsync(hostClient, 1),
+            SendAckAndVerifyPingAliveAsync(guestClient, 1));
     }
 
     private sealed class FastGameSessionFactory : ISessionHostFactory

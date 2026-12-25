@@ -825,7 +825,32 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             return;
         }
 
-        long lastSeq = _session is { } session ? StreamFor(session, connection)?.LastSeq ?? 0 : 0;
+        long lastSeq;
+        if (_session is { } session)
+        {
+            lastSeq = StreamFor(session, connection)?.LastSeq ?? 0;
+        }
+        else
+        {
+            if (ack < 0)
+            {
+                _requests.Writer.TryWrite(HostRequest.Close(connection.Id, "ack-out-of-range"));
+                return;
+            }
+
+            if (connection.PreviousSessionLastSeq > 0 && ack <= connection.PreviousSessionLastSeq)
+            {
+                return;
+            }
+
+            if (ack > 0)
+            {
+                _requests.Writer.TryWrite(HostRequest.Close(connection.Id, "ack-out-of-range"));
+            }
+
+            return;
+        }
+
         AckDecision decision = AckRules.Evaluate(ack, lastSeq, connection.LastAckSeq, out long lastAckSeq);
         if (decision == AckDecision.Close)
         {
@@ -1092,6 +1117,12 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         if (result == LobbyCommandResult.StartRequested && started is not null)
         {
             Volatile.Write(ref _lobbyState, LobbyStates.Playing);
+            foreach (HostedConnection connection in _connections.Values)
+            {
+                connection.PreviousSessionLastSeq = 0;
+                connection.LastAckSeq = 0;
+            }
+
             AssignBotProfiles();
             BroadcastSeatProfiles();
             Session = started;
@@ -1115,16 +1146,19 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         {
             if (_options.ReturnToLobbyOnGameEnd)
             {
+                foreach (HostedConnection connection in _connections.Values)
+                {
+                    long streamLastSeq = StreamFor(_session, connection)?.LastSeq ?? 0;
+                    connection.PreviousSessionLastSeq = Math.Max(streamLastSeq, connection.LastSentSeq);
+                    connection.LastSentSeq = 0;
+                    connection.LastAckSeq = 0;
+                    connection.AwaitingResume = false;
+                }
+
                 _adapter?.ClearAllBuckets();
                 _adapter = null;
                 Session = null;
                 _sessionConfig = null;
-
-                foreach (HostedConnection connection in _connections.Values)
-                {
-                    connection.LastSentSeq = 0;
-                    connection.AwaitingResume = false;
-                }
 
                 for (int seat = 0; seat < _seatProfiles.Length; seat++)
                 {
@@ -1977,6 +2011,9 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
 
         /// <summary>客户端最后应用的 seq（Ack 单调不减，U5 写）。</summary>
         internal long LastAckSeq { get; set; }
+
+        /// <summary>上一场终局回房前的流末尾序号；用于放行终局过渡期在途的旧场 Ack。</summary>
+        internal long PreviousSessionLastSeq { get; set; }
 
         /// <summary>已下发到的 seq（Batch 组帧起点，U5 写）。</summary>
         internal long LastSentSeq { get; set; }

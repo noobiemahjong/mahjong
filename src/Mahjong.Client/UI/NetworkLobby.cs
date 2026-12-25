@@ -435,7 +435,7 @@ public partial class NetworkLobby : Control
         PostToMainThread(() =>
         {
             _connectingOverlay.HideConnecting();
-            _statusLine.Text = "连接被拒绝（原因 " + reason + "）。";
+            _statusLine.Text = RejectReasonTexts.Describe(reason);
         });
 
     private void OnFailed(string reason) =>
@@ -768,7 +768,7 @@ public partial class NetworkLobby : Control
     /// <returns>失败原因文案。</returns>
     private static string Describe(RoomJoinResult result) => result.Status switch
     {
-        RoomJoinStatus.Rejected => "连接被拒绝（原因 " + result.RejectReason + "）",
+        RoomJoinStatus.Rejected => RejectReasonTexts.Describe(result.RejectReason),
         RoomJoinStatus.Failed => string.IsNullOrWhiteSpace(result.FailureReason)
             ? "连接失败"
             : "连接失败：" + result.FailureReason,

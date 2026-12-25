@@ -1403,18 +1403,7 @@ public partial class LanGame : Control
         }
     }
 
-    private static string DescribeRejectReason(byte reason) => reason switch
-    {
-        RejectReasons.Protocol => "协议版本不匹配，无法重连。",
-        RejectReasons.Rules => "规则版本不匹配，无法重连。",
-        RejectReasons.Content => "资源版本不匹配，无法重连。",
-        RejectReasons.RoomFull => "房间已满，无法重新加入。",
-        RejectReasons.Password => "房间密码无效，无法重连。",
-        RejectReasons.TokenInvalid => "座位凭证已失效，无法重连。",
-        RejectReasons.RoomNotFound => "房间已不存在。",
-        RejectReasons.SpectatorFull => "观战席已满，无法重新进入。",
-        _ => "连接被拒绝（原因 " + reason.ToString() + "）。",
-    };
+    private static string DescribeRejectReason(byte reason) => RejectReasonTexts.Describe(reason);
 
     private void ShowConnectionLost(string title, string detail, bool showRetry = false, bool appendReturnHint = true)
     {

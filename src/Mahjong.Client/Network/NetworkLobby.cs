@@ -458,7 +458,7 @@ public sealed class NetworkLobby : IAsyncDisposable
     /// <summary>三态结果的中文文案，只上界面不上线。</summary>
     private static string Describe(RoomJoinResult result) => result.Status switch
     {
-        RoomJoinStatus.Rejected => "连接被拒绝（原因 " + result.RejectReason.ToString() + "）",
+        RoomJoinStatus.Rejected => RejectReasonTexts.Describe(result.RejectReason),
         RoomJoinStatus.Failed => string.IsNullOrWhiteSpace(result.FailureReason)
             ? "连接失败"
             : "连接失败：" + result.FailureReason,

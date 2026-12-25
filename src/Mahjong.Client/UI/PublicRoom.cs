@@ -24,6 +24,8 @@ public partial class PublicRoom : Control
 {
     private const string StartupScenePath = "res://Startup.tscn";
     private const string NetworkLobbyScenePath = "res://UI/NetworkLobby.tscn";
+    private const string EnterIconPath = "res://content/art/ui/ui_btn_enter.png";
+    private const string SearchIconPath = "res://content/art/ui/ui_btn_search.png";
 
     private static readonly Color Emerald = new(0.106f, 0.478f, 0.345f, 1f);
     private static readonly Color EmeraldDark = new(0.067f, 0.420f, 0.294f, 1f);
@@ -36,15 +38,17 @@ public partial class PublicRoom : Control
 
     private readonly CancellationTokenSource _lifetimeCts = new();
     private string _serverUrl = string.Empty;
-    private string _roomFilterCode = string.Empty;
     private string _replayFilterCode = string.Empty;
     private bool _onReplaysTab;
     private bool _busy;
 
+    private Texture2D? _enterTexture;
+    private Texture2D? _searchTexture;
+
     private Button _roomsTabButton = null!;
     private Button _replaysTabButton = null!;
     private Button _clearFilterButton = null!;
-    private Button _searchButton = null!;
+    private Button _headerActionButton = null!;
     private Label _serverUrlLabel = null!;
     private Label _statusLine = null!;
     private Control _roomsPane = null!;
@@ -73,7 +77,9 @@ public partial class PublicRoom : Control
         _roomsTabButton = GetNode<Button>("%RoomsTabButton");
         _replaysTabButton = GetNode<Button>("%ReplaysTabButton");
         _clearFilterButton = GetNode<Button>("%ClearFilterButton");
-        _searchButton = GetNode<Button>("%SearchButton");
+        _headerActionButton = GetNode<Button>("%HeaderActionButton");
+        _enterTexture = ResourceLoader.Load<Texture2D>(EnterIconPath);
+        _searchTexture = ResourceLoader.Load<Texture2D>(SearchIconPath);
         _serverUrlLabel = GetNode<Label>("%ServerUrlLabel");
         _statusLine = GetNode<Label>("%StatusLine");
         _roomsPane = GetNode<Control>("%RoomsPane");
@@ -99,14 +105,13 @@ public partial class PublicRoom : Control
         _serverUrlLabel.Text = string.IsNullOrEmpty(_serverUrl) ? "服务器：未配置" : $"服务器：{_serverUrl}";
         _createNameInput.Text = string.IsNullOrWhiteSpace(profile.PlayerName) ? "玩家 的房间" : profile.PlayerName + " 的房间";
 
-        _searchButton.Icon = CreateMagnifierIcon(24, Colors.White);
         StyleFlatButton(_clearFilterButton, active: false, padH: 10, padV: 4, radius: 8);
         StyleFlatButton(_searchJoinButton, active: true, padH: 14, padV: 6, radius: 8);
         StyleFlatButton(_searchSpectateButton, active: true, padH: 14, padV: 6, radius: 8);
-        StyleFlatButton(_searchFilterButton, active: false, padH: 14, padV: 6, radius: 8);
+        StyleFlatButton(_searchFilterButton, active: true, padH: 14, padV: 6, radius: 8);
         StyleFlatButton(GetNode<Button>("%SearchCancelButton"), active: false, padH: 14, padV: 6, radius: 8);
         StyleFlatButton(GetNode<Button>("%CreateCancelButton"), active: false, padH: 18, padV: 8, radius: 10);
-        UpdateSearchButtonVisual();
+        UpdateHeaderActionVisual();
 
         VBoxContainer createForm = GetNode<VBoxContainer>("%CreateForm");
         _rulesSelector = new MatchRulesSelector { Value = profile.ToMatchRules() };
@@ -115,7 +120,7 @@ public partial class PublicRoom : Control
 
         _roomsTabButton.Pressed += () => SwitchTab(replays: false);
         _replaysTabButton.Pressed += () => SwitchTab(replays: true);
-        _searchButton.Pressed += () => OpenSearchPanel(prefillCode: null, focusPassword: false);
+        _headerActionButton.Pressed += () => OpenSearchPanel(prefillCode: null, focusPassword: false);
         _clearFilterButton.Pressed += OnClearFilterPressed;
         GetNode<Button>("%RefreshButton").Pressed += OnRefreshPressed;
         GetNode<Button>("%BackButton").Pressed += OnBackPressed;
@@ -145,7 +150,7 @@ public partial class PublicRoom : Control
         _replaysPane.Visible = replays;
         StyleFlatButton(_roomsTabButton, active: !replays, padH: 16, padV: 6, radius: 10);
         StyleFlatButton(_replaysTabButton, active: replays, padH: 16, padV: 6, radius: 10);
-        UpdateSearchButtonVisual();
+        UpdateHeaderActionVisual();
         SetStatus(string.Empty, EmeraldDark);
 
         if (replays)
@@ -164,22 +169,25 @@ public partial class PublicRoom : Control
         _searchErrorLine.Text = string.Empty;
         if (_onReplaysTab)
         {
-            _searchTitle.Text = "筛选服务器回放";
+            _searchTitle.Text = "查找服务器回放";
+            _searchCodeInput.PlaceholderText = "6 位房间码（留空显示全部）";
             _searchCodeInput.Text = _replayFilterCode;
             _searchPasswordInput.Visible = false;
             _searchJoinButton.Visible = false;
             _searchSpectateButton.Visible = false;
-            _searchFilterButton.Text = "应用筛选";
+            _searchFilterButton.Visible = true;
+            _searchFilterButton.Text = "查找";
         }
         else
         {
-            _searchTitle.Text = string.IsNullOrEmpty(prefillCode) ? "查找 / 加入房间" : $"进入房间 {prefillCode}";
-            _searchCodeInput.Text = prefillCode ?? _roomFilterCode;
+            _searchTitle.Text = string.IsNullOrEmpty(prefillCode) ? "加入房间" : $"进入房间 {prefillCode}";
+            _searchCodeInput.PlaceholderText = "6 位房间码";
+            _searchCodeInput.Text = prefillCode ?? string.Empty;
             _searchPasswordInput.Text = string.Empty;
             _searchPasswordInput.Visible = true;
             _searchJoinButton.Visible = true;
             _searchSpectateButton.Visible = true;
-            _searchFilterButton.Text = "按码筛选";
+            _searchFilterButton.Visible = false;
         }
 
         _searchPanel.Visible = true;
@@ -216,46 +224,37 @@ public partial class PublicRoom : Control
         }
 
         _searchPanel.Visible = false;
-        if (_onReplaysTab)
-        {
-            _replayFilterCode = raw;
-            UpdateSearchButtonVisual();
-            _ = RefreshReplaysAsync();
-        }
-        else
-        {
-            _roomFilterCode = raw;
-            UpdateSearchButtonVisual();
-            _ = RefreshRoomsAsync();
-        }
+        _replayFilterCode = raw;
+        UpdateHeaderActionVisual();
+        _ = RefreshReplaysAsync();
     }
 
     private void OnClearFilterPressed()
     {
         AudioManager.Instance?.PlaySfx(SfxKind.Button);
-        if (_onReplaysTab)
-        {
-            _replayFilterCode = string.Empty;
-            UpdateSearchButtonVisual();
-            _ = RefreshReplaysAsync();
-        }
-        else
-        {
-            _roomFilterCode = string.Empty;
-            UpdateSearchButtonVisual();
-            _ = RefreshRoomsAsync();
-        }
+        _replayFilterCode = string.Empty;
+        UpdateHeaderActionVisual();
+        _ = RefreshReplaysAsync();
     }
 
-    private void UpdateSearchButtonVisual()
+    private void UpdateHeaderActionVisual()
     {
-        string activeFilter = _onReplaysTab ? _replayFilterCode : _roomFilterCode;
-        bool hasFilter = !string.IsNullOrEmpty(activeFilter);
+        bool hasFilter = _onReplaysTab && !string.IsNullOrEmpty(_replayFilterCode);
         _clearFilterButton.Visible = hasFilter;
-        _clearFilterButton.Text = hasFilter ? $"清除:{activeFilter}" : "清除筛选";
+        _clearFilterButton.Text = hasFilter ? $"清除:{_replayFilterCode}" : "清除筛选";
 
-        StyleFlatButton(_searchButton, active: true, padH: 8, padV: 8, radius: 10, highlightBorder: hasFilter);
-        _searchButton.TooltipText = hasFilter ? $"当前筛选：{activeFilter}（点击修改）" : "查找 / 筛选";
+        Texture2D? tex = _onReplaysTab ? _searchTexture : _enterTexture;
+        if (tex is not null)
+        {
+            _headerActionButton.AddThemeStyleboxOverride("normal", new StyleBoxTexture { Texture = tex });
+            _headerActionButton.AddThemeStyleboxOverride("hover", new StyleBoxTexture { Texture = tex, ModulateColor = new Color(1.12f, 1.12f, 1.10f, 1f) });
+            _headerActionButton.AddThemeStyleboxOverride("pressed", new StyleBoxTexture { Texture = tex, ModulateColor = new Color(0.86f, 0.86f, 0.86f, 1f) });
+            _headerActionButton.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        }
+
+        _headerActionButton.TooltipText = _onReplaysTab
+            ? (hasFilter ? $"查找回放（当前：{_replayFilterCode}）" : "查找回放")
+            : "输入房间码加入 / 观战";
     }
 
     private void OnRefreshPressed()
@@ -305,18 +304,10 @@ public partial class PublicRoom : Control
                 return;
             }
 
-            IEnumerable<PublicRoomListItemDto> filtered = string.IsNullOrEmpty(_roomFilterCode)
-                ? res.Data
-                : res.Data.Where(r => string.Equals(r.RoomCode, _roomFilterCode, StringComparison.OrdinalIgnoreCase));
-            PublicRoomListItemDto[] rows = filtered.ToArray();
-
+            PublicRoomListItemDto[] rows = res.Data;
             if (rows.Length == 0)
             {
-                SetStatus(
-                    string.IsNullOrEmpty(_roomFilterCode)
-                        ? "当前暂无房间，点击底部「创建房间」开一局。"
-                        : $"未找到房间 {_roomFilterCode}。",
-                    EmeraldDark);
+                SetStatus("当前暂无房间，点击底部「创建房间」开一局。", EmeraldDark);
                 return;
             }
 
@@ -708,43 +699,6 @@ public partial class PublicRoom : Control
         button.AddThemeColorOverride("font_hover_color", active ? Colors.White : EmeraldDark);
         button.AddThemeColorOverride("font_pressed_color", text);
         button.AddThemeColorOverride("font_disabled_color", new Color(0.45f, 0.54f, 0.51f, 0.85f));
-    }
-
-    /// <summary>生成抗锯齿放大镜图标贴图，高分屏下保持锐利。</summary>
-    private static ImageTexture CreateMagnifierIcon(int size, Color color)
-    {
-        var image = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);
-        float cx = size * 0.42f;
-        float cy = size * 0.42f;
-        float rOuter = size * 0.27f;
-        float rInner = rOuter - size * 0.095f;
-        float hx0 = cx + rOuter * 0.68f;
-        float hy0 = cy + rOuter * 0.68f;
-        float hx1 = size * 0.84f;
-        float hy1 = size * 0.84f;
-        float halfThick = size * 0.058f;
-
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float px = x + 0.5f;
-                float py = y + 0.5f;
-                float dist = MathF.Sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
-                float ringAlpha = Math.Clamp(Math.Min(rOuter + 0.5f - dist, dist - (rInner - 0.5f)), 0f, 1f);
-
-                float ldx = hx1 - hx0;
-                float ldy = hy1 - hy0;
-                float t = Math.Clamp(((px - hx0) * ldx + (py - hy0) * ldy) / (ldx * ldx + ldy * ldy), 0f, 1f);
-                float segDist = MathF.Sqrt((px - (hx0 + t * ldx)) * (px - (hx0 + t * ldx)) + (py - (hy0 + t * ldy)) * (py - (hy0 + t * ldy)));
-                float handleAlpha = Math.Clamp(halfThick + 0.5f - segDist, 0f, 1f);
-
-                float alpha = Math.Max(ringAlpha, handleAlpha);
-                image.SetPixel(x, y, new Color(color.R, color.G, color.B, color.A * alpha));
-            }
-        }
-
-        return ImageTexture.CreateFromImage(image);
     }
 
     private void SetStatus(string text, Color color)

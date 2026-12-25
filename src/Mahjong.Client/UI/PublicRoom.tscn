@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=20 format=3]
 
 [ext_resource type="Script" path="res://UI/PublicRoom.cs" id="1_script"]
 [ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
@@ -8,6 +8,7 @@
 [ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_back.png" id="6_back"]
 [ext_resource type="Texture2D" path="res://content/art/ui_v2/header_emerald_filigree.png" id="7_hdr"]
 [ext_resource type="PackedScene" path="res://UI/ConnectingOverlay.tscn" id="8_connecting"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_enter.png" id="9_enter"]
 
 [sub_resource type="StyleBoxTexture" id="StyleBox_HeaderBar"]
 content_margin_left = 24.0
@@ -43,6 +44,17 @@ modulate_color = Color(1.12, 1.12, 1.1, 1)
 
 [sub_resource type="StyleBoxTexture" id="StyleBox_BackPressed"]
 texture = ExtResource("6_back")
+modulate_color = Color(0.86, 0.86, 0.86, 1)
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_EnterNormal"]
+texture = ExtResource("9_enter")
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_EnterHover"]
+texture = ExtResource("9_enter")
+modulate_color = Color(1.12, 1.12, 1.1, 1)
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_EnterPressed"]
+texture = ExtResource("9_enter")
 modulate_color = Color(0.86, 0.86, 0.86, 1)
 
 [sub_resource type="StyleBoxEmpty" id="StyleBox_IconFocus"]
@@ -95,7 +107,7 @@ layout_mode = 2
 theme_override_constants/separation = 12
 
 [node name="LeftSpacer" type="Control" parent="SafeArea/Shell/Root/HeaderBar/Header"]
-custom_minimum_size = Vector2(100, 0)
+custom_minimum_size = Vector2(156, 0)
 layout_mode = 2
 
 [node name="Title" type="Label" parent="SafeArea/Shell/Root/HeaderBar/Header"]
@@ -108,6 +120,20 @@ theme_override_font_sizes/font_size = 30
 text = "互联网联机"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="HeaderActionButton" type="Button" parent="SafeArea/Shell/Root/HeaderBar/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = "输入房间码加入 / 观战"
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_styles/normal = SubResource("StyleBox_EnterNormal")
+theme_override_styles/hover = SubResource("StyleBox_EnterHover")
+theme_override_styles/pressed = SubResource("StyleBox_EnterPressed")
+theme_override_styles/focus = SubResource("StyleBox_IconFocus")
+text = ""
 
 [node name="RefreshButton" type="Button" parent="SafeArea/Shell/Root/HeaderBar/Header"]
 unique_name_in_owner = true
@@ -192,16 +218,6 @@ focus_mode = 0
 mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 14
 text = "清除筛选"
-
-[node name="SearchButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/TopBar"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(42, 42)
-layout_mode = 2
-size_flags_vertical = 4
-tooltip_text = "查找 / 筛选"
-focus_mode = 0
-mouse_default_cursor_shape = 2
-icon_alignment = 1
 
 [node name="StatusLine" type="Label" parent="SafeArea/Shell/Root/BodyMargin/Body"]
 unique_name_in_owner = true

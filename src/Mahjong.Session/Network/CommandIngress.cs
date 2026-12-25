@@ -127,7 +127,8 @@ internal sealed class CommandIngress
         CommandSubmitter? submit,
         out string? closeReason,
         out SubmitResult result,
-        bool deduplicate = true)
+        bool deduplicate = true,
+        bool ignoreLateGameCommandWhenNotStarted = false)
     {
         closeReason = null;
         result = default;
@@ -180,6 +181,12 @@ internal sealed class CommandIngress
 
         if (submit is null)
         {
+            if (ignoreLateGameCommandWhenNotStarted)
+            {
+                result = new SubmitResult(false, "session-ended", message.DecisionId);
+                return true;
+            }
+
             closeReason = "session-not-started";
             return false;
         }

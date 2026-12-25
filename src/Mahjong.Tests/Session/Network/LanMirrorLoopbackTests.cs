@@ -523,8 +523,10 @@ public sealed class LanMirrorLoopbackTests
                     }
                 }
 
-                // 再次发送本场最终 seq 的 Ack 并校验 Ping/Pong 仍存活
+                // 再次发送本场最终 seq 的 Ack 与在途迟到游戏 Command，校验回房后不断开且 Ping/Pong 仍存活
                 await client.SendAsync(BuildAckFrame(maxSeq));
+                long lateSeq = isHost ? ++hostClientSeq : ++guestClientSeq;
+                await client.SendAsync(BuildCommandFrame(999999, lateSeq, (byte)CommandVerb.Pass, 0, 0));
                 byte[] ping = new byte[FrameCodec.HeaderBytes];
                 int pingLen = FrameCodec.WritePing(ping);
                 await client.SendAsync(ping[..pingLen]);

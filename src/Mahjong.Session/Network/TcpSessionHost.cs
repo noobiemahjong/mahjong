@@ -890,7 +890,8 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             submit,
             out string? closeReason,
             out SubmitResult result,
-            deduplicate: _adapter is null);
+            deduplicate: _adapter is null,
+            ignoreLateGameCommandWhenNotStarted: connection.PreviousSessionLastSeq > 0);
         if (!handled)
         {
             _requests.Writer.TryWrite(HostRequest.Close(connection.Id, closeReason ?? "command-rejected"));

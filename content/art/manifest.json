@@ -1414,6 +1414,16 @@
     "usage": "ui ui_btn_refresh"
   },
   {
+    "source": "ai/nano-banana/ui_btn",
+    "target": "art/ui/ui_btn_enter.png",
+    "usage": "ui ui_btn_enter"
+  },
+  {
+    "source": "ai/nano-banana/ui_btn",
+    "target": "art/ui/ui_btn_search.png",
+    "usage": "ui ui_btn_search"
+  },
+  {
     "source": "ai/nano-banana/app_icon",
     "target": "art/ui/icon_android_bg.png",
     "usage": "android adaptive icon background"

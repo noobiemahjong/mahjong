@@ -496,6 +496,7 @@ jobs:
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
+          pattern: release-*
           path: build/release
           merge-multiple: true
 

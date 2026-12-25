@@ -21,7 +21,7 @@ public enum RoomLifecycleState : byte
 /// <summary><see cref="RoomManager"/> 配置项。</summary>
 /// <param name="MaxRooms">进程内最大并发活动房间数。</param>
 /// <param name="CreatedGraceSeconds">创建后无人入座的宽限秒数（默认 60s）。</param>
-/// <param name="WaitingIdleSeconds">Waiting 空置回收秒数（默认 600s = 10 分钟）。</param>
+/// <param name="WaitingIdleSeconds">Waiting 空置回收秒数（默认 0：全员真人离房立即销毁；&gt;0 时按超时回收）。</param>
 /// <param name="TickRate">会话逻辑 tick 率（默认 10Hz）。</param>
 /// <param name="HandshakeTimeoutSeconds">TCP 握手超时秒数（默认 5s）。</param>
 /// <param name="TurnTimeoutTicks">回合超时 tick（默认 600）。</param>
@@ -33,7 +33,7 @@ public enum RoomLifecycleState : byte
 public sealed record RoomManagerOptions(
     int MaxRooms = 64,
     int CreatedGraceSeconds = 60,
-    int WaitingIdleSeconds = 600,
+    int WaitingIdleSeconds = 0,
     int TickRate = 10,
     int HandshakeTimeoutSeconds = 5,
     int TurnTimeoutTicks = TcpSessionHost.DefaultTurnTimeoutTicks,

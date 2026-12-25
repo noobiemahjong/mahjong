@@ -16,6 +16,7 @@ namespace Mahjong.Client.UI;
 
 /// <summary>
 /// 独立「互联网联机」页面：双 Tab「公网房间 / 服务器回放」。
+/// 房间码查找/密码输入/回放筛选收纳于右上角放大镜弹层，保持列表区简洁；
 /// 建房/加入/观战通过 HTTP 预检后直接复用 <see cref="LobbyClient"/> + <c>UI/NetworkLobby.tscn</c> + <c>LanGame.tscn</c>；
 /// 回放 Tab 走一次性 token 下载到 <c>user://replays/</c> 后切入现有 <c>ReplayPlayer.tscn</c>。
 /// </summary>
@@ -24,29 +25,40 @@ public partial class PublicRoom : Control
     private const string StartupScenePath = "res://Startup.tscn";
     private const string NetworkLobbyScenePath = "res://UI/NetworkLobby.tscn";
 
-    private static readonly Color ActiveTabBg = new(0.106f, 0.478f, 0.345f, 1f);
-    private static readonly Color InactiveTabBg = new(0.937f, 0.969f, 0.953f, 1f);
-    private static readonly Color ActiveTabText = Colors.White;
-    private static readonly Color InactiveTabText = new(0.208f, 0.388f, 0.322f, 1f);
-    private static readonly Color OkColor = new(0.067f, 0.420f, 0.294f, 1f);
+    private static readonly Color Emerald = new(0.106f, 0.478f, 0.345f, 1f);
+    private static readonly Color EmeraldDark = new(0.067f, 0.420f, 0.294f, 1f);
+    private static readonly Color EmeraldLight = new(0.145f, 0.569f, 0.416f, 1f);
+    private static readonly Color IceCyan = new(0.400f, 0.890f, 0.933f, 0.95f);
+    private static readonly Color InactiveBg = new(0.937f, 0.969f, 0.953f, 1f);
+    private static readonly Color InactiveBorder = new(0.816f, 0.902f, 0.863f, 1f);
+    private static readonly Color InactiveText = new(0.208f, 0.388f, 0.322f, 1f);
     private static readonly Color ErrColor = new(0.78f, 0.24f, 0.20f, 1f);
 
     private readonly CancellationTokenSource _lifetimeCts = new();
     private string _serverUrl = string.Empty;
+    private string _roomFilterCode = string.Empty;
+    private string _replayFilterCode = string.Empty;
     private bool _onReplaysTab;
     private bool _busy;
 
     private Button _roomsTabButton = null!;
     private Button _replaysTabButton = null!;
+    private Button _clearFilterButton = null!;
+    private Button _searchButton = null!;
     private Label _serverUrlLabel = null!;
     private Label _statusLine = null!;
     private Control _roomsPane = null!;
     private Control _replaysPane = null!;
     private VBoxContainer _roomsListVBox = null!;
     private VBoxContainer _replaysListVBox = null!;
-    private LineEdit _codeInput = null!;
-    private LineEdit _passwordInput = null!;
-    private LineEdit _replayFilterInput = null!;
+    private Control _searchPanel = null!;
+    private Label _searchTitle = null!;
+    private LineEdit _searchCodeInput = null!;
+    private LineEdit _searchPasswordInput = null!;
+    private Label _searchErrorLine = null!;
+    private Button _searchJoinButton = null!;
+    private Button _searchSpectateButton = null!;
+    private Button _searchFilterButton = null!;
     private Control _createPanel = null!;
     private LineEdit _createNameInput = null!;
     private LineEdit _createPasswordInput = null!;
@@ -60,15 +72,22 @@ public partial class PublicRoom : Control
 
         _roomsTabButton = GetNode<Button>("%RoomsTabButton");
         _replaysTabButton = GetNode<Button>("%ReplaysTabButton");
+        _clearFilterButton = GetNode<Button>("%ClearFilterButton");
+        _searchButton = GetNode<Button>("%SearchButton");
         _serverUrlLabel = GetNode<Label>("%ServerUrlLabel");
         _statusLine = GetNode<Label>("%StatusLine");
         _roomsPane = GetNode<Control>("%RoomsPane");
         _replaysPane = GetNode<Control>("%ReplaysPane");
         _roomsListVBox = GetNode<VBoxContainer>("%RoomsListVBox");
         _replaysListVBox = GetNode<VBoxContainer>("%ReplaysListVBox");
-        _codeInput = GetNode<LineEdit>("%CodeInput");
-        _passwordInput = GetNode<LineEdit>("%PasswordInput");
-        _replayFilterInput = GetNode<LineEdit>("%ReplayFilterInput");
+        _searchPanel = GetNode<Control>("%SearchPanel");
+        _searchTitle = GetNode<Label>("%SearchTitle");
+        _searchCodeInput = GetNode<LineEdit>("%SearchCodeInput");
+        _searchPasswordInput = GetNode<LineEdit>("%SearchPasswordInput");
+        _searchErrorLine = GetNode<Label>("%SearchErrorLine");
+        _searchJoinButton = GetNode<Button>("%SearchJoinButton");
+        _searchSpectateButton = GetNode<Button>("%SearchSpectateButton");
+        _searchFilterButton = GetNode<Button>("%SearchFilterButton");
         _createPanel = GetNode<Control>("%CreatePanel");
         _createNameInput = GetNode<LineEdit>("%CreateNameInput");
         _createPasswordInput = GetNode<LineEdit>("%CreatePasswordInput");
@@ -80,6 +99,15 @@ public partial class PublicRoom : Control
         _serverUrlLabel.Text = string.IsNullOrEmpty(_serverUrl) ? "服务器：未配置" : $"服务器：{_serverUrl}";
         _createNameInput.Text = string.IsNullOrWhiteSpace(profile.PlayerName) ? "玩家 的房间" : profile.PlayerName + " 的房间";
 
+        _searchButton.Icon = CreateMagnifierIcon(24, Colors.White);
+        StyleFlatButton(_clearFilterButton, active: false, padH: 10, padV: 4, radius: 8);
+        StyleFlatButton(_searchJoinButton, active: true, padH: 14, padV: 6, radius: 8);
+        StyleFlatButton(_searchSpectateButton, active: true, padH: 14, padV: 6, radius: 8);
+        StyleFlatButton(_searchFilterButton, active: false, padH: 14, padV: 6, radius: 8);
+        StyleFlatButton(GetNode<Button>("%SearchCancelButton"), active: false, padH: 14, padV: 6, radius: 8);
+        StyleFlatButton(GetNode<Button>("%CreateCancelButton"), active: false, padH: 18, padV: 8, radius: 10);
+        UpdateSearchButtonVisual();
+
         VBoxContainer createForm = GetNode<VBoxContainer>("%CreateForm");
         _rulesSelector = new MatchRulesSelector { Value = profile.ToMatchRules() };
         createForm.AddChild(_rulesSelector);
@@ -87,14 +115,18 @@ public partial class PublicRoom : Control
 
         _roomsTabButton.Pressed += () => SwitchTab(replays: false);
         _replaysTabButton.Pressed += () => SwitchTab(replays: true);
+        _searchButton.Pressed += () => OpenSearchPanel(prefillCode: null, focusPassword: false);
+        _clearFilterButton.Pressed += OnClearFilterPressed;
         GetNode<Button>("%RefreshButton").Pressed += OnRefreshPressed;
         GetNode<Button>("%BackButton").Pressed += OnBackPressed;
-        GetNode<Button>("%JoinCodeButton").Pressed += () => BeginJoinByCode(_codeInput.Text, _passwordInput.Text, HandshakeRoles.Player);
-        GetNode<Button>("%SpectateCodeButton").Pressed += () => BeginJoinByCode(_codeInput.Text, _passwordInput.Text, HandshakeRoles.Spectator);
         GetNode<Button>("%CreateRoomButton").Pressed += OnOpenCreatePanel;
         GetNode<Button>("%CreateConfirmButton").Pressed += OnConfirmCreateRoom;
         GetNode<Button>("%CreateCancelButton").Pressed += () => _createPanel.Visible = false;
-        GetNode<Button>("%ReplaySearchButton").Pressed += () => _ = RefreshReplaysAsync();
+
+        _searchJoinButton.Pressed += () => OnSearchAction(HandshakeRoles.Player);
+        _searchSpectateButton.Pressed += () => OnSearchAction(HandshakeRoles.Spectator);
+        _searchFilterButton.Pressed += OnSearchApplyFilter;
+        GetNode<Button>("%SearchCancelButton").Pressed += () => _searchPanel.Visible = false;
 
         AudioManager.Instance?.PlayBgm(BgmKind.MainMenu);
         SwitchTab(replays: false);
@@ -111,9 +143,10 @@ public partial class PublicRoom : Control
         _onReplaysTab = replays;
         _roomsPane.Visible = !replays;
         _replaysPane.Visible = replays;
-        StyleTab(_roomsTabButton, !replays);
-        StyleTab(_replaysTabButton, replays);
-        SetStatus(string.Empty, OkColor);
+        StyleFlatButton(_roomsTabButton, active: !replays, padH: 16, padV: 6, radius: 10);
+        StyleFlatButton(_replaysTabButton, active: replays, padH: 16, padV: 6, radius: 10);
+        UpdateSearchButtonVisual();
+        SetStatus(string.Empty, EmeraldDark);
 
         if (replays)
         {
@@ -123,6 +156,106 @@ public partial class PublicRoom : Control
         {
             _ = RefreshRoomsAsync();
         }
+    }
+
+    private void OpenSearchPanel(string? prefillCode, bool focusPassword)
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        _searchErrorLine.Text = string.Empty;
+        if (_onReplaysTab)
+        {
+            _searchTitle.Text = "筛选服务器回放";
+            _searchCodeInput.Text = _replayFilterCode;
+            _searchPasswordInput.Visible = false;
+            _searchJoinButton.Visible = false;
+            _searchSpectateButton.Visible = false;
+            _searchFilterButton.Text = "应用筛选";
+        }
+        else
+        {
+            _searchTitle.Text = string.IsNullOrEmpty(prefillCode) ? "查找 / 加入房间" : $"进入房间 {prefillCode}";
+            _searchCodeInput.Text = prefillCode ?? _roomFilterCode;
+            _searchPasswordInput.Text = string.Empty;
+            _searchPasswordInput.Visible = true;
+            _searchJoinButton.Visible = true;
+            _searchSpectateButton.Visible = true;
+            _searchFilterButton.Text = "按码筛选";
+        }
+
+        _searchPanel.Visible = true;
+        if (focusPassword && _searchPasswordInput.Visible)
+        {
+            _searchPasswordInput.GrabFocus();
+        }
+        else
+        {
+            _searchCodeInput.GrabFocus();
+        }
+    }
+
+    private void OnSearchAction(byte role)
+    {
+        string code = RoomCodeGenerator.Normalize(_searchCodeInput.Text);
+        if (!RoomCodeGenerator.IsValid(code))
+        {
+            _searchErrorLine.Text = "请输入合法的 6 位房间码（不含 0/O/1/I）。";
+            return;
+        }
+
+        _searchPanel.Visible = false;
+        BeginJoinByCode(code, _searchPasswordInput.Text, role);
+    }
+
+    private void OnSearchApplyFilter()
+    {
+        string raw = RoomCodeGenerator.Normalize(_searchCodeInput.Text);
+        if (raw.Length > 0 && !RoomCodeGenerator.IsValid(raw))
+        {
+            _searchErrorLine.Text = "请输入合法的 6 位房间码，或留空显示全部。";
+            return;
+        }
+
+        _searchPanel.Visible = false;
+        if (_onReplaysTab)
+        {
+            _replayFilterCode = raw;
+            UpdateSearchButtonVisual();
+            _ = RefreshReplaysAsync();
+        }
+        else
+        {
+            _roomFilterCode = raw;
+            UpdateSearchButtonVisual();
+            _ = RefreshRoomsAsync();
+        }
+    }
+
+    private void OnClearFilterPressed()
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        if (_onReplaysTab)
+        {
+            _replayFilterCode = string.Empty;
+            UpdateSearchButtonVisual();
+            _ = RefreshReplaysAsync();
+        }
+        else
+        {
+            _roomFilterCode = string.Empty;
+            UpdateSearchButtonVisual();
+            _ = RefreshRoomsAsync();
+        }
+    }
+
+    private void UpdateSearchButtonVisual()
+    {
+        string activeFilter = _onReplaysTab ? _replayFilterCode : _roomFilterCode;
+        bool hasFilter = !string.IsNullOrEmpty(activeFilter);
+        _clearFilterButton.Visible = hasFilter;
+        _clearFilterButton.Text = hasFilter ? $"清除:{activeFilter}" : "清除筛选";
+
+        StyleFlatButton(_searchButton, active: true, padH: 8, padV: 8, radius: 10, highlightBorder: hasFilter);
+        _searchButton.TooltipText = hasFilter ? $"当前筛选：{activeFilter}（点击修改）" : "查找 / 筛选";
     }
 
     private void OnRefreshPressed()
@@ -161,7 +294,7 @@ public partial class PublicRoom : Control
             return;
         }
 
-        SetStatus("正在刷新房间列表…", OkColor);
+        SetStatus("正在刷新房间列表…", EmeraldDark);
         PublicApiResult<PublicRoomListItemDto[]> res = await PublicServerClient.ListRoomsAsync(_serverUrl, _lifetimeCts.Token).ConfigureAwait(false);
         Post(() =>
         {
@@ -172,14 +305,23 @@ public partial class PublicRoom : Control
                 return;
             }
 
-            if (res.Data.Length == 0)
+            IEnumerable<PublicRoomListItemDto> filtered = string.IsNullOrEmpty(_roomFilterCode)
+                ? res.Data
+                : res.Data.Where(r => string.Equals(r.RoomCode, _roomFilterCode, StringComparison.OrdinalIgnoreCase));
+            PublicRoomListItemDto[] rows = filtered.ToArray();
+
+            if (rows.Length == 0)
             {
-                SetStatus("当前暂无房间，点击「创建房间」开一局。", OkColor);
+                SetStatus(
+                    string.IsNullOrEmpty(_roomFilterCode)
+                        ? "当前暂无房间，点击底部「创建房间」开一局。"
+                        : $"未找到房间 {_roomFilterCode}。",
+                    EmeraldDark);
                 return;
             }
 
-            SetStatus($"共 {res.Data.Length} 个房间", OkColor);
-            foreach (PublicRoomListItemDto room in res.Data)
+            SetStatus($"共 {rows.Length} 个房间", EmeraldDark);
+            foreach (PublicRoomListItemDto room in rows)
             {
                 _roomsListVBox.AddChild(BuildRoomRow(room));
             }
@@ -206,22 +348,60 @@ public partial class PublicRoom : Control
             Text = $"{room.RoomCode} · {room.Name}{lockMark}   ({room.Players}/{room.MaxPlayers} · {stateText})",
         };
         title.AddThemeFontSizeOverride("font_size", 19);
-        title.AddThemeColorOverride("font_color", OkColor);
+        title.AddThemeColorOverride("font_color", EmeraldDark);
         info.AddChild(title);
 
         var sub = new Label { Text = "玩法：" + room.Rules.ToSummary() };
         sub.AddThemeFontSizeOverride("font_size", 15);
-        sub.AddThemeColorOverride("font_color", InactiveTabText);
+        sub.AddThemeColorOverride("font_color", InactiveText);
         info.AddChild(sub);
         row.AddChild(info);
 
         string code = room.RoomCode;
-        var joinBtn = new Button { Text = "加入", CustomMinimumSize = new Vector2(88, 38), Disabled = room.State == "playing" || room.Players >= room.MaxPlayers };
-        joinBtn.Pressed += () => BeginJoinByCode(code, _passwordInput.Text, HandshakeRoles.Player);
+        bool hasPassword = room.HasPassword;
+        var joinBtn = new Button
+        {
+            Text = "加入",
+            CustomMinimumSize = new Vector2(88, 38),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            Disabled = room.State == "playing" || room.Players >= room.MaxPlayers,
+            FocusMode = FocusModeEnum.None,
+            MouseDefaultCursorShape = CursorShape.PointingHand,
+        };
+        StyleFlatButton(joinBtn, active: !joinBtn.Disabled, padH: 14, padV: 6, radius: 8);
+        joinBtn.Pressed += () =>
+        {
+            if (hasPassword)
+            {
+                OpenSearchPanel(code, focusPassword: true);
+            }
+            else
+            {
+                BeginJoinByCode(code, string.Empty, HandshakeRoles.Player);
+            }
+        };
         row.AddChild(joinBtn);
 
-        var specBtn = new Button { Text = "观战", CustomMinimumSize = new Vector2(88, 38) };
-        specBtn.Pressed += () => BeginJoinByCode(code, _passwordInput.Text, HandshakeRoles.Spectator);
+        var specBtn = new Button
+        {
+            Text = "观战",
+            CustomMinimumSize = new Vector2(88, 38),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            FocusMode = FocusModeEnum.None,
+            MouseDefaultCursorShape = CursorShape.PointingHand,
+        };
+        StyleFlatButton(specBtn, active: true, padH: 14, padV: 6, radius: 8);
+        specBtn.Pressed += () =>
+        {
+            if (hasPassword)
+            {
+                OpenSearchPanel(code, focusPassword: true);
+            }
+            else
+            {
+                BeginJoinByCode(code, string.Empty, HandshakeRoles.Spectator);
+            }
+        };
         row.AddChild(specBtn);
 
         return card;
@@ -388,9 +568,8 @@ public partial class PublicRoom : Control
             return;
         }
 
-        string filter = _replayFilterInput.Text.Trim();
-        SetStatus("正在加载服务器回放…", OkColor);
-        PublicApiResult<PublicReplayListItemDto[]> res = await PublicServerClient.ListReplaysAsync(_serverUrl, filter, 30, _lifetimeCts.Token).ConfigureAwait(false);
+        SetStatus("正在加载服务器回放…", EmeraldDark);
+        PublicApiResult<PublicReplayListItemDto[]> res = await PublicServerClient.ListReplaysAsync(_serverUrl, _replayFilterCode, 30, _lifetimeCts.Token).ConfigureAwait(false);
         Post(() =>
         {
             ClearChildren(_replaysListVBox);
@@ -402,11 +581,13 @@ public partial class PublicRoom : Control
 
             if (res.Data.Length == 0)
             {
-                SetStatus("服务器暂无匹配回放。", OkColor);
+                SetStatus(
+                    string.IsNullOrEmpty(_replayFilterCode) ? "服务器暂无回放。" : $"未找到房间 {_replayFilterCode} 的回放。",
+                    EmeraldDark);
                 return;
             }
 
-            SetStatus($"共 {res.Data.Length} 局服务器回放", OkColor);
+            SetStatus($"共 {res.Data.Length} 局服务器回放", EmeraldDark);
             foreach (PublicReplayListItemDto item in res.Data)
             {
                 _replaysListVBox.AddChild(BuildReplayRow(item));
@@ -426,17 +607,25 @@ public partial class PublicRoom : Control
         string time = item.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
         var title = new Label { Text = $"{time} · 房 {item.RoomCode} · {state} ({item.Size / 1024.0:F1} KB)" };
         title.AddThemeFontSizeOverride("font_size", 18);
-        title.AddThemeColorOverride("font_color", OkColor);
+        title.AddThemeColorOverride("font_color", EmeraldDark);
         info.AddChild(title);
 
         var players = new Label { Text = "玩家：" + string.Join(" / ", item.Players) };
         players.AddThemeFontSizeOverride("font_size", 15);
-        players.AddThemeColorOverride("font_color", InactiveTabText);
+        players.AddThemeColorOverride("font_color", InactiveText);
         info.AddChild(players);
         row.AddChild(info);
 
         string id = item.Id;
-        var btn = new Button { Text = "下载并播放", CustomMinimumSize = new Vector2(132, 38) };
+        var btn = new Button
+        {
+            Text = "下载并播放",
+            CustomMinimumSize = new Vector2(126, 38),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            FocusMode = FocusModeEnum.None,
+            MouseDefaultCursorShape = CursorShape.PointingHand,
+        };
+        StyleFlatButton(btn, active: true, padH: 14, padV: 6, radius: 8);
         btn.Pressed += () => BeginDownloadAndPlay(id);
         row.AddChild(btn);
 
@@ -481,21 +670,81 @@ public partial class PublicRoom : Control
         });
     }
 
-    private void StyleTab(Button button, bool active)
+    private static void StyleFlatButton(
+        Button button,
+        bool active,
+        int padH,
+        int padV,
+        int radius,
+        bool highlightBorder = false)
     {
-        var style = new StyleBoxFlat
+        StyleBoxFlat Make(Color bg, Color border, int bw)
         {
-            BgColor = active ? ActiveTabBg : InactiveTabBg,
-            BorderColor = active ? OkColor : new Color(0.816f, 0.902f, 0.863f, 1f),
-        };
-        style.SetBorderWidthAll(1);
-        style.SetCornerRadiusAll(10);
-        button.AddThemeStyleboxOverride("normal", style);
-        button.AddThemeStyleboxOverride("hover", style);
-        button.AddThemeStyleboxOverride("pressed", style);
+            var box = new StyleBoxFlat
+            {
+                BgColor = bg,
+                BorderColor = border,
+                ContentMarginLeft = padH,
+                ContentMarginRight = padH,
+                ContentMarginTop = padV,
+                ContentMarginBottom = padV,
+                CornerDetail = 8,
+            };
+            box.SetBorderWidthAll(bw);
+            box.SetCornerRadiusAll(radius);
+            return box;
+        }
+
+        Color borderColor = highlightBorder ? IceCyan : (active ? EmeraldDark : InactiveBorder);
+        int borderWidth = highlightBorder ? 2 : 1;
+        button.AddThemeStyleboxOverride("normal", Make(active ? Emerald : InactiveBg, borderColor, borderWidth));
+        button.AddThemeStyleboxOverride("hover", Make(active ? EmeraldLight : new Color(0.878f, 0.945f, 0.922f, 1f), IceCyan, borderWidth));
+        button.AddThemeStyleboxOverride("pressed", Make(active ? EmeraldDark : new Color(0.820f, 0.910f, 0.875f, 1f), borderColor, borderWidth));
+        button.AddThemeStyleboxOverride("disabled", Make(InactiveBg, InactiveBorder, 1));
         button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-        button.AddThemeColorOverride("font_color", active ? ActiveTabText : InactiveTabText);
-        button.AddThemeColorOverride("font_hover_color", active ? ActiveTabText : OkColor);
+
+        Color text = active ? Colors.White : InactiveText;
+        button.AddThemeColorOverride("font_color", text);
+        button.AddThemeColorOverride("font_hover_color", active ? Colors.White : EmeraldDark);
+        button.AddThemeColorOverride("font_pressed_color", text);
+        button.AddThemeColorOverride("font_disabled_color", new Color(0.45f, 0.54f, 0.51f, 0.85f));
+    }
+
+    /// <summary>生成抗锯齿放大镜图标贴图，高分屏下保持锐利。</summary>
+    private static ImageTexture CreateMagnifierIcon(int size, Color color)
+    {
+        var image = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);
+        float cx = size * 0.42f;
+        float cy = size * 0.42f;
+        float rOuter = size * 0.27f;
+        float rInner = rOuter - size * 0.095f;
+        float hx0 = cx + rOuter * 0.68f;
+        float hy0 = cy + rOuter * 0.68f;
+        float hx1 = size * 0.84f;
+        float hy1 = size * 0.84f;
+        float halfThick = size * 0.058f;
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float px = x + 0.5f;
+                float py = y + 0.5f;
+                float dist = MathF.Sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
+                float ringAlpha = Math.Clamp(Math.Min(rOuter + 0.5f - dist, dist - (rInner - 0.5f)), 0f, 1f);
+
+                float ldx = hx1 - hx0;
+                float ldy = hy1 - hy0;
+                float t = Math.Clamp(((px - hx0) * ldx + (py - hy0) * ldy) / (ldx * ldx + ldy * ldy), 0f, 1f);
+                float segDist = MathF.Sqrt((px - (hx0 + t * ldx)) * (px - (hx0 + t * ldx)) + (py - (hy0 + t * ldy)) * (py - (hy0 + t * ldy)));
+                float handleAlpha = Math.Clamp(halfThick + 0.5f - segDist, 0f, 1f);
+
+                float alpha = Math.Max(ringAlpha, handleAlpha);
+                image.SetPixel(x, y, new Color(color.R, color.G, color.B, color.A * alpha));
+            }
+        }
+
+        return ImageTexture.CreateFromImage(image);
     }
 
     private void SetStatus(string text, Color color)

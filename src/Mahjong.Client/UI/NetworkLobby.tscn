@@ -238,7 +238,7 @@ vertical_alignment = 1
 
 [node name="CopyRoomCodeButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane/InfoCard/InfoRows/RoomCodeBar"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(124, 34)
+custom_minimum_size = Vector2(116, 34)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2

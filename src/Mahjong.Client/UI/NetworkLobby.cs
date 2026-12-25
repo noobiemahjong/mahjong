@@ -88,6 +88,7 @@ public partial class NetworkLobby : Control
         _roomCodeBar = GetNode<Control>("%RoomCodeBar");
         _roomCodeLabel = GetNode<Label>("%RoomCodeLabel");
         _copyRoomCodeButton = GetNode<Button>("%CopyRoomCodeButton");
+        StyleFlatPillButton(_copyRoomCodeButton);
         _copyRoomCodeButton.Pressed += OnCopyRoomCodePressed;
         _spectatorCountLabel = GetNode<Label>("%SpectatorCountLabel");
         _readyButton = GetNode<Button>("%ReadyButton");
@@ -576,6 +577,34 @@ public partial class NetworkLobby : Control
     {
         AudioManager.Instance?.PlaySfx(SfxKind.Button);
         _lobby?.SendStart();
+    }
+
+    private static void StyleFlatPillButton(Button button)
+    {
+        static StyleBoxFlat Make(Color bg, Color border)
+        {
+            var box = new StyleBoxFlat
+            {
+                BgColor = bg,
+                BorderColor = border,
+                ContentMarginLeft = 14,
+                ContentMarginRight = 14,
+                ContentMarginTop = 5,
+                ContentMarginBottom = 5,
+                CornerDetail = 8,
+            };
+            box.SetBorderWidthAll(1);
+            box.SetCornerRadiusAll(8);
+            return box;
+        }
+
+        button.AddThemeStyleboxOverride("normal", Make(new Color(0.106f, 0.478f, 0.345f, 1f), new Color(0.067f, 0.420f, 0.294f, 1f)));
+        button.AddThemeStyleboxOverride("hover", Make(new Color(0.145f, 0.569f, 0.416f, 1f), new Color(0.400f, 0.890f, 0.933f, 0.95f)));
+        button.AddThemeStyleboxOverride("pressed", Make(new Color(0.078f, 0.380f, 0.275f, 1f), new Color(0.067f, 0.420f, 0.294f, 1f)));
+        button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        button.AddThemeColorOverride("font_color", Colors.White);
+        button.AddThemeColorOverride("font_hover_color", Colors.White);
+        button.AddThemeColorOverride("font_pressed_color", Colors.White);
     }
 
     private void UpdateRoomCodeBar(string? roomCode)

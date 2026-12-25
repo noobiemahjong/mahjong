@@ -207,6 +207,32 @@ public sealed class MultiRoomServerTests
     }
 
     [Fact]
+    public void RoomManager_DefaultOptions_ClosesEmptyWaitingRoomImmediately()
+    {
+        var clock = new FakeClock();
+        using var manager = new RoomManager(
+            Content,
+            Tables,
+            new TestSessionFactory(),
+            clock,
+            _ => { },
+            new RoomManagerOptions(HandshakeTimeoutSeconds: 0));
+
+        RoomCreateResult created = manager.Create(new RoomCreateRequest("EmptyImmediate"));
+        ManagedRoom room = created.Room!;
+        var c0 = new FakeConnection();
+        Assert.True(room.Host.EnqueueRoutedConnection(c0, FrameTypes.Hello, BuildHelloPayload(room.RoomCode)));
+        manager.PumpAll();
+        Assert.Equal(RoomLifecycleState.Waiting, room.State);
+        Assert.Equal(1, room.Host.ConnectedHumanCount);
+
+        c0.SimulatePeerClose();
+        WaitUntil(() => { manager.PumpAll(); return manager.Find(room.RoomCode) is null; });
+        Assert.Empty(manager.List());
+        Assert.Equal(RoomLifecycleState.Closed, room.State);
+    }
+
+    [Fact]
     public void RoomManager_StartRequiresValidHostTokenAndPlayers_AndD13DestroysWhenAllHumansLeave()
     {
         var clock = new FakeClock();

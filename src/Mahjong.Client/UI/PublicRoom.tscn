@@ -155,20 +155,20 @@ theme_override_constants/separation = 12
 
 [node name="RoomsTabButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/TopBar"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 44)
+custom_minimum_size = Vector2(146, 42)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 18
 text = "公网房间"
 
 [node name="ReplaysTabButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/TopBar"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 44)
+custom_minimum_size = Vector2(146, 42)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 18
 text = "服务器回放"
 
 [node name="ServerUrlLabel" type="Label" parent="SafeArea/Shell/Root/BodyMargin/Body/TopBar"]
@@ -176,17 +176,38 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.298, 0.478, 0.412, 1)
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 text = "服务器：—"
 horizontal_alignment = 2
 vertical_alignment = 1
 text_overrun_behavior = 3
 
+[node name="ClearFilterButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/TopBar"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(96, 36)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 14
+text = "清除筛选"
+
+[node name="SearchButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/TopBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(42, 42)
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = "查找 / 筛选"
+focus_mode = 0
+mouse_default_cursor_shape = 2
+icon_alignment = 1
+
 [node name="StatusLine" type="Label" parent="SafeArea/Shell/Root/BodyMargin/Body"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.067, 0.420, 0.294, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 16
 text = ""
 autowrap_mode = 2
 
@@ -195,60 +216,6 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 12
-
-[node name="DirectJoinCard" type="PanelContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane"]
-layout_mode = 2
-theme_type_variation = &"SubCard"
-
-[node name="DirectRow" type="HBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/DirectJoinCard"]
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="CodeInput" type="LineEdit" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/DirectJoinCard/DirectRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(180, 42)
-layout_mode = 2
-theme_override_font_sizes/font_size = 18
-placeholder_text = "6 位房间码"
-max_length = 6
-
-[node name="PasswordInput" type="LineEdit" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/DirectJoinCard/DirectRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(180, 42)
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 18
-placeholder_text = "密码（可选）"
-secret = true
-max_length = 64
-
-[node name="JoinCodeButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/DirectJoinCard/DirectRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(104, 42)
-layout_mode = 2
-focus_mode = 0
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 18
-text = "加入"
-
-[node name="SpectateCodeButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/DirectJoinCard/DirectRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(104, 42)
-layout_mode = 2
-focus_mode = 0
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 18
-text = "观战"
-
-[node name="CreateRoomButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/DirectJoinCard/DirectRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(140, 42)
-layout_mode = 2
-focus_mode = 0
-mouse_default_cursor_shape = 2
-theme_type_variation = &"GoldButton"
-theme_override_font_sizes/font_size = 19
-text = "创建房间"
 
 [node name="RoomsScroll" type="ScrollContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane"]
 layout_mode = 2
@@ -260,37 +227,26 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
+[node name="RoomsFooter" type="HBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane"]
+layout_mode = 2
+alignment = 1
+
+[node name="CreateRoomButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/RoomsFooter"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 52)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"GoldButton"
+theme_override_font_sizes/font_size = 22
+text = "创建房间"
+
 [node name="ReplaysPane" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 12
-
-[node name="FilterCard" type="PanelContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane"]
-layout_mode = 2
-theme_type_variation = &"SubCard"
-
-[node name="FilterRow" type="HBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane/FilterCard"]
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="ReplayFilterInput" type="LineEdit" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane/FilterCard/FilterRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(220, 42)
-layout_mode = 2
-theme_override_font_sizes/font_size = 18
-placeholder_text = "按房间码筛选（可选）"
-max_length = 6
-
-[node name="ReplaySearchButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane/FilterCard/FilterRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 42)
-layout_mode = 2
-focus_mode = 0
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 18
-text = "筛选刷新"
 
 [node name="ReplaysScroll" type="ScrollContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane"]
 layout_mode = 2
@@ -301,6 +257,122 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
+
+[node name="SearchPanel" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dimmer" type="ColorRect" parent="SearchPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.08, 0.06, 0.62)
+
+[node name="Center" type="CenterContainer" parent="SearchPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Card" type="PanelContainer" parent="SearchPanel/Center"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="SearchPanel/Center/Card"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="Form" type="VBoxContainer" parent="SearchPanel/Center/Card/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="SearchTitle" type="Label" parent="SearchPanel/Center/Card/Margin/Form"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.067, 0.420, 0.294, 1)
+theme_override_font_sizes/font_size = 22
+text = "查找 / 筛选"
+horizontal_alignment = 1
+
+[node name="SearchCodeInput" type="LineEdit" parent="SearchPanel/Center/Card/Margin/Form"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+placeholder_text = "6 位房间码（可选）"
+max_length = 6
+
+[node name="SearchPasswordInput" type="LineEdit" parent="SearchPanel/Center/Card/Margin/Form"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+placeholder_text = "房间密码（可选）"
+secret = true
+max_length = 64
+
+[node name="SearchErrorLine" type="Label" parent="SearchPanel/Center/Card/Margin/Form"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.24, 0.20, 1)
+theme_override_font_sizes/font_size = 15
+text = ""
+autowrap_mode = 2
+
+[node name="SearchButtons" type="HBoxContainer" parent="SearchPanel/Center/Card/Margin/Form"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 10
+
+[node name="SearchJoinButton" type="Button" parent="SearchPanel/Center/Card/Margin/Form/SearchButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 40)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 16
+text = "加入"
+
+[node name="SearchSpectateButton" type="Button" parent="SearchPanel/Center/Card/Margin/Form/SearchButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 40)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 16
+text = "观战"
+
+[node name="SearchFilterButton" type="Button" parent="SearchPanel/Center/Card/Margin/Form/SearchButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(108, 40)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 16
+text = "筛选列表"
+
+[node name="SearchCancelButton" type="Button" parent="SearchPanel/Center/Card/Margin/Form/SearchButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 40)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 16
+text = "取消"
 
 [node name="CreatePanel" type="Control" parent="."]
 unique_name_in_owner = true

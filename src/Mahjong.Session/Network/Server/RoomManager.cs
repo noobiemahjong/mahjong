@@ -396,6 +396,12 @@ public sealed class RoomManager : IDisposable
 
                 if (humans == 0 && lobbyPlayers == 0)
                 {
+                    if (_options.WaitingIdleSeconds <= 0)
+                    {
+                        Close(room.RoomCode, "waiting-empty");
+                        break;
+                    }
+
                     long emptySince = room.WaitingEmptySinceTimestamp;
                     if (emptySince < 0)
                     {

@@ -334,12 +334,22 @@ public static class ServerWebApp
                     statusCode: StatusCodes.Status401Unauthorized);
             }
 
-            if (!replays.TryOpenRead(id, out Stream? stream, out _) || stream is null)
+            ReplayOpenStatus openStatus = replays.OpenRead(id, out Stream? stream, out _);
+            if (openStatus == ReplayOpenStatus.NotFound)
             {
                 return Results.Json(
-                    new ErrorHttpResponse("回放文件不存在或不可读。"),
+                    new ErrorHttpResponse("回放文件不存在。"),
                     JsonOptions,
                     statusCode: StatusCodes.Status404NotFound);
+            }
+
+            if (openStatus == ReplayOpenStatus.Corrupted || stream is null)
+            {
+                stream?.Dispose();
+                return Results.Json(
+                    new ErrorHttpResponse("回放文件已损坏。"),
+                    JsonOptions,
+                    statusCode: StatusCodes.Status500InternalServerError);
             }
 
             return Results.File(

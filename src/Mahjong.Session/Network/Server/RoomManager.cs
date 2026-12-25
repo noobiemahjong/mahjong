@@ -27,6 +27,7 @@ public sealed class RoomManager : IDisposable
     private readonly Action<string> _log;
     private readonly RoomManagerOptions _options;
     private readonly Func<string> _codeGenerator;
+    private readonly ISessionReplayHook? _replayHook;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, ManagedRoom> _rooms = new(StringComparer.Ordinal);
     private readonly List<ManagedRoom> _pumpScratch = [];
@@ -40,7 +41,8 @@ public sealed class RoomManager : IDisposable
         TimeProvider clock,
         Action<string> log,
         RoomManagerOptions? options = null,
-        Func<string>? codeGenerator = null)
+        Func<string>? codeGenerator = null,
+        ISessionReplayHook? replayHook = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(tables);
@@ -54,6 +56,7 @@ public sealed class RoomManager : IDisposable
         _log = log;
         _options = options ?? new RoomManagerOptions();
         _codeGenerator = codeGenerator ?? RoomCodeGenerator.Generate;
+        _replayHook = replayHook;
     }
 
     /// <summary>内容目录（供多房间路由校验 <c>contentHash</c>）。</summary>
@@ -145,7 +148,8 @@ public sealed class RoomManager : IDisposable
                 OmniscientSpectator: false,
                 HandshakeTimeoutSeconds: _options.HandshakeTimeoutSeconds,
                 ReturnToLobbyOnGameEnd: _options.ReturnToLobbyOnGameEnd,
-                ReassignHostOnLeave: true);
+                ReassignHostOnLeave: true,
+                ReplayHook: _replayHook);
 
             var host = new TcpSessionHost(hostOptions, _sessions, _clock, _log);
             var room = new ManagedRoom(

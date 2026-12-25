@@ -15,6 +15,19 @@ public sealed record ServerReplayEntry(
     long Size,
     bool Completed);
 
+/// <summary>回放文件打开结果状态。</summary>
+public enum ReplayOpenStatus : byte
+{
+    /// <summary>找到且校验通过，返回可读可定位流。</summary>
+    Found = 0,
+
+    /// <summary>不存在该回放记录。</summary>
+    NotFound = 1,
+
+    /// <summary>文件缺失或 SHA-256 校验失败。</summary>
+    Corrupted = 2,
+}
+
 /// <summary>服务器回放目录接缝；T-4 实现 30 局落盘与 manifest 管理。</summary>
 public interface IReplayCatalog
 {
@@ -24,8 +37,8 @@ public interface IReplayCatalog
     /// <summary>按 id 查询回放元数据。</summary>
     bool TryGet(string id, out ServerReplayEntry entry);
 
-    /// <summary>按 id 打开只读可定位流（支持 Range 续传）。</summary>
-    bool TryOpenRead(string id, out Stream? stream, out ServerReplayEntry entry);
+    /// <summary>按 id 打开只读可定位流（支持 Range 续传）并区分不存在与文件损坏。</summary>
+    ReplayOpenStatus OpenRead(string id, out Stream? stream, out ServerReplayEntry entry);
 }
 
 /// <summary>默认空回放目录，供 T-4 接入前或未启用录制时使用。</summary>
@@ -42,11 +55,11 @@ public sealed class EmptyReplayCatalog : IReplayCatalog
         return false;
     }
 
-    public bool TryOpenRead(string id, out Stream? stream, out ServerReplayEntry entry)
+    public ReplayOpenStatus OpenRead(string id, out Stream? stream, out ServerReplayEntry entry)
     {
         stream = null;
         entry = default!;
-        return false;
+        return ReplayOpenStatus.NotFound;
     }
 }
 

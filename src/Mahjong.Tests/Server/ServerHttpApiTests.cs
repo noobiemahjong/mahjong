@@ -381,19 +381,19 @@ public sealed class ServerHttpApiTests
             return true;
         }
 
-        public bool TryOpenRead(string id, out Stream? stream, out ServerReplayEntry entry)
+        public ReplayOpenStatus OpenRead(string id, out Stream? stream, out ServerReplayEntry entry)
         {
             var found = _items.FirstOrDefault(x => string.Equals(x.Entry.Id, id, StringComparison.Ordinal));
             if (found.Entry is null)
             {
                 stream = null;
                 entry = default!;
-                return false;
+                return ReplayOpenStatus.NotFound;
             }
 
             entry = found.Entry;
             stream = new MemoryStream(found.Bytes, writable: false);
-            return true;
+            return ReplayOpenStatus.Found;
         }
     }
 

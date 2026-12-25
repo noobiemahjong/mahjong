@@ -97,6 +97,8 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     private LobbyStatePayload _publishedLobbySnapshot = new(LobbyStates.Waiting, 0, LobbyStatePayload.SeatCount, 0, LobbyStatePayload.NoHost);
     private int _connectedHumanCount;
     private int _connectedSpectatorCount;
+    private ISyncRecorder? _activeReplayRecorder;
+    private Action<bool>? _onReplayClosed;
 
     /// <summary>
     /// 创建宿主；不绑定、不启动。
@@ -357,6 +359,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         }
 
         // 排空停止窗口内投出的接受请求（未登记、无读写任务）并关闭残留连接；宿主线程未退出时只动请求队列。
+        FinalizeActiveReplay(completed: false);
         if (pumpStopped)
         {
             ShutdownConnections("host-stopped");
@@ -454,6 +457,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
 
                     break;
                 case HostRequestKind.CloseHost:
+                    FinalizeActiveReplay(completed: false);
                     if (!_lobby.IsClosed)
                     {
                         _adapter?.ClearAllBuckets();
@@ -1227,6 +1231,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
 
         if (_session is { IsGameOver: true } && _lobby.IsPlaying)
         {
+            FinalizeActiveReplay(completed: true);
             if (_options.ReturnToLobbyOnGameEnd)
             {
                 foreach (HostedConnection connection in _connections.Values)
@@ -1546,17 +1551,91 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     /// <summary>大厅开局：按已加入座位派生 <see cref="SessionConfig"/> 并交给会话工厂；失败返回 null。</summary>
     private GameSession? CreateLobbySession(LobbyStartPlan plan)
     {
+        ISyncRecorder? recorder = null;
+        string replayId = string.Empty;
+        Action<bool>? onReplayClosed = null;
         try
         {
             SessionConfig config = plan.ToSessionConfig(_options.Template);
-            GameSession session = Sessions.Create(config, _options.Content, _options.Tables, NextSessionSeed(), recorder: null, replayId: "");
+            ulong seed = NextSessionSeed();
+            if (_options.ReplayHook is not null)
+            {
+                string[] seatNames = new string[SeatDirectory.SeatCount];
+                for (int seat = 0; seat < seatNames.Length; seat++)
+                {
+                    seatNames[seat] = _seatProfiles[seat].Occupied && !string.IsNullOrWhiteSpace(_seatProfiles[seat].Name)
+                        ? _seatProfiles[seat].Name
+                        : $"电脑{seat + 1}";
+                }
+
+                recorder = _options.ReplayHook.BeginRecording(
+                    _options.RoomCode,
+                    config,
+                    _options.Content,
+                    seed,
+                    seatNames,
+                    out replayId,
+                    out onReplayClosed);
+            }
+
+            GameSession session = Sessions.Create(config, _options.Content, _options.Tables, seed, recorder, replayId);
+            _activeReplayRecorder = recorder;
+            _onReplayClosed = onReplayClosed;
             _sessionConfig = config;
             return session;
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException)
         {
+            if (recorder is not null)
+            {
+                try
+                {
+                    recorder.Fail("session-create-failed");
+                    (recorder as IDisposable)?.Dispose();
+                }
+                catch
+                {
+                }
+            }
+
             _log($"session-host: lobby start failed: {ex.Message}");
             return null;
+        }
+    }
+
+    private void FinalizeActiveReplay(bool completed)
+    {
+        ISyncRecorder? recorder = Interlocked.Exchange(ref _activeReplayRecorder, null);
+        Action<bool>? onClosed = Interlocked.Exchange(ref _onReplayClosed, null);
+        if (recorder is null && onClosed is null)
+        {
+            return;
+        }
+
+        if (recorder is not null)
+        {
+            try
+            {
+                if (!completed)
+                {
+                    recorder.Fail("session-aborted");
+                }
+
+                (recorder as IDisposable)?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                _log($"session-host: replay finalize failed: {ex.Message}");
+            }
+        }
+
+        try
+        {
+            onClosed?.Invoke(completed);
+        }
+        catch (Exception ex)
+        {
+            _log($"session-host: replay close hook failed: {ex.Message}");
         }
     }
 

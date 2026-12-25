@@ -20,6 +20,7 @@ namespace Mahjong.Session.Network;
 /// <param name="HandshakeTimeoutSeconds">握手超时秒数，默认 5。</param>
 /// <param name="ReturnToLobbyOnGameEnd">终局后是否保持房间与连接并复位为 Waiting 大厅，默认 false。</param>
 /// <param name="ReassignHostOnLeave">Waiting 期房主离开时是否自动顺延给下一个已加入座位，默认 false。</param>
+/// <param name="ReplayHook">可选全景回放录制挂接器；为 null 时不落盘回放。</param>
 public sealed record TcpSessionHostOptions(
     string RoomCode,
     string Password,
@@ -30,7 +31,25 @@ public sealed record TcpSessionHostOptions(
     bool OmniscientSpectator = false,
     int HandshakeTimeoutSeconds = 5,
     bool ReturnToLobbyOnGameEnd = false,
-    bool ReassignHostOnLeave = false);
+    bool ReassignHostOnLeave = false,
+    ISessionReplayHook? ReplayHook = null);
+
+/// <summary>
+/// 会话全景回放录制挂接接缝：宿主在开局创建会话时调用 <see cref="BeginRecording"/>，
+/// 在正常终局或中断关房时释放录制器并触发 <c>onSessionClosed(completed)</c>。
+/// </summary>
+public interface ISessionReplayHook
+{
+    /// <summary>为新会话开启全景回放录制；返回 null 表示本次不录制。</summary>
+    ISyncRecorder? BeginRecording(
+        string roomCode,
+        SessionConfig config,
+        ContentCatalog content,
+        ulong seed,
+        IReadOnlyList<string> seatNames,
+        out string replayId,
+        out Action<bool> onSessionClosed);
+}
 
 /// <summary>
 /// 同构权威会话工厂：宿主只经它创建未启动的 <see cref="GameSession"/>，

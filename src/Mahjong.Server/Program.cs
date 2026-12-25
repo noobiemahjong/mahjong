@@ -3,6 +3,7 @@ using Mahjong.Core.Content;
 using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Protocol;
 using Mahjong.Server.Http;
+using Mahjong.Server.Replay;
 using Mahjong.Session;
 using Mahjong.Session.Network;
 using Mahjong.Session.Network.Discovery;
@@ -62,6 +63,10 @@ internal static class Program
         int httpPort = ReadEnvInt("MAHJONG_HTTP_PORT", 8080, 1, 65535);
         int tcpPort = ReadEnvInt("MAHJONG_TCP_PORT", 9000, 1, 65535);
         int maxRooms = ReadEnvInt("MAHJONG_MAX_ROOMS", 64, 1, 1024);
+        int replayRetention = ReadEnvInt("MAHJONG_REPLAY_RETENTION", FileReplayStore.DefaultMaxRetention, 1, 500);
+        string replayDir = Environment.GetEnvironmentVariable(ReplayPaths.EnvironmentVariable) is { Length: > 0 } envDir
+            ? envDir
+            : ReplayPaths.DirectoryName;
         string? publicHost = Environment.GetEnvironmentVariable("MAHJONG_PUBLIC_HOST");
         int? publicTcpPort = int.TryParse(
             Environment.GetEnvironmentVariable("MAHJONG_PUBLIC_TCP_PORT"),
@@ -80,13 +85,15 @@ internal static class Program
             ContentCatalog content = ContentCatalog.Load(contentDirectory);
             TableCatalog tables = TableCatalog.Load(Path.Combine(contentDirectory, "tables"));
 
+            var replayStore = new FileReplayStore(replayDir, TimeProvider.System, LogLine, replayRetention);
             rooms = new RoomManager(
                 content,
                 tables,
                 new ServerSessionFactory(),
                 TimeProvider.System,
                 LogLine,
-                new RoomManagerOptions(MaxRooms: maxRooms));
+                new RoomManagerOptions(MaxRooms: maxRooms),
+                replayHook: replayStore);
             tcpHost = new MultiRoomTcpHost(rooms, TimeProvider.System, LogLine);
             tcpHost.Bind(tcpPort);
             tcpHost.Start();
@@ -99,7 +106,7 @@ internal static class Program
             webApp = ServerWebApp.Build(
                 rooms,
                 () => tcpHost.Port,
-                EmptyReplayCatalog.Instance,
+                replayStore,
                 new ReplayTokenService(TimeProvider.System),
                 TimeProvider.System,
                 httpOptions,

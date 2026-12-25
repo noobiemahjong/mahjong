@@ -1,9 +1,8 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://UI/SettingsDialog.cs" id="1_dialog"]
 [ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
 [ext_resource type="Script" path="res://UI/ToggleSwitch.cs" id="3_toggle"]
-[ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_dice.png" id="4_dice"]
 [ext_resource type="Texture2D" path="res://content/art/ui_v2/header_emerald_filigree.png" id="5_hdr"]
 
 [sub_resource type="StyleBoxTexture" id="StyleBox_HeaderBar"]
@@ -104,7 +103,36 @@ theme_override_constants/margin_bottom = 14
 layout_mode = 2
 theme_override_constants/separation = 14
 
+[node name="TabBarShell" type="PanelContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_type_variation = &"WhiteRowCard"
+
+[node name="TabBar" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/TabBarShell"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="GeneralTabButton" type="Button" parent="Center/Panel/Root/BodyMargin/BodyVBox/TabBarShell/TabBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 38)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 18
+text = "常规设置"
+
+[node name="NetworkTabButton" type="Button" parent="Center/Panel/Root/BodyMargin/BodyVBox/TabBarShell/TabBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 38)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 18
+text = "联机与网络"
+
 [node name="Columns" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 412)
 layout_mode = 2
 theme_override_constants/separation = 20
 
@@ -360,15 +388,14 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 6.0
-offset_top = 6.0
-offset_right = -6.0
-offset_bottom = -6.0
+offset_left = 9.0
+offset_top = 9.0
+offset_right = -9.0
+offset_bottom = -9.0
 grow_horizontal = 2
 grow_vertical = 2
-pivot_offset = Vector2(15, 15)
+pivot_offset = Vector2(12, 12)
 mouse_filter = 2
-texture = ExtResource("4_dice")
 expand_mode = 1
 stretch_mode = 5
 
@@ -390,93 +417,154 @@ theme_override_constants/h_separation = 8
 theme_override_constants/v_separation = 8
 columns = 6
 
-[node name="NetworkCard" type="PanelContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox"]
-layout_mode = 2
-theme_type_variation = &"SubCard"
-
-[node name="NetworkVBox" type="VBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard"]
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="NetworkRow" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox"]
+[node name="NetworkTab" type="VBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 412)
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="NetworkHeading" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox/NetworkRow"]
+[node name="PublicServerCard" type="PanelContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab"]
+layout_mode = 2
+theme_type_variation = &"SubCard"
+
+[node name="PublicVBox" type="VBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/PublicServerCard"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="PublicHeader" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/PublicServerCard/PublicVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="PublicServerHeading" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/PublicServerCard/PublicVBox/PublicHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.067, 0.420, 0.294, 1)
 theme_override_font_sizes/font_size = 20
-text = "局域网端口"
+text = "互联网服务器"
 vertical_alignment = 1
 
-[node name="GamePortLabel" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox/NetworkRow"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.094, 0.220, 0.173, 1)
-theme_override_font_sizes/font_size = 17
-text = "游戏端口"
-vertical_alignment = 1
-
-[node name="GamePortInput" type="LineEdit" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox/NetworkRow"]
+[node name="ServerStatusBadge" type="PanelContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/PublicServerCard/PublicVBox/PublicHeader"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 38)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
-placeholder_text = "5001"
-max_length = 5
+size_flags_vertical = 4
 
-[node name="DiscoveryPortLabel" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox/NetworkRow"]
+[node name="ServerStatusLabel" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/PublicServerCard/PublicVBox/PublicHeader/ServerStatusBadge"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.094, 0.220, 0.173, 1)
-theme_override_font_sizes/font_size = 17
-text = "发现端口"
+theme_override_colors/font_color = Color(0.450, 0.545, 0.510, 1)
+theme_override_font_sizes/font_size = 14
+text = "● 未配置"
 vertical_alignment = 1
 
-[node name="DiscoveryPortInput" type="LineEdit" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox/NetworkRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 38)
+[node name="PublicHint" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/PublicServerCard/PublicVBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
-placeholder_text = "47777"
-max_length = 5
+theme_override_colors/font_color = Color(0.298, 0.478, 0.412, 1)
+theme_override_font_sizes/font_size = 15
+text = "填写自建或好友提供的服务器地址后，即可通过互联网房间码联机"
+autowrap_mode = 2
 
-[node name="PublicServerRow" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox"]
+[node name="PublicServerRow" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/PublicServerCard/PublicVBox"]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="PublicServerHeading" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox/PublicServerRow"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.067, 0.420, 0.294, 1)
-theme_override_font_sizes/font_size = 20
-text = "公网服务器"
-vertical_alignment = 1
-
-[node name="PublicServerInput" type="LineEdit" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox/PublicServerRow"]
+[node name="PublicServerInput" type="LineEdit" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/PublicServerCard/PublicVBox/PublicServerRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(260, 38)
+custom_minimum_size = Vector2(260, 42)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 17
 placeholder_text = "如 127.0.0.1:8080 或 https://..."
 max_length = 128
 
-[node name="TestServerButton" type="Button" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox/PublicServerRow"]
+[node name="TestServerButton" type="Button" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/PublicServerCard/PublicVBox/PublicServerRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(108, 38)
+custom_minimum_size = Vector2(116, 42)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
+theme_type_variation = &"InlineEmeraldButton"
 theme_override_font_sizes/font_size = 16
 text = "测试连接"
 
-[node name="ServerStatusLabel" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox/PublicServerRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 0)
+[node name="LanCard" type="PanelContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.450, 0.545, 0.510, 1)
-theme_override_font_sizes/font_size = 15
-text = "未配置"
+theme_type_variation = &"SubCard"
+
+[node name="LanVBox" type="VBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/LanCard"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="LanHeader" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/LanCard/LanVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="LanHeading" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/LanCard/LanVBox/LanHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.067, 0.420, 0.294, 1)
+theme_override_font_sizes/font_size = 20
+text = "局域网联机"
 vertical_alignment = 1
+
+[node name="ResetPortsButton" type="Button" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/LanCard/LanVBox/LanHeader"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 32)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 14
+text = "恢复默认"
+
+[node name="LanHint" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/LanCard/LanVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.298, 0.478, 0.412, 1)
+theme_override_font_sizes/font_size = 15
+text = "同局域网默认自动发现房间，通常无需修改端口；仅在端口冲突时调整"
+autowrap_mode = 2
+
+[node name="NetworkRow" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/LanCard/LanVBox"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="GamePortBox" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/LanCard/LanVBox/NetworkRow"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="GamePortLabel" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/LanCard/LanVBox/NetworkRow/GamePortBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.094, 0.220, 0.173, 1)
+theme_override_font_sizes/font_size = 17
+text = "游戏端口"
+vertical_alignment = 1
+
+[node name="GamePortInput" type="LineEdit" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/LanCard/LanVBox/NetworkRow/GamePortBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+placeholder_text = "5001"
+max_length = 5
+
+[node name="DiscoveryPortBox" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/LanCard/LanVBox/NetworkRow"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="DiscoveryPortLabel" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/LanCard/LanVBox/NetworkRow/DiscoveryPortBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.094, 0.220, 0.173, 1)
+theme_override_font_sizes/font_size = 17
+text = "发现端口"
+vertical_alignment = 1
+
+[node name="DiscoveryPortInput" type="LineEdit" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/LanCard/LanVBox/NetworkRow/DiscoveryPortBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+placeholder_text = "47777"
+max_length = 5
 
 [node name="FooterMargin" type="MarginContainer" parent="Center/Panel/Root"]
 layout_mode = 2
@@ -494,11 +582,3 @@ size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.357, 0.510, 0.451, 1)
 theme_override_font_sizes/font_size = 15
 text = "所有修改实时生效并自动保存"
-
-[node name="VersionLabel" type="Label" parent="Center/Panel/Root/FooterMargin/Footer"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.357, 0.510, 0.451, 1)
-theme_override_font_sizes/font_size = 15
-text = "版本 0.2.5"
-horizontal_alignment = 2

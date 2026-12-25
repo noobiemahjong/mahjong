@@ -221,6 +221,7 @@ text = "清除筛选"
 
 [node name="StatusLine" type="Label" parent="SafeArea/Shell/Root/BodyMargin/Body"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 theme_override_colors/font_color = Color(0.067, 0.420, 0.294, 1)
 theme_override_font_sizes/font_size = 16
@@ -233,11 +234,58 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 12
 
-[node name="RoomsScroll" type="ScrollContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane"]
+[node name="RoomsTray" type="PanelContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane"]
 layout_mode = 2
 size_flags_vertical = 3
+theme_type_variation = &"SubCard"
 
-[node name="RoomsListVBox" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/RoomsScroll"]
+[node name="RoomsScroll" type="ScrollContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/RoomsTray"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="RoomsContent" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/RoomsTray/RoomsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="RoomsEmptyStateBox" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/RoomsTray/RoomsScroll/RoomsContent"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 6
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="EmptyIcon" type="Label" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/RoomsTray/RoomsScroll/RoomsContent/RoomsEmptyStateBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.541, 0.663, 0.612, 0.72)
+theme_override_font_sizes/font_size = 42
+text = "◎"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RoomsEmptyHint" type="Label" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/RoomsTray/RoomsScroll/RoomsContent/RoomsEmptyStateBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.243, 0.396, 0.337, 1)
+theme_override_font_sizes/font_size = 20
+text = "暂未发现公网房间"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="RoomsEmptySubHint" type="Label" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/RoomsTray/RoomsScroll/RoomsContent/RoomsEmptyStateBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.420, 0.545, 0.494, 1)
+theme_override_font_sizes/font_size = 15
+text = "点击下方「创建房间」开一局，或点右上角输入 6 位房间码加入 / 观战"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="RoomsListVBox" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/RoomsTray/RoomsScroll/RoomsContent"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -264,11 +312,58 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 12
 
-[node name="ReplaysScroll" type="ScrollContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane"]
+[node name="ReplaysTray" type="PanelContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane"]
 layout_mode = 2
 size_flags_vertical = 3
+theme_type_variation = &"SubCard"
 
-[node name="ReplaysListVBox" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane/ReplaysScroll"]
+[node name="ReplaysScroll" type="ScrollContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane/ReplaysTray"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="ReplaysContent" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane/ReplaysTray/ReplaysScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="ReplaysEmptyStateBox" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane/ReplaysTray/ReplaysScroll/ReplaysContent"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 6
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="EmptyIcon" type="Label" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane/ReplaysTray/ReplaysScroll/ReplaysContent/ReplaysEmptyStateBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.541, 0.663, 0.612, 0.72)
+theme_override_font_sizes/font_size = 42
+text = "◎"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ReplaysEmptyHint" type="Label" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane/ReplaysTray/ReplaysScroll/ReplaysContent/ReplaysEmptyStateBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.243, 0.396, 0.337, 1)
+theme_override_font_sizes/font_size = 20
+text = "服务器暂无回放"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="ReplaysEmptySubHint" type="Label" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane/ReplaysTray/ReplaysScroll/ReplaysContent/ReplaysEmptyStateBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.420, 0.545, 0.494, 1)
+theme_override_font_sizes/font_size = 15
+text = "公网对局结束后会自动留存回放，也可点右上角按 6 位房间码筛选"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="ReplaysListVBox" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane/ReplaysTray/ReplaysScroll/ReplaysContent"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -470,6 +565,16 @@ layout_mode = 2
 alignment = 1
 theme_override_constants/separation = 20
 
+[node name="CreateCancelButton" type="Button" parent="CreatePanel/Center/Card/Margin/CreateForm/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 46)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"PearlButton"
+theme_override_font_sizes/font_size = 20
+text = "取消"
+
 [node name="CreateConfirmButton" type="Button" parent="CreatePanel/Center/Card/Margin/CreateForm/Buttons"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 46)
@@ -479,15 +584,6 @@ mouse_default_cursor_shape = 2
 theme_type_variation = &"GoldButton"
 theme_override_font_sizes/font_size = 20
 text = "创建并进入"
-
-[node name="CreateCancelButton" type="Button" parent="CreatePanel/Center/Card/Margin/CreateForm/Buttons"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 46)
-layout_mode = 2
-focus_mode = 0
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 20
-text = "取消"
 
 [node name="ConnectingOverlay" parent="." instance=ExtResource("8_connecting")]
 unique_name_in_owner = true

@@ -34,6 +34,7 @@ public partial class PublicRoom : Control
     private static readonly Color InactiveBg = new(0.937f, 0.969f, 0.953f, 1f);
     private static readonly Color InactiveBorder = new(0.816f, 0.902f, 0.863f, 1f);
     private static readonly Color InactiveText = new(0.208f, 0.388f, 0.322f, 1f);
+    private static readonly Color EmptyTitleColor = new(0.243f, 0.396f, 0.337f, 1f);
     private static readonly Color ErrColor = new(0.78f, 0.24f, 0.20f, 1f);
 
     private readonly CancellationTokenSource _lifetimeCts = new();
@@ -54,7 +55,13 @@ public partial class PublicRoom : Control
     private Control _roomsPane = null!;
     private Control _replaysPane = null!;
     private VBoxContainer _roomsListVBox = null!;
+    private Control _roomsEmptyStateBox = null!;
+    private Label _roomsEmptyHint = null!;
+    private Label _roomsEmptySubHint = null!;
     private VBoxContainer _replaysListVBox = null!;
+    private Control _replaysEmptyStateBox = null!;
+    private Label _replaysEmptyHint = null!;
+    private Label _replaysEmptySubHint = null!;
     private Control _searchPanel = null!;
     private Label _searchTitle = null!;
     private LineEdit _searchCodeInput = null!;
@@ -85,7 +92,13 @@ public partial class PublicRoom : Control
         _roomsPane = GetNode<Control>("%RoomsPane");
         _replaysPane = GetNode<Control>("%ReplaysPane");
         _roomsListVBox = GetNode<VBoxContainer>("%RoomsListVBox");
+        _roomsEmptyStateBox = GetNode<Control>("%RoomsEmptyStateBox");
+        _roomsEmptyHint = GetNode<Label>("%RoomsEmptyHint");
+        _roomsEmptySubHint = GetNode<Label>("%RoomsEmptySubHint");
         _replaysListVBox = GetNode<VBoxContainer>("%ReplaysListVBox");
+        _replaysEmptyStateBox = GetNode<Control>("%ReplaysEmptyStateBox");
+        _replaysEmptyHint = GetNode<Label>("%ReplaysEmptyHint");
+        _replaysEmptySubHint = GetNode<Label>("%ReplaysEmptySubHint");
         _searchPanel = GetNode<Control>("%SearchPanel");
         _searchTitle = GetNode<Label>("%SearchTitle");
         _searchCodeInput = GetNode<LineEdit>("%SearchCodeInput");
@@ -110,7 +123,6 @@ public partial class PublicRoom : Control
         StyleFlatButton(_searchSpectateButton, active: true, padH: 14, padV: 6, radius: 8);
         StyleFlatButton(_searchFilterButton, active: true, padH: 14, padV: 6, radius: 8);
         StyleFlatButton(GetNode<Button>("%SearchCancelButton"), active: false, padH: 14, padV: 6, radius: 8);
-        StyleFlatButton(GetNode<Button>("%CreateCancelButton"), active: false, padH: 18, padV: 8, radius: 10);
         UpdateHeaderActionVisual();
 
         VBoxContainer createForm = GetNode<VBoxContainer>("%CreateForm");
@@ -289,10 +301,19 @@ public partial class PublicRoom : Control
     {
         if (string.IsNullOrEmpty(_serverUrl))
         {
-            SetStatus("未配置公网服务器，请返回主界面在设置中配置。", ErrColor);
+            ClearChildren(_roomsListVBox);
+            ShowEmptyState(
+                _roomsEmptyStateBox,
+                _roomsEmptyHint,
+                _roomsEmptySubHint,
+                "尚未配置公网服务器",
+                "请返回主界面点击左上角头像，在「联机与网络」中填写服务器地址",
+                isError: true);
+            SetStatus(string.Empty, EmeraldDark);
             return;
         }
 
+        _roomsEmptyStateBox.Visible = false;
         SetStatus("正在刷新房间列表…", EmeraldDark);
         PublicApiResult<PublicRoomListItemDto[]> res = await PublicServerClient.ListRoomsAsync(_serverUrl, _lifetimeCts.Token).ConfigureAwait(false);
         Post(() =>
@@ -300,17 +321,31 @@ public partial class PublicRoom : Control
             ClearChildren(_roomsListVBox);
             if (!res.Succeeded || res.Data is null)
             {
-                SetStatus(res.Error ?? "加载房间列表失败。", ErrColor);
+                ShowEmptyState(
+                    _roomsEmptyStateBox,
+                    _roomsEmptyHint,
+                    _roomsEmptySubHint,
+                    "无法加载公网房间",
+                    res.Error ?? "请检查网络或服务器地址后点击右上角重试",
+                    isError: true);
+                SetStatus(string.Empty, EmeraldDark);
                 return;
             }
 
             PublicRoomListItemDto[] rows = res.Data;
             if (rows.Length == 0)
             {
-                SetStatus("当前暂无房间，点击底部「创建房间」开一局。", EmeraldDark);
+                ShowEmptyState(
+                    _roomsEmptyStateBox,
+                    _roomsEmptyHint,
+                    _roomsEmptySubHint,
+                    "暂未发现公网房间",
+                    "点击下方「创建房间」开一局，或点右上角输入 6 位房间码加入 / 观战");
+                SetStatus(string.Empty, EmeraldDark);
                 return;
             }
 
+            _roomsEmptyStateBox.Visible = false;
             SetStatus($"共 {rows.Length} 个房间", EmeraldDark);
             foreach (PublicRoomListItemDto room in rows)
             {
@@ -555,10 +590,19 @@ public partial class PublicRoom : Control
     {
         if (string.IsNullOrEmpty(_serverUrl))
         {
-            SetStatus("未配置公网服务器。", ErrColor);
+            ClearChildren(_replaysListVBox);
+            ShowEmptyState(
+                _replaysEmptyStateBox,
+                _replaysEmptyHint,
+                _replaysEmptySubHint,
+                "尚未配置公网服务器",
+                "请返回主界面点击左上角头像，在「联机与网络」中填写服务器地址",
+                isError: true);
+            SetStatus(string.Empty, EmeraldDark);
             return;
         }
 
+        _replaysEmptyStateBox.Visible = false;
         SetStatus("正在加载服务器回放…", EmeraldDark);
         PublicApiResult<PublicReplayListItemDto[]> res = await PublicServerClient.ListReplaysAsync(_serverUrl, _replayFilterCode, 30, _lifetimeCts.Token).ConfigureAwait(false);
         Post(() =>
@@ -566,18 +610,43 @@ public partial class PublicRoom : Control
             ClearChildren(_replaysListVBox);
             if (!res.Succeeded || res.Data is null)
             {
-                SetStatus(res.Error ?? "获取回放列表失败。", ErrColor);
+                ShowEmptyState(
+                    _replaysEmptyStateBox,
+                    _replaysEmptyHint,
+                    _replaysEmptySubHint,
+                    "无法加载服务器回放",
+                    res.Error ?? "请稍后点击右上角重试",
+                    isError: true);
+                SetStatus(string.Empty, EmeraldDark);
                 return;
             }
 
             if (res.Data.Length == 0)
             {
-                SetStatus(
-                    string.IsNullOrEmpty(_replayFilterCode) ? "服务器暂无回放。" : $"未找到房间 {_replayFilterCode} 的回放。",
-                    EmeraldDark);
+                if (string.IsNullOrEmpty(_replayFilterCode))
+                {
+                    ShowEmptyState(
+                        _replaysEmptyStateBox,
+                        _replaysEmptyHint,
+                        _replaysEmptySubHint,
+                        "服务器暂无回放",
+                        "公网对局结束后会自动留存回放，也可点右上角按 6 位房间码筛选");
+                }
+                else
+                {
+                    ShowEmptyState(
+                        _replaysEmptyStateBox,
+                        _replaysEmptyHint,
+                        _replaysEmptySubHint,
+                        $"未找到房间 {_replayFilterCode} 的回放",
+                        "可点击上方「清除筛选」查看全部服务器回放");
+                }
+
+                SetStatus(string.Empty, EmeraldDark);
                 return;
             }
 
+            _replaysEmptyStateBox.Visible = false;
             SetStatus($"共 {res.Data.Length} 局服务器回放", EmeraldDark);
             foreach (PublicReplayListItemDto item in res.Data)
             {
@@ -701,9 +770,24 @@ public partial class PublicRoom : Control
         button.AddThemeColorOverride("font_disabled_color", new Color(0.45f, 0.54f, 0.51f, 0.85f));
     }
 
+    private static void ShowEmptyState(
+        Control box,
+        Label hint,
+        Label subHint,
+        string title,
+        string sub,
+        bool isError = false)
+    {
+        hint.Text = title;
+        hint.AddThemeColorOverride("font_color", isError ? ErrColor : EmptyTitleColor);
+        subHint.Text = sub;
+        box.Visible = true;
+    }
+
     private void SetStatus(string text, Color color)
     {
         _statusLine.Text = text;
+        _statusLine.Visible = !string.IsNullOrEmpty(text);
         _statusLine.AddThemeColorOverride("font_color", color);
     }
 

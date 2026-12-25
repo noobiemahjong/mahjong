@@ -42,7 +42,6 @@ public sealed partial class MatchRulesSelector : VBoxContainer
     private StyleBoxFlat _unselectedHover = null!;
     private StyleBoxFlat _unselectedPressed = null!;
     private StyleBoxEmpty _emptyFocus = null!;
-    private ImageTexture _selectedDotIcon = null!;
 
     private Label _summaryLabel = null!;
     private MatchRules _value = MatchRules.Default;
@@ -103,7 +102,6 @@ public sealed partial class MatchRulesSelector : VBoxContainer
         _unselectedHover = MakeBox(UnselectedHoverFill, UnselectedHoverBorder, 1, 7, 10, 4);
         _unselectedPressed = MakeBox(UnselectedPressedFill, UnselectedHoverBorder, 1, 7, 10, 4);
         _emptyFocus = new StyleBoxEmpty();
-        _selectedDotIcon = CreateDotIcon(10, new Color(1.0f, 0.93f, 0.68f, 1f));
     }
 
     private void BuildJokerRow()
@@ -249,7 +247,7 @@ public sealed partial class MatchRulesSelector : VBoxContainer
             Button button = buttons[index];
             bool selected = index == selectedIndex;
             button.ThemeTypeVariation = string.Empty;
-            button.Icon = selected ? _selectedDotIcon : null;
+            button.Icon = null;
             button.AddThemeStyleboxOverride("normal", selected ? _selectedNormal : _unselectedNormal);
             button.AddThemeStyleboxOverride("hover", selected ? _selectedHover : _unselectedHover);
             button.AddThemeStyleboxOverride("pressed", selected ? _selectedNormal : _unselectedPressed);
@@ -280,27 +278,4 @@ public sealed partial class MatchRulesSelector : VBoxContainer
             ContentMarginRight = padX,
             ContentMarginBottom = padY,
         };
-
-    private static ImageTexture CreateDotIcon(int size, Color color)
-    {
-        Image image = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);
-        float center = (size - 1) * 0.5f;
-        float radius = (size * 0.5f) - 1.0f;
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float dx = x - center;
-                float dy = y - center;
-                float dist = MathF.Sqrt((dx * dx) + (dy * dy));
-                float alpha = Math.Clamp(radius - dist + 0.5f, 0f, 1f);
-                if (alpha > 0f)
-                {
-                    image.SetPixel(x, y, new Color(color.R, color.G, color.B, color.A * alpha));
-                }
-            }
-        }
-
-        return ImageTexture.CreateFromImage(image);
-    }
 }

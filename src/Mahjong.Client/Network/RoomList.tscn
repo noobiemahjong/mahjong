@@ -83,13 +83,36 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 8
 
-[node name="EmptyHint" type="Label" parent="SafeArea/Layout/ListTray/Scroll/ListContent"]
+[node name="EmptyStateBox" type="VBoxContainer" parent="SafeArea/Layout/ListTray/Scroll/ListContent"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 6
-theme_override_colors/font_color = Color(0.357, 0.510, 0.451, 1)
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="EmptyIcon" type="Label" parent="SafeArea/Layout/ListTray/Scroll/ListContent/EmptyStateBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.541, 0.663, 0.612, 0.72)
+theme_override_font_sizes/font_size = 42
+text = "◎"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="EmptyHint" type="Label" parent="SafeArea/Layout/ListTray/Scroll/ListContent/EmptyStateBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.243, 0.396, 0.337, 1)
 theme_override_font_sizes/font_size = 20
-text = "未发现房间，可手动输入 IP"
+text = "暂未发现局域网房间"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="EmptySubHint" type="Label" parent="SafeArea/Layout/ListTray/Scroll/ListContent/EmptyStateBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.420, 0.545, 0.494, 1)
+theme_override_font_sizes/font_size = 15
+text = "点击右上角刷新，或下方创建房间邀请同网好友；也可手动输入 IP 直连"
 horizontal_alignment = 1
 vertical_alignment = 1
 autowrap_mode = 2
@@ -138,12 +161,12 @@ secret = true
 
 [node name="ConnectButton" type="Button" parent="SafeArea/Layout/ManualBar/HBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(124, 44)
+custom_minimum_size = Vector2(112, 44)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_type_variation = &"EmeraldButton"
-theme_override_font_sizes/font_size = 20
+theme_type_variation = &"InlineEmeraldButton"
+theme_override_font_sizes/font_size = 18
 text = "连接"
 
 [node name="ErrorLine" type="Label" parent="SafeArea/Layout"]

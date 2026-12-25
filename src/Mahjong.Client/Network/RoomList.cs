@@ -21,7 +21,7 @@ public partial class RoomList : Control
 {
     private const string RecentPath = "user://lan-recent.txt";
     private const string RowScenePath = "res://Network/RoomRow.tscn";
-    private const string EmptyHintText = "未发现房间，可手动输入 IP";
+    private const string EmptyHintText = "暂未发现局域网房间";
     private const string ConnectingText = "连接中…";
     private const int RecentLimit = 8;
     private const double AutoRefreshIntervalSeconds = 2.0;
@@ -37,6 +37,7 @@ public partial class RoomList : Control
     private Label _title = null!;
     private Button _refreshButton = null!;
     private VBoxContainer _rowsContainer = null!;
+    private Control _emptyStateBox = null!;
     private Label _emptyHint = null!;
     private LineEdit _manualIp = null!;
     private LineEdit _manualPort = null!;
@@ -80,6 +81,7 @@ public partial class RoomList : Control
         _title = GetNode<Label>("%Title");
         _refreshButton = GetNode<Button>("%RefreshButton");
         _rowsContainer = GetNode<VBoxContainer>("%Rows");
+        _emptyStateBox = GetNode<Control>("%EmptyStateBox");
         _emptyHint = GetNode<Label>("%EmptyHint");
         _manualIp = GetNode<LineEdit>("%ManualIp");
         _manualPort = GetNode<LineEdit>("%ManualPort");
@@ -90,7 +92,7 @@ public partial class RoomList : Control
 
         _title.Text = "局域网房间";
         _emptyHint.Text = EmptyHintText;
-        _emptyHint.Visible = true;
+        _emptyStateBox.Visible = true;
         _errorLine.Text = string.Empty;
         _connectButton.Disabled = false;
 
@@ -415,7 +417,7 @@ public partial class RoomList : Control
             _rows.Remove(key);
         }
 
-        _emptyHint.Visible = _rows.Count == 0;
+        _emptyStateBox.Visible = _rows.Count == 0;
     }
 
     private PackedScene? ResolveRowScene()

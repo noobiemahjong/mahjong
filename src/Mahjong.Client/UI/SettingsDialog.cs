@@ -71,9 +71,11 @@ public partial class SettingsDialog : Control
         InitControlStyles();
         BuildAvatarGrid();
 
-        GetNode<Label>("%VersionLabel").Text = "版本 " + ProjectSettings.GetSetting("application/config/version", "dev");
         Refresh(ClientSettings.Current, immediate: true);
+        SelectTab(networkTab: false, playClick: false);
 
+        GetNode<Button>("%GeneralTabButton").Pressed += () => SelectTab(networkTab: false, playClick: true);
+        GetNode<Button>("%NetworkTabButton").Pressed += () => SelectTab(networkTab: true, playClick: true);
         GetNode<ToggleSwitch>("%MusicToggle").Toggled += on => Change(s => s with { MusicOn = on }, click: true);
         GetNode<ToggleSwitch>("%SoundToggle").Toggled += on => Change(s => s with { SoundOn = on }, click: true);
         GetNode<HSlider>("%MasterSlider").ValueChanged += v => Change(s => s with { MasterVolume = (float)v / 100f });
@@ -98,6 +100,7 @@ public partial class SettingsDialog : Control
         publicServer.FocusExited += () => CommitPublicServer();
 
         GetNode<Button>("%TestServerButton").Pressed += OnTestServerPressed;
+        GetNode<Button>("%ResetPortsButton").Pressed += OnResetPortsPressed;
         GetNode<Button>("%RandomNameButton").Pressed += OnRandomNamePressed;
         GetNode<Button>("%CloseButton").Pressed += Close;
 
@@ -168,12 +171,23 @@ public partial class SettingsDialog : Control
         _segInactiveStyle = MakeBox(new Color(0.937f, 0.969f, 0.953f, 1f), new Color(0.816f, 0.902f, 0.863f, 1f), 1, 8);
         _segHoverStyle = MakeBox(new Color(0.878f, 0.945f, 0.922f, 1f), new Color(0.400f, 0.890f, 0.933f, 0.9f), 1, 8);
 
-        // 随机骰子按钮样式。
+        // 随机骰子按钮样式：扁平翡翠绿 + 简洁纯白几何骰子图标。
         Button randomBtn = GetNode<Button>("%RandomNameButton");
-        randomBtn.AddThemeStyleboxOverride("normal", MakeBox(new Color(0.106f, 0.478f, 0.345f, 1f), new Color(0.067f, 0.420f, 0.294f, 1f), 1, 10));
-        randomBtn.AddThemeStyleboxOverride("hover", MakeBox(new Color(0.145f, 0.569f, 0.416f, 1f), new Color(0.400f, 0.890f, 0.933f, 0.95f), 1, 10));
-        randomBtn.AddThemeStyleboxOverride("pressed", MakeBox(new Color(0.078f, 0.380f, 0.275f, 1f), new Color(0.067f, 0.420f, 0.294f, 1f), 1, 10));
+        randomBtn.AddThemeStyleboxOverride("normal", MakeBox(new Color(0.106f, 0.478f, 0.345f, 1f), new Color(0.067f, 0.369f, 0.259f, 1f), 1, 8));
+        randomBtn.AddThemeStyleboxOverride("hover", MakeBox(new Color(0.133f, 0.545f, 0.396f, 1f), new Color(0.067f, 0.369f, 0.259f, 1f), 1, 8));
+        randomBtn.AddThemeStyleboxOverride("pressed", MakeBox(new Color(0.078f, 0.384f, 0.275f, 1f), new Color(0.055f, 0.306f, 0.216f, 1f), 1, 8));
         randomBtn.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        GetNode<TextureRect>("%DiceIcon").Texture = CreateFlatDiceTexture(48, Colors.White, new Color(0.106f, 0.478f, 0.345f, 1f));
+
+        // 恢复默认端口按钮：轻量次要幽灵按钮。
+        Button resetPortsBtn = GetNode<Button>("%ResetPortsButton");
+        resetPortsBtn.AddThemeStyleboxOverride("normal", MakeBox(new Color(0.98f, 0.97f, 0.94f, 1f), new Color(0.72f, 0.80f, 0.76f, 1f), 1, 7, 10, 4));
+        resetPortsBtn.AddThemeStyleboxOverride("hover", MakeBox(new Color(0.93f, 0.96f, 0.94f, 1f), new Color(0.106f, 0.478f, 0.345f, 0.8f), 1, 7, 10, 4));
+        resetPortsBtn.AddThemeStyleboxOverride("pressed", MakeBox(new Color(0.86f, 0.92f, 0.89f, 1f), new Color(0.067f, 0.369f, 0.259f, 1f), 1, 7, 10, 4));
+        resetPortsBtn.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        resetPortsBtn.AddThemeColorOverride("font_color", InactiveSegText);
+        resetPortsBtn.AddThemeColorOverride("font_hover_color", new Color(0.067f, 0.420f, 0.294f, 1f));
+        resetPortsBtn.AddThemeColorOverride("font_pressed_color", new Color(0.067f, 0.420f, 0.294f, 1f));
 
         // 左侧当前头像预览框：白底圆角卡片 + 冰青边框。
         PanelContainer preview = GetNode<PanelContainer>("%PreviewFrame");
@@ -382,11 +396,44 @@ public partial class SettingsDialog : Control
         });
     }
 
+    private void SelectTab(bool networkTab, bool playClick)
+    {
+        if (playClick)
+        {
+            AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        }
+
+        GetNode<Control>("%Columns").Visible = !networkTab;
+        GetNode<Control>("%NetworkTab").Visible = networkTab;
+        StyleSegment(GetNode<Button>("%GeneralTabButton"), !networkTab);
+        StyleSegment(GetNode<Button>("%NetworkTabButton"), networkTab);
+    }
+
+    private void OnResetPortsPressed()
+    {
+        LineEdit gamePortInput = GetNode<LineEdit>("%GamePortInput");
+        LineEdit discoveryPortInput = GetNode<LineEdit>("%DiscoveryPortInput");
+        gamePortInput.Text = ClientSettingsData.DefaultLanGamePort.ToString(CultureInfo.InvariantCulture);
+        discoveryPortInput.Text = ClientSettingsData.DefaultLanDiscoveryPort.ToString(CultureInfo.InvariantCulture);
+        Change(
+            s => s with
+            {
+                LanGamePort = ClientSettingsData.DefaultLanGamePort,
+                LanDiscoveryPort = ClientSettingsData.DefaultLanDiscoveryPort,
+            },
+            click: true);
+    }
+
     private void UpdateServerStatus(string text, Color color)
     {
         Label label = GetNode<Label>("%ServerStatusLabel");
-        label.Text = text;
+        label.Text = "● " + text;
         label.AddThemeColorOverride("font_color", color);
+
+        PanelContainer badge = GetNode<PanelContainer>("%ServerStatusBadge");
+        Color bg = new(color.R, color.G, color.B, 0.11f);
+        Color border = new(color.R, color.G, color.B, 0.30f);
+        badge.AddThemeStyleboxOverride("panel", MakeBox(bg, border, 1, 10, 10, 3));
     }
 
     private void Change(Func<ClientSettingsData, ClientSettingsData> change, bool click = false)
@@ -566,6 +613,57 @@ public partial class SettingsDialog : Control
                     float blend = Math.Clamp(dist - (inner - 1f), 0f, 1f);
                     image.SetPixel(x, y, fill.Lerp(ring, blend));
                 }
+            }
+        }
+
+        return ImageTexture.CreateFromImage(image);
+    }
+
+    /// <summary>生成扁平纯白几何骰子图标，替代旧立体贴图以匹配新中式哑光风格。</summary>
+    private static ImageTexture CreateFlatDiceTexture(int size, Color dieColor, Color pipColor)
+    {
+        var image = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);
+        float margin = size * 0.08f;
+        float half = size * 0.5f - margin;
+        float radius = size * 0.19f;
+        float center = (size - 1) * 0.5f;
+        (float, float)[] pips =
+        [
+            (center - size * 0.20f, center - size * 0.20f),
+            (center + size * 0.20f, center - size * 0.20f),
+            (center, center),
+            (center - size * 0.20f, center + size * 0.20f),
+            (center + size * 0.20f, center + size * 0.20f),
+        ];
+        float pipRadius = size * 0.072f;
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float qx = MathF.Abs(x - center) - (half - radius);
+                float qy = MathF.Abs(y - center) - (half - radius);
+                float outside = MathF.Sqrt(MathF.Max(qx, 0f) * MathF.Max(qx, 0f) + MathF.Max(qy, 0f) * MathF.Max(qy, 0f));
+                float inside = MathF.Min(MathF.Max(qx, qy), 0f);
+                float sdf = outside + inside - radius;
+                float dieAlpha = Math.Clamp(0.5f - sdf, 0f, 1f);
+                if (dieAlpha <= 0f)
+                {
+                    image.SetPixel(x, y, Colors.Transparent);
+                    continue;
+                }
+
+                float pipMask = 0f;
+                foreach ((float px, float py) in pips)
+                {
+                    float dx = x - px;
+                    float dy = y - py;
+                    float d = MathF.Sqrt(dx * dx + dy * dy);
+                    pipMask = MathF.Max(pipMask, Math.Clamp(pipRadius + 0.5f - d, 0f, 1f));
+                }
+
+                Color c = dieColor.Lerp(pipColor, pipMask);
+                image.SetPixel(x, y, new Color(c.R, c.G, c.B, dieAlpha));
             }
         }
 

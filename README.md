@@ -7,12 +7,12 @@
     <a href="https://github.com/noobiemahjong/mahjong/releases"><img src="https://img.shields.io/github/v/release/noobiemahjong/mahjong?include_prereleases&label=Release" alt="Release" /></a>
     <img src="https://img.shields.io/badge/Godot-4.7.2%20Mono-478CBF?logo=godotengine&logoColor=white" alt="Godot 4.7.2 Mono" />
     <img src="https://img.shields.io/badge/.NET-10%20NativeAOT-512BD4?logo=dotnet&logoColor=white" alt=".NET 10 NativeAOT" />
-    <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Android%20arm64-2ea44f" alt="Platform" />
+    <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Android%20arm64%20%7C%20Docker-2ea44f" alt="Platform" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License Apache-2.0" /></a>
   </p>
 </div>
 
-开源的四人麻将游戏，基于 Godot 4.7.2 与 C#（.NET 10）构建。内核与引擎解耦、采用确定性 10Hz tick 与同构同步架构，支持单机人机、局域网联机、观战、断线重连与赛后全景回放。
+开源的四人麻将游戏，基于 Godot 4.7.2 与 C#（.NET 10）构建。内核与引擎解耦、采用确定性 10Hz tick 与同构同步架构，支持单机人机、局域网/公网联机、观战、断线重连、独立无头服务器与赛后全景回放。
 
 ## 游戏截图
 
@@ -20,7 +20,7 @@
 
 ![主界面](docs/assets/screenshots/main-menu.png)
 
-*主界面支持单机游玩、局域网联机、本地回放与个人档案设置。*
+*主界面支持单机游玩、局域网与互联网联机、本地/服务器回放及个人档案设置。*
 
 ### 对局中
 
@@ -40,7 +40,8 @@
 - **局域网联机**：UDP 自动发现与房间码直连，支持房主内嵌权威会话、多端镜像同步、观战与断线重连。
 - **全景同构回放**：支持 `--record` 录制 `.mjr` v2 回放文件，并通过只读播放器按同构镜像流重建任意帧。
 - **确定性内核**：`Mahjong.Core` 零引擎与网络依赖，固定种子可复现整场发牌、裁决与状态哈希。
-- **跨端原生发布**：桌面端 Windows 与移动端 Android `arm64-v8a` 均支持 NativeAOT 导出，GitHub Actions 标签自动发版。
+- **公网联机与独立服务端**：`Mahjong.Server` 提供单端口多房间 TCP 与 HTTP Minimal API，支持房间码建房/加入、服务端回放留存（默认 30 局）与按需下载，配套多架构 Docker 镜像与 Windows 独立包。
+- **跨端原生发布**：桌面端 Windows 与移动端 Android `arm64-v8a` 支持 NativeAOT 导出，GitHub Actions 并行构建 Android APK、Windows 独立服务端与多架构 Docker 镜像，统一推送 GitHub Releases 与 GHCR。
 
 ## 玩法规则速览
 
@@ -68,7 +69,8 @@ flowchart LR
 
 ## 下载与试玩
 
-前往 [GitHub Releases](https://github.com/noobiemahjong/mahjong/releases) 获取最新 Android `arm64-v8a` APK 及对应的 `SHA256SUMS.txt` 校验文件。
+- **客户端与 Windows 独立服务端**：前往 [GitHub Releases](https://github.com/noobiemahjong/mahjong/releases) 下载 Android `arm64-v8a` APK、Windows `x64` 自包含单文件服务端压缩包及 `SHA256SUMS.txt` 校验文件。
+- **Docker 服务端镜像**：从 GitHub Packages 拉取多架构镜像（`linux/amd64` / `linux/arm64`）：`docker pull ghcr.io/noobiemahjong/mahjong-server:latest`。部署、环境变量与运维命令见 [公网服务器部署手册](docs/cookbook/server.md)。
 
 ## 从源码构建
 

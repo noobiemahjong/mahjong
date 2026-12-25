@@ -1,4 +1,4 @@
-name: Release Android APK
+name: Release
 
 on:
   push:
@@ -7,22 +7,29 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version without leading v (dry-run: builds APK artifact without creating a GitHub Release)'
+        description: 'Version without leading v (dry-run: builds Android, Windows server, and Docker artifacts without publishing)'
         required: true
         type: string
-        default: '0.2.5-rc.1'
+        default: '0.3.0-rc.1'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: release-android-${{ github.ref }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  build-and-release:
-    name: Build and release Android APK
+  prepare:
+    name: Prepare and verify
     runs-on: ubuntu-latest
+    outputs:
+      tag_name: ${{ steps.meta.outputs.tag_name }}
+      version_name: ${{ steps.meta.outputs.version_name }}
+      version_code: ${{ steps.meta.outputs.version_code }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      is_release: ${{ steps.meta.outputs.is_release }}
+      image_name: ${{ steps.meta.outputs.image_name }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -39,6 +46,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
           INPUT_VERSION: ${{ inputs.version }}
+          REPO_OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
 
@@ -95,6 +103,8 @@ jobs:
                   pre_num = 1
 
           version_code = major * 1000000 + minor * 10000 + patch * 100 + pre_num
+          owner_lower = os.environ["REPO_OWNER"].lower()
+          image_name = f"ghcr.io/{owner_lower}/mahjong-server"
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"tag_name={tag_name}\n")
@@ -102,8 +112,12 @@ jobs:
               out.write(f"version_code={version_code}\n")
               out.write(f"is_prerelease={is_prerelease}\n")
               out.write(f"is_release={is_release}\n")
+              out.write(f"image_name={image_name}\n")
 
-          print(f"Resolved tag={tag_name} version_name={version_name} version_code={version_code} prerelease={is_prerelease} is_release={is_release}")
+          print(
+              f"Resolved tag={tag_name} version_name={version_name} version_code={version_code} "
+              f"prerelease={is_prerelease} is_release={is_release} image_name={image_name}"
+          )
           PY
 
       - name: Sync content
@@ -138,6 +152,38 @@ jobs:
 
       - name: Run unit tests (Release)
         run: dotnet test Mahjong.sln --no-build -c Release
+
+  build-android:
+    name: Build Android APK
+    needs: [prepare]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Sync content
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          DST="src/Mahjong.Client/content"
+          mkdir -p "${DST}"
+          for d in tables art fonts audio; do
+            if [ -d "content/${d}" ]; then
+              mkdir -p "${DST}/${d}"
+              rsync -a --delete --exclude='*.import' --exclude='*.uid' "content/${d}/" "${DST}/${d}/"
+            elif [ -d "${DST}/${d}" ]; then
+              rm -rf "${DST}/${d}"
+            fi
+          done
+
+          find "${DST}" -maxdepth 1 -type f -name '*.json' -delete
+          find content -maxdepth 1 -type f -name '*.json' -exec cp -f {} "${DST}/" \;
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
 
       - name: Setup JDK 17
         uses: actions/setup-java@v4
@@ -216,8 +262,8 @@ jobs:
       - name: Inject version
         shell: bash
         env:
-          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
-          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
+          VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
         run: |
           set -euo pipefail
 
@@ -264,7 +310,7 @@ jobs:
       - name: Decode keystore and export Release APK
         shell: bash
         env:
-          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
           GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -287,7 +333,7 @@ jobs:
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           "${SDK_ROOT}/build-tools/36.1.0/apksigner" verify --verbose "${APK_PATH}"
 
-          (cd build/android && sha256sum "${APK_NAME}" > SHA256SUMS.txt)
+          (cd build/android && sha256sum "${APK_NAME}" > SHA256SUMS.android.txt)
           ls -lh build/android/
 
       - name: Clean up keystore
@@ -295,12 +341,222 @@ jobs:
         shell: bash
         run: rm -f "${RUNNER_TEMP}/mahjong-release.keystore"
 
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: |
+            build/android/Mahjong-${{ needs.prepare.outputs.tag_name }}-android-arm64.apk
+            build/android/SHA256SUMS.android.txt
+          if-no-files-found: error
+
+  build-windows-server:
+    name: Build Windows Server
+    needs: [prepare]
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+
+      - name: Publish self-contained single-file server
+        shell: pwsh
+        env:
+          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
+          VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stageDir = 'build/server-win-x64/stage'
+          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+
+          dotnet publish src/Mahjong.Server/Mahjong.Server.csproj `
+            -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=none -p:DebugSymbols=false `
+            -p:Version=$env:VERSION_NAME `
+            -o $stageDir
+
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $contentDst = Join-Path $stageDir 'content'
+          $tablesDst = Join-Path $contentDst 'tables'
+          New-Item -ItemType Directory -Force -Path $tablesDst | Out-Null
+          Copy-Item -Path 'content/*.json' -Destination $contentDst -Force
+          Copy-Item -Path 'content/tables/*' -Destination $tablesDst -Recurse -Force
+
+          $batLines = @(
+            '@echo off',
+            'setlocal',
+            'REM Optional environment variables:',
+            'REM   set MAHJONG_HTTP_PORT=8080',
+            'REM   set MAHJONG_TCP_PORT=9000',
+            'REM   set MAHJONG_PUBLIC_HOST=your.domain.or.ip',
+            'REM   set MAHJONG_PUBLIC_TCP_PORT=9000',
+            'REM   set MAHJONG_REPLAY_DIR=%~dp0replays',
+            'REM   set MAHJONG_REPLAY_RETENTION=30',
+            'REM   set MAHJONG_MAX_ROOMS=64',
+            'REM   set MAHJONG_LOG_LEVEL=info',
+            '"%~dp0Mahjong.Server.exe" --serve %*'
+          )
+          $batContent = ($batLines -join "`r`n") + "`r`n"
+          [System.IO.File]::WriteAllText((Join-Path $stageDir 'start-server.bat'), $batContent, [System.Text.Encoding]::ASCII)
+
+          $smokeOutput = & (Join-Path $stageDir 'Mahjong.Server.exe')
+          if ($LASTEXITCODE -ne 0 -or ($smokeOutput -join "`n") -notmatch 'M0\.1 SERVER OK') {
+            throw "Windows server smoke test failed (exit=$LASTEXITCODE, output='$($smokeOutput -join ' ')')"
+          }
+          Write-Host "Smoke test passed: $($smokeOutput -join ' ')"
+
+          $zipName = "Mahjong-$($env:TAG_NAME)-server-win-x64.zip"
+          $zipPath = Join-Path 'build/server-win-x64' $zipName
+          if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+          Compress-Archive -Path (Join-Path $stageDir '*') -DestinationPath $zipPath -Force
+
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $shaPath = 'build/server-win-x64/SHA256SUMS.windows-server.txt'
+          [System.IO.File]::WriteAllText($shaPath, "$hash  $zipName`n", [System.Text.UTF8Encoding]::new($false))
+
+          Get-ChildItem 'build/server-win-x64' | Format-Table Name, Length
+
+      - name: Upload Windows Server artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-server
+          path: |
+            build/server-win-x64/Mahjong-${{ needs.prepare.outputs.tag_name }}-server-win-x64.zip
+            build/server-win-x64/SHA256SUMS.windows-server.txt
+          if-no-files-found: error
+
+  build-docker:
+    name: Build Docker Server (amd64 + arm64)
+    needs: [prepare]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Prepare output directory
+        run: mkdir -p build/docker
+
+      - name: Build multi-arch OCI image archive
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          outputs: type=oci,dest=build/docker/mahjong-server-oci.tar
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.title=Mahjong Server
+            org.opencontainers.image.version=${{ needs.prepare.outputs.version_name }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=Apache-2.0
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Verify OCI archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s build/docker/mahjong-server-oci.tar
+          ls -lh build/docker/mahjong-server-oci.tar
+
+      - name: Upload Docker OCI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-docker
+          path: build/docker/mahjong-server-oci.tar
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release and GHCR package
+    needs: [prepare, build-android, build-windows-server, build-docker]
+    if: needs.prepare.outputs.is_release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: build/release
+          merge-multiple: true
+
+      - name: Merge and verify SHA-256 checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd build/release
+          cat SHA256SUMS.android.txt SHA256SUMS.windows-server.txt > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          ls -lh
+
+      - name: Install skopeo
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y skopeo
+
+      - name: Push multi-arch image to GHCR
+        id: ghcr
+        shell: bash
+        env:
+          IMAGE_NAME: ${{ needs.prepare.outputs.image_name }}
+          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
+          VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          TAGS=("${TAG_NAME}" "${VERSION_NAME}")
+          if [ "${IS_PRERELEASE}" = "false" ]; then
+            TAGS+=("latest")
+          fi
+
+          for tag in "${TAGS[@]}"; do
+            echo "Pushing ${IMAGE_NAME}:${tag}..."
+            skopeo copy --all \
+              --dest-creds "${GITHUB_ACTOR}:${GITHUB_TOKEN}" \
+              "oci-archive:build/release/mahjong-server-oci.tar" \
+              "docker://${IMAGE_NAME}:${tag}"
+          done
+
+          DIGEST="$(skopeo inspect --raw --creds "${GITHUB_ACTOR}:${GITHUB_TOKEN}" "docker://${IMAGE_NAME}:${TAG_NAME}" | sha256sum | awk '{print "sha256:"$1}')"
+          {
+            echo "digest=${DIGEST}"
+            echo "tags=${TAGS[*]}"
+          } >> "${GITHUB_OUTPUT}"
+          echo "Published ${IMAGE_NAME} tags=[${TAGS[*]}] digest=${DIGEST}"
+
       - name: Generate release notes
         shell: bash
         env:
-          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
-          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
-          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
+          VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
+          VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
+          IMAGE_NAME: ${{ needs.prepare.outputs.image_name }}
+          IMAGE_TAGS: ${{ steps.ghcr.outputs.tags }}
+          IMAGE_DIGEST: ${{ steps.ghcr.outputs.digest }}
           REPOSITORY: ${{ github.repository }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
@@ -314,18 +570,33 @@ jobs:
           tag_name = os.environ["TAG_NAME"]
           version_name = os.environ["VERSION_NAME"]
           version_code = os.environ["VERSION_CODE"]
+          image_name = os.environ["IMAGE_NAME"]
+          image_tags = os.environ["IMAGE_TAGS"].split()
+          image_digest = os.environ["IMAGE_DIGEST"]
           repo = os.environ["REPOSITORY"]
           commit_sha = os.environ["COMMIT_SHA"]
           short_sha = commit_sha[:7]
 
           apk_name = f"Mahjong-{tag_name}-android-arm64.apk"
-          apk_path = os.path.join("build", "android", apk_name)
-          sha_path = os.path.join("build", "android", "SHA256SUMS.txt")
-          out_path = os.path.join("build", "android", "RELEASE_NOTES.md")
+          win_name = f"Mahjong-{tag_name}-server-win-x64.zip"
+          apk_path = os.path.join("build", "release", apk_name)
+          win_path = os.path.join("build", "release", win_name)
+          sha_path = os.path.join("build", "release", "SHA256SUMS.txt")
+          out_path = os.path.join("build", "release", "RELEASE_NOTES.md")
 
-          size_mb = os.path.getsize(apk_path) / (1024 * 1024)
+          apk_mb = os.path.getsize(apk_path) / (1024 * 1024)
+          win_mb = os.path.getsize(win_path) / (1024 * 1024)
+
+          checksums = {}
           with open(sha_path, "r", encoding="utf-8") as f:
-              sha256 = f.read().strip().split()[0]
+              for line in f:
+                  parts = line.strip().split()
+                  if len(parts) == 2:
+                      checksums[parts[1]] = parts[0]
+
+          apk_sha = checksums.get(apk_name, "")
+          win_sha = checksums.get(win_name, "")
+          tags_display = ", ".join(f"`{t}`" for t in image_tags)
 
           tag_proc = subprocess.run(
               ["git", "tag", "--list", "v*", "--sort=-creatordate"],
@@ -375,22 +646,29 @@ jobs:
                   groups["🔧 工程与文档"].append(entry)
 
           lines = [
-              f"## 安装包信息",
+              "## 发布产物",
               "",
-              "| 项目 | 值 |",
-              "| --- | --- |",
-              f"| 文件 | `{apk_name}` |",
-              "| 平台与架构 | Android (`arm64-v8a`) |",
-              "| 最低系统 | Android 8.0 (API 26) |",
-              f"| 版本号 | `{version_name}` (`versionCode: {version_code}`) |",
-              f"| 文件大小 | {size_mb:.1f} MB |",
-              f"| SHA-256 | `{sha256}` |",
+              "| 产物 | 平台 / 架构 | 大小 / 标签 | 校验 |",
+              "| --- | --- | --- | --- |",
+              f"| `{apk_name}` | Android (`arm64-v8a`, API 26+) | {apk_mb:.1f} MB (`versionCode: {version_code}`) | `{apk_sha}` |",
+              f"| `{win_name}` | Windows (`x64` 自包含单文件) | {win_mb:.1f} MB | `{win_sha}` |",
+              f"| `{image_name}` | Docker (`linux/amd64`, `linux/arm64`) | {tags_display} | `{image_digest}` |",
               "",
-              "## 安装说明",
+              "## 使用说明",
               "",
-              "- 下载上方 APK 后直接在手机安装（如系统提示，请允许当前来源安装未知应用）。",
-              "- 使用本项目正式签名证书打包，旧版本可直接覆盖安装升级。",
-              "- 可通过附件 `SHA256SUMS.txt` 校验文件完整性：`sha256sum -c SHA256SUMS.txt`。",
+              "### Android 客户端",
+              "- 下载 APK 后直接安装（若系统提示，请允许当前来源安装未知应用）；正式签名可覆盖旧版本升级。",
+              "",
+              "### Windows 独立服务端",
+              "- 解压 `zip` 后运行 `start-server.bat`（或执行 `Mahjong.Server.exe --serve`），无需预装 .NET 运行时。",
+              "",
+              "### Docker 服务端（GHCR）",
+              "```sh",
+              f"docker pull {image_name}:{tag_name}",
+              f"docker run -d --name mahjong-server -p 8080:8080 -p 9000:9000 -v mahjong-replays:/app/replays {image_name}:{tag_name}",
+              "```",
+              "",
+              "- 附件 `SHA256SUMS.txt` 可用于校验下载文件：`sha256sum -c SHA256SUMS.txt`。",
               "",
               "## 更新内容",
               "",
@@ -413,7 +691,8 @@ jobs:
           lines.extend([
               "## 构建环境",
               "",
-              f"- `Godot 4.7.2-stable mono` · `.NET 10.0.401 NativeAOT` · `Android NDK 27.2.12479018` · Commit `{short_sha}`",
+              f"- `Godot 4.7.2-stable mono` · `.NET 10.0.401` · `Android NDK 27.2.12479018` · Commit `{short_sha}`",
+              f"- 版本号：`{version_name}`",
               "",
               f"**完整变更记录**: {compare_url}",
               "",
@@ -425,24 +704,15 @@ jobs:
           print(f"Generated {out_path} ({len(lines)} lines, prev_tag={prev_tag})")
           PY
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Mahjong-${{ steps.meta.outputs.tag_name }}-android-arm64
-          path: |
-            build/android/Mahjong-${{ steps.meta.outputs.tag_name }}-android-arm64.apk
-            build/android/SHA256SUMS.txt
-          if-no-files-found: error
-
       - name: Publish GitHub Release
-        if: steps.meta.outputs.is_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.meta.outputs.tag_name }}
-          name: Mahjong ${{ steps.meta.outputs.tag_name }}
-          prerelease: ${{ steps.meta.outputs.is_prerelease == 'true' }}
-          body_path: build/android/RELEASE_NOTES.md
+          tag_name: ${{ needs.prepare.outputs.tag_name }}
+          name: Mahjong ${{ needs.prepare.outputs.tag_name }}
+          prerelease: ${{ needs.prepare.outputs.is_prerelease == 'true' }}
+          body_path: build/release/RELEASE_NOTES.md
           generate_release_notes: false
           files: |
-            build/android/Mahjong-${{ steps.meta.outputs.tag_name }}-android-arm64.apk
-            build/android/SHA256SUMS.txt
+            build/release/Mahjong-${{ needs.prepare.outputs.tag_name }}-android-arm64.apk
+            build/release/Mahjong-${{ needs.prepare.outputs.tag_name }}-server-win-x64.zip
+            build/release/SHA256SUMS.txt

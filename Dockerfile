@@ -1,18 +1,19 @@
 # syntax=docker/dockerfile:1
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+ARG TARGETARCH
 WORKDIR /src
 
 COPY global.json NuGet.config Directory.Build.props Directory.Packages.props ./
 COPY src/Mahjong.Core/Mahjong.Core.csproj src/Mahjong.Core/
 COPY src/Mahjong.Session/Mahjong.Session.csproj src/Mahjong.Session/
 COPY src/Mahjong.Server/Mahjong.Server.csproj src/Mahjong.Server/
-RUN dotnet restore src/Mahjong.Server/Mahjong.Server.csproj
+RUN dotnet restore -a "$TARGETARCH" src/Mahjong.Server/Mahjong.Server.csproj
 
 COPY src/Mahjong.Core/ src/Mahjong.Core/
 COPY src/Mahjong.Session/ src/Mahjong.Session/
 COPY src/Mahjong.Server/ src/Mahjong.Server/
-RUN dotnet publish src/Mahjong.Server/Mahjong.Server.csproj -c Release --no-restore -o /app/publish
+RUN dotnet publish -a "$TARGETARCH" src/Mahjong.Server/Mahjong.Server.csproj -c Release --no-restore -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app

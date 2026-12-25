@@ -9,7 +9,7 @@
 | `Mahjong.Core` | `Rules`（牌/未知牌哨兵/区域/局面/随机/技能与校验器/计分与轮次）、`Flow`（动作树/调度/命令/请求/响应窗口/哈希）、`Content`（内容加载/查表）、`Bot`、`Protocol`（帧/握手/SyncBatch/Sync 编解码）、`CoreAssembly` 身份锚点 | 无工程与包引用；`IsAotCompatible`，不引用 Godot/网络/时钟 |
 | `Mahjong.Session` | `GameSession`（8 局同构权威与镜像流程/座位状态机/超时与仲裁）、`LocalSessionFactory`、`Sync`（四类 `SyncRecord` 原语、`ISyncChannel`、`AuthoritySyncChannel`/`MirrorSyncChannel`/`SyncStreamHub`/`ISyncRecorder`、`IPlayerProxy`/`IPresentationSink`、`MirrorCatchupRunner`）、`Replay`（v2 同构回放：Writer/Reader/Recorder/Source/Paths）、`Network`（`Discovery` 发现与版本门控；传输与宿主：`TcpSessionHost`/`TcpTransport`/`NetworkSessionFactory`、握手与大厅、座位与观战目录、加入客户端） | Core |
 | `Mahjong.Client` | Godot 4.7.2 宿主：`LocalGame`（单机权威控制器）、`LanGame`（局域网与观战同构镜像控制器）、`ReplayView`/`ReplayScene`（全景同构回放）、`Table`（复用视图，`Render` 只接收 `TableViewState`）、`Input`（鼠标与触摸指针源、`ClickRouter`、命令出口 `InputRouter`）、`View`（投影类型与 `TableViewProjection`）；`Startup` 承载 `--smoke` 与 `--autoplay`、`Network`（`LanConnection`/`NetworkSyncChannel`/`LanUiPlayerProxy`/`RoomList`） | Core、Session；`PublishAot`，root 为 Client/Session/Core/GodotSharp |
-| `Mahjong.Server` | 控制台入口 `Program.Main`：打印 `M0.1 SERVER OK` 后返回 0 | Core、Session |
+| `Mahjong.Server` | 无头公网宿主（`--serve`）：`RoomManager`、`MultiRoomTcpHost`、HTTP Minimal API（`ServerWebApp`）、30 局回放仓库（`FileReplayStore`）与 JSON Lines 日志；保留 `--host` 单房模式 | Core、Session |
 | `Mahjong.Tests` | xUnit 六组：`Architecture`、`Content`、`Flow`、`Rules`、`Bot`、`Session`（含 7 端同构对拍与 200-seed 回归） | Core、Session；不引用 Godot 与 Client |
 
 依赖方向 Client → Session → Core、Server → Session → Core，Core 不反向依赖宿主；TFM、Nullable、警告即错误在 `Directory.Build.props`，SDK 由 `global.json` 锁定。
@@ -71,5 +71,6 @@ Bot 决策在调度器之外：`TableBotPolicy.Decide` 为默认会话策略（�
 - [rules.md](subsystems/rules.md)：胡牌判定（查表遍历、七对、鬼牌补齐、胡牌张）。
 - [client.md](subsystems/client.md)：启动与菜单、10Hz tick 与暂停、视图投影、输入与命令映射、结算层、局域网镜像与命令上行。
 - [network.md](subsystems/network.md)：局域网发现、TCP 传输、房主内嵌宿主、重连/托管/幂等、观战与日志标记。
+- [server.md](subsystems/server.md)：无头公网服务器、多房间与单端口路由、HTTP Minimal API、回放保留与 JSON Lines 日志。
 
 确定性、并发、AOT 与序列化口径见 [src/AGENTS.md](../src/AGENTS.md)；文档 tier 与门禁见 [docs/AGENTS.md](AGENTS.md)。

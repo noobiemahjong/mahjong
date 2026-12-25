@@ -1,0 +1,15 @@
+.git
+.gitignore
+.gitattributes
+.editorconfig
+.agents
+docs
+build
+tools
+src/Mahjong.Client
+src/Mahjong.Tests
+**/bin
+**/obj
+**/TestResults
+*.md
+CLAUDE.local.md

@@ -3,6 +3,7 @@ using Mahjong.Core.Content;
 using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Protocol;
 using Mahjong.Server.Http;
+using Mahjong.Server.Logging;
 using Mahjong.Server.Replay;
 using Mahjong.Session;
 using Mahjong.Session.Network;
@@ -68,6 +69,9 @@ internal static class Program
             ? envDir
             : ReplayPaths.DirectoryName;
         string? publicHost = Environment.GetEnvironmentVariable("MAHJONG_PUBLIC_HOST");
+        ServerLogLevel logLevel = JsonLineLogger.ParseLevel(Environment.GetEnvironmentVariable("MAHJONG_LOG_LEVEL"));
+        var logger = new JsonLineLogger(logLevel);
+        Action<string> log = logger.AsCallback();
         int? publicTcpPort = int.TryParse(
             Environment.GetEnvironmentVariable("MAHJONG_PUBLIC_TCP_PORT"),
             NumberStyles.None,
@@ -85,16 +89,16 @@ internal static class Program
             ContentCatalog content = ContentCatalog.Load(contentDirectory);
             TableCatalog tables = TableCatalog.Load(Path.Combine(contentDirectory, "tables"));
 
-            var replayStore = new FileReplayStore(replayDir, TimeProvider.System, LogLine, replayRetention);
+            var replayStore = new FileReplayStore(replayDir, TimeProvider.System, log, replayRetention);
             rooms = new RoomManager(
                 content,
                 tables,
                 new ServerSessionFactory(),
                 TimeProvider.System,
-                LogLine,
+                log,
                 new RoomManagerOptions(MaxRooms: maxRooms),
                 replayHook: replayStore);
-            tcpHost = new MultiRoomTcpHost(rooms, TimeProvider.System, LogLine);
+            tcpHost = new MultiRoomTcpHost(rooms, TimeProvider.System, log);
             tcpHost.Bind(tcpPort);
             tcpHost.Start();
 
@@ -113,8 +117,8 @@ internal static class Program
                 args);
             webApp.StartAsync().GetAwaiter().GetResult();
 
+            logger.Log(ServerLogLevel.Info, "server_ready", $"http={httpPort} tcp={tcpHost.Port} maxRooms={maxRooms} retention={replayRetention}");
             Console.WriteLine($"SERVER READY http={httpPort} tcp={tcpHost.Port}");
-            Console.Error.WriteLine("公网多房间服务器已启动，按 Ctrl+C 停止。");
 
             using var exit = new ManualResetEventSlim(false);
             Console.CancelKeyPress += (_, eventArgs) =>
@@ -123,11 +127,12 @@ internal static class Program
                 exit.Set();
             };
             exit.Wait();
+            logger.Log(ServerLogLevel.Info, "server_stopping", "received shutdown signal");
             return 0;
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine($"SERVER FAILED: {exception.GetType().Name}: {exception.Message}");
+            logger.Log(ServerLogLevel.Error, "server_failed", $"{exception.GetType().Name}: {exception.Message}");
             return 1;
         }
         finally

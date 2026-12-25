@@ -2236,20 +2236,20 @@ public partial class Table : Control
     {
         var style = new StyleBoxFlat
         {
-            BgColor = new Color(0.055f, 0.20f, 0.145f, 0.86f),
+            BgColor = new Color(0.055f, 0.20f, 0.145f, 0.88f),
             BorderColor = new Color(0.86f, 0.72f, 0.34f, 0.85f),
-            BorderWidthLeft = 2,
-            BorderWidthTop = 2,
-            BorderWidthRight = 2,
-            BorderWidthBottom = 2,
-            CornerRadiusTopLeft = 10,
-            CornerRadiusTopRight = 10,
-            CornerRadiusBottomRight = 10,
-            CornerRadiusBottomLeft = 10,
-            ContentMarginLeft = 10,
-            ContentMarginTop = 5,
-            ContentMarginRight = 10,
-            ContentMarginBottom = 5,
+            BorderWidthLeft = 1,
+            BorderWidthTop = 1,
+            BorderWidthRight = 1,
+            BorderWidthBottom = 1,
+            CornerRadiusTopLeft = 9,
+            CornerRadiusTopRight = 9,
+            CornerRadiusBottomRight = 9,
+            CornerRadiusBottomLeft = 9,
+            ContentMarginLeft = 8,
+            ContentMarginTop = 2,
+            ContentMarginRight = 8,
+            ContentMarginBottom = 2,
         };
 
         var panel = new PanelContainer
@@ -2257,19 +2257,20 @@ public partial class Table : Control
             Name = "JokerBadge",
             MouseFilter = MouseFilterEnum.Ignore,
             ZIndex = 4,
+            Position = new Vector2(160, 4),
         };
         panel.AddThemeStyleboxOverride("panel", style);
-        panel.Position = new Vector2(18, 14);
 
         var row = new HBoxContainer
         {
             MouseFilter = MouseFilterEnum.Ignore,
             Alignment = BoxContainer.AlignmentMode.Center,
         };
-        row.AddThemeConstantOverride("separation", 6);
+        row.AddThemeConstantOverride("separation", 5);
         panel.AddChild(row);
 
-        _playfield.AddChild(panel);
+        Control topBar = GetNode<Control>("SafeArea/BoardRoot/TopBar");
+        topBar.AddChild(panel);
         _jokerBadge = panel;
         _jokerBadgeRow = row;
         UpdateJokerBadge(null, null);
@@ -2291,16 +2292,17 @@ public partial class Table : Control
         _lastJokerBadgeIndicator = indicatorTile;
         ClearChildren(_jokerBadgeRow);
 
+        var tileSize = new Vector2(24, 34);
         if (indicatorTile is { } ind)
         {
             AddBadgeLabel(_jokerBadgeRow, "翻", new Color(0.95f, 0.96f, 0.90f, 1f));
-            _jokerBadgeRow.AddChild(CreateTileNode(0, TileSpritePose.Flat, ind.Type, new Vector2(30, 42), isJoker: false));
+            _jokerBadgeRow.AddChild(CreateTileNode(0, TileSpritePose.Flat, ind.Type, tileSize, isJoker: false));
         }
 
         if (jokerTile is { } joker)
         {
             AddBadgeLabel(_jokerBadgeRow, "鬼", new Color(1.0f, 0.85f, 0.35f, 1f));
-            _jokerBadgeRow.AddChild(CreateTileNode(0, TileSpritePose.Flat, joker.Type, new Vector2(30, 42), isJoker: true));
+            _jokerBadgeRow.AddChild(CreateTileNode(0, TileSpritePose.Flat, joker.Type, tileSize, isJoker: true));
         }
         else
         {
@@ -2318,7 +2320,7 @@ public partial class Table : Control
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        label.AddThemeFontSizeOverride("font_size", 16);
+        label.AddThemeFontSizeOverride("font_size", 15);
         label.AddThemeColorOverride("font_color", color);
         row.AddChild(label);
     }

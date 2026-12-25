@@ -597,6 +597,12 @@ public partial class ReplayPlayer : Control
         if (Startup.ReplayFromPicker)
         {
             Startup.ReplayFromPicker = false;
+            if (Startup.ReturnToPublicRoom)
+            {
+                GetTree().ChangeSceneToFile(Startup.PublicRoomScenePath);
+                return;
+            }
+
             GetTree().ChangeSceneToFile(Startup.LocalReplayPickerScenePath);
             return;
         }

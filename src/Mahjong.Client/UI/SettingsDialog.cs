@@ -1,6 +1,7 @@
 using System.Globalization;
 using Godot;
 using Mahjong.Client.Audio;
+using Mahjong.Client.Network;
 using Mahjong.Client.Settings;
 using Mahjong.Client.View;
 using Mahjong.Core.Content;
@@ -18,6 +19,9 @@ public partial class SettingsDialog : Control
     /// <summary>场景路径。</summary>
     public const string ScenePath = "res://UI/SettingsDialog.tscn";
 
+    /// <summary>设置弹窗关闭时触发（供主界面在关闭设置后重新探活公网服务器）。</summary>
+    public static event Action? Closed;
+
     private const int DialogLayer = 100;
     private const int AvatarCellSize = 62;
 
@@ -30,6 +34,7 @@ public partial class SettingsDialog : Control
     private readonly Dictionary<ushort, AvatarCell> _avatarCells = new();
     private bool _populating;
     private CanvasLayer? _layer;
+    private CancellationTokenSource? _probeCts;
 
     private StyleBoxFlat _avatarNormalStyle = null!;
     private StyleBoxFlat _avatarHoverStyle = null!;
@@ -88,9 +93,17 @@ public partial class SettingsDialog : Control
         discoveryPort.TextSubmitted += _ => CommitPorts();
         discoveryPort.FocusExited += CommitPorts;
 
+        LineEdit publicServer = GetNode<LineEdit>("%PublicServerInput");
+        publicServer.TextSubmitted += _ => CommitPublicServer();
+        publicServer.FocusExited += () => CommitPublicServer();
+
+        GetNode<Button>("%TestServerButton").Pressed += OnTestServerPressed;
         GetNode<Button>("%RandomNameButton").Pressed += OnRandomNamePressed;
         GetNode<Button>("%CloseButton").Pressed += Close;
 
+        UpdateServerStatus(
+            string.IsNullOrEmpty(ClientSettings.Current.PublicServerUrl) ? "未配置" : "待测试",
+            StateOffColor);
         PlayOpenAnimation();
     }
 
@@ -103,12 +116,21 @@ public partial class SettingsDialog : Control
         }
     }
 
-    /// <summary>提交昵称并关闭弹窗、释放所在层。</summary>
+    public override void _ExitTree()
+    {
+        _probeCts?.Cancel();
+        _probeCts?.Dispose();
+        _probeCts = null;
+    }
+
+    /// <summary>提交昵称与网络配置并关闭弹窗、释放所在层。</summary>
     public void Close()
     {
         CommitName();
         CommitPorts();
+        CommitPublicServer();
         AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        Closed?.Invoke();
         (_layer as Node ?? this).QueueFree();
     }
 
@@ -292,6 +314,81 @@ public partial class SettingsDialog : Control
         int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out port)
         && port is >= ClientSettingsData.MinPort and <= ClientSettingsData.MaxPort;
 
+    private bool CommitPublicServer()
+    {
+        LineEdit input = GetNode<LineEdit>("%PublicServerInput");
+        if (!ClientSettingsData.TryNormalizePublicServerUrl(input.Text, out string normalized))
+        {
+            UpdateServerStatus("地址格式无效", new Color(0.78f, 0.24f, 0.20f, 1f));
+            return false;
+        }
+
+        if (input.Text != normalized)
+        {
+            input.Text = normalized;
+        }
+
+        if (normalized != ClientSettings.Current.PublicServerUrl)
+        {
+            Change(s => s with { PublicServerUrl = normalized });
+        }
+
+        if (string.IsNullOrEmpty(normalized))
+        {
+            UpdateServerStatus("未配置", StateOffColor);
+        }
+
+        return true;
+    }
+
+    private void OnTestServerPressed()
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        if (!CommitPublicServer())
+        {
+            return;
+        }
+
+        string url = ClientSettings.Current.PublicServerUrl;
+        if (string.IsNullOrEmpty(url))
+        {
+            UpdateServerStatus("未配置", StateOffColor);
+            return;
+        }
+
+        _probeCts?.Cancel();
+        _probeCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _probeCts = cts;
+        Button testButton = GetNode<Button>("%TestServerButton");
+        testButton.Disabled = true;
+        UpdateServerStatus("检测中…", StateOffColor);
+
+        _ = Task.Run(async () =>
+        {
+            (bool reachable, string message, _) = await PublicServerClient.CheckHealthAsync(url, cts.Token).ConfigureAwait(false);
+            Callable.From(() =>
+            {
+                if (!GodotObject.IsInstanceValid(this) || cts.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                testButton.Disabled = false;
+                UpdateServerStatus(
+                    message,
+                    reachable ? StateOnColor : new Color(0.78f, 0.24f, 0.20f, 1f));
+            }).CallDeferred();
+        });
+    }
+
+    private void UpdateServerStatus(string text, Color color)
+    {
+        Label label = GetNode<Label>("%ServerStatusLabel");
+        label.Text = text;
+        label.AddThemeColorOverride("font_color", color);
+    }
+
     private void Change(Func<ClientSettingsData, ClientSettingsData> change, bool click = false)
     {
         if (_populating)
@@ -356,6 +453,12 @@ public partial class SettingsDialog : Control
         if (!discoveryPort.HasFocus())
         {
             discoveryPort.Text = settings.LanDiscoveryPort.ToString(CultureInfo.InvariantCulture);
+        }
+
+        LineEdit publicServer = GetNode<LineEdit>("%PublicServerInput");
+        if (!publicServer.HasFocus())
+        {
+            publicServer.Text = settings.PublicServerUrl;
         }
 
         GetNode<TextureRect>("%PreviewAvatar").Texture = _textures.GetAvatar(settings.AvatarId);

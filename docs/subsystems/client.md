@@ -9,6 +9,7 @@
 - `Table.tscn` 脚本 `View/Table.cs`，可复用、不引用 Session 程序集；节点路径固定（不改名/类型/层级）：`Table` → `Info`（Label）、`Players/Player0..3`（Control，各含 `Name`/`Score`/`Melds`/`BankerMark/Text`/`Discards/List`）、`Hand`（HBoxContainer）、`Actions/Discard|Pong|Kong|Win|Pass`（Button）；全景段 `PanoramaHands`（`VBoxContainer`）与 `Seat1`/`Seat2`/`Seat3`（`Label`）默认隐藏，`Table.Render` 按 `Players[1].HandTiles.Count > 0` 填 `{名称} 手牌：{牌面}`。
 - 相对座位方位：Player0 自己（下）、Player1 下家（右）、Player2 对家（上）、Player3 上家（左）；视口为 `1280×720` 基准、`canvas_items` + `expand`，由 `UI/SafeAreaContainer.cs` 适配 16:9 / 20:9 / 3:2 三比例安全区。
 - 牌面与主题见 [M2.5 T-1 Note](../../.agents/notes/implemented/feature/2026-11-30-m25t1-client-assets-theme.md) 与 [资源映射](../reference/art-mapping.md)；UI 文案中文。
+- 互联网联机：`UI/PublicRoom.tscn`（`PublicServerUrl` 探活门控，复用大厅/牌桌与回放），契约见 [server.md](server.md)。
 
 ## 2. 单机会话生命周期与 tick
 

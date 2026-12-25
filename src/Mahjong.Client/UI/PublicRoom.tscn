@@ -1,0 +1,407 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Script" path="res://UI/PublicRoom.cs" id="1_script"]
+[ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_game_room_bg.png" id="3_bg"]
+[ext_resource type="Script" path="res://UI/SafeAreaContainer.cs" id="4_safe"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_refresh.png" id="5_refresh"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_back.png" id="6_back"]
+[ext_resource type="Texture2D" path="res://content/art/ui_v2/header_emerald_filigree.png" id="7_hdr"]
+[ext_resource type="PackedScene" path="res://UI/ConnectingOverlay.tscn" id="8_connecting"]
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_HeaderBar"]
+content_margin_left = 24.0
+content_margin_top = 0.0
+content_margin_right = 24.0
+content_margin_bottom = 22.0
+texture = ExtResource("7_hdr")
+texture_margin_left = 68.0
+texture_margin_top = 22.0
+texture_margin_right = 68.0
+texture_margin_bottom = 22.0
+expand_margin_left = 14.0
+expand_margin_top = 14.0
+expand_margin_right = 14.0
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_RefreshNormal"]
+texture = ExtResource("5_refresh")
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_RefreshHover"]
+texture = ExtResource("5_refresh")
+modulate_color = Color(1.12, 1.12, 1.1, 1)
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_RefreshPressed"]
+texture = ExtResource("5_refresh")
+modulate_color = Color(0.86, 0.86, 0.86, 1)
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_BackNormal"]
+texture = ExtResource("6_back")
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_BackHover"]
+texture = ExtResource("6_back")
+modulate_color = Color(1.12, 1.12, 1.1, 1)
+
+[sub_resource type="StyleBoxTexture" id="StyleBox_BackPressed"]
+texture = ExtResource("6_back")
+modulate_color = Color(0.86, 0.86, 0.86, 1)
+
+[sub_resource type="StyleBoxEmpty" id="StyleBox_IconFocus"]
+
+[node name="PublicRoom" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_script")
+
+[node name="Background" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("3_bg")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="SafeArea" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("4_safe")
+
+[node name="Shell" type="PanelContainer" parent="SafeArea"]
+layout_mode = 2
+
+[node name="Root" type="VBoxContainer" parent="SafeArea/Shell"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="HeaderBar" type="PanelContainer" parent="SafeArea/Shell/Root"]
+custom_minimum_size = Vector2(0, 66)
+layout_mode = 2
+theme_type_variation = &"EmeraldHeader"
+theme_override_styles/panel = SubResource("StyleBox_HeaderBar")
+
+[node name="Header" type="HBoxContainer" parent="SafeArea/Shell/Root/HeaderBar"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="LeftSpacer" type="Control" parent="SafeArea/Shell/Root/HeaderBar/Header"]
+custom_minimum_size = Vector2(100, 0)
+layout_mode = 2
+
+[node name="Title" type="Label" parent="SafeArea/Shell/Root/HeaderBar/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_type_variation = &"TitleLabel"
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 30
+text = "互联网联机"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RefreshButton" type="Button" parent="SafeArea/Shell/Root/HeaderBar/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = "刷新"
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_styles/normal = SubResource("StyleBox_RefreshNormal")
+theme_override_styles/hover = SubResource("StyleBox_RefreshHover")
+theme_override_styles/pressed = SubResource("StyleBox_RefreshPressed")
+theme_override_styles/focus = SubResource("StyleBox_IconFocus")
+text = ""
+
+[node name="BackButton" type="Button" parent="SafeArea/Shell/Root/HeaderBar/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = "返回主界面"
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_styles/normal = SubResource("StyleBox_BackNormal")
+theme_override_styles/hover = SubResource("StyleBox_BackHover")
+theme_override_styles/pressed = SubResource("StyleBox_BackPressed")
+theme_override_styles/focus = SubResource("StyleBox_IconFocus")
+text = ""
+
+[node name="BodyMargin" type="MarginContainer" parent="SafeArea/Shell/Root"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 14
+
+[node name="Body" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TopBar" type="HBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="RoomsTabButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/TopBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 44)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 19
+text = "公网房间"
+
+[node name="ReplaysTabButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/TopBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 44)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 19
+text = "服务器回放"
+
+[node name="ServerUrlLabel" type="Label" parent="SafeArea/Shell/Root/BodyMargin/Body/TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.298, 0.478, 0.412, 1)
+theme_override_font_sizes/font_size = 16
+text = "服务器：—"
+horizontal_alignment = 2
+vertical_alignment = 1
+text_overrun_behavior = 3
+
+[node name="StatusLine" type="Label" parent="SafeArea/Shell/Root/BodyMargin/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.067, 0.420, 0.294, 1)
+theme_override_font_sizes/font_size = 17
+text = ""
+autowrap_mode = 2
+
+[node name="RoomsPane" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="DirectJoinCard" type="PanelContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane"]
+layout_mode = 2
+theme_type_variation = &"SubCard"
+
+[node name="DirectRow" type="HBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/DirectJoinCard"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="CodeInput" type="LineEdit" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/DirectJoinCard/DirectRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+placeholder_text = "6 位房间码"
+max_length = 6
+
+[node name="PasswordInput" type="LineEdit" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/DirectJoinCard/DirectRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+placeholder_text = "密码（可选）"
+secret = true
+max_length = 64
+
+[node name="JoinCodeButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/DirectJoinCard/DirectRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(104, 42)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 18
+text = "加入"
+
+[node name="SpectateCodeButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/DirectJoinCard/DirectRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(104, 42)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 18
+text = "观战"
+
+[node name="CreateRoomButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/DirectJoinCard/DirectRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 42)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"GoldButton"
+theme_override_font_sizes/font_size = 19
+text = "创建房间"
+
+[node name="RoomsScroll" type="ScrollContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="RoomsListVBox" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/RoomsPane/RoomsScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="ReplaysPane" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="FilterCard" type="PanelContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane"]
+layout_mode = 2
+theme_type_variation = &"SubCard"
+
+[node name="FilterRow" type="HBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane/FilterCard"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ReplayFilterInput" type="LineEdit" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane/FilterCard/FilterRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+placeholder_text = "按房间码筛选（可选）"
+max_length = 6
+
+[node name="ReplaySearchButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane/FilterCard/FilterRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 42)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 18
+text = "筛选刷新"
+
+[node name="ReplaysScroll" type="ScrollContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ReplaysListVBox" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/ReplaysPane/ReplaysScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="CreatePanel" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dimmer" type="ColorRect" parent="CreatePanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.08, 0.06, 0.62)
+
+[node name="Center" type="CenterContainer" parent="CreatePanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Card" type="PanelContainer" parent="CreatePanel/Center"]
+custom_minimum_size = Vector2(620, 0)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="CreatePanel/Center/Card"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="CreateForm" type="VBoxContainer" parent="CreatePanel/Center/Card/Margin"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="CreateTitle" type="Label" parent="CreatePanel/Center/Card/Margin/CreateForm"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.067, 0.420, 0.294, 1)
+theme_override_font_sizes/font_size = 24
+text = "创建公网房间"
+horizontal_alignment = 1
+
+[node name="CreateNameInput" type="LineEdit" parent="CreatePanel/Center/Card/Margin/CreateForm"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+placeholder_text = "房间名称"
+max_length = 32
+
+[node name="CreatePasswordInput" type="LineEdit" parent="CreatePanel/Center/Card/Margin/CreateForm"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+placeholder_text = "房间密码（可选）"
+secret = true
+max_length = 64
+
+[node name="CreateErrorLine" type="Label" parent="CreatePanel/Center/Card/Margin/CreateForm"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.24, 0.20, 1)
+theme_override_font_sizes/font_size = 16
+text = ""
+autowrap_mode = 2
+
+[node name="Buttons" type="HBoxContainer" parent="CreatePanel/Center/Card/Margin/CreateForm"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 20
+
+[node name="CreateConfirmButton" type="Button" parent="CreatePanel/Center/Card/Margin/CreateForm/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 46)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"GoldButton"
+theme_override_font_sizes/font_size = 20
+text = "创建并进入"
+
+[node name="CreateCancelButton" type="Button" parent="CreatePanel/Center/Card/Margin/CreateForm/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 46)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 20
+text = "取消"
+
+[node name="ConnectingOverlay" parent="." instance=ExtResource("8_connecting")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1

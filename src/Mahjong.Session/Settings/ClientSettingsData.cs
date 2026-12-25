@@ -22,6 +22,7 @@ namespace Mahjong.Session.Settings;
 /// <param name="MatchTilePool">牌池模式（0=常规136，1=无风箭108/112）。</param>
 /// <param name="MatchTotalRounds">总局数（4/8/16，默认 8）。</param>
 /// <param name="MatchHorseCount">翻马张数（0/2/4/6/8，默认 4）。</param>
+/// <param name="PublicServerUrl">公网服务器 HTTP 地址（支持 host:port 或 http(s)://host[:port]，空串表示未配置）。</param>
 public sealed record ClientSettingsData(
     bool SoundOn = true,
     bool MusicOn = true,
@@ -36,7 +37,8 @@ public sealed record ClientSettingsData(
     ushort MatchJokerTypeId = MatchRules.RedDragonTypeId,
     byte MatchTilePool = (byte)TilePoolMode.Standard136,
     byte MatchTotalRounds = MatchRules.DefaultTotalRounds,
-    int MatchHorseCount = MatchRules.DefaultHorseCount)
+    int MatchHorseCount = MatchRules.DefaultHorseCount,
+    string PublicServerUrl = "")
 {
     /// <summary>女声。</summary>
     public const string FemaleVoice = "female";
@@ -111,7 +113,46 @@ public sealed record ClientSettingsData(
             MatchTilePool = tilePool,
             MatchTotalRounds = totalRounds,
             MatchHorseCount = horseCount,
+            PublicServerUrl = NormalizePublicServerUrl(PublicServerUrl),
         };
+    }
+
+    /// <summary>规范化公网服务器地址；非法或空白返回空串。</summary>
+    public static string NormalizePublicServerUrl(string? raw) =>
+        TryNormalizePublicServerUrl(raw, out string normalized) ? normalized : string.Empty;
+
+    /// <summary>尝试规范化公网服务器地址：支持 <c>host:port</c> 与 <c>http(s)://host[:port]</c>；空白合法且返回空串。</summary>
+    public static bool TryNormalizePublicServerUrl(string? raw, out string normalized)
+    {
+        normalized = string.Empty;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return true;
+        }
+
+        string candidate = raw.Trim();
+        if (!candidate.Contains("://", StringComparison.Ordinal))
+        {
+            if (candidate.EndsWith(':'))
+            {
+                return false;
+            }
+
+            candidate = "http://" + candidate;
+        }
+
+        candidate = candidate.TrimEnd('/');
+        if (!Uri.TryCreate(candidate, UriKind.Absolute, out Uri? uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            || string.IsNullOrWhiteSpace(uri.Host))
+        {
+            return false;
+        }
+
+        string authority = uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}";
+        string path = uri.AbsolutePath.TrimEnd('/');
+        normalized = $"{uri.Scheme}://{authority}{path}";
+        return true;
     }
 
     /// <summary>还原上次选择的玩法规则。</summary>

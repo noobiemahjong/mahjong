@@ -136,7 +136,7 @@ mouse_filter = 2
 unique_name_in_owner = true
 custom_minimum_size = Vector2(400, 0)
 layout_mode = 2
-theme_override_constants/separation = 20
+theme_override_constants/separation = 14
 
 [node name="SingleButton" type="Button" parent="SafeArea/Content/Columns/MenuWrap/Menu"]
 unique_name_in_owner = true
@@ -151,7 +151,7 @@ icon = ExtResource("10_play")
 
 [node name="LanButton" type="Button" parent="SafeArea/Content/Columns/MenuWrap/Menu"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(400, 70)
+custom_minimum_size = Vector2(400, 66)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
@@ -160,9 +160,21 @@ theme_override_font_sizes/font_size = 27
 text = "局域网联机"
 icon = ExtResource("11_lan")
 
+[node name="InternetButton" type="Button" parent="SafeArea/Content/Columns/MenuWrap/Menu"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(400, 66)
+layout_mode = 2
+disabled = true
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"MenuEmeraldButton"
+theme_override_font_sizes/font_size = 27
+text = "互联网联机"
+icon = ExtResource("11_lan")
+
 [node name="ReplayButton" type="Button" parent="SafeArea/Content/Columns/MenuWrap/Menu"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(400, 70)
+custom_minimum_size = Vector2(400, 66)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2

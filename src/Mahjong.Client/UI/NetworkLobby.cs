@@ -52,6 +52,10 @@ public partial class NetworkLobby : Control
     private Label _statusLine = null!;
     private Label _seatLine = null!;
     private Label _lobbyLine = null!;
+    private Control _roomCodeBar = null!;
+    private Label _roomCodeLabel = null!;
+    private Button _copyRoomCodeButton = null!;
+    private string _activeRoomCode = string.Empty;
     private Label _spectatorCountLabel = null!;
     private Button _readyButton = null!;
     private Button _startButton = null!;
@@ -81,6 +85,10 @@ public partial class NetworkLobby : Control
         _statusLine = GetNode<Label>("%StatusLine");
         _seatLine = GetNode<Label>("%SeatLine");
         _lobbyLine = GetNode<Label>("%LobbyLine");
+        _roomCodeBar = GetNode<Control>("%RoomCodeBar");
+        _roomCodeLabel = GetNode<Label>("%RoomCodeLabel");
+        _copyRoomCodeButton = GetNode<Button>("%CopyRoomCodeButton");
+        _copyRoomCodeButton.Pressed += OnCopyRoomCodePressed;
         _spectatorCountLabel = GetNode<Label>("%SpectatorCountLabel");
         _readyButton = GetNode<Button>("%ReadyButton");
         _startButton = GetNode<Button>("%StartButton");
@@ -165,6 +173,7 @@ public partial class NetworkLobby : Control
             _seatLine.Text = _selfSeat == byte.MaxValue ? "座位：观战（255）" : "座位：" + _selfSeat;
             _statusLine.Text = "已返回房间。";
             _spectatorCountLabel.Text = _selfSeat == byte.MaxValue ? "观战人数：≥ 1（当前为观战席）" : "观战人数：由房主同步";
+            UpdateRoomCodeBar(Startup.PublicLobbyRoomCode ?? returned.Welcome?.RoomCode);
             _lastSeatProfiles = returned.SeatProfiles;
             if (returned.Lobby is { } returnedState)
             {
@@ -422,6 +431,7 @@ public partial class NetworkLobby : Control
             _roomRulesSummary = roomRules.FormatSummary();
             string baseStatus = welcome.SelfSeat == byte.MaxValue ? "已加入（观战）。" : "已加入。";
             _statusLine.Text = baseStatus + "   玩法：" + _roomRulesSummary;
+            UpdateRoomCodeBar(Startup.PublicLobbyRoomCode ?? welcome.RoomCode);
             _spectatorCountLabel.Text = welcome.SelfSeat == byte.MaxValue ? "观战人数：≥ 1（当前为观战席）" : "观战人数：由房主同步";
             _readyButton.Text = "准备";
             _readyButton.Disabled = welcome.SelfSeat == byte.MaxValue;
@@ -568,13 +578,35 @@ public partial class NetworkLobby : Control
         _lobby?.SendStart();
     }
 
+    private void UpdateRoomCodeBar(string? roomCode)
+    {
+        string code = RoomCodeGenerator.Normalize(roomCode);
+        _activeRoomCode = code;
+        _roomCodeBar.Visible = !string.IsNullOrEmpty(code);
+        _roomCodeLabel.Text = string.IsNullOrEmpty(code) ? "房间码：—" : $"房间码：{code}";
+        _copyRoomCodeButton.Text = "复制房间码";
+    }
+
+    private void OnCopyRoomCodePressed()
+    {
+        if (string.IsNullOrEmpty(_activeRoomCode))
+        {
+            return;
+        }
+
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        DisplayServer.ClipboardSet(_activeRoomCode);
+        _copyRoomCodeButton.Text = "已复制";
+    }
+
     private void OnBackPressed()
     {
         AudioManager.Instance?.PlaySfx(SfxKind.Button);
-        Error sceneError = GetTree().ChangeSceneToFile(StartupScenePath);
+        string target = Startup.ReturnToPublicRoom ? Startup.PublicRoomScenePath : StartupScenePath;
+        Error sceneError = GetTree().ChangeSceneToFile(target);
         if (sceneError != Error.Ok)
         {
-            ReportSceneSwitchFailure(sceneError, _statusLine, StartupScenePath);
+            ReportSceneSwitchFailure(sceneError, _statusLine, target);
         }
     }
 

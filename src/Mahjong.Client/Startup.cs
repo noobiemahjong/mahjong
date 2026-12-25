@@ -110,6 +110,9 @@ public partial class Startup : Control
     /// <summary>房主占位场景（T-2 §7）。</summary>
     internal const string LanHostScenePath = "res://UI/LanHost.tscn";
 
+    /// <summary>独立公网联机与服务器回放页面。</summary>
+    internal const string PublicRoomScenePath = "res://UI/PublicRoom.tscn";
+
     /// <summary>加入/观战占位场景（T-2 §7）。</summary>
     internal const string NetworkLobbyScenePath = "res://UI/NetworkLobby.tscn";
 
@@ -190,6 +193,12 @@ public partial class Startup : Control
     /// <summary>暂存从对局终局返回大厅时接管的活动大厅句柄。</summary>
     internal static void SetPendingReturnLobby(Mahjong.Client.Network.NetworkLobby lobby) =>
         Volatile.Write(ref s_pendingReturnLobby, lobby);
+
+    /// <summary>从「互联网联机」进入大厅或回放播放器时置位，退出时返回公网页。</summary>
+    internal static bool ReturnToPublicRoom { get; set; }
+
+    /// <summary>公网等待大厅顶部展示的 6 位房间码；为空时回退 <c>Welcome.RoomCode</c>。</summary>
+    internal static string? PublicLobbyRoomCode { get; set; }
 
     /// <summary>一次性取出并清空暂存的返回大厅句柄。</summary>
     internal static Mahjong.Client.Network.NetworkLobby? TakePendingReturnLobby() =>
@@ -990,6 +999,7 @@ public partial class Startup : Control
 
         Button singleButton = GetNode<Button>("%SingleButton");
         Button lanButton = GetNode<Button>("%LanButton");
+        Button internetButton = GetNode<Button>("%InternetButton");
         Button replayButton = GetNode<Button>("%ReplayButton");
         Button quitButton = GetNode<Button>("%QuitButton");
         Button profileBar = GetNode<Button>("%ProfileBar");
@@ -997,28 +1007,42 @@ public partial class Startup : Control
 
         singleButton.Text = "单机游玩";
         lanButton.Text = "局域网联机";
+        internetButton.Text = "互联网联机";
         replayButton.Text = "本地回放";
         quitButton.Text = string.Empty;
         versionLabel.Text = "v" + ProjectSettings.GetSetting("application/config/version", "0.2.5");
 
         singleButton.Pressed += OnSinglePressed;
         lanButton.Pressed += OnLanPressed;
+        internetButton.Pressed += OnInternetPressed;
         replayButton.Pressed += OnReplayPressed;
         quitButton.Pressed += OnQuitPressed;
         profileBar.Pressed += OnSettingsPressed;
 
+        ReturnToPublicRoom = false;
+        PublicLobbyRoomCode = null;
         ClientSettings.Changed += OnSettingsChanged;
+        SettingsDialog.Closed += OnSettingsDialogClosed;
         RefreshProfileBar(ClientSettings.Current);
+        ProbePublicServer(ClientSettings.Current.PublicServerUrl);
         AudioManager.Instance?.PlayBgm(BgmKind.MainMenu);
     }
+
+    private CancellationTokenSource? _publicProbeCts;
+    private string _lastProbedServerUrl = string.Empty;
 
     public override void _ExitTree()
     {
         if (_menuActive)
         {
             ClientSettings.Changed -= OnSettingsChanged;
+            SettingsDialog.Closed -= OnSettingsDialogClosed;
             _menuActive = false;
         }
+
+        _publicProbeCts?.Cancel();
+        _publicProbeCts?.Dispose();
+        _publicProbeCts = null;
     }
 
     private void OnSettingsChanged(ClientSettingsData settings)
@@ -1029,6 +1053,70 @@ public partial class Startup : Control
         }
 
         RefreshProfileBar(settings);
+        if (!string.Equals(settings.PublicServerUrl, _lastProbedServerUrl, StringComparison.Ordinal))
+        {
+            ProbePublicServer(settings.PublicServerUrl);
+        }
+    }
+
+    private void OnSettingsDialogClosed()
+    {
+        if (!GodotObject.IsInstanceValid(this))
+        {
+            return;
+        }
+
+        ProbePublicServer(ClientSettings.Current.PublicServerUrl);
+    }
+
+    private void OnInternetPressed()
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        ReturnToPublicRoom = true;
+        Error error = GetTree().ChangeSceneToFile(PublicRoomScenePath);
+        if (error != Error.Ok)
+        {
+            ReturnToPublicRoom = false;
+            GD.PrintErr($"PUBLIC ROOM OPEN FAILED: {error}");
+        }
+    }
+
+    private void ProbePublicServer(string url)
+    {
+        _lastProbedServerUrl = url;
+        _publicProbeCts?.Cancel();
+        _publicProbeCts?.Dispose();
+        _publicProbeCts = null;
+
+        Button internetButton = GetNode<Button>("%InternetButton");
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            internetButton.Disabled = true;
+            internetButton.TooltipText = "未配置公网服务器，请点击左上角头像进入设置配置";
+            return;
+        }
+
+        internetButton.Disabled = true;
+        internetButton.TooltipText = "正在检测公网服务器连通性…";
+
+        var cts = new CancellationTokenSource();
+        _publicProbeCts = cts;
+        _ = Task.Run(async () =>
+        {
+            (bool reachable, string message, _) = await PublicServerClient.CheckHealthAsync(url, cts.Token).ConfigureAwait(false);
+            Callable.From(() =>
+            {
+                if (!GodotObject.IsInstanceValid(this) || cts.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                internetButton.Disabled = !reachable;
+                internetButton.TooltipText = reachable
+                    ? $"公网服务器已连接：{url}"
+                    : $"公网服务器不可达（{message}）";
+            }).CallDeferred();
+        });
     }
 
     private void RefreshProfileBar(ClientSettingsData settings)

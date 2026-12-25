@@ -222,6 +222,29 @@ theme_override_font_sizes/font_size = 17
 text = "大厅：—"
 autowrap_mode = 2
 
+[node name="RoomCodeBar" type="HBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane/InfoCard/InfoRows"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="RoomCodeLabel" type="Label" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane/InfoCard/InfoRows/RoomCodeBar"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.067, 0.420, 0.294, 1)
+theme_override_font_sizes/font_size = 19
+text = "房间码：—"
+vertical_alignment = 1
+
+[node name="CopyRoomCodeButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane/InfoCard/InfoRows/RoomCodeBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(124, 34)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 15
+text = "复制房间码"
+
 [node name="SeatsCenter" type="CenterContainer" parent="SafeArea/Shell/Root/BodyMargin/Body/LobbyPane"]
 layout_mode = 2
 size_flags_vertical = 3

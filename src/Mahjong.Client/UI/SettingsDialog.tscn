@@ -394,11 +394,15 @@ columns = 6
 layout_mode = 2
 theme_type_variation = &"SubCard"
 
-[node name="NetworkRow" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard"]
+[node name="NetworkVBox" type="VBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="NetworkRow" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox"]
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="NetworkHeading" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkRow"]
+[node name="NetworkHeading" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox/NetworkRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.067, 0.420, 0.294, 1)
@@ -406,14 +410,14 @@ theme_override_font_sizes/font_size = 20
 text = "局域网端口"
 vertical_alignment = 1
 
-[node name="GamePortLabel" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkRow"]
+[node name="GamePortLabel" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox/NetworkRow"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.094, 0.220, 0.173, 1)
 theme_override_font_sizes/font_size = 17
 text = "游戏端口"
 vertical_alignment = 1
 
-[node name="GamePortInput" type="LineEdit" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkRow"]
+[node name="GamePortInput" type="LineEdit" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox/NetworkRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(120, 38)
 layout_mode = 2
@@ -421,20 +425,58 @@ theme_override_font_sizes/font_size = 18
 placeholder_text = "5001"
 max_length = 5
 
-[node name="DiscoveryPortLabel" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkRow"]
+[node name="DiscoveryPortLabel" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox/NetworkRow"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.094, 0.220, 0.173, 1)
 theme_override_font_sizes/font_size = 17
 text = "发现端口"
 vertical_alignment = 1
 
-[node name="DiscoveryPortInput" type="LineEdit" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkRow"]
+[node name="DiscoveryPortInput" type="LineEdit" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox/NetworkRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(120, 38)
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 placeholder_text = "47777"
 max_length = 5
+
+[node name="PublicServerRow" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="PublicServerHeading" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox/PublicServerRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.067, 0.420, 0.294, 1)
+theme_override_font_sizes/font_size = 20
+text = "公网服务器"
+vertical_alignment = 1
+
+[node name="PublicServerInput" type="LineEdit" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox/PublicServerRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(260, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+placeholder_text = "如 127.0.0.1:8080 或 https://..."
+max_length = 128
+
+[node name="TestServerButton" type="Button" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox/PublicServerRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(108, 38)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 16
+text = "测试连接"
+
+[node name="ServerStatusLabel" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkCard/NetworkVBox/PublicServerRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.450, 0.545, 0.510, 1)
+theme_override_font_sizes/font_size = 15
+text = "未配置"
+vertical_alignment = 1
 
 [node name="FooterMargin" type="MarginContainer" parent="Center/Panel/Root"]
 layout_mode = 2

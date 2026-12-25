@@ -8,7 +8,7 @@
 
 | 目录 | 清单文件 | 条目数 | 分类明细 |
 |---|---|---:|---|
-| `content/art/` | `content/art/manifest.json` | 280 | `avatars/` 18、`cards/` 182、`skills/` 10、`ui/` 70 |
+| `content/art/` | `content/art/manifest.json` | 287 | `avatars/` 18、`cards/` 182、`skills/` 15、`ui/` 34、`ui_v2/` 38 |
 | `content/audio/` | `content/audio/manifest.json` | 83 | `bgm/` 3（`main_menu.mp3`、`openning.mp3`、`room.mp3`）、`sfx/` 6（`button.mp3`、`card_down.mp3`、`dice.mp3`、`discard.mp3`、`game_deal.mp3`、`select_mahjong.mp3`）、`voice/` 74 |
 | `content/fonts/` | `content/fonts/manifest.json` | 4 | `ACGN-SetoPopGB-Flash.ttf`、`DFYuanW7-GB2312.ttf`、`Lets-go-Digital.TTF`、`num.ttf` |
 
@@ -43,7 +43,7 @@ Get-ChildItem src/Mahjong.Client -Recurse -File |
 
 | 界面 | 场景与脚本 | 美术资源 | 字体与音频 |
 |---|---|---|---|
-| 主界面 | `src/Mahjong.Client/Startup.tscn` + `Startup.cs` | `art/ui/ui_bg_mainmenu.jpg`、`art/avatars/avatar01.png`（运行时按档案刷新）、`art/ui/ui_avatar_border.png`、`art/ui/ui_btn_exit.png`；按钮复用 `MahjongTheme.tres` 变体（绿/橙/蓝/黄） | 主题字体；进入播 `bgm/main_menu.mp3`，点击播 `sfx/button.mp3` |
+| 主界面 | `src/Mahjong.Client/Startup.tscn` + `Startup.cs` | `art/ui/ui_game_room_bg.png`、`art/ui/ui_dragon.png`、`art/ui_v2/title_logo.png`、`art/ui_v2/menu_card_{single,lan,internet,replay}.jpg`、`art/ui_v2/menu_card_frame.png`、`art/avatars/avatar01.png`（运行时按档案刷新）、`art/ui/ui_avatar_border.png`、`art/ui/ui_btn_exit.png` | 主题字体；进入播 `bgm/main_menu.mp3`，点击播 `sfx/button.mp3` |
 | 设置弹窗 | `src/Mahjong.Client/UI/SettingsDialog.tscn` + `SettingsDialog.cs` | 面板与开关/滑条取自 `MahjongTheme.tres`；`art/ui/ui_btn_dice.png`；18 头像网格经 `TileTextureCatalog.GetAvatar` 加载 `art/avatars/avatar01..18.png` | 主题字体；按钮/开关/骰子播 `sfx/button.mp3`、`sfx/dice.mp3` |
 | 本地回放选择 | `src/Mahjong.Client/UI/LocalReplayPicker.tscn` + `LocalReplayPicker.cs` | `art/ui/ui_lobby_bg.jpg`、`art/ui/ui_btn_exit.png`、`art/ui/ui_btn_settings.png` | 主题字体；保持 `bgm/main_menu.mp3`，点击播 `sfx/button.mp3` |
 | 局域网房间列表 | `src/Mahjong.Client/Network/RoomList.tscn` + `RoomRow.tscn` | `art/ui/ui_lobby_bg.jpg`、`art/ui/ui_btn_join.png`、`ConnectingOverlay` | 主题字体；保持 `bgm/main_menu.mp3`，点击播 `sfx/button.mp3` |

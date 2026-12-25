@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=29 format=3]
 
 [ext_resource type="Script" path="res://Startup.cs" id="1_startup"]
 [ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
@@ -8,9 +8,70 @@
 [ext_resource type="Texture2D" path="res://content/art/ui/ui_avatar_border.png" id="6_border"]
 [ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_exit.png" id="7_exit"]
 [ext_resource type="Texture2D" path="res://content/art/ui_v2/title_logo.png" id="8_title"]
-[ext_resource type="Texture2D" path="res://content/art/ui_v2/icon_play.png" id="10_play"]
-[ext_resource type="Texture2D" path="res://content/art/ui_v2/icon_lan.png" id="11_lan"]
-[ext_resource type="Texture2D" path="res://content/art/ui_v2/icon_replay.png" id="12_replay"]
+[ext_resource type="Texture2D" path="res://content/art/ui/ui_dragon.png" id="9_dragon"]
+[ext_resource type="Texture2D" path="res://content/art/ui_v2/menu_card_single.jpg" id="10_card_single"]
+[ext_resource type="Texture2D" path="res://content/art/ui_v2/menu_card_lan.jpg" id="11_card_lan"]
+[ext_resource type="Texture2D" path="res://content/art/ui_v2/menu_card_internet.jpg" id="12_card_internet"]
+[ext_resource type="Texture2D" path="res://content/art/ui_v2/menu_card_replay.jpg" id="13_card_replay"]
+[ext_resource type="Texture2D" path="res://content/art/ui_v2/menu_card_frame.png" id="14_card_frame"]
+
+[sub_resource type="Gradient" id="Gradient_BgGlow"]
+offsets = PackedFloat32Array(0, 0.55, 1)
+colors = PackedColorArray(0.96, 0.86, 0.48, 0.11, 0.04, 0.18, 0.12, 0, 0.01, 0.06, 0.04, 0.24)
+
+[sub_resource type="GradientTexture2D" id="GradientTex_BgGlow"]
+gradient = SubResource("Gradient_BgGlow")
+width = 512
+height = 512
+fill = 1
+fill_from = Vector2(0.5, 0.58)
+fill_to = Vector2(1.05, 0.58)
+
+[sub_resource type="Gradient" id="Gradient_CardScrim"]
+offsets = PackedFloat32Array(0, 0.55, 1)
+colors = PackedColorArray(0.02, 0.05, 0.04, 0, 0.02, 0.05, 0.04, 0.55, 0.02, 0.05, 0.04, 0.9)
+
+[sub_resource type="GradientTexture2D" id="GradientTex_CardScrim"]
+gradient = SubResource("Gradient_CardScrim")
+width = 64
+height = 256
+fill_from = Vector2(0, 0)
+fill_to = Vector2(0, 1)
+
+[sub_resource type="StyleBoxEmpty" id="StyleBox_CardEmpty"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_CardShadow"]
+bg_color = Color(0.04, 0.08, 0.06, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+shadow_color = Color(0, 0, 0, 0.42)
+shadow_size = 12
+shadow_offset = Vector2(0, 6)
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_CardClip"]
+bg_color = Color(0.05, 0.1, 0.08, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_StatusBadge"]
+content_margin_left = 10.0
+content_margin_top = 3.0
+content_margin_right = 10.0
+content_margin_bottom = 3.0
+bg_color = Color(0.08, 0.12, 0.14, 0.86)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.75, 0.82, 0.86, 0.55)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
 
 [sub_resource type="StyleBoxFlat" id="StyleBox_ProfileNormal"]
 content_margin_left = 12.0
@@ -74,9 +135,40 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 texture = ExtResource("3_bg")
 expand_mode = 1
 stretch_mode = 6
+
+[node name="BackgroundEmblem" type="TextureRect" parent="."]
+modulate = Color(0.03, 0.17, 0.1, 0.26)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -260.0
+offset_top = -230.0
+offset_right = 260.0
+offset_bottom = 290.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("9_dragon")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="BackgroundGlow" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTex_BgGlow")
+expand_mode = 1
 
 [node name="SafeArea" type="MarginContainer" parent="."]
 layout_mode = 1
@@ -95,99 +187,539 @@ mouse_filter = 2
 layout_mode = 1
 anchors_preset = -1
 anchor_left = 0.08
-anchor_top = 0.03
+anchor_top = 0.02
 anchor_right = 0.92
-anchor_bottom = 0.31
+anchor_bottom = 0.29
 grow_horizontal = 2
 mouse_filter = 2
 
 [node name="TitleLogo" type="TextureRect" parent="SafeArea/Content/TitleRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(720, 210)
+custom_minimum_size = Vector2(680, 195)
 layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("8_title")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Columns" type="HBoxContainer" parent="SafeArea/Content"]
+[node name="MenuWrap" type="CenterContainer" parent="SafeArea/Content"]
 layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_top = 130.0
+anchors_preset = -1
+anchor_left = 0.02
+anchor_top = 0.3
+anchor_right = 0.98
+anchor_bottom = 0.94
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="LeftSpacer" type="Control" parent="SafeArea/Content/Columns"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_stretch_ratio = 0.5
-mouse_filter = 2
-
-[node name="MenuWrap" type="CenterContainer" parent="SafeArea/Content/Columns"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_stretch_ratio = 1.2
-mouse_filter = 2
-
-[node name="Menu" type="VBoxContainer" parent="SafeArea/Content/Columns/MenuWrap"]
+[node name="Menu" type="HBoxContainer" parent="SafeArea/Content/MenuWrap"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(400, 0)
 layout_mode = 2
-theme_override_constants/separation = 14
+mouse_filter = 2
+theme_override_constants/separation = 22
+alignment = 1
 
-[node name="SingleButton" type="Button" parent="SafeArea/Content/Columns/MenuWrap/Menu"]
+[node name="SingleButton" type="Button" parent="SafeArea/Content/MenuWrap/Menu"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(400, 84)
+custom_minimum_size = Vector2(242, 326)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_type_variation = &"MenuGoldButton"
-theme_override_font_sizes/font_size = 32
+theme_override_styles/normal = SubResource("StyleBox_CardEmpty")
+theme_override_styles/hover = SubResource("StyleBox_CardEmpty")
+theme_override_styles/pressed = SubResource("StyleBox_CardEmpty")
+theme_override_styles/disabled = SubResource("StyleBox_CardEmpty")
+theme_override_styles/focus = SubResource("StyleBox_CardEmpty")
+text = ""
+flat = true
+
+[node name="CardVisual" type="Control" parent="SafeArea/Content/MenuWrap/Menu/SingleButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ShadowBase" type="Panel" parent="SafeArea/Content/MenuWrap/Menu/SingleButton/CardVisual"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_CardShadow")
+
+[node name="ClipPanel" type="Panel" parent="SafeArea/Content/MenuWrap/Menu/SingleButton/CardVisual"]
+clip_children = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_CardClip")
+
+[node name="Art" type="TextureRect" parent="SafeArea/Content/MenuWrap/Menu/SingleButton/CardVisual/ClipPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("10_card_single")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="BottomScrim" type="TextureRect" parent="SafeArea/Content/MenuWrap/Menu/SingleButton/CardVisual/ClipPanel"]
+layout_mode = 1
+anchors_preset = -1
+anchor_top = 0.48
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTex_CardScrim")
+expand_mode = 1
+
+[node name="TextBox" type="VBoxContainer" parent="SafeArea/Content/MenuWrap/Menu/SingleButton/CardVisual/ClipPanel"]
+layout_mode = 1
+anchors_preset = -1
+anchor_top = 0.66
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_right = -12.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+alignment = 2
+
+[node name="TitleLabel" type="Label" parent="SafeArea/Content/MenuWrap/Menu/SingleButton/CardVisual/ClipPanel/TextBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.94, 0.72, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.05, 0.04, 0.92)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 28
 text = "单机游玩"
-icon = ExtResource("10_play")
+horizontal_alignment = 1
 
-[node name="LanButton" type="Button" parent="SafeArea/Content/Columns/MenuWrap/Menu"]
+[node name="SubtitleLabel" type="Label" parent="SafeArea/Content/MenuWrap/Menu/SingleButton/CardVisual/ClipPanel/TextBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.88, 0.66, 0.92)
+theme_override_colors/font_outline_color = Color(0.02, 0.04, 0.03, 0.85)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 14
+text = "人机 8 局对战"
+horizontal_alignment = 1
+text_overrun_behavior = 3
+
+[node name="FrameOverlay" type="TextureRect" parent="SafeArea/Content/MenuWrap/Menu/SingleButton/CardVisual"]
+modulate = Color(1.06, 0.96, 0.78, 1)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -1.0
+offset_top = -1.0
+offset_right = 1.0
+offset_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("14_card_frame")
+expand_mode = 1
+stretch_mode = 0
+
+[node name="LanButton" type="Button" parent="SafeArea/Content/MenuWrap/Menu"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(400, 66)
+custom_minimum_size = Vector2(242, 326)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_type_variation = &"MenuEmeraldButton"
-theme_override_font_sizes/font_size = 27
-text = "局域网联机"
-icon = ExtResource("11_lan")
+theme_override_styles/normal = SubResource("StyleBox_CardEmpty")
+theme_override_styles/hover = SubResource("StyleBox_CardEmpty")
+theme_override_styles/pressed = SubResource("StyleBox_CardEmpty")
+theme_override_styles/disabled = SubResource("StyleBox_CardEmpty")
+theme_override_styles/focus = SubResource("StyleBox_CardEmpty")
+text = ""
+flat = true
 
-[node name="InternetButton" type="Button" parent="SafeArea/Content/Columns/MenuWrap/Menu"]
+[node name="CardVisual" type="Control" parent="SafeArea/Content/MenuWrap/Menu/LanButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ShadowBase" type="Panel" parent="SafeArea/Content/MenuWrap/Menu/LanButton/CardVisual"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_CardShadow")
+
+[node name="ClipPanel" type="Panel" parent="SafeArea/Content/MenuWrap/Menu/LanButton/CardVisual"]
+clip_children = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_CardClip")
+
+[node name="Art" type="TextureRect" parent="SafeArea/Content/MenuWrap/Menu/LanButton/CardVisual/ClipPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("11_card_lan")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="BottomScrim" type="TextureRect" parent="SafeArea/Content/MenuWrap/Menu/LanButton/CardVisual/ClipPanel"]
+layout_mode = 1
+anchors_preset = -1
+anchor_top = 0.48
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTex_CardScrim")
+expand_mode = 1
+
+[node name="TextBox" type="VBoxContainer" parent="SafeArea/Content/MenuWrap/Menu/LanButton/CardVisual/ClipPanel"]
+layout_mode = 1
+anchors_preset = -1
+anchor_top = 0.66
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_right = -12.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+alignment = 2
+
+[node name="TitleLabel" type="Label" parent="SafeArea/Content/MenuWrap/Menu/LanButton/CardVisual/ClipPanel/TextBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 1, 0.96, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.05, 0.04, 0.92)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 28
+text = "局域网联机"
+horizontal_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="SafeArea/Content/MenuWrap/Menu/LanButton/CardVisual/ClipPanel/TextBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.95, 0.86, 0.92)
+theme_override_colors/font_outline_color = Color(0.02, 0.04, 0.03, 0.85)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 14
+text = "同网直连开黑"
+horizontal_alignment = 1
+text_overrun_behavior = 3
+
+[node name="FrameOverlay" type="TextureRect" parent="SafeArea/Content/MenuWrap/Menu/LanButton/CardVisual"]
+modulate = Color(0.88, 0.98, 0.9, 0.96)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -1.0
+offset_top = -1.0
+offset_right = 1.0
+offset_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("14_card_frame")
+expand_mode = 1
+stretch_mode = 0
+
+[node name="InternetButton" type="Button" parent="SafeArea/Content/MenuWrap/Menu"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(400, 66)
+custom_minimum_size = Vector2(242, 326)
 layout_mode = 2
 disabled = true
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_type_variation = &"MenuEmeraldButton"
-theme_override_font_sizes/font_size = 27
-text = "互联网联机"
-icon = ExtResource("11_lan")
+theme_override_styles/normal = SubResource("StyleBox_CardEmpty")
+theme_override_styles/hover = SubResource("StyleBox_CardEmpty")
+theme_override_styles/pressed = SubResource("StyleBox_CardEmpty")
+theme_override_styles/disabled = SubResource("StyleBox_CardEmpty")
+theme_override_styles/focus = SubResource("StyleBox_CardEmpty")
+text = ""
+flat = true
 
-[node name="ReplayButton" type="Button" parent="SafeArea/Content/Columns/MenuWrap/Menu"]
+[node name="CardVisual" type="Control" parent="SafeArea/Content/MenuWrap/Menu/InternetButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ShadowBase" type="Panel" parent="SafeArea/Content/MenuWrap/Menu/InternetButton/CardVisual"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_CardShadow")
+
+[node name="ClipPanel" type="Panel" parent="SafeArea/Content/MenuWrap/Menu/InternetButton/CardVisual"]
+clip_children = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_CardClip")
+
+[node name="Art" type="TextureRect" parent="SafeArea/Content/MenuWrap/Menu/InternetButton/CardVisual/ClipPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("12_card_internet")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="BottomScrim" type="TextureRect" parent="SafeArea/Content/MenuWrap/Menu/InternetButton/CardVisual/ClipPanel"]
+layout_mode = 1
+anchors_preset = -1
+anchor_top = 0.48
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTex_CardScrim")
+expand_mode = 1
+
+[node name="TextBox" type="VBoxContainer" parent="SafeArea/Content/MenuWrap/Menu/InternetButton/CardVisual/ClipPanel"]
+layout_mode = 1
+anchors_preset = -1
+anchor_top = 0.66
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_right = -12.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+alignment = 2
+
+[node name="TitleLabel" type="Label" parent="SafeArea/Content/MenuWrap/Menu/InternetButton/CardVisual/ClipPanel/TextBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.93, 0.98, 1, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.05, 0.04, 0.92)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 28
+text = "互联网联机"
+horizontal_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="SafeArea/Content/MenuWrap/Menu/InternetButton/CardVisual/ClipPanel/TextBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.92, 0.98, 0.92)
+theme_override_colors/font_outline_color = Color(0.02, 0.04, 0.03, 0.85)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 14
+text = "房间码跨网联机"
+horizontal_alignment = 1
+text_overrun_behavior = 3
+
+[node name="FrameOverlay" type="TextureRect" parent="SafeArea/Content/MenuWrap/Menu/InternetButton/CardVisual"]
+modulate = Color(0.86, 0.95, 1.04, 0.96)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -1.0
+offset_top = -1.0
+offset_right = 1.0
+offset_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("14_card_frame")
+expand_mode = 1
+stretch_mode = 0
+
+[node name="StatusBadge" type="PanelContainer" parent="SafeArea/Content/MenuWrap/Menu/InternetButton/CardVisual"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(400, 66)
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -92.0
+offset_top = 10.0
+offset_right = -10.0
+offset_bottom = 36.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_StatusBadge")
+
+[node name="StatusBadgeLabel" type="Label" parent="SafeArea/Content/MenuWrap/Menu/InternetButton/CardVisual/StatusBadge"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.95, 0.97, 0.95)
+theme_override_font_sizes/font_size = 12
+text = "检测中"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ReplayButton" type="Button" parent="SafeArea/Content/MenuWrap/Menu"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(242, 326)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_type_variation = &"MenuEmeraldButton"
-theme_override_font_sizes/font_size = 27
-text = "本地回放"
-icon = ExtResource("12_replay")
+theme_override_styles/normal = SubResource("StyleBox_CardEmpty")
+theme_override_styles/hover = SubResource("StyleBox_CardEmpty")
+theme_override_styles/pressed = SubResource("StyleBox_CardEmpty")
+theme_override_styles/disabled = SubResource("StyleBox_CardEmpty")
+theme_override_styles/focus = SubResource("StyleBox_CardEmpty")
+text = ""
+flat = true
 
-[node name="RightSpacer" type="Control" parent="SafeArea/Content/Columns"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_stretch_ratio = 0.5
+[node name="CardVisual" type="Control" parent="SafeArea/Content/MenuWrap/Menu/ReplayButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
+
+[node name="ShadowBase" type="Panel" parent="SafeArea/Content/MenuWrap/Menu/ReplayButton/CardVisual"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_CardShadow")
+
+[node name="ClipPanel" type="Panel" parent="SafeArea/Content/MenuWrap/Menu/ReplayButton/CardVisual"]
+clip_children = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_CardClip")
+
+[node name="Art" type="TextureRect" parent="SafeArea/Content/MenuWrap/Menu/ReplayButton/CardVisual/ClipPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("13_card_replay")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="BottomScrim" type="TextureRect" parent="SafeArea/Content/MenuWrap/Menu/ReplayButton/CardVisual/ClipPanel"]
+layout_mode = 1
+anchors_preset = -1
+anchor_top = 0.48
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTex_CardScrim")
+expand_mode = 1
+
+[node name="TextBox" type="VBoxContainer" parent="SafeArea/Content/MenuWrap/Menu/ReplayButton/CardVisual/ClipPanel"]
+layout_mode = 1
+anchors_preset = -1
+anchor_top = 0.66
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_right = -12.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+alignment = 2
+
+[node name="TitleLabel" type="Label" parent="SafeArea/Content/MenuWrap/Menu/ReplayButton/CardVisual/ClipPanel/TextBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.95, 0.88, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.05, 0.04, 0.92)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 28
+text = "本地回放"
+horizontal_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="SafeArea/Content/MenuWrap/Menu/ReplayButton/CardVisual/ClipPanel/TextBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.88, 0.9, 0.82, 0.92)
+theme_override_colors/font_outline_color = Color(0.02, 0.04, 0.03, 0.85)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 14
+text = "牌谱与战绩复盘"
+horizontal_alignment = 1
+text_overrun_behavior = 3
+
+[node name="FrameOverlay" type="TextureRect" parent="SafeArea/Content/MenuWrap/Menu/ReplayButton/CardVisual"]
+modulate = Color(0.94, 0.92, 0.84, 0.94)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -1.0
+offset_top = -1.0
+offset_right = 1.0
+offset_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("14_card_frame")
+expand_mode = 1
+stretch_mode = 0
 
 [node name="ProfileBar" type="Button" parent="SafeArea/Content"]
 unique_name_in_owner = true

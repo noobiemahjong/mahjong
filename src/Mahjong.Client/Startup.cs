@@ -1005,12 +1005,17 @@ public partial class Startup : Control
         Button profileBar = GetNode<Button>("%ProfileBar");
         Label versionLabel = GetNode<Label>("%VersionLabel");
 
-        singleButton.Text = "单机游玩";
-        lanButton.Text = "局域网联机";
-        internetButton.Text = "互联网联机";
-        replayButton.Text = "本地回放";
+        singleButton.Text = string.Empty;
+        lanButton.Text = string.Empty;
+        internetButton.Text = string.Empty;
+        replayButton.Text = string.Empty;
         quitButton.Text = string.Empty;
         versionLabel.Text = "v" + ProjectSettings.GetSetting("application/config/version", "0.2.5");
+
+        BindMenuCardEffects(singleButton, new Color(1.06f, 0.96f, 0.78f, 1.0f), new Color(1.25f, 1.15f, 0.90f, 1.0f));
+        BindMenuCardEffects(lanButton, new Color(0.88f, 0.98f, 0.90f, 0.96f), new Color(1.06f, 1.18f, 1.08f, 1.0f));
+        BindMenuCardEffects(internetButton, new Color(0.86f, 0.95f, 1.04f, 0.96f), new Color(1.04f, 1.14f, 1.24f, 1.0f));
+        BindMenuCardEffects(replayButton, new Color(0.94f, 0.92f, 0.84f, 0.94f), new Color(1.14f, 1.10f, 0.98f, 1.0f));
 
         singleButton.Pressed += OnSinglePressed;
         lanButton.Pressed += OnLanPressed;
@@ -1081,6 +1086,71 @@ public partial class Startup : Control
         }
     }
 
+    private void BindMenuCardEffects(Button button, Color normalFrameModulate, Color hoverFrameModulate)
+    {
+        Control cardVisual = button.GetNode<Control>("CardVisual");
+        TextureRect frame = cardVisual.GetNode<TextureRect>("FrameOverlay");
+        frame.Modulate = normalFrameModulate;
+
+        void SyncPivot() => cardVisual.PivotOffset = cardVisual.Size * 0.5f;
+        SyncPivot();
+        cardVisual.Resized += SyncPivot;
+
+        bool hovered = false;
+        Tween? activeTween = null;
+
+        void AnimateTo(Vector2 position, Vector2 scale, Color frameModulate, float duration)
+        {
+            SyncPivot();
+            activeTween?.Kill();
+            activeTween = CreateTween().SetParallel(true);
+            activeTween.TweenProperty(cardVisual, "position", position, duration)
+                .SetTrans(Tween.TransitionType.Cubic)
+                .SetEase(Tween.EaseType.Out);
+            activeTween.TweenProperty(cardVisual, "scale", scale, duration)
+                .SetTrans(Tween.TransitionType.Cubic)
+                .SetEase(Tween.EaseType.Out);
+            activeTween.TweenProperty(frame, "modulate", frameModulate, duration)
+                .SetTrans(Tween.TransitionType.Cubic)
+                .SetEase(Tween.EaseType.Out);
+        }
+
+        button.MouseEntered += () =>
+        {
+            hovered = true;
+            if (!button.Disabled)
+            {
+                AnimateTo(new Vector2(0f, -8f), new Vector2(1.025f, 1.025f), hoverFrameModulate, 0.14f);
+            }
+        };
+
+        button.MouseExited += () =>
+        {
+            hovered = false;
+            AnimateTo(Vector2.Zero, Vector2.One, normalFrameModulate, 0.14f);
+        };
+
+        button.ButtonDown += () =>
+        {
+            if (!button.Disabled)
+            {
+                AnimateTo(new Vector2(0f, -4f), new Vector2(0.97f, 0.97f), hoverFrameModulate, 0.07f);
+            }
+        };
+
+        button.ButtonUp += () =>
+        {
+            if (!button.Disabled && hovered)
+            {
+                AnimateTo(new Vector2(0f, -8f), new Vector2(1.025f, 1.025f), hoverFrameModulate, 0.10f);
+            }
+            else
+            {
+                AnimateTo(Vector2.Zero, Vector2.One, normalFrameModulate, 0.10f);
+            }
+        };
+    }
+
     private void ProbePublicServer(string url)
     {
         _lastProbedServerUrl = url;
@@ -1088,16 +1158,21 @@ public partial class Startup : Control
         _publicProbeCts?.Dispose();
         _publicProbeCts = null;
 
-        Button internetButton = GetNode<Button>("%InternetButton");
         if (string.IsNullOrWhiteSpace(url))
         {
-            internetButton.Disabled = true;
-            internetButton.TooltipText = "未配置公网服务器，请点击左上角头像进入设置配置";
+            UpdateInternetCardState(
+                reachable: false,
+                subtitle: "点击左上角设置配置服务器",
+                badgeText: "未配置",
+                tooltip: "未配置公网服务器，请点击左上角头像进入设置配置");
             return;
         }
 
-        internetButton.Disabled = true;
-        internetButton.TooltipText = "正在检测公网服务器连通性…";
+        UpdateInternetCardState(
+            reachable: false,
+            subtitle: "正在检测服务器连通性…",
+            badgeText: "检测中",
+            tooltip: "正在检测公网服务器连通性…");
 
         var cts = new CancellationTokenSource();
         _publicProbeCts = cts;
@@ -1111,12 +1186,36 @@ public partial class Startup : Control
                     return;
                 }
 
-                internetButton.Disabled = !reachable;
-                internetButton.TooltipText = reachable
-                    ? $"公网服务器已连接：{url}"
-                    : $"公网服务器不可达（{message}）";
+                UpdateInternetCardState(
+                    reachable: reachable,
+                    subtitle: reachable ? "房间码跨网联机" : "服务器不可达，请检查设置",
+                    badgeText: reachable ? null : "不可达",
+                    tooltip: reachable
+                        ? $"公网服务器已连接：{url}"
+                        : $"公网服务器不可达（{message}）");
             }).CallDeferred();
         });
+    }
+
+    private void UpdateInternetCardState(bool reachable, string subtitle, string? badgeText, string tooltip)
+    {
+        Button internetButton = GetNode<Button>("%InternetButton");
+        Control cardVisual = internetButton.GetNode<Control>("CardVisual");
+        Label subtitleLabel = internetButton.GetNode<Label>("CardVisual/ClipPanel/TextBox/SubtitleLabel");
+        PanelContainer statusBadge = GetNode<PanelContainer>("%StatusBadge");
+        Label statusBadgeLabel = GetNode<Label>("%StatusBadgeLabel");
+
+        internetButton.Disabled = !reachable;
+        internetButton.TooltipText = tooltip;
+        subtitleLabel.Text = subtitle;
+        statusBadge.Visible = !string.IsNullOrEmpty(badgeText);
+        statusBadgeLabel.Text = badgeText ?? string.Empty;
+        cardVisual.Modulate = reachable ? Colors.White : new Color(0.66f, 0.69f, 0.72f, 0.88f);
+        if (!reachable)
+        {
+            cardVisual.Position = Vector2.Zero;
+            cardVisual.Scale = Vector2.One;
+        }
     }
 
     private void RefreshProfileBar(ClientSettingsData settings)

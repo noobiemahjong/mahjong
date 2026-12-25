@@ -1432,5 +1432,30 @@
     "source": "ai/nano-banana/app_icon",
     "target": "art/ui/icon_android_fg.png",
     "usage": "android adaptive icon foreground"
+  },
+  {
+    "source": "ai/nano-banana/menu_cards",
+    "target": "art/ui_v2/menu_card_single.jpg",
+    "usage": "main menu card single player"
+  },
+  {
+    "source": "ai/nano-banana/menu_cards",
+    "target": "art/ui_v2/menu_card_lan.jpg",
+    "usage": "main menu card lan"
+  },
+  {
+    "source": "ai/nano-banana/menu_cards",
+    "target": "art/ui_v2/menu_card_internet.jpg",
+    "usage": "main menu card internet"
+  },
+  {
+    "source": "ai/nano-banana/menu_cards",
+    "target": "art/ui_v2/menu_card_replay.jpg",
+    "usage": "main menu card replay"
+  },
+  {
+    "source": "ai/nano-banana/menu_cards",
+    "target": "art/ui_v2/menu_card_frame.png",
+    "usage": "main menu card ornate frame overlay"
   }
 ]

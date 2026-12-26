@@ -1035,6 +1035,8 @@ public partial class Startup : Control
 
     private CancellationTokenSource? _publicProbeCts;
     private string _lastProbedServerUrl = string.Empty;
+    private bool _publicServerReachable;
+    private bool _publicServerProbing;
 
     public override void _ExitTree()
     {
@@ -1077,6 +1079,16 @@ public partial class Startup : Control
     private void OnInternetPressed()
     {
         AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        if (!_publicServerReachable)
+        {
+            if (!_publicServerProbing && !string.IsNullOrWhiteSpace(ClientSettings.Current.PublicServerUrl))
+            {
+                ProbePublicServer(ClientSettings.Current.PublicServerUrl);
+            }
+
+            return;
+        }
+
         ReturnToPublicRoom = true;
         Error error = GetTree().ChangeSceneToFile(PublicRoomScenePath);
         if (error != Error.Ok)
@@ -1160,16 +1172,22 @@ public partial class Startup : Control
 
         if (string.IsNullOrWhiteSpace(url))
         {
+            _publicServerReachable = false;
+            _publicServerProbing = false;
             UpdateInternetCardState(
                 reachable: false,
+                clickable: false,
                 subtitle: "点击左上角设置配置服务器",
                 badgeText: "未配置",
                 tooltip: "未配置公网服务器，请点击左上角头像进入设置配置");
             return;
         }
 
+        _publicServerReachable = false;
+        _publicServerProbing = true;
         UpdateInternetCardState(
             reachable: false,
+            clickable: false,
             subtitle: "正在检测服务器连通性…",
             badgeText: "检测中",
             tooltip: "正在检测公网服务器连通性…");
@@ -1179,6 +1197,19 @@ public partial class Startup : Control
         _ = Task.Run(async () =>
         {
             (bool reachable, string message, _) = await PublicServerClient.CheckHealthAsync(url, cts.Token).ConfigureAwait(false);
+            if (!reachable && !cts.IsCancellationRequested)
+            {
+                try
+                {
+                    await Task.Delay(500, cts.Token).ConfigureAwait(false);
+                    (reachable, message, _) = await PublicServerClient.CheckHealthAsync(url, cts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+            }
+
             Callable.From(() =>
             {
                 if (!GodotObject.IsInstanceValid(this) || cts.IsCancellationRequested)
@@ -1186,18 +1217,21 @@ public partial class Startup : Control
                     return;
                 }
 
+                _publicServerProbing = false;
+                _publicServerReachable = reachable;
                 UpdateInternetCardState(
                     reachable: reachable,
-                    subtitle: reachable ? "房间码跨网联机" : "服务器不可达，请检查设置",
+                    clickable: true,
+                    subtitle: reachable ? "房间码跨网联机" : $"{message}，点击重试",
                     badgeText: reachable ? null : "不可达",
                     tooltip: reachable
                         ? $"公网服务器已连接：{url}"
-                        : $"公网服务器不可达（{message}）");
+                        : $"公网服务器不可达（{message}），点击重试");
             }).CallDeferred();
         });
     }
 
-    private void UpdateInternetCardState(bool reachable, string subtitle, string? badgeText, string tooltip)
+    private void UpdateInternetCardState(bool reachable, bool clickable, string subtitle, string? badgeText, string tooltip)
     {
         Button internetButton = GetNode<Button>("%InternetButton");
         Control cardVisual = internetButton.GetNode<Control>("CardVisual");
@@ -1205,7 +1239,7 @@ public partial class Startup : Control
         PanelContainer statusBadge = GetNode<PanelContainer>("%StatusBadge");
         Label statusBadgeLabel = GetNode<Label>("%StatusBadgeLabel");
 
-        internetButton.Disabled = !reachable;
+        internetButton.Disabled = !clickable;
         internetButton.TooltipText = tooltip;
         subtitleLabel.Text = subtitle;
         statusBadge.Visible = !string.IsNullOrEmpty(badgeText);

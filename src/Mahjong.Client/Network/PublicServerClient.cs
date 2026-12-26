@@ -131,7 +131,7 @@ public static class PublicServerClient
         Timeout = TimeSpan.FromSeconds(10),
     };
 
-    /// <summary>主界面探活 <c>GET /healthz</c>（默认 2.5s 超时）。</summary>
+    /// <summary>主界面探活 <c>GET /healthz</c>（默认 6s 超时）。</summary>
     public static async Task<(bool Reachable, string Message, PublicHealthzDto? Data)> CheckHealthAsync(
         string baseUrl,
         CancellationToken cancellationToken,
@@ -149,7 +149,7 @@ public static class PublicServerClient
                 baseUrl + "/healthz",
                 jsonBody: null,
                 cancellationToken,
-                timeout ?? TimeSpan.FromMilliseconds(2500)).ConfigureAwait(false);
+                timeout ?? TimeSpan.FromSeconds(6)).ConfigureAwait(false);
             if (statusCode is < 200 or >= 300)
             {
                 return (false, $"HTTP {statusCode}", null);

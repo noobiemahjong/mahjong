@@ -60,11 +60,12 @@ public sealed record PublicCreateRoomResponseDto(
     PublicMatchRulesDto Rules,
     ushort ProtocolVersion,
     ushort RulesVersion,
-    string ContentHashHex);
+    string ContentHashHex,
+    string? WsUrl = null);
 
 public sealed record PublicJoinRoomRequestDto(string? Password, byte Role);
 
-public sealed record PublicJoinRoomResponseDto(string Host, int Port, string RoomCode);
+public sealed record PublicJoinRoomResponseDto(string Host, int Port, string RoomCode, string? WsUrl = null);
 
 public sealed record PublicRoomListItemDto(
     string RoomCode,

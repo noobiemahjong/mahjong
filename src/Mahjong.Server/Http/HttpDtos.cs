@@ -106,7 +106,8 @@ public sealed record CreateRoomHttpResponse(
     MatchRulesDto Rules,
     ushort ProtocolVersion,
     ushort RulesVersion,
-    string ContentHashHex);
+    string ContentHashHex,
+    string? WsUrl = null);
 
 /// <summary><c>POST /rooms/{code}/start</c> 请求体。</summary>
 public sealed record StartRoomHttpRequest(string? HostToken = null);
@@ -118,7 +119,7 @@ public sealed record StartRoomHttpResponse(bool Started);
 public sealed record JoinRoomHttpRequest(string? Password = null, byte Role = 0);
 
 /// <summary><c>POST /rooms/{code}/join</c> 响应体。</summary>
-public sealed record JoinRoomHttpResponse(string Host, int Port, string RoomCode);
+public sealed record JoinRoomHttpResponse(string Host, int Port, string RoomCode, string? WsUrl = null);
 
 /// <summary><c>GET /rooms</c> 列表条目。</summary>
 public sealed record RoomListItemDto(
@@ -140,7 +141,8 @@ public sealed record RoomDetailDto(
     bool HasPassword,
     MatchRulesDto Rules,
     string Host,
-    int Port);
+    int Port,
+    string? WsUrl = null);
 
 /// <summary><c>GET /replays</c> 列表条目。</summary>
 public sealed record ReplayListItemDto(

@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.WebSockets;
 using System.Text.Json;
 using Mahjong.Core.Protocol;
 using Mahjong.Session.Network;
@@ -11,13 +13,15 @@ namespace Mahjong.Server.Http;
 /// <param name="PublicTcpPort">对外返回的游戏服务器 TCP 端口；为空时回退运行中宿主端口。</param>
 /// <param name="MaxBodyBytes">请求体最大字节数（默认 8192B）。</param>
 /// <param name="CreateRoomRateLimitSeconds">同 IP 建房最小间隔秒数（默认 1s）。</param>
+/// <param name="PublicWsUrl">对外返回的游戏 WebSocket 地址；为空时根据请求与反代头自动推导。</param>
 public sealed record ServerHttpOptions(
     int HttpPort = 8080,
     int TcpPort = 9000,
     string? PublicHost = null,
     int? PublicTcpPort = null,
     int MaxBodyBytes = 8192,
-    int CreateRoomRateLimitSeconds = 1);
+    int CreateRoomRateLimitSeconds = 1,
+    string? PublicWsUrl = null);
 
 /// <summary>装配 Mahjong.Server HTTP Minimal API（建房/加入/查询/开局/回放列表/token/Range 下载/healthz）。</summary>
 public static class ServerWebApp
@@ -32,7 +36,8 @@ public static class ServerWebApp
         ReplayTokenService tokens,
         TimeProvider clock,
         ServerHttpOptions options,
-        string[]? args = null)
+        string[]? args = null,
+        Func<IConnection, bool>? acceptWebSocketConnection = null)
     {
         ArgumentNullException.ThrowIfNull(rooms);
         ArgumentNullException.ThrowIfNull(tcpPortProvider);
@@ -50,9 +55,15 @@ public static class ServerWebApp
         });
 
         var app = builder.Build();
+        bool wsEnabled = acceptWebSocketConnection is not null;
         var createLimiter = new CreateRoomRateLimiter(clock, options.CreateRoomRateLimitSeconds);
         string contentHashHex = Convert.ToHexStringLower(rooms.Content.ContentHash.Span);
         int maxBodyBytes = Math.Max(1, options.MaxBodyBytes);
+
+        app.UseWebSockets(new WebSocketOptions
+        {
+            KeepAliveInterval = WebSocketClientTransport.DefaultKeepAliveInterval,
+        });
 
         // 统一限制请求体大小 ≤8KB，超限稳定返回 400 JSON 错误而非 Kestrel 默认异常页。
         app.Use(async (context, next) =>
@@ -148,6 +159,7 @@ public static class ServerWebApp
 
             string host = ResolvePublicHost(ctx, options);
             int port = ResolvePublicTcpPort(tcpPortProvider, options);
+            string? wsUrl = ResolvePublicWsUrl(ctx, options, wsEnabled);
             return Results.Json(
                 new CreateRoomHttpResponse(
                     created.Room.RoomCode,
@@ -157,7 +169,8 @@ public static class ServerWebApp
                     MatchRulesDto.FromRules(created.Room.Rules),
                     ProtocolVersion.Value,
                     RulesVersion.Value,
-                    contentHashHex),
+                    contentHashHex,
+                    wsUrl),
                 JsonOptions);
         });
 
@@ -219,8 +232,9 @@ public static class ServerWebApp
 
             string host = ResolvePublicHost(ctx, options);
             int port = ResolvePublicTcpPort(tcpPortProvider, options);
+            string? wsUrl = ResolvePublicWsUrl(ctx, options, wsEnabled);
             return Results.Json(
-                new JoinRoomHttpResponse(host, port, joined.Room.RoomCode),
+                new JoinRoomHttpResponse(host, port, joined.Room.RoomCode, wsUrl),
                 JsonOptions);
         });
 
@@ -267,6 +281,7 @@ public static class ServerWebApp
             RoomSummary s = room.ToSummary();
             string host = ResolvePublicHost(ctx, options);
             int port = ResolvePublicTcpPort(tcpPortProvider, options);
+            string? wsUrl = ResolvePublicWsUrl(ctx, options, wsEnabled);
             return Results.Json(
                 new RoomDetailDto(
                     s.RoomCode,
@@ -277,7 +292,8 @@ public static class ServerWebApp
                     s.HasPassword,
                     MatchRulesDto.FromRules(s.Rules),
                     host,
-                    port),
+                    port,
+                    wsUrl),
                 JsonOptions);
         });
 
@@ -359,6 +375,48 @@ public static class ServerWebApp
                 enableRangeProcessing: true);
         });
 
+        app.MapGet("/ws", async (HttpContext ctx) =>
+        {
+            if (!ctx.WebSockets.IsWebSocketRequest)
+            {
+                ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await ctx.Response.WriteAsJsonAsync(
+                    new ErrorHttpResponse("需要 WebSocket 升级请求。"),
+                    JsonOptions);
+                return;
+            }
+
+            if (acceptWebSocketConnection is null)
+            {
+                ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                await ctx.Response.WriteAsJsonAsync(
+                    new ErrorHttpResponse("当前服务未启用 WebSocket 传输。"),
+                    JsonOptions);
+                return;
+            }
+
+            WebSocket ws = await ctx.WebSockets.AcceptWebSocketAsync();
+            EndPoint remote = ctx.Connection.RemoteIpAddress is { } ip
+                ? new IPEndPoint(ip, ctx.Connection.RemotePort)
+                : new IPEndPoint(IPAddress.None, 0);
+            var conn = new WebSocketConnection(ws, remote);
+            try
+            {
+                using CancellationTokenRegistration abortReg = ctx.RequestAborted.Register(() => conn.Close("request-aborted"));
+                if (!acceptWebSocketConnection(conn))
+                {
+                    conn.Close("host-stopped");
+                    return;
+                }
+
+                await conn.ClosedTask.ConfigureAwait(false);
+            }
+            finally
+            {
+                conn.Close("ws-endpoint-exit");
+            }
+        });
+
         app.MapGet("/healthz", () =>
             Results.Json(
                 new HealthzHttpResponse(
@@ -390,6 +448,58 @@ public static class ServerWebApp
 
         int bound = tcpPortProvider();
         return bound > 0 ? bound : options.TcpPort;
+    }
+
+    private static string? ResolvePublicWsUrl(HttpContext ctx, ServerHttpOptions options, bool wsEnabled)
+    {
+        if (!string.IsNullOrWhiteSpace(options.PublicWsUrl))
+        {
+            return options.PublicWsUrl.Trim();
+        }
+
+        if (!wsEnabled)
+        {
+            return null;
+        }
+
+        string? forwardedProto = ctx.Request.Headers["X-Forwarded-Proto"].FirstOrDefault();
+        string? proto = null;
+        if (!string.IsNullOrWhiteSpace(forwardedProto))
+        {
+            int comma = forwardedProto.IndexOf(',');
+            proto = (comma >= 0 ? forwardedProto[..comma] : forwardedProto).Trim();
+        }
+
+        string scheme = string.Equals(proto, "https", StringComparison.OrdinalIgnoreCase)
+            ? "wss"
+            : string.Equals(proto, "http", StringComparison.OrdinalIgnoreCase)
+                ? "ws"
+                : ctx.Request.IsHttps ? "wss" : "ws";
+
+        string authority;
+        if (!string.IsNullOrWhiteSpace(options.PublicHost))
+        {
+            string configuredHost = options.PublicHost.Trim();
+            bool hasPort = configuredHost.StartsWith('[')
+                ? configuredHost.Contains("]:", StringComparison.Ordinal)
+                : configuredHost.Contains(':', StringComparison.Ordinal);
+            if (!hasPort
+                && string.Equals(scheme, "ws", StringComparison.Ordinal)
+                && ctx.Request.Host.Port is int reqPort and not 80)
+            {
+                authority = $"{configuredHost}:{reqPort}";
+            }
+            else
+            {
+                authority = configuredHost;
+            }
+        }
+        else
+        {
+            authority = ctx.Request.Host.HasValue ? ctx.Request.Host.ToUriComponent() : "127.0.0.1";
+        }
+
+        return $"{scheme}://{authority}/ws";
     }
 
     private static bool TryReadJson<T>(Stream body, bool allowEmpty, out T? value, out string? error)

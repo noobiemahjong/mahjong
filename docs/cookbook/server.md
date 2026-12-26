@@ -40,14 +40,21 @@ docker run -d --name mahjong-server \
 | `MAHJONG_CONTENT_DIR` | `/app/content` | 内容与查表目录 |
 | `MAHJONG_REPLAY_DIR` | `/app/replays` | `.mjr` 与 `manifest.json` 持久化目录 |
 | `MAHJONG_REPLAY_RETENTION` | `30` | 最大保留局数（1–500），超出淘汰最旧 |
-| `MAHJONG_HTTP_PORT` | `8080` | HTTP Minimal API 监听端口 |
-| `MAHJONG_TCP_PORT` | `9000` | 单端口多房间 TCP 监听端口 |
+| `MAHJONG_HTTP_PORT` | `PORT` 或 `8080` | HTTP Minimal API 与 `/ws` 监听端口 |
+| `MAHJONG_TCP_PORT` | `9000` | 单端口多房间 TCP 监听端口；设为 `0` 关闭裸 TCP（纯 WS 单端口模式） |
 | `MAHJONG_PUBLIC_HOST` | 请求 Host | 对外返回给客户端的游戏服地址 |
 | `MAHJONG_PUBLIC_TCP_PORT` | 监听端口 | 对外返回给客户端的游戏服 TCP 端口 |
+| `MAHJONG_PUBLIC_WS_URL` | 自动推导 | 对外返回的游戏 WebSocket URL（如 `wss://your.domain/ws`），留空按 `X-Forwarded-Proto` 推导 |
 | `MAHJONG_MAX_ROOMS` | `64` | 并发活动房间上限（1–1024） |
 | `MAHJONG_LOG_LEVEL` | `info` | JSON Lines 最低级别（`debug`/`info`/`warn`/`error`） |
 
-## 4. 冒烟验证（`curl`）
+## 4. 单端口 WSS 部署（Tailscale Funnel / HF Spaces / 反代）
+
+- **Tailscale Funnel**：服务端以 `MAHJONG_HTTP_PORT=8080 MAHJONG_TCP_PORT=0` 启动后执行 `tailscale funnel --bg 8080`（可配 `MAHJONG_PUBLIC_WS_URL=wss://<node>.<tailnet>.ts.net/ws`）。
+- **Hugging Face Spaces（Docker）**：设置 `MAHJONG_HTTP_PORT=7860`（或依赖平台 `PORT`）与 `MAHJONG_TCP_PORT=0`，客户端填写 `https://<space>.hf.space` 即可经 `wss://<space>.hf.space/ws` 对局。
+- **Nginx/Caddy 反代**：转发 HTTP 与 `/ws`（Nginx 需 `proxy_http_version 1.1`、`Upgrade`/`Connection` 与 `X-Forwarded-Proto https`）。
+
+## 5. 冒烟验证（`curl`）
 
 ```sh
 curl -s http://127.0.0.1:8080/healthz
@@ -56,7 +63,7 @@ curl -s "http://127.0.0.1:8080/rooms"
 curl -s "http://127.0.0.1:8080/replays?limit=30"
 ```
 
-## 5. 排障
+## 6. 排障
 
 - 查看日志：`docker logs -f mahjong-server`（stderr 单行 JSON Lines，含 `room` 与 `event`）。
 - 若客户端被 `Reject(0/1/2)` 拒绝，比对 `/rooms` 建房响应的 `protocolVersion`、`rulesVersion`、`contentHashHex` 与客户端版本。

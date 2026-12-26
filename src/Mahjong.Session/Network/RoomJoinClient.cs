@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
+using System.Net.WebSockets;
 using System.Text;
 using Mahjong.Core.Content;
 using Mahjong.Core.Protocol;
@@ -87,6 +88,7 @@ public sealed class RoomJoinClient
     public const string RoomClosedReason = "room-closed";
 
     private readonly ITransport _transport;
+    private readonly Func<Uri, TimeSpan, CancellationToken, ValueTask<IConnection>> _webSocketConnector;
     private readonly TimeProvider _clock;
     private ReadOnlyMemory<byte>? _contentHash;
 
@@ -94,13 +96,19 @@ public sealed class RoomJoinClient
     /// <param name="transport">连接实现；生产用 <see cref="TcpTransport"/>，测试可注入。</param>
     /// <param name="clock">时间源，只用于测量每次失败尝试实际耗时；不读墙钟。</param>
     /// <param name="contentHash">本机内容哈希 32 字节；省略时首次加入时从 <see cref="ContentPaths"/> 懒加载。</param>
+    /// <param name="webSocketConnector">可选的 WebSocket 连接器；省略时用 <see cref="WebSocketClientTransport.ConnectAsync"/>。</param>
     /// <exception cref="ArgumentNullException"><paramref name="transport"/> 或 <paramref name="clock"/> 为 null。</exception>
     /// <exception cref="ArgumentException"><paramref name="contentHash"/> 非 null 但不是 32 字节。</exception>
-    public RoomJoinClient(ITransport transport, TimeProvider clock, ReadOnlyMemory<byte>? contentHash = null)
+    public RoomJoinClient(
+        ITransport transport,
+        TimeProvider clock,
+        ReadOnlyMemory<byte>? contentHash = null,
+        Func<Uri, TimeSpan, CancellationToken, ValueTask<IConnection>>? webSocketConnector = null)
     {
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(clock);
         _transport = transport;
+        _webSocketConnector = webSocketConnector ?? WebSocketClientTransport.ConnectAsync;
         _clock = clock;
         if (contentHash is { } hash)
         {
@@ -141,6 +149,34 @@ public sealed class RoomJoinClient
             return RoomJoinResult.Failed("incompatible", 0);
         }
 
+        if (candidate.WebSocketUri is { } wsUri)
+        {
+            try
+            {
+                return await AttemptWithConnectorAsync(
+                    token => _webSocketConnector(wsUri, TotalTimeout, token),
+                    candidate,
+                    request,
+                    TotalTimeout,
+                    attempts: 1,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is TimeoutException
+                or SocketException
+                or WebSocketException
+                or IOException
+                or OperationCanceledException
+                or ObjectDisposedException
+                or AttemptFailedException)
+            {
+                return RoomJoinResult.Failed(ex.Message, attempts: 1);
+            }
+        }
+
         IReadOnlyList<IPEndPoint> endpoints = ResolveJoinEndPoints(candidate);
 
         TimeSpan remaining = TotalTimeout;
@@ -159,8 +195,13 @@ public sealed class RoomJoinClient
             long startedTimestamp = _clock.GetTimestamp();
             try
             {
-                return await AttemptAsync(endPoint, candidate, request, attemptTimeout, attempts, cancellationToken)
-                    .ConfigureAwait(false);
+                return await AttemptWithConnectorAsync(
+                    token => _transport.ConnectAsync(endPoint, attemptTimeout, token),
+                    candidate,
+                    request,
+                    attemptTimeout,
+                    attempts,
+                    cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -168,6 +209,7 @@ public sealed class RoomJoinClient
             }
             catch (Exception ex) when (ex is TimeoutException
                 or SocketException
+                or WebSocketException
                 or IOException
                 or OperationCanceledException
                 or ObjectDisposedException
@@ -210,8 +252,8 @@ public sealed class RoomJoinClient
         return targets;
     }
 
-    private async Task<RoomJoinResult> AttemptAsync(
-        IPEndPoint endPoint,
+    private async Task<RoomJoinResult> AttemptWithConnectorAsync(
+        Func<CancellationToken, ValueTask<IConnection>> connect,
         RoomCandidate candidate,
         RoomJoinRequest request,
         TimeSpan timeout,
@@ -223,7 +265,7 @@ public sealed class RoomJoinClient
         IConnection? connection = null;
         try
         {
-            connection = await _transport.ConnectAsync(endPoint, timeout, deadline.Token).ConfigureAwait(false);
+            connection = await connect(deadline.Token).ConfigureAwait(false);
             await connection.SendAsync(CreateHelloFrame(candidate, request), deadline.Token).ConfigureAwait(false);
 
             byte[] buffer = new byte[FrameCodec.MaxFrameBytes + FrameCodec.LengthPrefixBytes];

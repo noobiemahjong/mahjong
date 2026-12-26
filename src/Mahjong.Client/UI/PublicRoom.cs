@@ -469,7 +469,7 @@ public partial class PublicRoom : Control
                 return;
             }
 
-            await ConnectAndEnterLobbyAsync(res.Data.Host, res.Data.Port, res.Data.RoomCode, password, HandshakeRoles.Player)
+            await ConnectAndEnterLobbyAsync(res.Data.Host, res.Data.Port, res.Data.RoomCode, password, HandshakeRoles.Player, res.Data.WsUrl)
                 .ConfigureAwait(false);
         });
     }
@@ -511,46 +511,106 @@ public partial class PublicRoom : Control
                 return;
             }
 
-            await ConnectAndEnterLobbyAsync(preflight.Data.Host, preflight.Data.Port, preflight.Data.RoomCode, password, role)
+            await ConnectAndEnterLobbyAsync(preflight.Data.Host, preflight.Data.Port, preflight.Data.RoomCode, password, role, preflight.Data.WsUrl)
                 .ConfigureAwait(false);
         });
     }
 
-    private async Task ConnectAndEnterLobbyAsync(string host, int port, string roomCode, string password, byte role)
+    private static bool TryResolveWebSocketUri(string serverUrl, string? wsUrl, out Uri? resolved)
     {
-        IPAddress? address = await PublicServerClient.ResolveHostAddressAsync(host, _lifetimeCts.Token).ConfigureAwait(false);
-        if (address is null)
+        resolved = null;
+        if (string.IsNullOrWhiteSpace(wsUrl)
+            || !Uri.TryCreate(wsUrl.Trim(), UriKind.Absolute, out Uri? candidate)
+            || (!string.Equals(candidate.Scheme, "ws", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(candidate.Scheme, "wss", StringComparison.OrdinalIgnoreCase)))
         {
-            Post(() =>
-            {
-                _busy = false;
-                _connectingOverlay.HideConnecting();
-                SetStatus($"无法解析游戏服务器地址：{host}", ErrColor);
-            });
-            return;
+            return false;
         }
 
-        var endpoint = new IPEndPoint(address, port);
-        var candidate = new RoomCandidate(
-            endpoint,
-            roomCode,
-            roomCode,
-            "Server",
-            0,
-            4,
-            (ushort)port,
-            ProtocolVersion.Value,
-            RulesVersion.Value,
-            Startup.Content.ContentHash,
-            10,
-            password.Length > 0,
-            false,
-            true,
-            string.Empty,
-            0)
+        // 反代漏传 X-Forwarded-Proto 时，若与当前 HTTPS 控制面同主机且为默认端口，自动升级为 wss。
+        if (Uri.TryCreate(serverUrl, UriKind.Absolute, out Uri? baseUri)
+            && string.Equals(baseUri.Scheme, "https", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(candidate.Scheme, "ws", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(baseUri.Host, candidate.Host, StringComparison.OrdinalIgnoreCase)
+            && candidate.IsDefaultPort)
         {
-            EndPoints = [endpoint],
-        };
+            var builder = new UriBuilder(candidate)
+            {
+                Scheme = "wss",
+                Port = -1,
+            };
+            resolved = builder.Uri;
+            return true;
+        }
+
+        resolved = candidate;
+        return true;
+    }
+
+    private async Task ConnectAndEnterLobbyAsync(string host, int port, string roomCode, string password, byte role, string? wsUrl = null)
+    {
+        RoomCandidate candidate;
+        if (TryResolveWebSocketUri(_serverUrl, wsUrl, out Uri? wsUri))
+        {
+            var placeholderEndPoint = new IPEndPoint(IPAddress.Loopback, 0);
+            candidate = new RoomCandidate(
+                placeholderEndPoint,
+                roomCode,
+                roomCode,
+                "Server",
+                0,
+                4,
+                0,
+                ProtocolVersion.Value,
+                RulesVersion.Value,
+                Startup.Content.ContentHash,
+                10,
+                password.Length > 0,
+                false,
+                true,
+                string.Empty,
+                0)
+            {
+                EndPoints = [],
+                WebSocketUri = wsUri,
+            };
+        }
+        else
+        {
+            IPAddress? address = await PublicServerClient.ResolveHostAddressAsync(host, _lifetimeCts.Token).ConfigureAwait(false);
+            if (address is null)
+            {
+                Post(() =>
+                {
+                    _busy = false;
+                    _connectingOverlay.HideConnecting();
+                    SetStatus($"无法解析游戏服务器地址：{host}", ErrColor);
+                });
+                return;
+            }
+
+            var endpoint = new IPEndPoint(address, port);
+            candidate = new RoomCandidate(
+                endpoint,
+                roomCode,
+                roomCode,
+                "Server",
+                0,
+                4,
+                (ushort)port,
+                ProtocolVersion.Value,
+                RulesVersion.Value,
+                Startup.Content.ContentHash,
+                10,
+                password.Length > 0,
+                false,
+                true,
+                string.Empty,
+                0)
+            {
+                EndPoints = [endpoint],
+            };
+        }
 
         var lobby = new LobbyClient(role, Startup.Content);
         RoomJoinResult result = await lobby.JoinCandidateAsync(candidate, password, _lifetimeCts.Token).ConfigureAwait(false);

@@ -10,7 +10,7 @@
 ## 2. 传输与帧协议（`Mahjong.Core.Protocol` + `Mahjong.Session.Network`）
 
 - Core 零 `System.Net`：`FrameCodec`（`[u32 length][u8 type][payload]`、64KB 上限）、`HandshakeCodec`（`Hello`/`Welcome`/`Reject`/`Resume`；`Hello` 含 `voiceGender u8`）、`SeatProfilesCodec`（`Sync kind 5` 四座档案）、`SyncBatchCodec`（`0x23 SyncBatch` 四类同步原语编解码）、`SyncEncoder`、`ProtocolMessages`。
-- 传输接缝：`ITransport`/`IConnection`/`TcpTransport`/`TcpConnection`；`RoomJoinClient` 按 `RoomCandidate.EndPoints` 的「来源 IP + `candidate.GamePort`」顺序建连（单端点 2s、总 5s，首个 `Welcome` 即定；支持携带 `PlayerToken` 重连，握手期收到 `Sync kind 4 (Closed)` 立即返回 `room-closed`）。
+- 传输接缝：`ITransport`/`IConnection`/`TcpTransport`/`TcpConnection`/`WebSocketConnection`/`WebSocketClientTransport`（二进制消息一对一承载整帧，`Close` 用 `Abort`+`Dispose`）；`RoomJoinClient` 在 `RoomCandidate.WebSocketUri` 非空时直接经 `WebSocketClientTransport` 建连（保留域名供 TLS SNI），否则按 `RoomCandidate.EndPoints` 的「来源 IP + `candidate.GamePort`」顺序建连（单端点 2s、总 5s，首个 `Welcome` 即定；支持携带 `PlayerToken` 重连，握手期收到 `Sync kind 4 (Closed)` 立即返回 `room-closed`）。
 
 ## 3. 宿主、线程与队列（`TcpSessionHost`）
 

@@ -23,14 +23,16 @@ public sealed class SessionAssemblyDependencyTests
     private static readonly string[] ForbiddenHostAssemblies = ["Mahjong.Client", "Mahjong.Server"];
 
     /// <summary>
-    /// 发现层放行的引用程序集：网络套接字、IP 端点与网卡枚举。三个名字按精确匹配放行；
-    /// 其余 System.Net.*（含 System.Net.Http）仍属违规。
+    /// 发现层与传输层放行的引用程序集：网络套接字、IP 端点、网卡枚举与 WebSocket。
+    /// 按精确匹配放行；其余 System.Net.*（含 System.Net.Http）仍属违规。
     /// </summary>
     private static readonly string[] AllowedNetworkReferenceAssemblies =
     [
         "System.Net.Primitives",
         "System.Net.Sockets",
         "System.Net.NetworkInformation",
+        "System.Net.WebSockets",
+        "System.Net.WebSockets.Client",
     ];
 
     /// <summary>

@@ -52,6 +52,12 @@ public sealed record RoomCandidate(
     /// </summary>
     public IReadOnlyList<IPEndPoint> EndPoints { get; init; } = Array.Empty<IPEndPoint>();
 
+    /// <summary>
+    /// 可选的 WebSocket 游戏端点（<c>ws://</c> 或 <c>wss://</c>）；非空时 <c>RoomJoinClient</c> 优先走该 URI
+    /// 并跳过 IP 预解析，以保留域名供 TLS SNI 与反代路由使用。
+    /// </summary>
+    public Uri? WebSocketUri { get; init; }
+
     /// <summary>本地候选（房主自加入）的展示用房间名：没有发现应答，只用于列表文案。</summary>
     private const string LocalRoomName = "本地房间";
 

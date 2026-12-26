@@ -100,6 +100,50 @@ public sealed class MultiRoomTcpHost : IAsyncDisposable
         thread.Start();
     }
 
+    /// <summary>在不绑定 TCP 监听端口的情况下启动单泵线程（供纯 HTTP/WebSocket 单端口模式使用）。</summary>
+    public void StartWithoutTcp()
+    {
+        if (Volatile.Read(ref _stopping) != 0)
+        {
+            throw new InvalidOperationException("多房间宿主已停止。");
+        }
+
+        if (Interlocked.Exchange(ref _started, 1) != 0)
+        {
+            throw new InvalidOperationException("多房间宿主已启动。");
+        }
+
+        Thread thread = new(PumpLoop)
+        {
+            Name = PumpThreadName,
+            IsBackground = true,
+        };
+        _pumpThread = thread;
+        thread.Start();
+    }
+
+    /// <summary>
+    /// 接管一条由外部传输层（如 ASP.NET Core WebSocket <c>/ws</c>）建立的未握手连接，
+    /// 复用与 TCP 相同的首帧 <c>Hello</c> 校验与房间路由。
+    /// </summary>
+    /// <param name="connection">未握手的连接；宿主未运行或已停止时立即关闭并返回 <c>false</c>。</param>
+    /// <returns>是否已受理并投递路由。</returns>
+    public bool AcceptExternalConnection(IConnection connection)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        if (Volatile.Read(ref _started) == 0
+            || Volatile.Read(ref _stopping) != 0
+            || Volatile.Read(ref _disposed) != 0)
+        {
+            connection.Close("host-stopped");
+            return false;
+        }
+
+        CancellationToken token = _acceptCts.Token;
+        _ = Task.Run(() => RouteConnectionAsync(connection, token), CancellationToken.None);
+        return true;
+    }
+
     /// <summary>手动推进一拍所有房间（单测用）。</summary>
     public void Pump() => _rooms.PumpAll();
 
@@ -348,7 +392,14 @@ public sealed class MultiRoomTcpHost : IAsyncDisposable
         }
         finally
         {
-            connection.Close($"route-reject:{reason}");
+            if (connection is WebSocketConnection wsConnection)
+            {
+                await wsConnection.CloseGracefullyAsync($"route-reject:{reason}", token).ConfigureAwait(false);
+            }
+            else
+            {
+                connection.Close($"route-reject:{reason}");
+            }
         }
     }
 }

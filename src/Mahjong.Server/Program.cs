@@ -61,14 +61,16 @@ internal static class Program
     /// <summary>装配并运行公网多房间 TCP 宿主与 HTTP Minimal API，直到 Ctrl+C。</summary>
     private static int RunServer(string[] args)
     {
-        int httpPort = ReadEnvInt("MAHJONG_HTTP_PORT", 8080, 1, 65535);
-        int tcpPort = ReadEnvInt("MAHJONG_TCP_PORT", 9000, 1, 65535);
+        int defaultHttpPort = ReadEnvInt("PORT", 8080, 1, 65535);
+        int httpPort = ReadEnvInt("MAHJONG_HTTP_PORT", defaultHttpPort, 1, 65535);
+        int tcpPort = ReadEnvInt("MAHJONG_TCP_PORT", 9000, 0, 65535);
         int maxRooms = ReadEnvInt("MAHJONG_MAX_ROOMS", 64, 1, 1024);
         int replayRetention = ReadEnvInt("MAHJONG_REPLAY_RETENTION", FileReplayStore.DefaultMaxRetention, 1, 500);
         string replayDir = Environment.GetEnvironmentVariable(ReplayPaths.EnvironmentVariable) is { Length: > 0 } envDir
             ? envDir
             : ReplayPaths.DirectoryName;
         string? publicHost = Environment.GetEnvironmentVariable("MAHJONG_PUBLIC_HOST");
+        string? publicWsUrl = Environment.GetEnvironmentVariable("MAHJONG_PUBLIC_WS_URL");
         ServerLogLevel logLevel = JsonLineLogger.ParseLevel(Environment.GetEnvironmentVariable("MAHJONG_LOG_LEVEL"));
         var logger = new JsonLineLogger(logLevel);
         Action<string> log = logger.AsCallback();
@@ -99,14 +101,22 @@ internal static class Program
                 new RoomManagerOptions(MaxRooms: maxRooms),
                 replayHook: replayStore);
             tcpHost = new MultiRoomTcpHost(rooms, TimeProvider.System, log);
-            tcpHost.Bind(tcpPort);
-            tcpHost.Start();
+            if (tcpPort > 0)
+            {
+                tcpHost.Bind(tcpPort);
+                tcpHost.Start();
+            }
+            else
+            {
+                tcpHost.StartWithoutTcp();
+            }
 
             var httpOptions = new ServerHttpOptions(
                 HttpPort: httpPort,
                 TcpPort: tcpPort,
                 PublicHost: publicHost,
-                PublicTcpPort: publicTcpPort);
+                PublicTcpPort: publicTcpPort,
+                PublicWsUrl: publicWsUrl);
             webApp = ServerWebApp.Build(
                 rooms,
                 () => tcpHost.Port,
@@ -114,11 +124,12 @@ internal static class Program
                 new ReplayTokenService(TimeProvider.System),
                 TimeProvider.System,
                 httpOptions,
-                args);
+                args,
+                acceptWebSocketConnection: tcpHost.AcceptExternalConnection);
             webApp.StartAsync().GetAwaiter().GetResult();
 
-            logger.Log(ServerLogLevel.Info, "server_ready", $"http={httpPort} tcp={tcpHost.Port} maxRooms={maxRooms} retention={replayRetention}");
-            Console.WriteLine($"SERVER READY http={httpPort} tcp={tcpHost.Port}");
+            logger.Log(ServerLogLevel.Info, "server_ready", $"http={httpPort} tcp={tcpHost.Port} ws=/ws maxRooms={maxRooms} retention={replayRetention}");
+            Console.WriteLine($"SERVER READY http={httpPort} tcp={tcpHost.Port} ws=/ws");
 
             using var exit = new ManualResetEventSlim(false);
             Console.CancelKeyPress += (_, eventArgs) =>

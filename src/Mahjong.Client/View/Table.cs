@@ -103,6 +103,7 @@ public partial class Table : Control
     private Tween? _discardFlyTween;
     private Control? _discardFlyGhost;
     private Control? _discardFlyTarget;
+    private ushort _discardFlyTileId;
     private int _discardFlyGeneration;
     private HorseRevealPanel _horseRevealPanel = null!;
     private int _activeDirIndex = -1;
@@ -1127,6 +1128,7 @@ public partial class Table : Control
         }
 
         Control? flyTargetNode = null;
+        Control? reboundFlyTarget = null;
         int activeDir = -1;
         int hiddenWallTiles = 0;
         for (int relativeSeat = 0; relativeSeat < Math.Min(SeatCount, state.Players.Count); relativeSeat++)
@@ -1151,7 +1153,9 @@ public partial class Table : Control
 
             ApplyOfflineState(widgets, player);
             ApplyMelds((byte)relativeSeat, widgets.Melds, player, highlightedTypeId);
-            ushort? captureId = relativeSeat == flySeat ? flyTile.Id : null;
+            ushort? captureId = flySeat != byte.MaxValue
+                ? (relativeSeat == flySeat ? flyTile.Id : null)
+                : (_discardFlyTileId != 0 ? _discardFlyTileId : null);
             Control? captured = ApplyDiscards(
                 (byte)relativeSeat,
                 widgets.Discards,
@@ -1161,7 +1165,14 @@ public partial class Table : Control
                 captureId);
             if (captured is not null)
             {
-                flyTargetNode = captured;
+                if (flySeat != byte.MaxValue)
+                {
+                    flyTargetNode = captured;
+                }
+                else
+                {
+                    reboundFlyTarget = captured;
+                }
             }
 
             if (player.RevealedTiles.Count > 0)
@@ -1213,6 +1224,18 @@ public partial class Table : Control
         {
             ScheduleDiscardFly(flySeat, flyTile, flyStartGlobalCenter, flyTargetNode);
         }
+        else if (_discardFlyTileId != 0)
+        {
+            if (reboundFlyTarget is not null)
+            {
+                reboundFlyTarget.Modulate = new Color(1f, 1f, 1f, 0f);
+                _discardFlyTarget = reboundFlyTarget;
+            }
+            else
+            {
+                StopDiscardFly();
+            }
+        }
     }
 
     private Vector2 CaptureDiscardStartGlobalCenter(byte relativeSeat, ushort tileId)
@@ -1247,33 +1270,26 @@ public partial class Table : Control
         }
 
         int generation = ++_discardFlyGeneration;
+        _discardFlyTileId = tile.Id;
         _discardFlyTarget = targetNode;
         targetNode.Modulate = new Color(1f, 1f, 1f, 0f);
-        Callable.From(() => LaunchDiscardFly(generation, relativeSeat, tile, startGlobalCenter, targetNode)).CallDeferred();
+        Callable.From(() => LaunchDiscardFly(generation, relativeSeat, tile, startGlobalCenter)).CallDeferred();
     }
 
-    private void LaunchDiscardFly(int generation, byte relativeSeat, TileView tile, Vector2 startGlobalCenter, Control targetNode)
+    private void LaunchDiscardFly(int generation, byte relativeSeat, TileView tile, Vector2 startGlobalCenter)
     {
         if (generation != _discardFlyGeneration || !GodotObject.IsInstanceValid(this))
         {
             return;
         }
 
-        if (!GodotObject.IsInstanceValid(targetNode)
-            || !ReferenceEquals(targetNode, _discardFlyTarget)
+        Control? targetNode = _discardFlyTarget;
+        if (targetNode is null
+            || !GodotObject.IsInstanceValid(targetNode)
             || !GodotObject.IsInstanceValid(_skillFxLayer)
             || _animations is { Suppressed: true })
         {
-            if (GodotObject.IsInstanceValid(targetNode))
-            {
-                targetNode.Modulate = Colors.White;
-            }
-
-            if (ReferenceEquals(targetNode, _discardFlyTarget))
-            {
-                _discardFlyTarget = null;
-            }
-
+            StopDiscardFly();
             return;
         }
 
@@ -1310,9 +1326,9 @@ public partial class Table : Control
                 return;
             }
 
-            if (GodotObject.IsInstanceValid(targetNode))
+            if (_discardFlyTarget is not null && GodotObject.IsInstanceValid(_discardFlyTarget))
             {
-                targetNode.Modulate = Colors.White;
+                _discardFlyTarget.Modulate = Colors.White;
             }
 
             if (GodotObject.IsInstanceValid(ghost))
@@ -1320,6 +1336,7 @@ public partial class Table : Control
                 ghost.QueueFree();
             }
 
+            _discardFlyTileId = 0;
             _discardFlyTarget = null;
             _discardFlyGhost = null;
             _discardFlyTween = null;
@@ -1347,6 +1364,7 @@ public partial class Table : Control
             _discardFlyTarget.Modulate = Colors.White;
         }
 
+        _discardFlyTileId = 0;
         _discardFlyTarget = null;
     }
 

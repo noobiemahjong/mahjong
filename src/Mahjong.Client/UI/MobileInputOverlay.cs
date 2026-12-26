@@ -24,7 +24,8 @@ public partial class MobileInputOverlay : CanvasLayer
     private const float KeyboardGap = 8f;
     private const float MinBarWidth = 320f;
     private const float MinBarHeight = 84f;
-    private const double KeyboardShowGraceSeconds = 0.40;
+    private const double TopFallbackWaitSeconds = 1.0;
+    private const double ResidualSettleSeconds = 0.35;
     private const double KeyboardHideDebounceSeconds = 0.12;
     private const int MinKeyboardPxFloor = 60;
 
@@ -42,6 +43,9 @@ public partial class MobileInputOverlay : CanvasLayer
     private bool _isOpen;
     private bool _sawKeyboardVisible;
     private bool _barShown;
+    private bool _clearedResidualKb;
+    private int _prevKbPx;
+    private int _peakKbPx;
     private double _openElapsed;
     private double _hiddenKbElapsed;
 
@@ -113,22 +117,32 @@ public partial class MobileInputOverlay : CanvasLayer
             _openElapsed += delta;
             int kbPx = DisplayServer.VirtualKeyboardGetHeight();
             int minKbPx = GetMinKeyboardPx();
-
-            if (kbPx >= minKbPx)
+            bool isRising = kbPx > _prevKbPx;
+            if (kbPx < minKbPx)
             {
-                if (!_barShown)
-                {
-                    _barShown = true;
-                    _bar.Visible = true;
-                }
+                _clearedResidualKb = true;
+            }
 
-                _hiddenKbElapsed = 0.0;
-                if (_openElapsed >= KeyboardShowGraceSeconds)
+            bool isCollapsed = _sawKeyboardVisible && _peakKbPx > 0 && kbPx <= (int)(_peakKbPx * 0.35f);
+            if (kbPx >= minKbPx && !isCollapsed)
+            {
+                if (_clearedResidualKb || isRising || _openElapsed >= ResidualSettleSeconds)
                 {
                     _sawKeyboardVisible = true;
                 }
 
-                UpdateBarLayout(kbPx);
+                if (_sawKeyboardVisible)
+                {
+                    _peakKbPx = Math.Max(_peakKbPx, kbPx);
+                    if (!_barShown)
+                    {
+                        _barShown = true;
+                        _bar.Visible = true;
+                    }
+
+                    _hiddenKbElapsed = 0.0;
+                    UpdateBarLayout(kbPx);
+                }
             }
             else if (_sawKeyboardVisible)
             {
@@ -139,7 +153,7 @@ public partial class MobileInputOverlay : CanvasLayer
                     return;
                 }
             }
-            else if (_openElapsed >= KeyboardShowGraceSeconds)
+            else if (_openElapsed >= TopFallbackWaitSeconds)
             {
                 if (!_barShown)
                 {
@@ -150,7 +164,8 @@ public partial class MobileInputOverlay : CanvasLayer
                 UpdateBarLayout(0);
             }
 
-            if (_openElapsed >= KeyboardShowGraceSeconds && _sawKeyboardVisible && !_proxyInput.HasFocus())
+            _prevKbPx = kbPx;
+            if (_sawKeyboardVisible && !_proxyInput.HasFocus())
             {
                 CommitAndClose();
                 return;
@@ -329,10 +344,16 @@ public partial class MobileInputOverlay : CanvasLayer
     {
         try
         {
+            int openKbPx = DisplayServer.VirtualKeyboardGetHeight();
+            int minKbPx = GetMinKeyboardPx();
+
             _target = target;
             _isOpen = true;
             _sawKeyboardVisible = false;
             _barShown = false;
+            _clearedResidualKb = openKbPx < minKbPx;
+            _prevKbPx = openKbPx;
+            _peakKbPx = 0;
             _openElapsed = 0.0;
             _hiddenKbElapsed = 0.0;
 
@@ -421,7 +442,7 @@ public partial class MobileInputOverlay : CanvasLayer
 
     private void OnViewportSizeChanged()
     {
-        if (_isOpen)
+        if (_isOpen && _barShown)
         {
             UpdateBarLayout(DisplayServer.VirtualKeyboardGetHeight());
         }
@@ -443,6 +464,9 @@ public partial class MobileInputOverlay : CanvasLayer
             _target = null;
             _sawKeyboardVisible = false;
             _barShown = false;
+            _clearedResidualKb = false;
+            _prevKbPx = 0;
+            _peakKbPx = 0;
             _openElapsed = 0.0;
             _hiddenKbElapsed = 0.0;
 
@@ -470,6 +494,9 @@ public partial class MobileInputOverlay : CanvasLayer
         _target = null;
         _sawKeyboardVisible = false;
         _barShown = false;
+        _clearedResidualKb = false;
+        _prevKbPx = 0;
+        _peakKbPx = 0;
         _openElapsed = 0.0;
         _hiddenKbElapsed = 0.0;
         if (GodotObject.IsInstanceValid(_bar))

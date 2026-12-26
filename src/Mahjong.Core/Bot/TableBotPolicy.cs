@@ -21,25 +21,30 @@ public sealed class TableBotPolicy : IBotPolicy
     private const double LiveWaitTypeWeight = 0.5;
     private const double DeadTenpaiBonus = 0.01;
     private const double SevenPairsNearBonus = 0.5;
-    private const double ThirteenOrphansOneShantenBaseBonus = 2.4;
-    private const double ThirteenOrphansOneShantenLiveWeight = 0.06;
+    private const double HardOneShantenBaseScore = 15.0;
+    private const double HardOneShantenLiveCopyWeight = 0.45;
+    private const double HardThirteenOrphansOneShantenFloor = 18.0;
+    private const double HardThirteenOrphansOneShantenLiveWeight = 0.3;
     private const double ThirteenOrphansTwoShantenBaseBonus = 0.35;
     private const double ThirteenOrphansTwoShantenLiveWeight = 0.015;
     private const double ThirteenOrphansTwoShantenMaxDpScore = 2.5;
     private const int ThirteenOrphansOneShantenMinWall = 12;
     private const int ThirteenOrphansTwoShantenMinWall = 50;
-    private const double UkeireWeight = 0.04;
-    private const double SevenPairsTenpaiEvMultiplier = 1.35;
-    private const double ThirteenOrphansTenpaiEvMultiplier = 4.0;
+    private const int MaxSuitNeedJoker = 12;
+    private const double NoJokerWaitEvMultiplier = 1.35;
+    private const double SevenPairsWaitEvMultiplier = 1.45;
+    private const double SevenPairsNoJokerWaitEvMultiplier = 2.0;
+    private const double ThirteenOrphansWaitEvMultiplier = 4.0;
     private const double TwelveCardContractRiskPenalty = 0.35;
     private const int ExposedKongRiskStartWall = 20;
     private const double ExposedKongRiskBasePenalty = 0.03;
     private const double ExposedKongRiskMaxExtraPenalty = 0.03;
-    private const int SupplementKongRiskStartWall = 28;
+    private const int SupplementKongRiskStartWall = 22;
     private const double SupplementKongRiskExtraThreshold = 0.5;
     private const double FollowDiscardBonus = 0.03;
     private const double SingleJokerNoPairPenalty = 0.1;
     private const double KongTolerance = 0.15;
+    private const double HardKongTolerance = 0.8;
     private const double PongMinGain = 0.001;
     private const double ScoreTieEpsilon = 1e-12;
 
@@ -281,7 +286,7 @@ public sealed class TableBotPolicy : IBotPolicy
         }
 
         bool isHard = Difficulty == BotDifficulty.Hard;
-        double currentScore = Evaluate13TileHand(hand, melds, visibleCounts, state.Wall.Count, includeUkeire: false);
+        double currentScore = Evaluate13TileHand(hand, melds, visibleCounts, state.Wall.Count);
         bool protectSpecialHand = isHard && ShouldProtectSpecialHandFromMeld(hand, melds, visibleCounts, state.Wall.Count);
 
         if (canKong)
@@ -312,7 +317,7 @@ public sealed class TableBotPolicy : IBotPolicy
                 }
 
                 simMelds.Add(new Meld(MeldKind.KongExposed, kongTiles, opened: true, targetSeat: Meld.NoTargetSeat));
-                double afterKongScore = Evaluate13TileHand(afterKongHand, simMelds, visibleCounts, state.Wall.Count, includeUkeire: false);
+                double afterKongScore = Evaluate13TileHand(afterKongHand, simMelds, visibleCounts, state.Wall.Count);
                 if ((!protectSpecialHand || afterKongScore >= LiveTenpaiBaseScore)
                     && ShouldAcceptKong(currentScore, afterKongScore))
                 {
@@ -407,7 +412,7 @@ public sealed class TableBotPolicy : IBotPolicy
                 }
             }
 
-            double score = Evaluate13TileHand(buffer, simMelds, visibleCounts, wallCount, includeUkeire: false);
+            double score = Evaluate13TileHand(buffer, simMelds, visibleCounts, wallCount);
             if (!found || score > bestScore + ScoreTieEpsilon)
             {
                 bestScore = score;
@@ -554,11 +559,22 @@ public sealed class TableBotPolicy : IBotPolicy
         return true;
     }
 
-    private static bool ShouldAcceptKong(double baselineScore, double afterKongScore)
+    private bool ShouldAcceptKong(double baselineScore, double afterKongScore)
     {
         if (baselineScore >= LiveTenpaiBaseScore && afterKongScore < LiveTenpaiBaseScore)
         {
             return false;
+        }
+
+        if (Difficulty == BotDifficulty.Hard)
+        {
+            // 不从 1 向听倒退回 2+ 向听；允许微幅容忍保留高收益明杠与杠花。
+            if (baselineScore >= HardOneShantenBaseScore && afterKongScore < HardOneShantenBaseScore)
+            {
+                return false;
+            }
+
+            return afterKongScore >= baselineScore - HardKongTolerance;
         }
 
         return afterKongScore >= baselineScore - KongTolerance;
@@ -568,15 +584,11 @@ public sealed class TableBotPolicy : IBotPolicy
         IReadOnlyList<Tile> hand,
         IReadOnlyList<Meld> melds,
         ReadOnlySpan<byte> visibleCounts,
-        int wallCount,
-        bool includeUkeire = true)
+        int wallCount)
     {
         Span<byte> rankCounts = stackalloc byte[TileTypeCount];
         Span<ulong> suitKeys = stackalloc ulong[SuitGroupCount];
         Span<bool> suitPresent = stackalloc bool[SuitGroupCount];
-        Span<double> suitBestNoPair = stackalloc double[SuitGroupCount];
-        Span<double> suitBestWithPair = stackalloc double[SuitGroupCount];
-        Span<bool> suitHasWithPair = stackalloc bool[SuitGroupCount];
 
         double tableScore = ComputeTableEfficiencyScore(
             hand,
@@ -584,10 +596,6 @@ public sealed class TableBotPolicy : IBotPolicy
             rankCounts,
             suitKeys,
             suitPresent,
-            suitBestNoPair,
-            suitBestWithPair,
-            suitHasWithPair,
-            out double dpScore,
             out int jokerCount,
             out int oddCount);
 
@@ -597,19 +605,9 @@ public sealed class TableBotPolicy : IBotPolicy
 
         if (!mayWinRegular && !mayWinSevenPairs && !mayWinThirteenOrphans)
         {
-            if (includeUkeire && Difficulty == BotDifficulty.Hard && !(melds.Count == 0 && oddCount - jokerCount <= 3))
-            {
-                tableScore += ComputeVisibleUkeireBonus(
-                    rankCounts,
-                    visibleCounts,
-                    suitBestNoPair,
-                    suitBestWithPair,
-                    suitHasWithPair,
-                    dpScore,
-                    jokerCount);
-            }
-
-            return tableScore;
+            return Difficulty == BotDifficulty.Hard
+                ? ComputeHardNonTenpaiScore(rankCounts, suitKeys, suitPresent, visibleCounts, melds.Count, hand.Count, jokerCount, oddCount, wallCount, tableScore)
+                : tableScore;
         }
 
         Span<bool> seenWaits = stackalloc bool[TileTypeCount];
@@ -618,6 +616,7 @@ public sealed class TableBotPolicy : IBotPolicy
         int liveWaitCopies = 0;
 
         TileType joker = ActiveJoker;
+        bool jokerActive = IsJokerActive(joker);
         bool checkVisible = Difficulty != BotDifficulty.Easy;
         bool isHard = Difficulty == BotDifficulty.Hard;
         if (mayWinRegular)
@@ -638,9 +637,11 @@ public sealed class TableBotPolicy : IBotPolicy
                         }
                     }
 
-                    if (waitEvMultiplier[id] < 1.0)
+                    bool noJokerWin = jokerCount == 0 && !(jokerActive && id == joker.Id);
+                    double mult = noJokerWin ? NoJokerWaitEvMultiplier : 1.0;
+                    if (waitEvMultiplier[id] < mult)
                     {
-                        waitEvMultiplier[id] = 1.0;
+                        waitEvMultiplier[id] = mult;
                     }
                 }
             }
@@ -664,9 +665,11 @@ public sealed class TableBotPolicy : IBotPolicy
                         }
                     }
 
-                    if (waitEvMultiplier[id] < SevenPairsTenpaiEvMultiplier)
+                    bool noJokerWin = jokerCount == 0 && !(jokerActive && id == joker.Id);
+                    double mult = noJokerWin ? SevenPairsNoJokerWaitEvMultiplier : SevenPairsWaitEvMultiplier;
+                    if (waitEvMultiplier[id] < mult)
                     {
-                        waitEvMultiplier[id] = SevenPairsTenpaiEvMultiplier;
+                        waitEvMultiplier[id] = mult;
                     }
                 }
             }
@@ -690,9 +693,9 @@ public sealed class TableBotPolicy : IBotPolicy
                         }
                     }
 
-                    if (waitEvMultiplier[id] < ThirteenOrphansTenpaiEvMultiplier)
+                    if (waitEvMultiplier[id] < ThirteenOrphansWaitEvMultiplier)
                     {
-                        waitEvMultiplier[id] = ThirteenOrphansTenpaiEvMultiplier;
+                        waitEvMultiplier[id] = ThirteenOrphansWaitEvMultiplier;
                     }
                 }
             }
@@ -735,27 +738,9 @@ public sealed class TableBotPolicy : IBotPolicy
             return tableScore + DeadTenpaiBonus;
         }
 
-        if (isHard)
-        {
-            if (includeUkeire && !(melds.Count == 0 && oddCount - jokerCount <= 3))
-            {
-                tableScore += ComputeVisibleUkeireBonus(
-                    rankCounts,
-                    visibleCounts,
-                    suitBestNoPair,
-                    suitBestWithPair,
-                    suitHasWithPair,
-                    dpScore,
-                    jokerCount);
-            }
-
-            if (melds.Count == 0 && hand.Count == ReadyHandSize)
-            {
-                tableScore += ComputeThirteenOrphansShapingBonus(rankCounts, visibleCounts, jokerCount, wallCount, dpScore);
-            }
-        }
-
-        return tableScore;
+        return isHard
+            ? ComputeHardNonTenpaiScore(rankCounts, suitKeys, suitPresent, visibleCounts, melds.Count, hand.Count, jokerCount, oddCount, wallCount, tableScore)
+            : tableScore;
     }
 
     /// <summary>
@@ -832,10 +817,6 @@ public sealed class TableBotPolicy : IBotPolicy
         Span<byte> rankCounts,
         Span<ulong> suitKeys,
         Span<bool> suitPresent,
-        Span<double> suitBestNoPair,
-        Span<double> suitBestWithPair,
-        Span<bool> suitHasWithPair,
-        out double dpScore,
         out int jokerCount,
         out int oddCount)
     {
@@ -879,16 +860,34 @@ public sealed class TableBotPolicy : IBotPolicy
             ulong key = hasAnyTile ? TableKey.Encode(ranks) : 0UL;
             suitKeys[group] = key;
 
-            LookupBestAiProbabilities(
-                SuitOf(group),
-                key,
-                out double bestNoPair,
-                out double bestWithPair,
-                out bool hasWithPairRow);
+            double bestNoPair = 0.0;
+            double bestWithPair = double.NegativeInfinity;
+            bool hasNoPairRow = false;
+            bool hasWithPairRow = false;
 
-            suitBestNoPair[group] = bestNoPair;
-            suitBestWithPair[group] = bestWithPair;
-            suitHasWithPair[group] = hasWithPairRow;
+            if (_tables.TryGetAiRows(SuitOf(group), key, out IReadOnlyList<AiRow> rows))
+            {
+                for (int rowIndex = 0; rowIndex < rows.Count; rowIndex++)
+                {
+                    AiRow row = rows[rowIndex];
+                    if (row.HasPair)
+                    {
+                        if (!hasWithPairRow || row.Probability > bestWithPair)
+                        {
+                            bestWithPair = row.Probability;
+                            hasWithPairRow = true;
+                        }
+                    }
+                    else
+                    {
+                        if (!hasNoPairRow || row.Probability > bestNoPair)
+                        {
+                            bestNoPair = row.Probability;
+                            hasNoPairRow = true;
+                        }
+                    }
+                }
+            }
 
             double nextNoPair = noPair + bestNoPair;
             double nextHasPair = double.NegativeInfinity;
@@ -910,17 +909,15 @@ public sealed class TableBotPolicy : IBotPolicy
             hasPair = nextHasPair;
         }
 
-        dpScore = double.IsFinite(hasPair) ? hasPair : noPair;
+        double score = double.IsFinite(hasPair) ? hasPair : noPair;
         if (jokerCount >= 2)
         {
-            dpScore = Math.Max(dpScore, noPair);
+            score = Math.Max(score, noPair);
         }
         else if (jokerCount == 1)
         {
-            dpScore = Math.Max(dpScore, noPair - SingleJokerNoPairPenalty);
+            score = Math.Max(score, noPair - SingleJokerNoPairPenalty);
         }
-
-        double score = dpScore;
 
         oddCount = 0;
         for (int typeId = 0; typeId < TileTypeCount; typeId++)
@@ -936,209 +933,412 @@ public sealed class TableBotPolicy : IBotPolicy
         return score;
     }
 
-    private void LookupBestAiProbabilities(
-        SuitType suit,
-        ulong key,
-        out double bestNoPair,
-        out double bestWithPair,
-        out bool hasWithPairRow)
+    private double ComputeHardNonTenpaiScore(
+        ReadOnlySpan<byte> rankCounts,
+        ReadOnlySpan<ulong> suitKeys,
+        ReadOnlySpan<bool> suitPresent,
+        ReadOnlySpan<byte> visibleCounts,
+        int meldCount,
+        int handCount,
+        int jokerCount,
+        int oddCount,
+        int wallCount,
+        double tableScore)
     {
-        bestNoPair = 0.0;
-        bestWithPair = double.NegativeInfinity;
-        bool hasNoPairRow = false;
-        hasWithPairRow = false;
+        int live1ShantenCopies = ComputeExactOneShantenLiveCopies(
+            rankCounts,
+            suitKeys,
+            suitPresent,
+            visibleCounts,
+            meldCount,
+            handCount,
+            jokerCount,
+            oddCount);
 
-        if (_tables.TryGetAiRows(suit, key, out IReadOnlyList<AiRow> rows))
+        double score = live1ShantenCopies > 0
+            ? HardOneShantenBaseScore + (live1ShantenCopies * HardOneShantenLiveCopyWeight) + tableScore
+            : tableScore;
+
+        if (meldCount == 0 && handCount == ReadyHandSize)
+        {
+            int shanten13 = EvaluateThirteenOrphansShaping(
+                rankCounts,
+                visibleCounts,
+                jokerCount,
+                wallCount,
+                out int liveMissingCopies);
+            if (shanten13 == 1)
+            {
+                score = Math.Max(score, HardThirteenOrphansOneShantenFloor + (liveMissingCopies * HardThirteenOrphansOneShantenLiveWeight));
+            }
+            else if (shanten13 == 2 && live1ShantenCopies == 0 && tableScore < ThirteenOrphansTwoShantenMaxDpScore)
+            {
+                score += ThirteenOrphansTwoShantenBaseBonus + (liveMissingCopies * ThirteenOrphansTwoShantenLiveWeight);
+            }
+        }
+
+        return score;
+    }
+
+    private void LookupMinWinJokers(SuitType suit, ulong key, out int minNoPair, out int minWithPair)
+    {
+        if (key == 0UL)
+        {
+            minNoPair = 0;
+            minWithPair = 2;
+            return;
+        }
+
+        minNoPair = MaxSuitNeedJoker;
+        minWithPair = MaxSuitNeedJoker;
+        if (_tables.TryGetWinRows(suit, key, out IReadOnlyList<WinRow> rows))
         {
             for (int rowIndex = 0; rowIndex < rows.Count; rowIndex++)
             {
-                AiRow row = rows[rowIndex];
+                WinRow row = rows[rowIndex];
+                if (!row.HasWin)
+                {
+                    continue;
+                }
+
                 if (row.HasPair)
                 {
-                    if (!hasWithPairRow || row.Probability > bestWithPair)
+                    if (row.NeedJoker < minWithPair)
                     {
-                        bestWithPair = row.Probability;
-                        hasWithPairRow = true;
+                        minWithPair = row.NeedJoker;
                     }
                 }
                 else
                 {
-                    if (!hasNoPairRow || row.Probability > bestNoPair)
+                    if (row.NeedJoker < minNoPair)
                     {
-                        bestNoPair = row.Probability;
-                        hasNoPairRow = true;
+                        minNoPair = row.NeedJoker;
                     }
                 }
             }
         }
     }
 
-    private double ComputeVisibleUkeireBonus(
-        ReadOnlySpan<byte> rankCounts,
-        ReadOnlySpan<byte> visibleCounts,
-        ReadOnlySpan<double> suitBestNoPair,
-        ReadOnlySpan<double> suitBestWithPair,
-        ReadOnlySpan<bool> suitHasWithPair,
-        double baseDpScore,
-        int jokerCount)
+    private static int MinWinJokersFromArrays(ReadOnlySpan<int> noPair, ReadOnlySpan<int> withPair)
     {
-        double baseNoPairSum = 0.0;
+        int sumNoPair = 0;
         for (int g = 0; g < SuitGroupCount; g++)
         {
-            baseNoPairSum += suitBestNoPair[g];
+            sumNoPair += noPair[g];
         }
 
+        int best = sumNoPair + 2;
+        for (int g = 0; g < SuitGroupCount; g++)
+        {
+            int cand = sumNoPair - noPair[g] + withPair[g];
+            if (cand < best)
+            {
+                best = cand;
+            }
+        }
+
+        return best;
+    }
+
+    private static int MinWinJokersWithOverrides(
+        int baseSumNoPair,
+        ReadOnlySpan<int> baseNoPair,
+        ReadOnlySpan<int> baseWithPair,
+        int g1,
+        int g1No,
+        int g1With,
+        int g2 = -1,
+        int g2No = 0,
+        int g2With = 0)
+    {
+        int sumNo = baseSumNoPair - baseNoPair[g1] + g1No;
+        if (g2 >= 0)
+        {
+            sumNo = sumNo - baseNoPair[g2] + g2No;
+        }
+
+        int best = sumNo + 2;
+        for (int g = 0; g < SuitGroupCount; g++)
+        {
+            int no = g == g1 ? g1No : (g == g2 ? g2No : baseNoPair[g]);
+            int with = g == g1 ? g1With : (g == g2 ? g2With : baseWithPair[g]);
+            int cand = sumNo - no + with;
+            if (cand < best)
+            {
+                best = cand;
+            }
+        }
+
+        return best;
+    }
+
+    private int ComputeExactOneShantenLiveCopies(
+        ReadOnlySpan<byte> rankCounts,
+        ReadOnlySpan<ulong> suitKeys,
+        ReadOnlySpan<bool> suitPresent,
+        ReadOnlySpan<byte> visibleCounts,
+        int meldCount,
+        int handCount,
+        int jokerCount,
+        int oddCount)
+    {
+        bool sevenPairsOneShanten = meldCount == 0 && handCount == ReadyHandSize && (oddCount - jokerCount) == 3;
+
+        Span<int> baseNoPair = stackalloc int[SuitGroupCount];
+        Span<int> baseWithPair = stackalloc int[SuitGroupCount];
+        int baseSumNoPair = 0;
+        for (int g = 0; g < SuitGroupCount; g++)
+        {
+            LookupMinWinJokers(SuitOf(g), suitKeys[g], out int no, out int with);
+            baseNoPair[g] = no;
+            baseWithPair[g] = with;
+            baseSumNoPair += no;
+        }
+
+        int baseMinJokers = MinWinJokersFromArrays(baseNoPair, baseWithPair);
+        bool mayBeRegularOneShanten = baseMinJokers <= jokerCount + 5;
+        if (!mayBeRegularOneShanten && !sevenPairsOneShanten)
+        {
+            return 0;
+        }
+
+        Span<bool> seen = stackalloc bool[TileTypeCount];
         TileType joker = ActiveJoker;
         bool jokerActive = IsJokerActive(joker);
-        double weightedGain = 0.0;
-        Span<byte> tempRanks = stackalloc byte[9];
 
-        for (int group = 0; group < SuitGroupCount; group++)
+        if (mayBeRegularOneShanten)
         {
-            (int offset, int length) = GroupRange(group);
-            ReadOnlySpan<byte> origRanks = rankCounts.Slice(offset, length);
+            Span<int> discNoPair = stackalloc int[SuitGroupCount];
+            Span<int> discWithPair = stackalloc int[SuitGroupCount];
+            Span<byte> tempRanks = stackalloc byte[9];
 
-            bool anyInSuit = false;
-            for (int r = 0; r < length; r++)
+            for (int g = 0; g < SuitGroupCount; g++)
             {
-                if (origRanks[r] != 0)
+                if (!suitPresent[g])
                 {
-                    anyInSuit = true;
-                    break;
-                }
-            }
-
-            if (!anyInSuit)
-            {
-                continue;
-            }
-
-            double otherNoPairSum = baseNoPairSum - suitBestNoPair[group];
-            double bestOtherPairDiff = double.NegativeInfinity;
-            bool hasOtherPair = false;
-            for (int other = 0; other < SuitGroupCount; other++)
-            {
-                if (other == group || !suitHasWithPair[other])
-                {
+                    discNoPair[g] = MaxSuitNeedJoker;
+                    discWithPair[g] = MaxSuitNeedJoker;
                     continue;
                 }
 
-                double diff = suitBestWithPair[other] - suitBestNoPair[other];
-                if (!hasOtherPair || diff > bestOtherPairDiff)
-                {
-                    bestOtherPairDiff = diff;
-                    hasOtherPair = true;
-                }
-            }
+                (int offset, int length) = GroupRange(g);
+                ReadOnlySpan<byte> origRanks = rankCounts.Slice(offset, length);
+                origRanks.CopyTo(tempRanks);
+                SuitType suit = SuitOf(g);
 
-            SuitType suit = SuitOf(group);
-            origRanks.CopyTo(tempRanks);
-            bool isNumberSuit = group < 3;
-
-            for (int r = 0; r < length; r++)
-            {
-                if (origRanks[r] >= MaxCopiesPerType)
+                int bestDiscNo = MaxSuitNeedJoker;
+                int bestDiscWith = MaxSuitNeedJoker;
+                for (int r = 0; r < length; r++)
                 {
-                    continue;
-                }
-
-                int typeId = offset + r;
-                if (jokerActive && typeId == joker.Id)
-                {
-                    continue;
-                }
-
-                int remaining = MaxCopiesPerType - visibleCounts[typeId];
-                if (remaining <= 0)
-                {
-                    continue;
-                }
-
-                if (isNumberSuit)
-                {
-                    bool near = false;
-                    int lo = Math.Max(0, r - 2);
-                    int hi = Math.Min(length - 1, r + 2);
-                    for (int k = lo; k <= hi; k++)
+                    if (origRanks[r] == 0)
                     {
-                        if (origRanks[k] > 0)
+                        continue;
+                    }
+
+                    tempRanks[r] = (byte)(origRanks[r] - 1);
+                    ulong key = TableKey.Encode(tempRanks.Slice(0, length));
+                    tempRanks[r] = origRanks[r];
+                    LookupMinWinJokers(suit, key, out int no, out int with);
+                    if (no < bestDiscNo) bestDiscNo = no;
+                    if (with < bestDiscWith) bestDiscWith = with;
+                }
+
+                discNoPair[g] = bestDiscNo;
+                discWithPair[g] = bestDiscWith;
+            }
+
+            // 摸入鬼牌：存在某弃牌使 minJokersToWin(S - d) <= jokerCount + 2 即为进张。
+            if (jokerActive && visibleCounts[joker.Id] < MaxCopiesPerType)
+            {
+                for (int g2 = 0; g2 < SuitGroupCount; g2++)
+                {
+                    if (!suitPresent[g2])
+                    {
+                        continue;
+                    }
+
+                    int minAfter = MinWinJokersWithOverrides(
+                        baseSumNoPair,
+                        baseNoPair,
+                        baseWithPair,
+                        g2,
+                        discNoPair[g2],
+                        discWithPair[g2]);
+                    if (minAfter <= jokerCount + 2)
+                    {
+                        seen[joker.Id] = true;
+                        break;
+                    }
+                }
+            }
+
+            // 摸入非鬼牌（按含牌花色枚举相关候选）。
+            int regularTarget = jokerCount + 1;
+            for (int g1 = 0; g1 < SuitGroupCount; g1++)
+            {
+                if (!suitPresent[g1])
+                {
+                    continue;
+                }
+
+                (int offset, int length) = GroupRange(g1);
+                ReadOnlySpan<byte> origRanks = rankCounts.Slice(offset, length);
+                origRanks.CopyTo(tempRanks);
+                SuitType suit = SuitOf(g1);
+                bool isNumberSuit = g1 < 3;
+                int otherSumNoPair = baseSumNoPair - baseNoPair[g1];
+
+                for (int r = 0; r < length; r++)
+                {
+                    if (origRanks[r] >= MaxCopiesPerType)
+                    {
+                        continue;
+                    }
+
+                    int typeId = offset + r;
+                    if (seen[typeId] || (jokerActive && typeId == joker.Id))
+                    {
+                        continue;
+                    }
+
+                    if (visibleCounts[typeId] >= MaxCopiesPerType)
+                    {
+                        continue;
+                    }
+
+                    if (isNumberSuit)
+                    {
+                        bool near = false;
+                        int lo = Math.Max(0, r - 2);
+                        int hi = Math.Min(length - 1, r + 2);
+                        for (int k = lo; k <= hi; k++)
                         {
-                            near = true;
+                            if (origRanks[k] > 0)
+                            {
+                                near = true;
+                                break;
+                            }
+                        }
+
+                        if (!near)
+                        {
+                            continue;
+                        }
+                    }
+                    else if (origRanks[r] == 0)
+                    {
+                        continue;
+                    }
+
+                    tempRanks[r] = (byte)(origRanks[r] + 1);
+                    ulong addKey = TableKey.Encode(tempRanks.Slice(0, length));
+                    LookupMinWinJokers(suit, addKey, out int addNo, out int addWith);
+
+                    bool hit = false;
+                    // 先查异花色弃牌（O(4) 整数比较）。
+                    for (int g2 = 0; g2 < SuitGroupCount; g2++)
+                    {
+                        if (g2 == g1 || !suitPresent[g2])
+                        {
+                            continue;
+                        }
+
+                        int minAfter = MinWinJokersWithOverrides(
+                            baseSumNoPair,
+                            baseNoPair,
+                            baseWithPair,
+                            g1,
+                            addNo,
+                            addWith,
+                            g2,
+                            discNoPair[g2],
+                            discWithPair[g2]);
+                        if (minAfter <= regularTarget)
+                        {
+                            hit = true;
                             break;
                         }
                     }
 
-                    if (!near)
+                    // 再查同花色弃牌（仅在其余 4 花色仍可达时展开）。
+                    if (!hit && otherSumNoPair <= jokerCount + 3)
                     {
-                        continue;
+                        for (int d = 0; d < length; d++)
+                        {
+                            if (d == r || origRanks[d] == 0)
+                            {
+                                continue;
+                            }
+
+                            tempRanks[d] = (byte)(origRanks[d] - 1);
+                            ulong swapKey = TableKey.Encode(tempRanks.Slice(0, length));
+                            tempRanks[d] = origRanks[d];
+                            LookupMinWinJokers(suit, swapKey, out int swapNo, out int swapWith);
+                            int minAfter = MinWinJokersWithOverrides(
+                                baseSumNoPair,
+                                baseNoPair,
+                                baseWithPair,
+                                g1,
+                                swapNo,
+                                swapWith);
+                            if (minAfter <= regularTarget)
+                            {
+                                hit = true;
+                                break;
+                            }
+                        }
                     }
-                }
-                else if (origRanks[r] == 0)
-                {
-                    continue;
-                }
 
-                tempRanks[r] = (byte)(origRanks[r] + 1);
-                ulong nextKey = TableKey.Encode(tempRanks.Slice(0, length));
-                tempRanks[r] = origRanks[r];
-
-                LookupBestAiProbabilities(
-                    suit,
-                    nextKey,
-                    out double nextSuitNoPair,
-                    out double nextSuitWithPair,
-                    out bool nextSuitHasWithPair);
-
-                double nextNoPair = otherNoPairSum + nextSuitNoPair;
-                double nextHasPair = double.NegativeInfinity;
-                if (hasOtherPair)
-                {
-                    nextHasPair = nextNoPair + bestOtherPairDiff;
-                }
-
-                if (nextSuitHasWithPair)
-                {
-                    double candidate = otherNoPairSum + nextSuitWithPair;
-                    if (candidate > nextHasPair)
+                    tempRanks[r] = origRanks[r];
+                    if (hit)
                     {
-                        nextHasPair = candidate;
+                        seen[typeId] = true;
                     }
-                }
-
-                double nextScore = double.IsFinite(nextHasPair) ? nextHasPair : nextNoPair;
-                if (jokerCount >= 2)
-                {
-                    nextScore = Math.Max(nextScore, nextNoPair);
-                }
-                else if (jokerCount == 1)
-                {
-                    nextScore = Math.Max(nextScore, nextNoPair - SingleJokerNoPairPenalty);
-                }
-
-                double gain = nextScore - baseDpScore;
-                if (gain > 0.0)
-                {
-                    weightedGain += (remaining / (double)MaxCopiesPerType) * gain;
                 }
             }
         }
 
-        return weightedGain * UkeireWeight;
+        if (sevenPairsOneShanten)
+        {
+            if (jokerActive && visibleCounts[joker.Id] < MaxCopiesPerType)
+            {
+                seen[joker.Id] = true;
+            }
+
+            for (int typeId = 0; typeId < TileTypeCount; typeId++)
+            {
+                if (rankCounts[typeId] == 1 && visibleCounts[typeId] < MaxCopiesPerType && !(jokerActive && typeId == joker.Id))
+                {
+                    seen[typeId] = true;
+                }
+            }
+        }
+
+        int liveCopies = 0;
+        for (int typeId = 0; typeId < TileTypeCount; typeId++)
+        {
+            if (seen[typeId])
+            {
+                liveCopies += Math.Clamp(MaxCopiesPerType - visibleCounts[typeId], 0, MaxCopiesPerType);
+            }
+        }
+
+        return liveCopies;
     }
 
-    private double ComputeThirteenOrphansShapingBonus(
+    private int EvaluateThirteenOrphansShaping(
         ReadOnlySpan<byte> rankCounts,
         ReadOnlySpan<byte> visibleCounts,
         int jokerCount,
         int wallCount,
-        double dpScore = 0.0)
+        out int liveMissingCopies)
     {
         TileType joker = ActiveJoker;
         bool jokerActive = IsJokerActive(joker);
         int distinctOrphans = 0;
         bool hasOrphanPair = false;
         int deadMissing = 0;
-        int liveMissingCopies = 0;
+        liveMissingCopies = 0;
 
         for (int typeId = 0; typeId < TileTypeCount; typeId++)
         {
@@ -1174,35 +1374,28 @@ public sealed class TableBotPolicy : IBotPolicy
         int shanten13 = ReadyHandSize - orphanSlots - jokerCount;
         if (shanten13 is not (1 or 2))
         {
-            return 0.0;
+            return 0;
         }
 
-        if (shanten13 == 2 && (wallCount < ThirteenOrphansTwoShantenMinWall || dpScore >= ThirteenOrphansTwoShantenMaxDpScore))
+        if (shanten13 == 2 && (wallCount < ThirteenOrphansTwoShantenMinWall || deadMissing > 0))
         {
-            return 0.0;
+            return 0;
         }
 
         if (shanten13 == 1 && wallCount < ThirteenOrphansOneShantenMinWall)
         {
-            return 0.0;
+            return 0;
         }
 
         int remJokers = jokerActive
             ? Math.Clamp(MaxCopiesPerType - visibleCounts[joker.Id], 0, MaxCopiesPerType)
             : 0;
-        if (shanten13 == 2 && deadMissing > 0)
-        {
-            return 0.0;
-        }
-
         if (deadMissing > remJokers)
         {
-            return 0.0;
+            return 0;
         }
 
-        return shanten13 == 1
-            ? ThirteenOrphansOneShantenBaseBonus + (liveMissingCopies * ThirteenOrphansOneShantenLiveWeight)
-            : ThirteenOrphansTwoShantenBaseBonus + (liveMissingCopies * ThirteenOrphansTwoShantenLiveWeight);
+        return shanten13;
     }
 
     private bool ShouldProtectSpecialHandFromMeld(
@@ -1245,7 +1438,7 @@ public sealed class TableBotPolicy : IBotPolicy
             return true;
         }
 
-        return ComputeThirteenOrphansShapingBonus(rankCounts, visibleCounts, jokerCount, wallCount) > 0.0;
+        return EvaluateThirteenOrphansShaping(rankCounts, visibleCounts, jokerCount, wallCount, out _) is 1 or 2;
     }
 
     private static double ComputeHardDiscardAdjustment(

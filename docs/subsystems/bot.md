@@ -8,7 +8,8 @@
 - `BotContext` 是一次决策的只读输入：权威 `GameState`、`PlayerState Self`、`AvailableSkills`、`IRandomSource Random`、可选 `TargetCard`/`LastDrawn`。`Hand` 是 `Self.Hand.Items` 的实时只读视图（不复制、不排序）；`AvailableSkills` 是构造时复制的只读快照；`TargetCard`/`LastDrawn` 原样保存，构造不校验物理 id 或是否在区域。实例创建后不可变。
 - `IBotPolicy` 只有 `BotDecision Decide(BotContext context)`：实现不得读时钟、sleep、做 IO、持有跨调用可变状态，也不得改局面。
 - `SimpleBotPolicy` 是「合法即可」基线实现，构造接收 `IWinChecker wins` 与 `ICardAndSkillVerifier verifier`，只保存 verifier。
-- `TableBotPolicy` 是默认对局策略实现，构造接收 `TableCatalog tables`、`IWinChecker wins`、`ICardAndSkillVerifier verifier` 与可选 `TileType joker`；仅统计公共可见牌（本座手牌 + 四家副露 + 四家弃牌），决策基于 `ai_dictionary_*` 跨花色 2 状态 DP（恰含 1 将最优概率和）、七对 1 向听加分、听牌剩余张数加权与零假阴性剪枝。
+- `BotDifficulty : byte` 定义三档难度：`Easy = 0`、`Normal = 1`、`Hard = 2`（决策理由见 [Note](../../.agents/notes/implemented/feature/2026-12-26-bot-difficulty-tiers.md)）。
+- `TableBotPolicy` 是默认对局策略实现，构造接收 `TableCatalog tables`、`IWinChecker wins`、`ICardAndSkillVerifier verifier` 与可选 `TileType joker`、`verifierProvider`、`isTileTypeInPool`、`BotDifficulty difficulty = BotDifficulty.Normal`（未定义枚举值抛 `ArgumentOutOfRangeException`），暴露只读属性 `Difficulty`。`Normal` 与原版行为完全一致；`Easy` 仅用静态 `ai_dictionary_*` 查表与基础听牌种数、不统计桌面余张、合法碰/杠直接执行（含碰后全鬼牌防死局护栏）；`Hard` 在 `Normal` 上叠加十三幺高门槛顺势做牌、温和可见进张加权、听牌番型 EV 加权、七对/十三幺碰杠护盾、12 张承包/残局明杠与补杠抢杠防守及轻量首轮跟庄。
 
 ## 2. 决策顺序
 
@@ -32,6 +33,7 @@
 | `self` 不是 `state.Players[self.Seat]` 的同一引用 | `ArgumentException` | 构造 |
 | 技能列表含未定义 `SkillId`（如 0/5/255）或重复项 | `ArgumentException` | 构造 |
 | `SimpleBotPolicy` 的 `wins`/`verifier` 为 null | `ArgumentNullException` | 构造 |
+| `TableBotPolicy` 的 `difficulty` 非已定义 `BotDifficulty` | `ArgumentOutOfRangeException` | 构造 |
 | `Decide(null)` | `ArgumentNullException` | 决策入口 |
 | 非自己回合且无 `TargetCard` | `InvalidOperationException` | 决策入口 |
 | 自己回合没有任何合法出牌 | `InvalidOperationException` | 出牌分支 |

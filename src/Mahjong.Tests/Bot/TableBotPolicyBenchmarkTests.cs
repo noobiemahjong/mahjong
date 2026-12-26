@@ -53,6 +53,11 @@ public sealed class TableBotPolicyBenchmarkTests
             _ = policy.Decide(context);
         }
 
+        // 先回收前序测试留下的垃圾，避免采样期间触发 STW GC 拉高 p99。
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
         long[] samples = new long[SampleIterations];
         for (int i = 0; i < SampleIterations; i++)
         {

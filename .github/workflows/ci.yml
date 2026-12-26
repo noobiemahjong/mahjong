@@ -25,7 +25,9 @@ jobs:
         run: dotnet build Mahjong.sln --no-restore -c Release -warnaserror
 
       - name: Test
-        run: dotnet test Mahjong.sln --no-build -c Release
+        run: |
+          dotnet test Mahjong.sln --no-build -c Release --filter "Category!=Benchmark"
+          dotnet test Mahjong.sln --no-build -c Release --filter "Category=Benchmark" -- xunit.parallelizeTestCollections=false
 
       - name: Configure commit-msg hook path
         run: git config core.hooksPath tools/git-hooks

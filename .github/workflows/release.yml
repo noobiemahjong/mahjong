@@ -146,7 +146,9 @@ jobs:
         run: dotnet build Mahjong.sln --no-restore -c Release -warnaserror
 
       - name: Run unit tests (Release)
-        run: dotnet test Mahjong.sln --no-build -c Release
+        run: |
+          dotnet test Mahjong.sln --no-build -c Release --filter "Category!=Benchmark"
+          dotnet test Mahjong.sln --no-build -c Release --filter "Category=Benchmark" -- xunit.parallelizeTestCollections=false
 
   build-android:
     name: Build Android APK

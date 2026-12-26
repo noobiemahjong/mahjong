@@ -107,7 +107,7 @@ public sealed class NetworkLobby : IAsyncDisposable
         Content = content;
         _token = _cts.Token;
         ReadOnlyMemory<byte>? hash = contentHash ?? content?.ContentHash;
-        _joiner = new RoomJoinClient(new TcpTransport(), _clock, hash);
+        _joiner = new RoomJoinClient(new TcpTransport(), _clock, hash, ClientWebSocketConnector.ConnectAsync);
     }
 
     /// <summary>收到 Welcome：加入成功，参数是服务端回写的座位与 token。</summary>

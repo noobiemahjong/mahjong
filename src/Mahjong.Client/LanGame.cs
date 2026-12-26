@@ -1293,7 +1293,7 @@ public partial class LanGame : Control
                 match.Role,
                 token,
                 VoiceGenders.FromSetting(profile.VoiceGender));
-            RoomJoinClient joiner = new(new TcpTransport(), TimeProvider.System, match.Content.ContentHash);
+            RoomJoinClient joiner = new(new TcpTransport(), TimeProvider.System, match.Content.ContentHash, ClientWebSocketConnector.ConnectAsync);
 
             RoomJoinResult result;
             try

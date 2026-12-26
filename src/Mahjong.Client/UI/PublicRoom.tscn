@@ -397,39 +397,80 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Card" type="PanelContainer" parent="SearchPanel/Center"]
-custom_minimum_size = Vector2(520, 0)
+custom_minimum_size = Vector2(540, 0)
 layout_mode = 2
 
-[node name="Margin" type="MarginContainer" parent="SearchPanel/Center/Card"]
+[node name="ShellVBox" type="VBoxContainer" parent="SearchPanel/Center/Card"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="HeaderBar" type="PanelContainer" parent="SearchPanel/Center/Card/ShellVBox"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_type_variation = &"EmeraldHeader"
+
+[node name="SearchTitle" type="Label" parent="SearchPanel/Center/Card/ShellVBox/HeaderBar"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TitleLabel"
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 26
+text = "查找 / 筛选"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="FormMargin" type="MarginContainer" parent="SearchPanel/Center/Card/ShellVBox"]
 layout_mode = 2
 theme_override_constants/margin_left = 24
 theme_override_constants/margin_top = 20
 theme_override_constants/margin_right = 24
 theme_override_constants/margin_bottom = 20
 
-[node name="Form" type="VBoxContainer" parent="SearchPanel/Center/Card/Margin"]
+[node name="Form" type="VBoxContainer" parent="SearchPanel/Center/Card/ShellVBox/FormMargin"]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="SearchTitle" type="Label" parent="SearchPanel/Center/Card/Margin/Form"]
-unique_name_in_owner = true
+[node name="SearchCodeRow" type="HBoxContainer" parent="SearchPanel/Center/Card/ShellVBox/FormMargin/Form"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.067, 0.420, 0.294, 1)
-theme_override_font_sizes/font_size = 22
-text = "查找 / 筛选"
-horizontal_alignment = 1
+theme_override_constants/separation = 8
 
-[node name="SearchCodeInput" type="LineEdit" parent="SearchPanel/Center/Card/Margin/Form"]
+[node name="SearchCodeInput" type="LineEdit" parent="SearchPanel/Center/Card/ShellVBox/FormMargin/Form/SearchCodeRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 18
 placeholder_text = "6 位房间码（可选）"
 max_length = 6
 
-[node name="SearchPasswordInput" type="LineEdit" parent="SearchPanel/Center/Card/Margin/Form"]
+[node name="PasteCodeButton" type="Button" parent="SearchPanel/Center/Card/ShellVBox/FormMargin/Form/SearchCodeRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = "从剪贴板粘贴"
+focus_mode = 0
+mouse_default_cursor_shape = 2
+
+[node name="PasteCodeIcon" type="TextureRect" parent="SearchPanel/Center/Card/ShellVBox/FormMargin/Form/SearchCodeRow/PasteCodeButton"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = 10.0
+offset_right = -10.0
+offset_bottom = -10.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="SearchPasswordInput" type="LineEdit" parent="SearchPanel/Center/Card/ShellVBox/FormMargin/Form"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 placeholder_text = "房间密码（可选）"
@@ -437,7 +478,7 @@ secret = true
 max_length = 64
 virtual_keyboard_type = 6
 
-[node name="SearchErrorLine" type="Label" parent="SearchPanel/Center/Card/Margin/Form"]
+[node name="SearchErrorLine" type="Label" parent="SearchPanel/Center/Card/ShellVBox/FormMargin/Form"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.78, 0.24, 0.20, 1)
@@ -445,46 +486,49 @@ theme_override_font_sizes/font_size = 15
 text = ""
 autowrap_mode = 2
 
-[node name="SearchButtons" type="HBoxContainer" parent="SearchPanel/Center/Card/Margin/Form"]
+[node name="SearchButtons" type="HBoxContainer" parent="SearchPanel/Center/Card/ShellVBox/FormMargin/Form"]
 layout_mode = 2
 alignment = 1
-theme_override_constants/separation = 10
+theme_override_constants/separation = 14
 
-[node name="SearchJoinButton" type="Button" parent="SearchPanel/Center/Card/Margin/Form/SearchButtons"]
+[node name="SearchCancelButton" type="Button" parent="SearchPanel/Center/Card/ShellVBox/FormMargin/Form/SearchButtons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 40)
+custom_minimum_size = Vector2(136, 46)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 16
+theme_type_variation = &"PearlButton"
+theme_override_font_sizes/font_size = 19
+text = "取消"
+
+[node name="SearchJoinButton" type="Button" parent="SearchPanel/Center/Card/ShellVBox/FormMargin/Form/SearchButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(148, 46)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"EmeraldButton"
+theme_override_font_sizes/font_size = 19
 text = "加入"
 
-[node name="SearchSpectateButton" type="Button" parent="SearchPanel/Center/Card/Margin/Form/SearchButtons"]
+[node name="SearchFilterButton" type="Button" parent="SearchPanel/Center/Card/ShellVBox/FormMargin/Form/SearchButtons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 40)
+custom_minimum_size = Vector2(148, 46)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 16
-text = "观战"
-
-[node name="SearchFilterButton" type="Button" parent="SearchPanel/Center/Card/Margin/Form/SearchButtons"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(108, 40)
-layout_mode = 2
-focus_mode = 0
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 16
+theme_type_variation = &"EmeraldButton"
+theme_override_font_sizes/font_size = 19
 text = "筛选列表"
 
-[node name="SearchCancelButton" type="Button" parent="SearchPanel/Center/Card/Margin/Form/SearchButtons"]
+[node name="SearchSpectateButton" type="Button" parent="SearchPanel/Center/Card/ShellVBox/FormMargin/Form/SearchButtons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(88, 40)
+custom_minimum_size = Vector2(124, 46)
 layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 16
-text = "取消"
+theme_override_font_sizes/font_size = 19
+text = "观战"
 
 [node name="CreatePanel" type="Control" parent="."]
 unique_name_in_owner = true

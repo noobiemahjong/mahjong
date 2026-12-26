@@ -119,10 +119,12 @@ public partial class PublicRoom : Control
         _createNameInput.Text = string.IsNullOrWhiteSpace(profile.PlayerName) ? "玩家 的房间" : profile.PlayerName + " 的房间";
 
         StyleFlatButton(_clearFilterButton, active: false, padH: 10, padV: 4, radius: 8);
-        StyleFlatButton(_searchJoinButton, active: true, padH: 14, padV: 6, radius: 8);
-        StyleFlatButton(_searchSpectateButton, active: true, padH: 14, padV: 6, radius: 8);
-        StyleFlatButton(_searchFilterButton, active: true, padH: 14, padV: 6, radius: 8);
-        StyleFlatButton(GetNode<Button>("%SearchCancelButton"), active: false, padH: 14, padV: 6, radius: 8);
+        StyleWhitePlainButton(_searchSpectateButton, padH: 16, padV: 6, radius: 10);
+
+        Button pasteCodeButton = GetNode<Button>("%PasteCodeButton");
+        UiIcons.ApplyFlatIconButtonStyle(pasteCodeButton, radius: 8);
+        GetNode<TextureRect>("%PasteCodeIcon").Texture = UiIcons.CreateClipboardPasteTexture(48, EmeraldDark);
+        pasteCodeButton.Pressed += OnPasteRoomCodePressed;
         UpdateHeaderActionVisual();
 
         VBoxContainer createForm = GetNode<VBoxContainer>("%CreateForm");
@@ -211,6 +213,26 @@ public partial class PublicRoom : Control
         {
             _searchCodeInput.GrabFocus();
         }
+    }
+
+    private void OnPasteRoomCodePressed()
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        string raw = DisplayServer.ClipboardGet().Trim();
+        if (string.IsNullOrEmpty(raw))
+        {
+            _searchErrorLine.Text = "剪贴板为空";
+            return;
+        }
+
+        string normalized = RoomCodeGenerator.Normalize(raw);
+        if (normalized.Length > 6)
+        {
+            normalized = normalized[..6];
+        }
+
+        _searchCodeInput.Text = normalized;
+        _searchErrorLine.Text = string.Empty;
     }
 
     private void OnSearchAction(byte role)
@@ -862,6 +884,37 @@ public partial class PublicRoom : Control
         button.AddThemeColorOverride("font_color", text);
         button.AddThemeColorOverride("font_hover_color", active ? Colors.White : EmeraldDark);
         button.AddThemeColorOverride("font_pressed_color", text);
+        button.AddThemeColorOverride("font_disabled_color", new Color(0.45f, 0.54f, 0.51f, 0.85f));
+    }
+
+    private static void StyleWhitePlainButton(Button button, int padH, int padV, int radius)
+    {
+        StyleBoxFlat Make(Color bg, Color border)
+        {
+            var box = new StyleBoxFlat
+            {
+                BgColor = bg,
+                BorderColor = border,
+                ContentMarginLeft = padH,
+                ContentMarginRight = padH,
+                ContentMarginTop = padV,
+                ContentMarginBottom = padV,
+                CornerDetail = 8,
+            };
+            box.SetBorderWidthAll(1);
+            box.SetCornerRadiusAll(radius);
+            return box;
+        }
+
+        button.AddThemeStyleboxOverride("normal", Make(Colors.White, new Color(0.76f, 0.84f, 0.80f, 1f)));
+        button.AddThemeStyleboxOverride("hover", Make(new Color(0.94f, 0.98f, 0.96f, 1f), IceCyan));
+        button.AddThemeStyleboxOverride("pressed", Make(new Color(0.88f, 0.94f, 0.91f, 1f), EmeraldDark));
+        button.AddThemeStyleboxOverride("disabled", Make(InactiveBg, InactiveBorder));
+        button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+
+        button.AddThemeColorOverride("font_color", EmeraldDark);
+        button.AddThemeColorOverride("font_hover_color", EmeraldDark);
+        button.AddThemeColorOverride("font_pressed_color", EmeraldDark);
         button.AddThemeColorOverride("font_disabled_color", new Color(0.45f, 0.54f, 0.51f, 0.85f));
     }
 

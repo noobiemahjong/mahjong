@@ -99,6 +99,7 @@ public partial class SettingsDialog : Control
         publicServer.TextSubmitted += _ => CommitPublicServer();
         publicServer.FocusExited += () => CommitPublicServer();
 
+        GetNode<Button>("%PasteServerButton").Pressed += OnPastePublicServerPressed;
         GetNode<Button>("%TestServerButton").Pressed += OnTestServerPressed;
         GetNode<Button>("%ResetPortsButton").Pressed += OnResetPortsPressed;
         GetNode<Button>("%RandomNameButton").Pressed += OnRandomNamePressed;
@@ -178,6 +179,11 @@ public partial class SettingsDialog : Control
         randomBtn.AddThemeStyleboxOverride("pressed", MakeBox(new Color(0.078f, 0.384f, 0.275f, 1f), new Color(0.055f, 0.306f, 0.216f, 1f), 1, 8));
         randomBtn.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
         GetNode<TextureRect>("%DiceIcon").Texture = CreateFlatDiceTexture(48, Colors.White, new Color(0.106f, 0.478f, 0.345f, 1f));
+
+        // 剪贴板粘贴按钮样式：淡薄荷扁平圆角 + 翡翠绿剪贴板图标。
+        Button pasteServerBtn = GetNode<Button>("%PasteServerButton");
+        UiIcons.ApplyFlatIconButtonStyle(pasteServerBtn, radius: 8);
+        GetNode<TextureRect>("%PasteServerIcon").Texture = UiIcons.CreateClipboardPasteTexture(48, new Color(0.067f, 0.420f, 0.294f, 1f));
 
         // 恢复默认端口按钮：轻量次要幽灵按钮。
         Button resetPortsBtn = GetNode<Button>("%ResetPortsButton");
@@ -353,6 +359,26 @@ public partial class SettingsDialog : Control
         }
 
         return true;
+    }
+
+    private void OnPastePublicServerPressed()
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        LineEdit input = GetNode<LineEdit>("%PublicServerInput");
+        string raw = DisplayServer.ClipboardGet().Trim();
+        if (string.IsNullOrEmpty(raw))
+        {
+            UpdateServerStatus("剪贴板为空", StateOffColor);
+            return;
+        }
+
+        if (input.MaxLength > 0 && raw.Length > input.MaxLength)
+        {
+            raw = raw[..input.MaxLength];
+        }
+
+        input.Text = raw;
+        CommitPublicServer();
     }
 
     private void OnTestServerPressed()

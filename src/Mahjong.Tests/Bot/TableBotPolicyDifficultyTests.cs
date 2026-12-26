@@ -95,9 +95,22 @@ public sealed class TableBotPolicyDifficultyTests
         // Normal 与 Hard 都必打绝张东(27)，保留活听西(29)。
         Assert.Equal(27, normalDecision.Card!.Value.Type.Id);
         Assert.Equal(27, hardDecision.Card!.Value.Type.Id);
-        // Easy 不统计桌面可见余张，东/西都是 1 种听牌，按槽位顺序先保留或打出东均合法；确认结果稳定且合法。
+        // Easy 不统计桌面可见余张，东/西都是孤张字牌，按槽位顺序先打东均合法；确认结果稳定且合法。
         Assert.NotNull(easyDecision.Card);
         Assert.True(_verifier.Verify(state, state.Players[0], null, easyDecision.Card, null));
+    }
+
+    [Fact]
+    public void Easy_DiscardsIsolatedHonorBeforePairsAndMelds()
+    {
+        // 手牌：123万 + 45筒 + 77条 + 东(27) + 123条 + 55万 + 9万 -> 唯一孤张字牌 东(27) 必须最先打出。
+        GameState state = BotTestSupport.NewState();
+        BotTestSupport.FillHand(state, 0, [.. BotTestSupport.Hand(0, 1, 2, 12, 13, 24, 24, 27, 18, 19, 20, 4, 4, 8)]);
+        var ctx = new BotContext(state, state.Players[0], [], new ThrowingRandom());
+
+        BotDecision decision = CreatePolicy(BotDifficulty.Easy).Decide(ctx);
+        Assert.Null(decision.Skill);
+        Assert.Equal(27, decision.Card!.Value.Type.Id);
     }
 
     [Fact]

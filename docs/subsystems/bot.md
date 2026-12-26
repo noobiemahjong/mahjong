@@ -9,7 +9,7 @@
 - `IBotPolicy` 只有 `BotDecision Decide(BotContext context)`：实现不得读时钟、sleep、做 IO、持有跨调用可变状态，也不得改局面。
 - `SimpleBotPolicy` 是「合法即可」基线实现，构造接收 `IWinChecker wins` 与 `ICardAndSkillVerifier verifier`，只保存 verifier。
 - `BotDifficulty : byte` 定义三档难度：`Easy = 0`、`Normal = 1`、`Hard = 2`（决策理由见 [Note](../../.agents/notes/implemented/feature/2026-12-26-bot-difficulty-tiers.md)）。
-- `TableBotPolicy` 是默认对局策略实现，构造接收 `TableCatalog tables`、`IWinChecker wins`、`ICardAndSkillVerifier verifier` 与可选 `TileType joker`、`verifierProvider`、`isTileTypeInPool`、`BotDifficulty difficulty = BotDifficulty.Normal`（未定义枚举值抛 `ArgumentOutOfRangeException`），暴露只读属性 `Difficulty`。`Normal` 与原版行为完全一致；`Easy` 仅用静态 `ai_dictionary_*` 查表与基础听牌种数、不统计桌面余张、合法碰/杠直接执行（含碰后全鬼牌防死局护栏）；`Hard` 在 `Normal` 上叠加基于 `dictionary_*` 的精确 1 向听活进张分层（2+ 向听仍走 `ai_dictionary_*`）、十三幺高门槛顺势做牌、无鬼与番型听牌 EV 倍率、七对/十三幺碰杠护盾、12 张承包/残局明杠与补杠抢杠防守及轻量首轮跟庄。
+- `TableBotPolicy` 是默认对局策略实现，构造接收 `TableCatalog tables`、`IWinChecker wins`、`ICardAndSkillVerifier verifier` 与可选 `TileType joker`、`verifierProvider`、`isTileTypeInPool`、`BotDifficulty difficulty = BotDifficulty.Normal`（未定义枚举值抛 `ArgumentOutOfRangeException`），暴露只读属性 `Difficulty`。`Normal` 与原版行为完全一致；`Easy` 使用零查表深度的新手局部启发式出牌（不查 `ai_dictionary_*` 与 34 牌听牌枚举，仅按牌位/对子/刻子/顺子/搭子打分）、合法碰/杠直接执行（含碰后全鬼牌防死局护栏）；`Hard` 在 `Normal` 上叠加基于 `dictionary_*` 的精确 1 向听活进张分层（2+ 向听仍走 `ai_dictionary_*`）、十三幺高门槛顺势做牌、无鬼与番型听牌 EV 倍率、七对/十三幺碰杠护盾、12 张承包/残局明杠与补杠抢杠防守及轻量首轮跟庄。
 
 ## 2. 决策顺序
 

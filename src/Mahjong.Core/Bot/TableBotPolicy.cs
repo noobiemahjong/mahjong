@@ -154,12 +154,16 @@ public sealed class TableBotPolicy : IBotPolicy
         IReadOnlyList<Tile> hand = context.Hand;
         IReadOnlyList<Meld> melds = self.Melds;
 
-        if (Difficulty == BotDifficulty.Easy
-            && HasSkill(context, SkillId.Kong)
-            && !state.IsWallEmpty
-            && ActiveVerifier.Verify(state, self, SkillId.Kong, null, null))
+        if (Difficulty == BotDifficulty.Easy)
         {
-            return new BotDecision(SkillId.Kong, null);
+            if (HasSkill(context, SkillId.Kong)
+                && !state.IsWallEmpty
+                && ActiveVerifier.Verify(state, self, SkillId.Kong, null, null))
+            {
+                return new BotDecision(SkillId.Kong, null);
+            }
+
+            return DecideEasyDiscard(state, self, hand);
         }
 
         bool isHard = Difficulty == BotDifficulty.Hard;
@@ -617,7 +621,6 @@ public sealed class TableBotPolicy : IBotPolicy
 
         TileType joker = ActiveJoker;
         bool jokerActive = IsJokerActive(joker);
-        bool checkVisible = Difficulty != BotDifficulty.Easy;
         bool isHard = Difficulty == BotDifficulty.Hard;
         if (mayWinRegular)
         {
@@ -631,10 +634,7 @@ public sealed class TableBotPolicy : IBotPolicy
                     {
                         seenWaits[id] = true;
                         waitTypeCount++;
-                        if (checkVisible)
-                        {
-                            liveWaitCopies += Math.Clamp(MaxCopiesPerType - visibleCounts[id], 0, MaxCopiesPerType);
-                        }
+                        liveWaitCopies += Math.Clamp(MaxCopiesPerType - visibleCounts[id], 0, MaxCopiesPerType);
                     }
 
                     bool noJokerWin = jokerCount == 0 && !(jokerActive && id == joker.Id);
@@ -659,10 +659,7 @@ public sealed class TableBotPolicy : IBotPolicy
                     {
                         seenWaits[id] = true;
                         waitTypeCount++;
-                        if (checkVisible)
-                        {
-                            liveWaitCopies += Math.Clamp(MaxCopiesPerType - visibleCounts[id], 0, MaxCopiesPerType);
-                        }
+                        liveWaitCopies += Math.Clamp(MaxCopiesPerType - visibleCounts[id], 0, MaxCopiesPerType);
                     }
 
                     bool noJokerWin = jokerCount == 0 && !(jokerActive && id == joker.Id);
@@ -687,10 +684,7 @@ public sealed class TableBotPolicy : IBotPolicy
                     {
                         seenWaits[id] = true;
                         waitTypeCount++;
-                        if (checkVisible)
-                        {
-                            liveWaitCopies += Math.Clamp(MaxCopiesPerType - visibleCounts[id], 0, MaxCopiesPerType);
-                        }
+                        liveWaitCopies += Math.Clamp(MaxCopiesPerType - visibleCounts[id], 0, MaxCopiesPerType);
                     }
 
                     if (waitEvMultiplier[id] < ThirteenOrphansWaitEvMultiplier)
@@ -699,16 +693,6 @@ public sealed class TableBotPolicy : IBotPolicy
                     }
                 }
             }
-        }
-
-        if (Difficulty == BotDifficulty.Easy)
-        {
-            if (waitTypeCount > 0)
-            {
-                return LiveTenpaiBaseScore + (waitTypeCount * LiveWaitTypeWeight) + tableScore;
-            }
-
-            return tableScore;
         }
 
         if (liveWaitCopies > 0)
@@ -1686,6 +1670,120 @@ public sealed class TableBotPolicy : IBotPolicy
         }
 
         return false;
+    }
+
+    private BotDecision DecideEasyDiscard(GameState state, PlayerState self, IReadOnlyList<Tile> hand)
+    {
+        Span<byte> rankCounts = stackalloc byte[TileTypeCount];
+        for (int index = 0; index < hand.Count; index++)
+        {
+            Tile tile = hand[index];
+            if (IsJokerTile(tile) || tile.IsUnknown)
+            {
+                continue;
+            }
+
+            ushort id = tile.Type.Id;
+            if (id < TileTypeCount && rankCounts[id] < MaxCopiesPerType)
+            {
+                rankCounts[id]++;
+            }
+        }
+
+        Span<bool> triedTypes = stackalloc bool[TileTypeCount];
+        double lowestKeepValue = double.PositiveInfinity;
+        Tile? bestDiscard = null;
+
+        for (int slot = 0; slot < hand.Count; slot++)
+        {
+            Tile tile = hand[slot];
+            ushort typeId = tile.Type.Id;
+            if (typeId < TileTypeCount && triedTypes[typeId])
+            {
+                continue;
+            }
+
+            if (!ActiveVerifier.Verify(state, self, null, tile, null))
+            {
+                continue;
+            }
+
+            if (typeId < TileTypeCount)
+            {
+                triedTypes[typeId] = true;
+            }
+
+            double keepValue = ComputeEasyTileKeepValue(typeId, rankCounts);
+            if (!bestDiscard.HasValue || keepValue < lowestKeepValue - ScoreTieEpsilon)
+            {
+                lowestKeepValue = keepValue;
+                bestDiscard = tile;
+            }
+        }
+
+        if (!bestDiscard.HasValue)
+        {
+            throw new InvalidOperationException(
+                "TableBotPolicy cannot decide: the hand contains no legal discard tile.");
+        }
+
+        return new BotDecision(null, bestDiscard);
+    }
+
+    private static double ComputeEasyTileKeepValue(ushort typeId, ReadOnlySpan<byte> rankCounts)
+    {
+        if (typeId >= TileTypeCount)
+        {
+            return 0.0;
+        }
+
+        bool isNumberSuit = typeId < 27;
+        double value;
+        if (!isNumberSuit)
+        {
+            value = 0.0;
+        }
+        else
+        {
+            int rank = (typeId % 9) + 1;
+            value = rank is 1 or 9 ? 1.0 : (rank is 2 or 8 ? 2.0 : 3.0);
+        }
+
+        byte count = rankCounts[typeId];
+        if (count >= 3)
+        {
+            value += 18.0;
+        }
+        else if (count == 2)
+        {
+            value += 10.0;
+        }
+
+        if (isNumberSuit)
+        {
+            int suitStart = (typeId / 9) * 9;
+            int rankIndex = typeId - suitStart;
+            bool inSequence =
+                (rankIndex >= 2 && rankCounts[suitStart + rankIndex - 2] > 0 && rankCounts[suitStart + rankIndex - 1] > 0)
+                || (rankIndex >= 1 && rankIndex <= 7 && rankCounts[suitStart + rankIndex - 1] > 0 && rankCounts[suitStart + rankIndex + 1] > 0)
+                || (rankIndex <= 6 && rankCounts[suitStart + rankIndex + 1] > 0 && rankCounts[suitStart + rankIndex + 2] > 0);
+            if (inSequence)
+            {
+                value += 15.0;
+            }
+            else if ((rankIndex >= 1 && rankCounts[suitStart + rankIndex - 1] > 0)
+                || (rankIndex <= 7 && rankCounts[suitStart + rankIndex + 1] > 0))
+            {
+                value += 7.0;
+            }
+            else if ((rankIndex >= 2 && rankCounts[suitStart + rankIndex - 2] > 0)
+                || (rankIndex <= 6 && rankCounts[suitStart + rankIndex + 2] > 0))
+            {
+                value += 3.5;
+            }
+        }
+
+        return value;
     }
 
     private bool HasNonJokerAfterPong(IReadOnlyList<Tile> hand, Tile targetCard)

@@ -10,7 +10,7 @@ Status: implemented — 已全链路落地于 `Mahjong.Core`、`Mahjong.Session`
 
 在 `Mahjong.Core.Bot` 中新增 `BotDifficulty : byte { Easy = 0, Normal = 1, Hard = 2 }`，并在 `TableBotPolicy` 构造函数末尾新增可选参数 `difficulty = BotDifficulty.Normal`（非法值抛 `ArgumentOutOfRangeException`），三档保持严格确定性、不消费 `BotContext.Random`、不改 `content/tables/*.bytes`：
 
-- `Easy`：确定性弱化版——仅使用静态 `ai_dictionary_*` 查表分与基础听牌种数加分，不统计桌面可见余张、不区分活听/死听、不做七对/十三幺引导，合法碰/杠直接执行；增加 `HasNonJokerAfterPong` 护栏，防止碰出第 4 副露后手牌全为鬼牌（校验器禁打鬼牌且碰后不可自摸）导致无合法弃牌死局。
+- `Easy`：确定性新手局部启发式（零查表深度）——自己回合有胡必胡、合法暗杠/补杠直接执行，出牌不查 `ai_dictionary_*` 也不做 34 牌听牌枚举，仅按局部牌位/对子/刻子/顺子/搭子保留价值打分并弃最低分牌（平手按槽位升序）；响应窗口合法碰/杠直接执行，含 `HasNonJokerAfterPong` 护栏防止碰出第 4 副露后手牌全为鬼牌造成死局。
 - `Normal`：与既有 `TableBotPolicy` 行为完全一致（200 场 66,918 次决策逐条核对零差异），保持回放金标与旧默认调用 100% 兼容。
 - `Hard`：继续以 `ai_dictionary_*` 五花色两状态 DP 为主体估分，在此基础上叠加规则感知增强：
   1. 十三幺高门槛顺势做牌：仅无副露 13 张且 `shanten13` 为 1 或 2 时介入；1 向听要求 `Wall.Count >= 12` 且缺张绝张数不超剩余鬼牌，2 向听要求 `Wall.Count >= 50`、无绝张且 `dpScore < 2.5`，分值封顶远低于活听 `100+`；
@@ -31,8 +31,8 @@ Status: implemented — 已全链路落地于 `Mahjong.Core`、`Mahjong.Session`
 
 - **全链路接入**：`BotDifficulty` 作为可选末尾字段并入 `MatchRules`（缺省 `Normal`，非法值抛 `ArgumentOutOfRangeException`），复用 `MatchRulesCodec`（新增 `botDifficulty` 键，缺失自动回退 `Normal`）、`ReplayFormat.SettingsKeyCount`（增至 `10`）、`ReplayHeader.SettingsKeyRank`、`LocalSessionFactory`/`NetworkSessionFactory`（单机、联机空位 Bot 与断线托管统一使用 `rules.BotDifficulty`）、`ClientSettingsData.MatchBotDifficulty`（向后兼容旧 `settings.json`）、`Mahjong.Server` `MatchRulesDto` 与 `Mahjong.Client` `PublicMatchRulesDto` / `MatchRulesSelector` 第 5 行「难度」（简单/普通/困难），不改动 `contentHash`、`ProtocolVersion` 与 `RulesVersion`。
 - **单机/联机与 UI 验证**：`Mahjong.Client` 0 警告 0 错误，`Mahjong.Tests` 非 Benchmark 全量 **1,593 / 1,593 通过**（含 `MatchRules` 校验、`MatchRulesCodec` 往返与旧键回退、`ClientSettingsData` 持久化、`LocalSessionFactory` 与 `NetworkSessionFactory` 难度一致且三档结果不同、`ServerWebApp` `POST/GET /rooms` 携带/默认/非法 `botDifficulty`）。
-- **1,200 场（9,600 独立局，流局 0 局，每难度 1,600 座位场次，seeds `2026122600..2026123799`）混合对战实测**：
-  - `Easy`：平均 `0.0836 ms` / P95 `0.2382 ms`，胡牌 `24.32% (3,113)`，头名 `23.12% (370)`，场均净胜分 `-0.72 ± 0.51`，包罚 `84`（抢杠 38 / 杠爆 34 / 12 张 12），七对 `0.93%`；
-  - `Normal`：平均 `0.0894 ms` / P95 `0.2436 ms`，胡牌 `24.59% (3,147)`，头名 `23.75% (380)`，场均净胜分 `-0.77 ± 0.52`，包罚 `90`（抢杠 30 / 杠爆 37 / 12 张 23），七对 `2.61%`；
-  - `Hard`：平均 `0.1502 ms` / P95 `0.3820 ms`，胡牌 `26.09% (3,340)`，头名 `28.12% (450)`，场均净胜分 `+1.50 ± 0.55`（相对 `Normal` `+2.27`），包罚 `77`（抢杠 41 / 杠爆 22 / 12 张 14），七对 `3.86%`，无鬼自摸 `14.01%`，十三幺 `0.03% (1)`。
-- 精确 1 向听活进张搜索只在 1 向听分层介入，既保留了 `ai_dictionary_*` 在 2+ 向听的多步牌效优势，又让 `Hard` 在胡牌率、整场头名率、场均净胜分、防守减罚与特殊番型上全面压过 `Normal`（且 `Normal` 与 `Easy` 行为零改动）。
+- **1,200 场（9,600 独立局，流局 3 局，每难度 1,600 座位场次，seeds `2026122600..2026123799`）混合对战实测**：
+  - `Easy`：平均 `0.0143 ms` / P95 `0.0201 ms`，胡牌 `21.17% (2,710)`，头名 `17.44% (279)`，场均净胜分 `-4.87 ± 0.49`，包罚 `97`（抢杠 49 / 杠爆 37 / 12 张 11），无鬼 `8.60%`，七对 `1.51%`；
+  - `Normal`：平均 `0.0927 ms` / P95 `0.2514 ms`，胡牌 `25.94% (3,320)`，头名 `26.88% (430)`，场均净胜分 `+1.23 ± 0.55`，包罚 `92`（抢杠 36 / 杠爆 35 / 12 张 21），无鬼 `13.40%`，七对 `2.59%`；
+  - `Hard`：平均 `0.1561 ms` / P95 `0.3927 ms`，胡牌 `27.87% (3,567)`，头名 `30.69% (491)`，场均净胜分 `+3.65 ± 0.57`，包罚 `69`（抢杠 28 / 杠爆 22 / 12 张 19），无鬼 `13.99%`，七对 `3.56%`，十三幺 `0.03% (1)`。
+- 三档在胡牌率、整场头名率、场均净胜分、包罚控制、无鬼与七对占比上均呈现清晰单调阶梯 **`Easy << Normal < Hard`**（且 `Normal` 行为零改动）。

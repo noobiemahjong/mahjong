@@ -423,8 +423,8 @@ public partial class PublicRoom : Control
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
             FocusMode = FocusModeEnum.None,
             MouseDefaultCursorShape = CursorShape.PointingHand,
-            ThemeTypeVariation = "PearlButton",
         };
+        StyleFlatButton(specBtn, active: false, padH: 14, padV: 6, radius: 8);
         specBtn.AddThemeFontSizeOverride("font_size", 18);
         specBtn.Pressed += () =>
         {

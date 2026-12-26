@@ -410,11 +410,16 @@ public static class PublicServerClient
             ? GodotHttpClient.Method.Post
             : GodotHttpClient.Method.Get;
 
+        string connectHost = await ClientWebSocketConnector
+            .ResolveIpv4OrOriginalAsync(uri.Host, cancellationToken)
+            .ConfigureAwait(false);
+        string hostHeader = uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}";
+
         using var client = new GodotHttpClient();
-        using TlsOptions? tls = isHttps ? TlsOptions.Client() : null;
+        using TlsOptions? tls = isHttps ? TlsOptions.Client(null, uri.Host) : null;
         try
         {
-            Error connectErr = client.ConnectToHost(uri.Host, port, tls);
+            Error connectErr = client.ConnectToHost(connectHost, port, tls);
             if (connectErr != Error.Ok)
             {
                 throw new HttpRequestException($"Godot HttpClient.ConnectToHost 失败：{connectErr}");
@@ -442,7 +447,9 @@ public static class PublicServerClient
                 await Task.Delay(GodotPollDelayMs, cancellationToken).ConfigureAwait(false);
             }
 
-            string[] headers = jsonBody is null ? [] : ["Content-Type: application/json"];
+            string[] headers = jsonBody is null
+                ? [$"Host: {hostHeader}", "Connection: close"]
+                : [$"Host: {hostHeader}", "Connection: close", "Content-Type: application/json"];
             Error reqErr = client.Request(godotMethod, uri.PathAndQuery, headers, jsonBody ?? string.Empty);
             if (reqErr != Error.Ok)
             {

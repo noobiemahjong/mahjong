@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Net;
+using System.Net.Sockets;
 using Godot;
 using Mahjong.Core.Protocol;
 using Mahjong.Session.Network;
@@ -68,18 +69,28 @@ public sealed class GodotWebSocketConnection : IConnection
         peer.SetNoDelay(true);
 
         bool isWss = string.Equals(uri.Scheme, "wss", StringComparison.OrdinalIgnoreCase);
-        using TlsOptions? tls = isWss ? TlsOptions.Client() : null;
-        Error startError = peer.ConnectToUrl(uri.AbsoluteUri, tls);
-        if (startError != Error.Ok)
-        {
-            peer.Dispose();
-            throw new IOException($"WebSocketPeer.ConnectToUrl 失败：{startError}");
-        }
-
         using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout);
+        using TlsOptions? tls = isWss ? TlsOptions.Client(null, uri.Host) : null;
         try
         {
+            string connectHost = await ClientWebSocketConnector
+                .ResolveIpv4OrOriginalAsync(uri.Host, deadline.Token)
+                .ConfigureAwait(false);
+            string connectUrl = uri.AbsoluteUri;
+            if (!string.Equals(connectHost, uri.Host, StringComparison.OrdinalIgnoreCase))
+            {
+                string hostHeader = uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}";
+                peer.SetHandshakeHeaders([$"Host: {hostHeader}"]);
+                connectUrl = new UriBuilder(uri) { Host = connectHost }.Uri.AbsoluteUri;
+            }
+
+            Error startError = peer.ConnectToUrl(connectUrl, tls);
+            if (startError != Error.Ok)
+            {
+                throw new IOException($"WebSocketPeer.ConnectToUrl 失败：{startError}");
+            }
+
             while (true)
             {
                 deadline.Token.ThrowIfCancellationRequested();
@@ -94,7 +105,6 @@ public sealed class GodotWebSocketConnection : IConnection
                 {
                     int closeCode = peer.GetCloseCode();
                     string closeReason = peer.GetCloseReason();
-                    peer.Dispose();
                     throw new IOException($"WebSocket 连接被关闭（code={closeCode}, reason={closeReason}）。");
                 }
 
@@ -238,4 +248,28 @@ public static class ClientWebSocketConnector
         UseGodotTls
             ? GodotWebSocketConnection.ConnectAsync(uri, timeout, cancellationToken)
             : WebSocketClientTransport.ConnectAsync(uri, timeout, cancellationToken);
+
+    /// <summary>
+    /// 优先解析为 IPv4 字面量，规避 Godot <c>HttpClient</c>/<c>WebSocketPeer</c> 无 Happy Eyeballs
+    /// 时在 Android 劣质 IPv6 路由下卡死的问题；无 IPv4 记录或解析失败时回退原主机名以兼容纯 IPv6 网络。
+    /// </summary>
+    internal static async Task<string> ResolveIpv4OrOriginalAsync(string host, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(host) || IPAddress.TryParse(host, out _))
+        {
+            return host;
+        }
+
+        try
+        {
+            IPAddress[] addresses = await Dns
+                .GetHostAddressesAsync(host, AddressFamily.InterNetwork, cancellationToken)
+                .ConfigureAwait(false);
+            return addresses.Length > 0 ? addresses[0].ToString() : host;
+        }
+        catch (SocketException)
+        {
+            return host;
+        }
+    }
 }

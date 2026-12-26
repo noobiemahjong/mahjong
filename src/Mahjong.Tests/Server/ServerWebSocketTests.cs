@@ -335,6 +335,74 @@ public sealed class ServerWebSocketTests
     }
 
     [Fact]
+    public async Task VoluntaryLeave_DuringMatch_ImmediatelyHandsOverToBot()
+    {
+        await using var harness = await WsServerHarness.StartAsync(
+            new ServerHttpOptions(HttpPort: 0, TcpPort: 0));
+
+        HttpResponseMessage createResp = await harness.Client.PostAsJsonAsync(
+            "/rooms",
+            new CreateRoomHttpRequest(Name: "leave-bot", MaxPlayers: 4),
+            JsonOptions);
+        CreateRoomHttpResponse? created = await createResp.Content.ReadFromJsonAsync<CreateRoomHttpResponse>(JsonOptions);
+        Assert.NotNull(created?.WsUrl);
+
+        var joiner = new RoomJoinClient(new TcpTransport(), TimeProvider.System, Content.ContentHash);
+        RoomCandidate candidate = CreateWsCandidate(created.RoomCode, created.WsUrl);
+
+        RoomJoinResult p1 = await joiner.JoinAsync(
+            candidate,
+            new RoomJoinRequest(Name: "P1", Role: HandshakeRoles.Player),
+            CancellationToken.None);
+        Assert.Equal(RoomJoinStatus.Joined, p1.Status);
+        Assert.NotNull(p1.Welcome);
+        Assert.NotNull(p1.Connection);
+        await using IConnection p1Conn = p1.Connection;
+        byte p1Seat = p1.Welcome.Value.SelfSeat;
+
+        RoomJoinResult p2 = await joiner.JoinAsync(
+            candidate,
+            new RoomJoinRequest(Name: "P2", Role: HandshakeRoles.Player),
+            CancellationToken.None);
+        Assert.Equal(RoomJoinStatus.Joined, p2.Status);
+        Assert.NotNull(p2.Welcome);
+        Assert.NotNull(p2.Connection);
+        await using IConnection p2Conn = p2.Connection;
+        byte p2Seat = p2.Welcome.Value.SelfSeat;
+
+        HttpResponseMessage startResp = await harness.Client.PostAsJsonAsync(
+            $"/rooms/{created.RoomCode}/start",
+            new StartRoomHttpRequest(created.HostToken),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.OK, startResp.StatusCode);
+
+        Assert.True(await WaitForFrameTypeAsync(p1Conn, FrameTypes.SyncBatch, TimeSpan.FromSeconds(5)));
+        Assert.True(await WaitForFrameTypeAsync(p2Conn, FrameTypes.SyncBatch, TimeSpan.FromSeconds(5)));
+
+        // 模拟玩家明确点击退出（verb=7, slot=2）。
+        byte[] leaveFrame = new byte[FrameCodec.HeaderBytes + 21];
+        int written = FrameCodec.WriteCommand(
+            leaveFrame,
+            new CommandMessage(0, 1, LobbyVerbs.Ready, LobbyVerbs.ReadySlotVoluntaryLeave, 0));
+        await p1Conn.SendAsync(leaveFrame.AsMemory(0, written), CancellationToken.None);
+
+        ManagedRoom? room = harness.Rooms.Find(created.RoomCode);
+        Assert.NotNull(room);
+        GameSession? session = room.Host.ActiveSession;
+        Assert.NotNull(session);
+
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        while (session.GetSeatState(p1Seat) != SeatState.Bot && !deadline.IsCancellationRequested)
+        {
+            await Task.Delay(25);
+        }
+
+        Assert.Equal(SeatState.Bot, session.GetSeatState(p1Seat));
+        Assert.Equal(SeatState.Online, session.GetSeatState(p2Seat));
+        Assert.NotNull(harness.Rooms.Find(created.RoomCode));
+    }
+
+    [Fact]
     public async Task WebSocketConnection_ReadFrameAsync_FragmentedBinary_And_MalformedFrames()
     {
         // 1. Multi-chunk fragmented binary message

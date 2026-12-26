@@ -84,6 +84,7 @@ public partial class LanGame : Control
     private double _foregroundProbeRemaining;
     private long _foregroundProbeBaseline;
     private bool _exiting;
+    private bool _voluntaryLeaving;
 
     private TableViewState? _cached;
     private byte _selfSeat;
@@ -1538,7 +1539,45 @@ public partial class LanGame : Control
             OnBackToMenuPressed);
     }
 
-    private void OnBackToMenuPressed() => GetTree().ChangeSceneToFile(StartupScenePath);
+    private void OnBackToMenuPressed()
+    {
+        if (!_isSpectator
+            && !_gameOverShown
+            && !_connectionLost
+            && !_voluntaryLeaving
+            && _connection is { IsOpen: true } conn)
+        {
+            _voluntaryLeaving = true;
+            _exiting = true;
+            CancelReconnect();
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    using var cts = new CancellationTokenSource(300);
+                    await conn.SendLobbyCommandAsync(LobbyVerbs.Ready, cts.Token, LobbyVerbs.ReadySlotVoluntaryLeave)
+                        .ConfigureAwait(false);
+                }
+                catch
+                {
+                    // 尽力通知立即托管；发送失败时服务端仍会在宽限到期后自动托管。
+                }
+                finally
+                {
+                    Callable.From(() =>
+                    {
+                        if (GodotObject.IsInstanceValid(this))
+                        {
+                            GetTree().ChangeSceneToFile(StartupScenePath);
+                        }
+                    }).CallDeferred();
+                }
+            });
+            return;
+        }
+
+        GetTree().ChangeSceneToFile(StartupScenePath);
+    }
 
     private void OnBackPressed()
     {

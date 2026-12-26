@@ -1201,6 +1201,26 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             return true;
         }
 
+        if (verb == LobbyVerbs.Ready && slot == LobbyVerbs.ReadySlotVoluntaryLeave)
+        {
+            if (_session is { IsStarted: true, IsGameOver: false } session)
+            {
+                if (session.GetSeatState(seat) == SeatState.Online)
+                {
+                    session.SetSeatOffline(seat, 1);
+                    session.TakeoverByBot(seat);
+                    _log($"LAN BOT TAKEOVER seat={seat}");
+                }
+
+                if (_seats.TryGet(seat, out SeatConnectionRef reference))
+                {
+                    _requests.Writer.TryWrite(HostRequest.Close(reference.ConnectionId, "voluntary-leave"));
+                }
+            }
+
+            return true;
+        }
+
         LobbyCommandResult result = _lobby.HandleCommand(verb, seat, CreateLobbySession, out GameSession? started, slot);
         if (result == LobbyCommandResult.StartRequested && started is not null)
         {
@@ -1789,7 +1809,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             return;
         }
 
-        if (reason is "replaced-by-reconnect" or "game-ended" or "host-stopped")
+        if (reason is "replaced-by-reconnect" or "game-ended" or "host-stopped" or "voluntary-leave")
         {
             return;
         }

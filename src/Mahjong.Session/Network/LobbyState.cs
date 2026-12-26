@@ -14,6 +14,9 @@ public static class LobbyVerbs
 
     /// <summary><see cref="Ready"/> 的 slot：取消准备。</summary>
     public const ushort ReadySlotCancel = 1;
+
+    /// <summary><see cref="Ready"/> 的 slot：对局中玩家主动退出，服务端立即交由 Bot 接管并断开连接。</summary>
+    public const ushort ReadySlotVoluntaryLeave = 2;
 }
 
 /// <summary>大厅命令处理结论：非大厅命令、已消费、或需要宿主创建并启动会话。</summary>

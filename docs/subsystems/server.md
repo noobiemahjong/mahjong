@@ -24,8 +24,8 @@
 
 ## 4. 回放仓库（`Mahjong.Server.Replay`）
 
-- `FileReplayStore` 同时实现 `IReplayCatalog` 与 `ISessionReplayHook`：开局创建 `.mjr`（含 D29 规则与 `IsCompleted` 标志），正常终局与中断关房均登记入 `manifest.json`。
-- 启动时校验清单、清除悬挂记录与孤儿 `.mjr`/`.tmp`；超出 `MAHJONG_REPLAY_RETENTION`（默认 30）按 `createdAt` 淘汰最旧文件；读取前校验 SHA-256。
+- `FileReplayStore` 同时实现 `IReplayCatalog` 与 `ISessionReplayHook`：开局创建 `.mjr`（含 D29 规则与 `IsCompleted` 标志），仅正常终局登记入 `manifest.json`；中断会话自动删除文件且不入清单。
+- 启动时校验清单、清除悬挂记录、未完整记录与孤儿 `.mjr`/`.tmp`；超出 `MAHJONG_REPLAY_RETENTION`（默认 30）按 `createdAt` 淘汰最旧文件；读取前校验 SHA-256。
 
 ## 5. 日志（`Mahjong.Server.Logging`）
 

@@ -53,7 +53,7 @@ public sealed class FileReplayStoreTests : IDisposable
     }
 
     [Fact]
-    public void CompletedAndAbortedSessions_PersistWithExpectedFlags_AndSurviveRestart()
+    public void CompletedSession_Persists_AndAbortedSession_IsDeletedAndNotListed()
     {
         var clock = new FakeClock();
         var store = new FileReplayStore(_tempDir, clock, _ => { }, maxRetention: 30);
@@ -62,17 +62,19 @@ public sealed class FileReplayStoreTests : IDisposable
         string completedId = RunRecordedSession(store, "ROOMAA", seed: 2026122510UL, abortEarly: false);
         clock.Advance(TimeSpan.FromSeconds(5));
 
-        // 2. 中断会话落盘（completed=false）
+        // 2. 中断会话自动删除，不入清单
         string abortedId = RunRecordedSession(store, "ROOMBB", seed: 2026122511UL, abortEarly: true);
 
         // 重启重新加载 manifest.json
         var reloaded = new FileReplayStore(_tempDir, clock, _ => { }, maxRetention: 30);
         IReadOnlyList<ServerReplayEntry> items = reloaded.List(30);
-        Assert.Equal(2, items.Count);
-        Assert.Equal(abortedId, items[0].Id);
-        Assert.False(items[0].Completed);
-        Assert.Equal(completedId, items[1].Id);
-        Assert.True(items[1].Completed);
+        Assert.Single(items);
+        Assert.Equal(completedId, items[0].Id);
+        Assert.True(items[0].Completed);
+        Assert.False(reloaded.TryGet(abortedId, out _));
+        Assert.Equal(ReplayOpenStatus.NotFound, reloaded.OpenRead(abortedId, out Stream? abortStream, out _));
+        Assert.Null(abortStream);
+        Assert.Empty(Directory.GetFiles(_tempDir, $"*{abortedId}.mjr"));
 
         // 完整回放可由 ReplayReader.Open 正常解析且 Trailer IsCompleted=true
         Assert.Equal(ReplayOpenStatus.Found, reloaded.OpenRead(completedId, out Stream? okStream, out _));
@@ -81,14 +83,6 @@ public sealed class FileReplayStoreTests : IDisposable
             using ReplayReader doc = OpenReaderFromStream(okStream!);
             Assert.True(doc.IsCompleted);
             Assert.Equal(4, doc.Rounds.Count);
-        }
-
-        // 中断回放也已落盘，IsCompleted=false
-        Assert.Equal(ReplayOpenStatus.Found, reloaded.OpenRead(abortedId, out Stream? abortStream, out _));
-        using (abortStream)
-        {
-            using ReplayReader doc = OpenReaderFromStream(abortStream!);
-            Assert.False(doc.IsCompleted);
         }
     }
 
@@ -122,25 +116,30 @@ public sealed class FileReplayStoreTests : IDisposable
     }
 
     [Fact]
-    public void StartupRepair_DeletesOrphanFiles_AndRemovesDanglingManifestEntries()
+    public void StartupRepair_DeletesOrphanFiles_AndRemovesDanglingAndIncompleteManifestEntries()
     {
         var clock = new FakeClock();
         string orphanMjr = Path.Combine(_tempDir, "20261225-000000-roomaa-0123456789abcdef.mjr");
         string orphanTmp = Path.Combine(_tempDir, "manifest.json.tmp");
+        string incompleteMjr = Path.Combine(_tempDir, "20261225-000001-roombb-fedcba9876543210.mjr");
         File.WriteAllBytes(orphanMjr, [1, 2, 3]);
         File.WriteAllText(orphanTmp, "partial");
+        File.WriteAllBytes(incompleteMjr, [4, 5, 6]);
 
-        var dangling = new ReplayManifestRecord[]
+        var entries = new ReplayManifestRecord[]
         {
             new("deadbeef00000001", "missing.mjr", clock.GetUtcNow(), "ROOMAA", ["A", "B", "C", "D"], 10, true, "00"),
+            new("fedcba9876543210", Path.GetFileName(incompleteMjr), clock.GetUtcNow(), "ROOMBB", ["A", "B", "C", "D"], 3, false, "00"),
         };
-        File.WriteAllText(Path.Combine(_tempDir, FileReplayStore.ManifestFileName), JsonSerializer.Serialize(dangling, JsonOptions));
+        File.WriteAllText(Path.Combine(_tempDir, FileReplayStore.ManifestFileName), JsonSerializer.Serialize(entries, JsonOptions));
 
         var store = new FileReplayStore(_tempDir, clock, _ => { }, maxRetention: 30);
         Assert.Empty(store.List(30));
         Assert.False(File.Exists(orphanMjr));
         Assert.False(File.Exists(orphanTmp));
+        Assert.False(File.Exists(incompleteMjr));
         Assert.False(store.TryGet("deadbeef00000001", out _));
+        Assert.False(store.TryGet("fedcba9876543210", out _));
     }
 
     [Fact]

@@ -169,6 +169,13 @@ public sealed class FileReplayStore : IReplayCatalog, ISessionReplayHook
         bool completed)
     {
         string fullPath = Path.Combine(_directory, fileName);
+        if (!completed)
+        {
+            TryDeleteFile(fullPath);
+            _log($"replay-store: discarded incomplete replay id={replayId} file={fileName}");
+            return;
+        }
+
         if (!File.Exists(fullPath))
         {
             _log($"replay-store: file missing on register id={replayId} file={fileName}");
@@ -312,6 +319,13 @@ public sealed class FileReplayStore : IReplayCatalog, ISessionReplayHook
                         {
                             if (string.IsNullOrWhiteSpace(item.Id) || string.IsNullOrWhiteSpace(item.File))
                             {
+                                dirty = true;
+                                continue;
+                            }
+
+                            if (!item.Completed)
+                            {
+                                _log($"replay-store: dropping incomplete manifest entry id={item.Id} file={item.File}");
                                 dirty = true;
                                 continue;
                             }

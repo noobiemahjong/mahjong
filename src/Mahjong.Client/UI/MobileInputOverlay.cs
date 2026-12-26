@@ -24,6 +24,9 @@ public partial class MobileInputOverlay : CanvasLayer
     private const float KeyboardGap = 8f;
     private const float MinBarWidth = 320f;
     private const float MinBarHeight = 84f;
+    private const double KeyboardShowGraceSeconds = 0.40;
+    private const double KeyboardHideDebounceSeconds = 0.12;
+    private const int MinKeyboardPxFloor = 60;
 
     private Viewport? _viewport;
     private Control _root = null!;
@@ -38,6 +41,9 @@ public partial class MobileInputOverlay : CanvasLayer
     private bool _enabled;
     private bool _isOpen;
     private bool _sawKeyboardVisible;
+    private bool _barShown;
+    private double _openElapsed;
+    private double _hiddenKbElapsed;
 
     public override void _Ready()
     {
@@ -104,18 +110,51 @@ public partial class MobileInputOverlay : CanvasLayer
                 return;
             }
 
+            _openElapsed += delta;
             int kbPx = DisplayServer.VirtualKeyboardGetHeight();
-            if (kbPx > 0)
+            int minKbPx = GetMinKeyboardPx();
+
+            if (kbPx >= minKbPx)
             {
-                _sawKeyboardVisible = true;
+                if (!_barShown)
+                {
+                    _barShown = true;
+                    _bar.Visible = true;
+                }
+
+                _hiddenKbElapsed = 0.0;
+                if (_openElapsed >= KeyboardShowGraceSeconds)
+                {
+                    _sawKeyboardVisible = true;
+                }
+
+                UpdateBarLayout(kbPx);
             }
             else if (_sawKeyboardVisible)
+            {
+                _hiddenKbElapsed += delta;
+                if (_hiddenKbElapsed >= KeyboardHideDebounceSeconds)
+                {
+                    CommitAndClose();
+                    return;
+                }
+            }
+            else if (_openElapsed >= KeyboardShowGraceSeconds)
+            {
+                if (!_barShown)
+                {
+                    _barShown = true;
+                    _bar.Visible = true;
+                }
+
+                UpdateBarLayout(0);
+            }
+
+            if (_openElapsed >= KeyboardShowGraceSeconds && _sawKeyboardVisible && !_proxyInput.HasFocus())
             {
                 CommitAndClose();
                 return;
             }
-
-            UpdateBarLayout(kbPx);
         }
         catch (Exception ex)
         {
@@ -146,9 +185,18 @@ public partial class MobileInputOverlay : CanvasLayer
         }
     }
 
+    private static bool IsMobilePlatform() =>
+        OS.HasFeature("mobile") || OS.HasFeature("android") || OS.HasFeature("ios");
+
+    private static int GetMinKeyboardPx()
+    {
+        Vector2I windowSize = DisplayServer.WindowGetSize();
+        return Math.Max(MinKeyboardPxFloor, windowSize.Y / 10);
+    }
+
     private static bool ShouldEnable()
     {
-        if (OS.HasFeature("mobile") || OS.HasFeature("android") || OS.HasFeature("ios"))
+        if (IsMobilePlatform())
         {
             return true;
         }
@@ -284,6 +332,9 @@ public partial class MobileInputOverlay : CanvasLayer
             _target = target;
             _isOpen = true;
             _sawKeyboardVisible = false;
+            _barShown = false;
+            _openElapsed = 0.0;
+            _hiddenKbElapsed = 0.0;
 
             string placeholder = target.PlaceholderText ?? string.Empty;
             string currentText = target.Text ?? string.Empty;
@@ -307,7 +358,17 @@ public partial class MobileInputOverlay : CanvasLayer
             _toggleSecretButton.Text = "显示";
 
             _root.Visible = true;
-            UpdateBarLayout(DisplayServer.VirtualKeyboardGetHeight());
+            if (IsMobilePlatform())
+            {
+                _bar.Visible = false;
+            }
+            else
+            {
+                _barShown = true;
+                _bar.Visible = true;
+                UpdateBarLayout(0);
+            }
+
             _proxyInput.GrabFocus();
             _proxyInput.CaretColumn = currentText.Length;
         }
@@ -381,9 +442,13 @@ public partial class MobileInputOverlay : CanvasLayer
             _isOpen = false;
             _target = null;
             _sawKeyboardVisible = false;
+            _barShown = false;
+            _openElapsed = 0.0;
+            _hiddenKbElapsed = 0.0;
 
             _proxyInput.ReleaseFocus();
             DisplayServer.VirtualKeyboardHide();
+            _bar.Visible = false;
             _root.Visible = false;
 
             if (target is not null && GodotObject.IsInstanceValid(target))
@@ -404,6 +469,14 @@ public partial class MobileInputOverlay : CanvasLayer
         _isOpen = false;
         _target = null;
         _sawKeyboardVisible = false;
+        _barShown = false;
+        _openElapsed = 0.0;
+        _hiddenKbElapsed = 0.0;
+        if (GodotObject.IsInstanceValid(_bar))
+        {
+            _bar.Visible = false;
+        }
+
         if (GodotObject.IsInstanceValid(_root))
         {
             _root.Visible = false;

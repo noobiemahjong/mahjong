@@ -4,8 +4,9 @@ using Mahjong.Client.View;
 namespace Mahjong.Client.UI;
 
 /// <summary>
-/// 移动端全局悬浮输入条（Autoload）：监听视口焦点变化，接管所有可编辑业务 <see cref="LineEdit"/>，
-/// 在软键盘上方（高度未知或越界时兜底停靠顶部安全区下方）弹出悬浮输入条，避免输入法遮挡输入框。
+/// 移动端全局悬浮输入条（Autoload）：在 <see cref="_Process"/> 中轮询 <see cref="Viewport.GuiGetFocusOwner"/>，
+/// 接管所有可编辑业务 <see cref="LineEdit"/>，在软键盘上方（高度未知或越界时兜底停靠顶部安全区下方）
+/// 弹出悬浮输入条，避免输入法遮挡输入框及在 <c>gui_focus_changed</c> 回调内同步抢焦点引发重入崩溃。
 /// 默认仅移动端启用；桌面端可通过命令行参数 <see cref="MobileInputArg"/> 强制开启预览。
 /// 关闭时统一按「确认保留」处理：写回目标文本并触发 <see cref="LineEdit.SignalName.TextSubmitted"/>。
 /// </summary>
@@ -36,7 +37,6 @@ public partial class MobileInputOverlay : CanvasLayer
     private LineEdit? _target;
     private bool _enabled;
     private bool _isOpen;
-    private bool _suppressFocusHook;
     private bool _sawKeyboardVisible;
 
     public override void _Ready()
@@ -55,7 +55,6 @@ public partial class MobileInputOverlay : CanvasLayer
         _viewport = GetViewport();
         if (_viewport is not null)
         {
-            _viewport.GuiFocusChanged += OnGuiFocusChanged;
             _viewport.SizeChanged += OnViewportSizeChanged;
         }
     }
@@ -64,7 +63,6 @@ public partial class MobileInputOverlay : CanvasLayer
     {
         if (_viewport is not null && GodotObject.IsInstanceValid(_viewport))
         {
-            _viewport.GuiFocusChanged -= OnGuiFocusChanged;
             _viewport.SizeChanged -= OnViewportSizeChanged;
         }
 
@@ -74,29 +72,56 @@ public partial class MobileInputOverlay : CanvasLayer
 
     public override void _Process(double delta)
     {
-        if (!_isOpen)
+        if (!_enabled)
         {
             return;
         }
 
-        if (_target is null || !GodotObject.IsInstanceValid(_target) || !_target.IsVisibleInTree())
+        try
         {
-            CommitAndClose();
-            return;
-        }
+            if (!_isOpen)
+            {
+                if (_viewport is null || !GodotObject.IsInstanceValid(_viewport))
+                {
+                    return;
+                }
 
-        int kbPx = DisplayServer.VirtualKeyboardGetHeight();
-        if (kbPx > 0)
-        {
-            _sawKeyboardVisible = true;
-        }
-        else if (_sawKeyboardVisible)
-        {
-            CommitAndClose();
-            return;
-        }
+                Control? focused = _viewport.GuiGetFocusOwner();
+                if (focused is LineEdit target
+                    && !ReferenceEquals(target, _proxyInput)
+                    && target.Editable
+                    && target.IsVisibleInTree())
+                {
+                    OpenFor(target);
+                }
 
-        UpdateBarLayout(kbPx);
+                return;
+            }
+
+            if (_target is null || !GodotObject.IsInstanceValid(_target) || !_target.IsVisibleInTree())
+            {
+                CommitAndClose();
+                return;
+            }
+
+            int kbPx = DisplayServer.VirtualKeyboardGetHeight();
+            if (kbPx > 0)
+            {
+                _sawKeyboardVisible = true;
+            }
+            else if (_sawKeyboardVisible)
+            {
+                CommitAndClose();
+                return;
+            }
+
+            UpdateBarLayout(kbPx);
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"MobileInputOverlay: {ex}");
+            SafeHideOverlay();
+        }
     }
 
     public override void _Notification(int what)
@@ -161,11 +186,25 @@ public partial class MobileInputOverlay : CanvasLayer
         {
             Name = "Dimmer",
             Color = new Color(0.02f, 0.08f, 0.06f, 0.55f),
-            MouseFilter = Control.MouseFilterEnum.Stop,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         _dimmer.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        _dimmer.GuiInput += OnDimmerGuiInput;
         _root.AddChild(_dimmer);
+
+        var dimmerHit = new Button
+        {
+            Name = "DimmerHit",
+            Flat = true,
+            FocusMode = Control.FocusModeEnum.None,
+            MouseFilter = Control.MouseFilterEnum.Stop,
+        };
+        dimmerHit.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        dimmerHit.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
+        dimmerHit.AddThemeStyleboxOverride("hover", new StyleBoxEmpty());
+        dimmerHit.AddThemeStyleboxOverride("pressed", new StyleBoxEmpty());
+        dimmerHit.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        dimmerHit.Pressed += CommitAndClose;
+        _root.AddChild(dimmerHit);
 
         _bar = new PanelContainer
         {
@@ -238,70 +277,59 @@ public partial class MobileInputOverlay : CanvasLayer
         hbox.AddChild(_doneButton);
     }
 
-    private void OnGuiFocusChanged(Control control)
-    {
-        if (!_enabled || _suppressFocusHook || control is null)
-        {
-            return;
-        }
-
-        if (control is not LineEdit target
-            || ReferenceEquals(target, _proxyInput)
-            || !target.Editable
-            || !target.IsVisibleInTree())
-        {
-            return;
-        }
-
-        OpenFor(target);
-    }
-
     private void OpenFor(LineEdit target)
     {
-        _target = target;
-        _isOpen = true;
-        _sawKeyboardVisible = false;
-
-        _proxyInput.PlaceholderText = target.PlaceholderText;
-        _proxyInput.MaxLength = target.MaxLength;
-        _proxyInput.Secret = target.Secret;
-        _proxyInput.SecretCharacter = target.SecretCharacter;
-        _proxyInput.VirtualKeyboardType = target.VirtualKeyboardType;
-        _proxyInput.Text = target.Text;
-
-        string label = ResolveFieldLabel(target);
-        _fieldLabel.Text = label;
-        _fieldLabel.Visible = !string.IsNullOrEmpty(label);
-
-        _toggleSecretButton.Visible = target.Secret;
-        _toggleSecretButton.Text = "显示";
-
-        _suppressFocusHook = true;
         try
         {
+            _target = target;
+            _isOpen = true;
+            _sawKeyboardVisible = false;
+
+            string placeholder = target.PlaceholderText ?? string.Empty;
+            string currentText = target.Text ?? string.Empty;
+
+            _proxyInput.PlaceholderText = placeholder;
+            _proxyInput.MaxLength = target.MaxLength;
+            _proxyInput.Secret = target.Secret;
+            if (!string.IsNullOrEmpty(target.SecretCharacter))
+            {
+                _proxyInput.SecretCharacter = target.SecretCharacter;
+            }
+
+            _proxyInput.VirtualKeyboardType = target.VirtualKeyboardType;
+            _proxyInput.Text = currentText;
+
+            string label = ResolveFieldLabel(target, placeholder);
+            _fieldLabel.Text = label;
+            _fieldLabel.Visible = !string.IsNullOrEmpty(label);
+
+            _toggleSecretButton.Visible = target.Secret;
+            _toggleSecretButton.Text = "显示";
+
             _root.Visible = true;
             UpdateBarLayout(DisplayServer.VirtualKeyboardGetHeight());
             _proxyInput.GrabFocus();
-            _proxyInput.CaretColumn = _proxyInput.Text.Length;
+            _proxyInput.CaretColumn = currentText.Length;
         }
-        finally
+        catch (Exception ex)
         {
-            _suppressFocusHook = false;
+            GD.PrintErr($"MobileInputOverlay: {ex}");
+            SafeHideOverlay();
         }
     }
 
-    private static string ResolveFieldLabel(LineEdit target)
+    private static string ResolveFieldLabel(LineEdit target, string placeholder)
     {
         if (target.HasMeta(InputLabelMetaKey))
         {
-            string meta = target.GetMeta(InputLabelMetaKey).AsString().Trim();
+            string meta = target.GetMeta(InputLabelMetaKey).AsString()?.Trim() ?? string.Empty;
             if (!string.IsNullOrEmpty(meta))
             {
                 return meta;
             }
         }
 
-        return target.PlaceholderText.Trim();
+        return placeholder.Trim();
     }
 
     private void OnProxyTextChanged(string newText)
@@ -326,35 +354,8 @@ public partial class MobileInputOverlay : CanvasLayer
         _proxyInput.Secret = nextSecret;
         _toggleSecretButton.Text = nextSecret ? "显示" : "隐藏";
 
-        _suppressFocusHook = true;
-        try
-        {
-            _proxyInput.GrabFocus();
-            _proxyInput.CaretColumn = Mathf.Clamp(caret, 0, _proxyInput.Text.Length);
-        }
-        finally
-        {
-            _suppressFocusHook = false;
-        }
-    }
-
-    private void OnDimmerGuiInput(InputEvent @event)
-    {
-        if (!_isOpen)
-        {
-            return;
-        }
-
-        bool isClick = @event is InputEventMouseButton mb
-            && mb.Pressed
-            && mb.ButtonIndex == MouseButton.Left
-            && mb.Device != -1;
-        bool isTouch = @event is InputEventScreenTouch st && st.Pressed;
-        if (isClick || isTouch)
-        {
-            GetViewport()?.SetInputAsHandled();
-            CommitAndClose();
-        }
+        _proxyInput.GrabFocus();
+        _proxyInput.CaretColumn = Mathf.Clamp(caret, 0, (_proxyInput.Text ?? string.Empty).Length);
     }
 
     private void OnViewportSizeChanged()
@@ -372,29 +373,40 @@ public partial class MobileInputOverlay : CanvasLayer
             return;
         }
 
-        LineEdit? target = _target;
-        string finalText = _proxyInput.Text;
-
-        _isOpen = false;
-        _target = null;
-        _sawKeyboardVisible = false;
-
-        _suppressFocusHook = true;
         try
         {
+            LineEdit? target = _target;
+            string finalText = _proxyInput.Text ?? string.Empty;
+
+            _isOpen = false;
+            _target = null;
+            _sawKeyboardVisible = false;
+
             _proxyInput.ReleaseFocus();
             DisplayServer.VirtualKeyboardHide();
             _root.Visible = false;
-        }
-        finally
-        {
-            _suppressFocusHook = false;
-        }
 
-        if (target is not null && GodotObject.IsInstanceValid(target))
+            if (target is not null && GodotObject.IsInstanceValid(target))
+            {
+                target.Text = finalText;
+                target.EmitSignal(LineEdit.SignalName.TextSubmitted, finalText);
+            }
+        }
+        catch (Exception ex)
         {
-            target.Text = finalText;
-            target.EmitSignal(LineEdit.SignalName.TextSubmitted, finalText);
+            GD.PrintErr($"MobileInputOverlay: {ex}");
+            SafeHideOverlay();
+        }
+    }
+
+    private void SafeHideOverlay()
+    {
+        _isOpen = false;
+        _target = null;
+        _sawKeyboardVisible = false;
+        if (GodotObject.IsInstanceValid(_root))
+        {
+            _root.Visible = false;
         }
     }
 

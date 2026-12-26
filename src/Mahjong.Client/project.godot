@@ -24,6 +24,7 @@ buses/default_bus_layout="res://Audio/default_bus_layout.tres"
 [autoload]
 
 AudioManager="*res://Audio/AudioManager.cs"
+MobileInputOverlay="*res://UI/MobileInputOverlay.cs"
 
 [display]
 

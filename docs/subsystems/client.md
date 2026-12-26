@@ -106,11 +106,12 @@ public sealed class InputRouter
 
 ## 9. 成品层模块与场景
 
-- `Theme/MahjongTheme.tres`：统一随包主题（4 套字体与 15 张 UI 贴图变体），由 `project.godot` 默认主题与 `UiFont.Apply` 双重绑定。
+- `Theme/MahjongTheme.tres`：随包主题（4 字体、15 贴图变体），由 `project.godot` 与 `UiFont.Apply` 绑定。
 - `View/TileTextureCatalog.cs`：按 `TileArtPaths` 懒加载缓存四朝向牌面、`avatar01..18.png` 及鬼牌/胡牌/弃牌/任意牌标记。
-- `Settings/ClientSettings.cs`：进程级不可变设置快照，经 `user://settings.json` 持久化（音量/开关/语音性别/昵称/18 头像），变动经 `Changed` 事件广播。
-- `Audio/AudioManager.cs`（Autoload）：管控 `Master`/`Music`/`SFX` 三条总线，订阅 `ClientSettings.Changed` 同步静音与音量，按 `AudioPaths` 加载 83 轨音频。
-- `View/TableAnimationQueue.cs`：纯表现层碰/杠/自摸三层流光特效与音效联动，支持 `FlushImmediate` 快进与 `KillAllTweens` 复位，不阻塞逻辑 tick。
-- `View/HorseRevealPanel.cs`：程序化 `canvas_item` 灼烧 Shader 翻马面板，揭开后停留 1.4s 回调进入局间确认。
-- `View/TenpaiHintBuilder.cs`：按己方手牌物理 id 集/副露数/鬼牌/阶段缓存听牌分析，每帧只重算剩余张数。
+- `Settings/ClientSettings.cs`：不可变设置快照，经 `user://settings.json` 持久化，变动由 `Changed` 广播。
+- `Audio/AudioManager.cs`（Autoload）：管 `Master`/`Music`/`SFX` 总线，订阅 `ClientSettings.Changed`，按 `AudioPaths` 加载 83 轨。
+- `UI/MobileInputOverlay.cs`（Autoload）：移动端（或 `--mobile-input`）悬浮输入条，接管 `LineEdit` 防遮挡。
+- `View/TableAnimationQueue.cs`：碰/杠/自摸流光特效与音效，支持 `FlushImmediate`/`KillAllTweens`，不阻塞 tick。
+- `View/HorseRevealPanel.cs`：灼烧 Shader 翻马面板，揭开停留 1.4s 后进入局间确认。
+- `View/TenpaiHintBuilder.cs`：按手牌/副露/鬼牌/阶段缓存听牌，每帧仅重算剩余张数。
 - 成品 UI 场景：`UI/SettingsDialog.tscn`、`UI/LocalReplayPicker.tscn`、`UI/ConnectingOverlay.tscn`、`UI/LobbySeatSlot.tscn`、`UI/LanHost.tscn`、`UI/NetworkLobby.tscn`、`Network/RoomList.tscn`、`Network/RoomRow.tscn`、`UI/Spectator.tscn`、`UI/RoundResultDialog.tscn`、`UI/GameResultDialog.tscn`、`ReplayPlayer.tscn`；交互内容统一包裹 `UI/SafeAreaContainer.cs`。

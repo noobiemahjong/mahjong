@@ -372,6 +372,7 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 20
 placeholder_text = "玩家"
 max_length = 16
+metadata/input_label = "玩家昵称"
 
 [node name="RandomNameButton" type="Button" parent="Center/Panel/Root/BodyMargin/BodyVBox/Columns/ProfileCard/ProfileRows/IdentityRow/NameBox/NameInputRow"]
 unique_name_in_owner = true
@@ -476,6 +477,8 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 17
 placeholder_text = "如 127.0.0.1:8080 或 https://..."
 max_length = 128
+virtual_keyboard_type = 7
+metadata/input_label = "互联网服务器"
 
 [node name="TestServerButton" type="Button" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/PublicServerCard/PublicVBox/PublicServerRow"]
 unique_name_in_owner = true
@@ -546,6 +549,8 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 18
 placeholder_text = "5001"
 max_length = 5
+virtual_keyboard_type = 2
+metadata/input_label = "游戏端口"
 
 [node name="DiscoveryPortBox" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/NetworkTab/LanCard/LanVBox/NetworkRow"]
 layout_mode = 2
@@ -565,6 +570,8 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 18
 placeholder_text = "47777"
 max_length = 5
+virtual_keyboard_type = 2
+metadata/input_label = "发现端口"
 
 [node name="FooterMargin" type="MarginContainer" parent="Center/Panel/Root"]
 layout_mode = 2

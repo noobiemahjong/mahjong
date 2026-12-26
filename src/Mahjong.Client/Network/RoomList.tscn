@@ -148,6 +148,7 @@ size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.8
 theme_override_font_sizes/font_size = 18
 placeholder_text = "端口"
+virtual_keyboard_type = 2
 
 [node name="Password" type="LineEdit" parent="SafeArea/Layout/ManualBar/HBox"]
 unique_name_in_owner = true
@@ -158,6 +159,7 @@ size_flags_stretch_ratio = 1.2
 theme_override_font_sizes/font_size = 18
 placeholder_text = "密码（可选）"
 secret = true
+virtual_keyboard_type = 6
 
 [node name="ConnectButton" type="Button" parent="SafeArea/Layout/ManualBar/HBox"]
 unique_name_in_owner = true

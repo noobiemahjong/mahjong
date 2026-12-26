@@ -1,3 +1,4 @@
+using Mahjong.Core.Bot;
 using Mahjong.Core.Content;
 
 namespace Mahjong.Core.Rules;
@@ -20,11 +21,13 @@ public enum TilePoolMode : byte
 /// <param name="TilePool">牌池模式（常规 136 张或无风箭 108/112 张）。</param>
 /// <param name="TotalRounds">总局数（1–16，界面预设 4/8/16）。</param>
 /// <param name="HorseCount">胡牌翻马张数（0–16，界面预设 0/2/4/6/8）。</param>
+/// <param name="BotDifficulty">Bot 策略难度（默认 <see cref="BotDifficulty.Normal"/>）。</param>
 public sealed record MatchRules(
     JokerRule Joker,
     TilePoolMode TilePool = TilePoolMode.Standard136,
     byte TotalRounds = MatchRules.DefaultTotalRounds,
-    int HorseCount = MatchRules.DefaultHorseCount)
+    int HorseCount = MatchRules.DefaultHorseCount,
+    BotDifficulty BotDifficulty = BotDifficulty.Normal)
 {
     /// <summary>红中牌种 id（Dragon 1）。</summary>
     public const ushort RedDragonTypeId = 31;
@@ -106,6 +109,11 @@ public sealed record MatchRules(
         if (TilePool is not (TilePoolMode.Standard136 or TilePoolMode.NoHonors108))
         {
             throw new ArgumentOutOfRangeException(nameof(TilePool), TilePool, "不支持的牌池模式。");
+        }
+
+        if (BotDifficulty is not (BotDifficulty.Easy or BotDifficulty.Normal or BotDifficulty.Hard))
+        {
+            throw new ArgumentOutOfRangeException(nameof(BotDifficulty), BotDifficulty, "不支持的 Bot 难度。");
         }
 
         switch (Joker.Mode)
@@ -210,7 +218,7 @@ public sealed record MatchRules(
         _ => throw new ArgumentOutOfRangeException(nameof(typeId), typeId, "牌种 id 必须在 0–33。"),
     };
 
-    /// <summary>输出人类可读的玩法摘要（如 <c>红中鬼 · 136张 · 8局 · 4马</c>）。</summary>
+    /// <summary>输出人类可读的玩法摘要（如 <c>红中鬼 · 136张 · 8局 · 4马 · 普通AI</c>）。</summary>
     public string FormatSummary()
     {
         string jokerText = Joker.Mode switch
@@ -222,7 +230,13 @@ public sealed record MatchRules(
             JokerMode.FixedType when Joker.Type is { } custom => $"鬼#{custom.Id}",
             _ => "无鬼",
         };
-        return $"{jokerText} · {DeckTileCount}张 · {TotalRounds}局 · {HorseCount}马";
+        string botText = BotDifficulty switch
+        {
+            BotDifficulty.Easy => "简单AI",
+            BotDifficulty.Hard => "困难AI",
+            _ => "普通AI",
+        };
+        return $"{jokerText} · {DeckTileCount}张 · {TotalRounds}局 · {HorseCount}马 · {botText}";
     }
 
     private static TileType CreateTileType(SuitType suit, byte rank) => suit switch

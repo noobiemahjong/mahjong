@@ -1,4 +1,5 @@
 using System.Globalization;
+using Mahjong.Core.Bot;
 using Mahjong.Core.Content;
 using Mahjong.Core.Protocol;
 using Mahjong.Core.Rules;
@@ -27,7 +28,10 @@ public static class MatchRulesCodec
     /// <summary>翻马张数键（0–16）。</summary>
     public const string HorseCountKey = "horseCount";
 
-    /// <summary>将玩法规则编码为 5 条握手 settings 项。</summary>
+    /// <summary>Bot 难度键（0=简单，1=普通，2=困难）。</summary>
+    public const string BotDifficultyKey = "botDifficulty";
+
+    /// <summary>将玩法规则编码为 6 条握手 settings 项。</summary>
     public static WelcomeSetting[] ToWelcomeSettings(MatchRules rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
@@ -40,10 +44,11 @@ public static class MatchRulesCodec
             new(TilePoolKey, ((byte)rules.TilePool).ToString(CultureInfo.InvariantCulture)),
             new(TotalRoundsKey, rules.TotalRounds.ToString(CultureInfo.InvariantCulture)),
             new(HorseCountKey, rules.HorseCount.ToString(CultureInfo.InvariantCulture)),
+            new(BotDifficultyKey, ((byte)rules.BotDifficulty).ToString(CultureInfo.InvariantCulture)),
         ];
     }
 
-    /// <summary>将玩法规则编码为 5 条回放 header settings 项。</summary>
+    /// <summary>将玩法规则编码为 6 条回放 header settings 项。</summary>
     public static ReplaySettingsEntry[] ToReplaySettings(MatchRules rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
@@ -56,6 +61,7 @@ public static class MatchRulesCodec
             new(TilePoolKey, ((byte)rules.TilePool).ToString(CultureInfo.InvariantCulture)),
             new(TotalRoundsKey, rules.TotalRounds.ToString(CultureInfo.InvariantCulture)),
             new(HorseCountKey, rules.HorseCount.ToString(CultureInfo.InvariantCulture)),
+            new(BotDifficultyKey, ((byte)rules.BotDifficulty).ToString(CultureInfo.InvariantCulture)),
         ];
     }
 
@@ -98,6 +104,7 @@ public static class MatchRulesCodec
         TilePoolMode tilePool = fallback.TilePool;
         byte totalRounds = fallback.TotalRounds;
         int horseCount = fallback.HorseCount;
+        BotDifficulty botDifficulty = fallback.BotDifficulty;
 
         for (int index = 0; index < count; index++)
         {
@@ -124,6 +131,10 @@ public static class MatchRulesCodec
                     && parsedHorses is >= MatchRules.MinHorseCount and <= MatchRules.MaxHorseCount:
                     horseCount = parsedHorses;
                     break;
+                case BotDifficultyKey when byte.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out byte parsedDiff)
+                    && parsedDiff <= (byte)BotDifficulty.Hard:
+                    botDifficulty = (BotDifficulty)parsedDiff;
+                    break;
             }
         }
 
@@ -134,6 +145,6 @@ public static class MatchRulesCodec
             _ => new JokerRule(JokerMode.None, null),
         };
 
-        return new MatchRules(joker, tilePool, totalRounds, horseCount);
+        return new MatchRules(joker, tilePool, totalRounds, horseCount, botDifficulty);
     }
 }

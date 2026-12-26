@@ -1,6 +1,6 @@
 # Agent Note: Bot 三档难度与规则感知强化策略
 
-Status: implemented — 已落地于 `Mahjong.Core.Bot`（`BotDifficulty` 与 `TableBotPolicy`），单机/联机房间与 UI 接入留待第 2 步
+Status: implemented — 已全链路落地于 `Mahjong.Core`、`Mahjong.Session`、`Mahjong.Server` 与 `Mahjong.Client`（含单机/局域网/公网建房与回放）
 
 ## Problem
 
@@ -29,7 +29,8 @@ Status: implemented — 已落地于 `Mahjong.Core.Bot`（`BotDifficulty` 与 `T
 
 ## Consequences
 
-- 22 条 `TableBotPolicy` 定向单测全部通过，覆盖枚举校验、`Easy` 弱化行为、`Normal` 默认一致性、`Hard` 十三幺触发/绝张与残局退避、死活搭子区分、12 张承包防守、残局补杠避让、首轮跟庄与确定性。
+- **全链路接入**：`BotDifficulty` 作为可选末尾字段并入 `MatchRules`（缺省 `Normal`，非法值抛 `ArgumentOutOfRangeException`），复用 `MatchRulesCodec`（新增 `botDifficulty` 键，缺失自动回退 `Normal`）、`ReplayFormat.SettingsKeyCount`（增至 `10`）、`ReplayHeader.SettingsKeyRank`、`LocalSessionFactory`/`NetworkSessionFactory`（单机、联机空位 Bot 与断线托管统一使用 `rules.BotDifficulty`）、`ClientSettingsData.MatchBotDifficulty`（向后兼容旧 `settings.json`）、`Mahjong.Server` `MatchRulesDto` 与 `Mahjong.Client` `PublicMatchRulesDto` / `MatchRulesSelector` 第 5 行「难度」（简单/普通/困难），不改动 `contentHash`、`ProtocolVersion` 与 `RulesVersion`。
+- **单机/联机与 UI 验证**：`Mahjong.Client` 0 警告 0 错误，`Mahjong.Tests` 非 Benchmark 全量 **1,593 / 1,593 通过**（含 `MatchRules` 校验、`MatchRulesCodec` 往返与旧键回退、`ClientSettingsData` 持久化、`LocalSessionFactory` 与 `NetworkSessionFactory` 难度一致且三档结果不同、`ServerWebApp` `POST/GET /rooms` 携带/默认/非法 `botDifficulty`）。
 - **1,200 场（9,600 独立局，流局 0 局，每难度 1,600 座位场次，seeds `2026122600..2026123799`）混合对战实测**：
   - `Easy`：平均 `0.0836 ms` / P95 `0.2382 ms`，胡牌 `24.32% (3,113)`，头名 `23.12% (370)`，场均净胜分 `-0.72 ± 0.51`，包罚 `84`（抢杠 38 / 杠爆 34 / 12 张 12），七对 `0.93%`；
   - `Normal`：平均 `0.0894 ms` / P95 `0.2436 ms`，胡牌 `24.59% (3,147)`，头名 `23.75% (380)`，场均净胜分 `-0.77 ± 0.52`，包罚 `90`（抢杠 30 / 杠爆 37 / 12 张 23），七对 `2.61%`；

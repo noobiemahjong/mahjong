@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Mahjong.Core.Bot;
 using Mahjong.Core.Rules;
 using Mahjong.Session.Network.Discovery;
 
@@ -24,6 +25,7 @@ namespace Mahjong.Session.Settings;
 /// <param name="MatchHorseCount">翻马张数（0/2/4/6/8，默认 4）。</param>
 /// <param name="PublicServerUrl">公网服务器 HTTP 地址（支持 host:port 或 http(s)://host[:port]，空串表示未配置）。</param>
 /// <param name="PublicServerUrlCustomized">玩家是否曾显式修改或清空过公网服务器地址；为 true 时不再注入构建期默认地址。</param>
+/// <param name="MatchBotDifficulty">Bot 策略难度（0=简单，1=普通，2=困难，默认普通）。</param>
 public sealed record ClientSettingsData(
     bool SoundOn = true,
     bool MusicOn = true,
@@ -40,7 +42,8 @@ public sealed record ClientSettingsData(
     byte MatchTotalRounds = MatchRules.DefaultTotalRounds,
     int MatchHorseCount = MatchRules.DefaultHorseCount,
     string PublicServerUrl = "",
-    bool PublicServerUrlCustomized = false)
+    bool PublicServerUrlCustomized = false,
+    byte MatchBotDifficulty = (byte)BotDifficulty.Normal)
 {
     /// <summary>女声。</summary>
     public const string FemaleVoice = "female";
@@ -100,6 +103,7 @@ public sealed record ClientSettingsData(
         byte tilePool = MatchTilePool <= (byte)TilePoolMode.NoHonors108 ? MatchTilePool : (byte)TilePoolMode.Standard136;
         byte totalRounds = MatchTotalRounds is 4 or 8 or 16 ? MatchTotalRounds : MatchRules.DefaultTotalRounds;
         int horseCount = MatchHorseCount is 0 or 2 or 4 or 6 or 8 ? MatchHorseCount : MatchRules.DefaultHorseCount;
+        byte botDifficulty = MatchBotDifficulty <= (byte)BotDifficulty.Hard ? MatchBotDifficulty : (byte)BotDifficulty.Normal;
 
         return this with
         {
@@ -116,6 +120,7 @@ public sealed record ClientSettingsData(
             MatchTotalRounds = totalRounds,
             MatchHorseCount = horseCount,
             PublicServerUrl = NormalizePublicServerUrl(PublicServerUrl),
+            MatchBotDifficulty = botDifficulty,
         };
     }
 
@@ -181,7 +186,7 @@ public sealed record ClientSettingsData(
             JokerMode.FlipIndicator => new JokerRule(JokerMode.FlipIndicator, null),
             _ => new JokerRule(JokerMode.None, null),
         };
-        return new MatchRules(joker, (TilePoolMode)norm.MatchTilePool, norm.MatchTotalRounds, norm.MatchHorseCount);
+        return new MatchRules(joker, (TilePoolMode)norm.MatchTilePool, norm.MatchTotalRounds, norm.MatchHorseCount, (BotDifficulty)norm.MatchBotDifficulty);
     }
 
     /// <summary>返回写入指定玩法规则后的设置副本。</summary>
@@ -199,6 +204,7 @@ public sealed record ClientSettingsData(
             MatchTilePool = (byte)rules.TilePool,
             MatchTotalRounds = rules.TotalRounds,
             MatchHorseCount = rules.HorseCount,
+            MatchBotDifficulty = (byte)rules.BotDifficulty,
         }).Normalize();
     }
 

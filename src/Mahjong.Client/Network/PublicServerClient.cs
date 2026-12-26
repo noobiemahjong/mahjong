@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Godot;
+using Mahjong.Core.Bot;
 using Mahjong.Core.Rules;
 using GodotHttpClient = Godot.HttpClient;
 using NetHttpClient = System.Net.Http.HttpClient;
@@ -17,7 +18,8 @@ public sealed record PublicMatchRulesDto(
     int? JokerTileTypeId,
     string TilePool,
     int TotalRounds,
-    int HorseCount)
+    int HorseCount,
+    string? BotDifficulty = null)
 {
     public static PublicMatchRulesDto FromRules(MatchRules rules)
     {
@@ -29,7 +31,8 @@ public sealed record PublicMatchRulesDto(
                 : null,
             rules.TilePool.ToString(),
             rules.TotalRounds,
-            rules.HorseCount);
+            rules.HorseCount,
+            rules.BotDifficulty.ToString());
     }
 
     public string ToSummary()
@@ -43,7 +46,13 @@ public sealed record PublicMatchRulesDto(
             _ => JokerMode,
         };
         string pool = TilePool == "NoHonors108" ? "无风箭" : "136张";
-        return $"{joker} · {pool} · {TotalRounds}局 · {HorseCount}马";
+        string bot = BotDifficulty switch
+        {
+            "Easy" => "简单AI",
+            "Hard" => "困难AI",
+            _ => "普通AI",
+        };
+        return $"{joker} · {pool} · {TotalRounds}局 · {HorseCount}马 · {bot}";
     }
 }
 

@@ -55,7 +55,7 @@
 
 ## 6. 与 Session 的接缝
 
-- `LocalSessionFactory` 与 `NetworkSessionFactory` 默认装配 `TableBotPolicy` 并同步传入 `GameSession` 的托管兜底（支持通过可选参数 `botPolicy` 注入 `SimpleBotPolicy` 或自定义实现）；`BotPlayerProxy` 在决策打开后按 `max(1, ceil(TickRate × 1000 / 1000))` tick 延迟提交，自己回合 `TurnSkills` 含 `[SelfDrawn, SelfDrawnWith7Pairs, Kong]`，响应窗口 `ResponseSkills` 含 `[Pong, Kong]`。
+- `LocalSessionFactory` 与 `NetworkSessionFactory` 默认按 `MatchRules.BotDifficulty` 装配 `TableBotPolicy` 并同步传入 `GameSession` 的托管兜底（支持通过可选参数 `botPolicy` 注入 `SimpleBotPolicy` 或自定义实现）；`BotPlayerProxy` 在决策打开后按 `max(1, ceil(TickRate × 1000 / 1000))` tick 延迟提交，自己回合 `TurnSkills` 含 `[SelfDrawn, SelfDrawnWith7Pairs, Kong]`，响应窗口 `ResponseSkills` 含 `[Pong, Kong]`。
 - `TableBotPolicy` 自己回合按 七对自摸 → 普通自摸 → 有益补/暗杠（不拆活听且 `afterKong >= bestDiscard - 0.15`）→ 最优出牌 决策；响应窗口按 有益明杠 → 有益碰（`bestAfterPong > current + 0.001`）→ 过 决策；死听（剩余为 0）分值低于活听。
 - `SimpleBotPolicy` 保留为合法基线（忽略自己回合 `Kong`），用于基线单测与回放金标 `20261031.mjr` 权威重录兼容；两种实现均不消费 `BotContext.Random`、不改 `GameState`、所有非「过」选择均先经 `ICardAndSkillVerifier` 校验。
 - 4 Bot 8 局驱动、超时托管与座位过滤归会话；策略只做单次同步决策，不等待、不驱动循环。

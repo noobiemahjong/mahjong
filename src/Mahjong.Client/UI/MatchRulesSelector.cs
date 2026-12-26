@@ -1,6 +1,7 @@
 using Godot;
 using Mahjong.Client.Audio;
 using Mahjong.Client.View;
+using Mahjong.Core.Bot;
 using Mahjong.Core.Content;
 using Mahjong.Core.Rules;
 
@@ -34,6 +35,7 @@ public sealed partial class MatchRulesSelector : VBoxContainer
     private readonly List<Button> _poolButtons = [];
     private readonly List<Button> _roundButtons = [];
     private readonly List<Button> _horseButtons = [];
+    private readonly List<Button> _difficultyButtons = [];
 
     private StyleBoxFlat _trackStyle = null!;
     private StyleBoxFlat _selectedNormal = null!;
@@ -74,6 +76,7 @@ public sealed partial class MatchRulesSelector : VBoxContainer
         BuildPoolRow();
         BuildRoundRow();
         BuildHorseRow();
+        BuildDifficultyRow();
 
         var summaryCard = new PanelContainer();
         summaryCard.AddThemeStyleboxOverride("panel", MakeBox(SummaryCardFill, SummaryCardBorder, 1, 8, 12, 7));
@@ -146,6 +149,17 @@ public sealed partial class MatchRulesSelector : VBoxContainer
             AddOptionButton(track, _horseButtons, $"{horses}马", () =>
                 UpdateValue(_value with { HorseCount = captured }));
         }
+    }
+
+    private void BuildDifficultyRow()
+    {
+        HBoxContainer track = CreateRow("难度");
+        AddOptionButton(track, _difficultyButtons, "简单", () =>
+            UpdateValue(_value with { BotDifficulty = BotDifficulty.Easy }));
+        AddOptionButton(track, _difficultyButtons, "普通", () =>
+            UpdateValue(_value with { BotDifficulty = BotDifficulty.Normal }));
+        AddOptionButton(track, _difficultyButtons, "困难", () =>
+            UpdateValue(_value with { BotDifficulty = BotDifficulty.Hard }));
     }
 
     private HBoxContainer CreateRow(string labelText)
@@ -233,6 +247,14 @@ public sealed partial class MatchRulesSelector : VBoxContainer
 
         int horseIndex = Array.IndexOf(HorsePresets, _value.HorseCount);
         ApplySelection(_horseButtons, horseIndex < 0 ? 2 : horseIndex);
+
+        int difficultyIndex = _value.BotDifficulty switch
+        {
+            BotDifficulty.Easy => 0,
+            BotDifficulty.Hard => 2,
+            _ => 1,
+        };
+        ApplySelection(_difficultyButtons, difficultyIndex);
 
         string note = _value.TilePool == TilePoolMode.NoHonors108 && _value.Joker.Mode == JokerMode.FixedType
             ? "（已加回 4 张鬼牌）"

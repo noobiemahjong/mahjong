@@ -1,4 +1,5 @@
 using System.Globalization;
+using Mahjong.Core.Bot;
 using Mahjong.Core.Content;
 using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Flow;
@@ -32,6 +33,39 @@ public sealed class MatchRulesSessionTests
         Assert.Equal(4, authority.RoundResults.Count);
         Assert.Equal(default, authority.CurrentJoker);
         Assert.Null(authority.CurrentJokerIndicator);
+    }
+
+    [Fact]
+    public void BotDifficulty_PassedThroughLocalAndNetworkSessionFactories()
+    {
+        string RunLocal(BotDifficulty diff)
+        {
+            MatchRules rules = MatchRules.Default with { TotalRounds = 4, BotDifficulty = diff };
+            GameSession s = LocalSessionFactory.CreateFourBots(ContentHolder.Value, TablesHolder.Value, 2026122699UL, tickRate: 10, rules: rules);
+            s.Start();
+            DriveToEnd(s);
+            return StateHash.Compute(s.State);
+        }
+
+        string RunNetwork(BotDifficulty diff)
+        {
+            MatchRules rules = MatchRules.Default with { TotalRounds = 4, BotDifficulty = diff };
+            SessionConfig cfg = new(HumanSeat: null, BotCount: GameState.PlayerCount, TickRate: 10, Rules: rules);
+            GameSession s = Mahjong.Session.Network.NetworkSessionFactory.Create(cfg, ContentHolder.Value, TablesHolder.Value, 2026122699UL);
+            s.Start();
+            DriveToEnd(s);
+            return StateHash.Compute(s.State);
+        }
+
+        string easyLocal = RunLocal(BotDifficulty.Easy);
+        string normalLocal = RunLocal(BotDifficulty.Normal);
+        string hardLocal = RunLocal(BotDifficulty.Hard);
+
+        Assert.Equal(easyLocal, RunNetwork(BotDifficulty.Easy));
+        Assert.Equal(normalLocal, RunNetwork(BotDifficulty.Normal));
+        Assert.Equal(hardLocal, RunNetwork(BotDifficulty.Hard));
+        Assert.NotEqual(easyLocal, normalLocal);
+        Assert.NotEqual(normalLocal, hardLocal);
     }
 
     [Fact]
@@ -84,7 +118,7 @@ public sealed class MatchRulesSessionTests
     [Fact]
     public void CustomRules_ReplayRecordAndPanoramaMirror_MatchTrailerHash()
     {
-        MatchRules rules = new(new JokerRule(JokerMode.FlipIndicator, null), TilePoolMode.NoHonors108, TotalRounds: 4, HorseCount: 2);
+        MatchRules rules = new(new JokerRule(JokerMode.FlipIndicator, null), TilePoolMode.NoHonors108, TotalRounds: 4, HorseCount: 2, BotDifficulty: BotDifficulty.Hard);
         SessionConfig config = new(HumanSeat: null, BotCount: GameState.PlayerCount, TickRate: 10, Rules: rules);
 
         using ReplayTempDirectory temp = new();

@@ -1,3 +1,4 @@
+using Mahjong.Core.Bot;
 using Mahjong.Core.Content;
 using Mahjong.Core.Rules;
 using Mahjong.Session.Settings;
@@ -35,6 +36,16 @@ public sealed class ClientSettingsAndAudioMapTests
         Assert.Equal((ushort)1, new ClientSettingsData(AvatarId: 0).Normalize().AvatarId);
         Assert.Equal((ushort)18, new ClientSettingsData(AvatarId: 18).Normalize().AvatarId);
         Assert.Equal(0.8f, new ClientSettingsData(MasterVolume: float.NaN).Normalize().MasterVolume);
+        Assert.Equal((byte)BotDifficulty.Normal, new ClientSettingsData(MatchBotDifficulty: 99).Normalize().MatchBotDifficulty);
+
+        MatchRules hardRules = MatchRules.Default with { BotDifficulty = BotDifficulty.Hard };
+        ClientSettingsData withHard = new ClientSettingsData().WithMatchRules(hardRules);
+        Assert.True(ClientSettingsStore.Save(path, withHard));
+        Assert.Equal(BotDifficulty.Hard, ClientSettingsStore.Load(path).ToMatchRules().BotDifficulty);
+
+        // 旧 settings.json 缺失 matchBotDifficulty 时默认回退 Normal。
+        File.WriteAllText(path, "{\"playerName\":\"旧玩家\"}");
+        Assert.Equal(BotDifficulty.Normal, ClientSettingsStore.Load(path).ToMatchRules().BotDifficulty);
     }
 
     [Fact]

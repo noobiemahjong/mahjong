@@ -1,3 +1,4 @@
+using Mahjong.Core.Bot;
 using Mahjong.Core.Content;
 using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Protocol;
@@ -67,7 +68,7 @@ public sealed class MatchRulesTests
     public void MatchRulesCodec_RoundTripsWelcomeAndReplaySettings()
     {
         ContentCatalog content = ContentCatalog.Load(RepoPaths.ContentDirectory);
-        MatchRules custom = new(new JokerRule(JokerMode.FlipIndicator, null), TilePoolMode.NoHonors108, 16, 8);
+        MatchRules custom = new(new JokerRule(JokerMode.FlipIndicator, null), TilePoolMode.NoHonors108, 16, 8, BotDifficulty.Hard);
 
         WelcomeSetting[] welcome = MatchRulesCodec.ToWelcomeSettings(custom);
         Assert.Equal(custom, MatchRulesCodec.ParseOrDefault(welcome, content));
@@ -77,6 +78,13 @@ public sealed class MatchRulesTests
 
         Assert.Equal(MatchRules.FromContent(content), MatchRulesCodec.ParseOrDefault((IReadOnlyList<WelcomeSetting>?)null, content));
         Assert.Equal(MatchRules.FromContent(content), MatchRulesCodec.ParseOrDefault((IReadOnlyList<ReplaySettingsEntry>?)null, content));
+
+        // 缺失 botDifficulty 的旧握手/旧回放自动回退 Normal。
+        WelcomeSetting[] legacyWelcome = welcome.Where(s => s.Key != MatchRulesCodec.BotDifficultyKey).ToArray();
+        Assert.Equal(BotDifficulty.Normal, MatchRulesCodec.ParseOrDefault(legacyWelcome, content).BotDifficulty);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            (MatchRules.Default with { BotDifficulty = (BotDifficulty)99 }).Validate());
     }
 
     [Fact]
@@ -120,15 +128,15 @@ public sealed class MatchRulesTests
     [Fact]
     public void FormatSummary_IncludesActualDeckCountWhenFixedJokerAddedBack()
     {
-        Assert.Equal("红中鬼 · 136张 · 8局 · 4马", MatchRules.Default.FormatSummary());
+        Assert.Equal("红中鬼 · 136张 · 8局 · 4马 · 普通AI", MatchRules.Default.FormatSummary());
         Assert.Equal(
-            "白板鬼 · 112张 · 8局 · 4马",
-            new MatchRules(new JokerRule(JokerMode.FixedType, MatchRules.WhiteDragonType), TilePoolMode.NoHonors108, 8, 4).FormatSummary());
+            "白板鬼 · 112张 · 8局 · 4马 · 简单AI",
+            new MatchRules(new JokerRule(JokerMode.FixedType, MatchRules.WhiteDragonType), TilePoolMode.NoHonors108, 8, 4, BotDifficulty.Easy).FormatSummary());
         Assert.Equal(
-            "翻鬼 · 108张 · 4局 · 2马",
-            new MatchRules(new JokerRule(JokerMode.FlipIndicator, null), TilePoolMode.NoHonors108, 4, 2).FormatSummary());
+            "翻鬼 · 108张 · 4局 · 2马 · 困难AI",
+            new MatchRules(new JokerRule(JokerMode.FlipIndicator, null), TilePoolMode.NoHonors108, 4, 2, BotDifficulty.Hard).FormatSummary());
         Assert.Equal(
-            "无鬼 · 136张 · 16局 · 0马",
+            "无鬼 · 136张 · 16局 · 0马 · 普通AI",
             new MatchRules(new JokerRule(JokerMode.None, null), TilePoolMode.Standard136, 16, 0).FormatSummary());
     }
 

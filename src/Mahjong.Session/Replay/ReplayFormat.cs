@@ -47,8 +47,8 @@ public static class ReplayFormat
     /// <summary>一条 settings 的固定开销：keyLen 2 + valLen 2。</summary>
     public const int SettingsEntryHeaderSize = 4;
 
-    /// <summary>settings 允许的键数上限；基础三键固定，可选 roundContinueTimeoutTicks 与五项玩法规则键。</summary>
-    public const int SettingsKeyCount = 9;
+    /// <summary>settings 允许的键数上限；基础三键固定，可选 roundContinueTimeoutTicks 与六项玩法规则键（含 botDifficulty）。</summary>
+    public const int SettingsKeyCount = 10;
 
     /// <summary>单机样例 settings 总字节：计数 2 + 三组 (4 + key + value)，合计 62 字节。</summary>
     public const int SinglePlayerSettingsSize = 2 + (4 + 5 + 1) + (4 + 16 + 3) + (4 + 20 + 3);

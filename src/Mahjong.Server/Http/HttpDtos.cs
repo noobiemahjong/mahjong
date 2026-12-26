@@ -1,3 +1,4 @@
+using Mahjong.Core.Bot;
 using Mahjong.Core.Content;
 using Mahjong.Core.Rules;
 using Mahjong.Session.Network;
@@ -10,7 +11,8 @@ public sealed record MatchRulesDto(
     int? JokerTileTypeId,
     string TilePool,
     int TotalRounds,
-    int HorseCount)
+    int HorseCount,
+    string? BotDifficulty = null)
 {
     /// <summary>从领域 <see cref="MatchRules"/> 转换为 DTO。</summary>
     public static MatchRulesDto FromRules(MatchRules rules)
@@ -23,7 +25,8 @@ public sealed record MatchRulesDto(
                 : null,
             rules.TilePool.ToString(),
             rules.TotalRounds,
-            rules.HorseCount);
+            rules.HorseCount,
+            rules.BotDifficulty.ToString());
     }
 
     /// <summary>解析并校验为领域 <see cref="MatchRules"/>。</summary>
@@ -70,13 +73,25 @@ public sealed record MatchRulesDto(
             return false;
         }
 
+        BotDifficulty botDifficulty = Core.Bot.BotDifficulty.Normal;
+        if (!string.IsNullOrWhiteSpace(BotDifficulty))
+        {
+            if (!Enum.TryParse<BotDifficulty>(BotDifficulty, ignoreCase: true, out botDifficulty)
+                || !Enum.IsDefined(botDifficulty))
+            {
+                error = $"不支持的 botDifficulty：{BotDifficulty}";
+                return false;
+            }
+        }
+
         try
         {
             var candidate = new MatchRules(
                 new JokerRule(jokerMode, jokerType),
                 poolMode,
                 (byte)TotalRounds,
-                HorseCount);
+                HorseCount,
+                botDifficulty);
             candidate.Validate();
             rules = candidate;
             return true;

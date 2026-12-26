@@ -339,6 +339,7 @@ public sealed class ReplayHeader
         MatchRulesCodec.TilePoolKey => 6,
         MatchRulesCodec.TotalRoundsKey => 7,
         MatchRulesCodec.HorseCountKey => 8,
+        MatchRulesCodec.BotDifficultyKey => 9,
         _ => -1,
     };
 

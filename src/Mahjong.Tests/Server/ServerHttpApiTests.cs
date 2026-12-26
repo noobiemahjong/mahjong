@@ -157,6 +157,37 @@ public sealed class ServerHttpApiTests
             JsonOptions);
         Assert.Equal(HttpStatusCode.BadRequest, badRule.StatusCode);
 
+        harness.Clock.Advance(TimeSpan.FromSeconds(1));
+        HttpResponseMessage badDifficulty = await harness.Client.PostAsJsonAsync(
+            "/rooms",
+            new CreateRoomHttpRequest("BadDiff", Rules: new MatchRulesDto("FixedType", 31, "Standard136", 8, 4, "Impossible")),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, badDifficulty.StatusCode);
+
+        harness.Clock.Advance(TimeSpan.FromSeconds(1));
+        HttpResponseMessage hardRoomResp = await harness.Client.PostAsJsonAsync(
+            "/rooms",
+            new CreateRoomHttpRequest("HardRoom", Rules: new MatchRulesDto("FixedType", 31, "Standard136", 8, 4, "Hard")),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.OK, hardRoomResp.StatusCode);
+        CreateRoomHttpResponse? hardRoom = await hardRoomResp.Content.ReadFromJsonAsync<CreateRoomHttpResponse>(JsonOptions);
+        Assert.NotNull(hardRoom);
+        Assert.Equal("Hard", hardRoom.Rules.BotDifficulty);
+
+        RoomDetailDto? hardDetail = await harness.Client.GetFromJsonAsync<RoomDetailDto>($"/rooms/{hardRoom.RoomCode}", JsonOptions);
+        Assert.NotNull(hardDetail);
+        Assert.Equal("Hard", hardDetail.Rules.BotDifficulty);
+
+        harness.Clock.Advance(TimeSpan.FromSeconds(1));
+        HttpResponseMessage defaultDiffResp = await harness.Client.PostAsJsonAsync(
+            "/rooms",
+            new CreateRoomHttpRequest("DefaultDiff", Rules: new MatchRulesDto("FixedType", 31, "Standard136", 8, 4)),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.OK, defaultDiffResp.StatusCode);
+        CreateRoomHttpResponse? defaultDiffRoom = await defaultDiffResp.Content.ReadFromJsonAsync<CreateRoomHttpResponse>(JsonOptions);
+        Assert.NotNull(defaultDiffRoom);
+        Assert.Equal("Normal", defaultDiffRoom.Rules.BotDifficulty);
+
         HttpResponseMessage badLimit = await harness.Client.GetAsync("/replays?limit=0");
         Assert.Equal(HttpStatusCode.BadRequest, badLimit.StatusCode);
 

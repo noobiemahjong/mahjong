@@ -108,7 +108,8 @@ public static class NetworkSessionFactory
             initialVerifier,
             initialJoker,
             verifierProvider: () => session is null ? initialVerifier : session.Verifier,
-            isTileTypeInPool: rules.IsTileTypeInPool);
+            isTileTypeInPool: rules.IsTileTypeInPool,
+            difficulty: rules.BotDifficulty);
         Func<PlayerState, Tile, bool> robbingKongPredicate =
             LocalUiPlayerProxy.CreateRobbingKongPredicate(wins, () => session is null ? initialJoker : session.CurrentJoker);
         var rng = new Pcg32(seed);

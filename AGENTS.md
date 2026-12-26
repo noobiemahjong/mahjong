@@ -42,6 +42,7 @@
 13. **旧 Unity 项目不作基线**：不追求行为等价、不登记旧版差异、不记录代码出处。→ [legacy](docs/legacy/README.md)
 14. **不删必填内容换绿灯**：判据、链接、登记行、决策记录、编号只增不减。→ [docs/AGENTS.md](docs/AGENTS.md)
 15. **变异台账只在用户安排的批次统一跑**：常规任务（含对抗审核）不执行变异矩阵，只把待跑条目登记进 [变异台账](docs/reference/mutation-ledger.md)；汇报写「已登记、未跑」。→ [development](docs/development.md)
+16. **Windows 无头调用 Godot 必须直接用 `Godot_v4.7.2-stable_mono_win64.exe`**：禁止调 `*_console.exe` 包装器，避免孙进程句柄阻塞退出。
 
 ## 红线
 

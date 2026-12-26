@@ -458,6 +458,10 @@ jobs:
         shell: pwsh
         env:
           TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
+          DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: '1'
+          MSBUILDDISABLENODEREUSE: '1'
+          UseSharedCompilation: 'false'
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
         run: |
           $ErrorActionPreference = 'Stop'
           $godotExe = Join-Path $env:RUNNER_TEMP 'godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe'
@@ -470,12 +474,18 @@ jobs:
           if (Test-Path $stageDir) { Remove-Item -Recurse -Force $stageDir }
           New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
 
+          Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Starting Godot --import..."
           & $godotExe --headless --path $clientDir --import
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Godot --import finished."
 
           $exePath = Join-Path $stageDir 'Mahjong.exe'
+          Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Starting Godot --export-release..."
           & $godotExe --headless --path $clientDir --export-release "Windows Desktop" $exePath
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exportExit = $LASTEXITCODE
+          Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Godot --export-release exited with code $exportExit."
+          dotnet build-server shutdown | Out-Null
+          if ($exportExit -ne 0) { exit $exportExit }
 
           $contentDst = Join-Path $stageDir 'content'
           $tablesDst = Join-Path $contentDst 'tables'
@@ -496,7 +506,9 @@ jobs:
           $zipName = "Mahjong-$($env:TAG_NAME)-client-win-x64.zip"
           $zipPath = Join-Path 'build/client-win-x64' $zipName
           if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+          Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Starting Compress-Archive..."
           Compress-Archive -Path (Join-Path $stageDir '*') -DestinationPath $zipPath -Force
+          Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Packaging finished."
 
           $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
           $shaPath = 'build/client-win-x64/SHA256SUMS.windows-client.txt'

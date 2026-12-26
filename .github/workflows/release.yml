@@ -491,6 +491,8 @@ jobs:
             }
           }
 
+          Get-ChildItem -Path $stageDir -Filter '*.pdb' -Recurse -File | Remove-Item -Force
+
           $zipName = "Mahjong-$($env:TAG_NAME)-client-win-x64.zip"
           $zipPath = Join-Path 'build/client-win-x64' $zipName
           if (Test-Path $zipPath) { Remove-Item $zipPath -Force }

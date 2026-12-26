@@ -464,9 +464,9 @@ jobs:
           DOTNET_CLI_TELEMETRY_OPTOUT: '1'
         run: |
           $ErrorActionPreference = 'Stop'
-          $godotExe = Join-Path $env:RUNNER_TEMP 'godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe'
+          $godotExe = Join-Path $env:RUNNER_TEMP 'godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe'
           if (-not (Test-Path $godotExe)) {
-            throw "Godot console executable not found: $godotExe"
+            throw "Godot executable not found: $godotExe"
           }
 
           $clientDir = (Resolve-Path 'src/Mahjong.Client').Path
@@ -497,8 +497,9 @@ jobs:
             $code = $proc.ExitCode
             Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Godot $Label exited with code $code."
 
-            # NativeAOT link.exe / MSBuild 可在子进程里留下 mspdbsrv/VBCSCompiler/MSBuild，
-            # 重定向到文件避免它们继承 Actions 管道，并在 Godot 退出后立即结束。
+            # 直接调用主 exe 避免 _console.exe 包装进程被孙进程句柄卡住；
+            # 退出后立即关闭 build-server 与残留 mspdbsrv/VBCSCompiler/MSBuild。
+            dotnet build-server shutdown | Out-Null
             Stop-Process -Name mspdbsrv, VBCSCompiler, MSBuild -Force -ErrorAction SilentlyContinue
             Start-Sleep -Milliseconds 200
 
@@ -516,7 +517,6 @@ jobs:
 
           $exePath = Join-Path $stageDir 'Mahjong.exe'
           $exportExit = Invoke-GodotHeadless -Label 'export' -GodotArgs @('--headless', '--path', $clientDir, '--export-release', 'Windows Desktop', $exePath)
-          dotnet build-server shutdown | Out-Null
           if ($exportExit -ne 0) { exit $exportExit }
 
           $contentDst = Join-Path $stageDir 'content'

@@ -1083,7 +1083,7 @@ public partial class Startup : Control
         {
             if (!_publicServerProbing && !string.IsNullOrWhiteSpace(ClientSettings.Current.PublicServerUrl))
             {
-                ProbePublicServer(ClientSettings.Current.PublicServerUrl);
+                ProbePublicServer(ClientSettings.Current.PublicServerUrl, force: true);
             }
 
             return;
@@ -1163,7 +1163,7 @@ public partial class Startup : Control
         };
     }
 
-    private void ProbePublicServer(string url)
+    private void ProbePublicServer(string url, bool force = false)
     {
         _lastProbedServerUrl = url;
         _publicProbeCts?.Cancel();
@@ -1180,6 +1180,19 @@ public partial class Startup : Control
                 subtitle: "点击左上角设置配置服务器",
                 badgeText: "未配置",
                 tooltip: "未配置公网服务器，请点击左上角头像进入设置配置");
+            return;
+        }
+
+        if (!force && PublicServerClient.TryGetCachedHealth(url, out bool cachedReachable) && cachedReachable)
+        {
+            _publicServerProbing = false;
+            _publicServerReachable = true;
+            UpdateInternetCardState(
+                reachable: true,
+                clickable: true,
+                subtitle: "房间码跨网联机",
+                badgeText: null,
+                tooltip: $"公网服务器已连接：{url}");
             return;
         }
 

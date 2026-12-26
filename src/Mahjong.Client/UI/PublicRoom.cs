@@ -316,6 +316,11 @@ public partial class PublicRoom : Control
         _roomsEmptyStateBox.Visible = false;
         SetStatus("正在刷新房间列表…", EmeraldDark);
         PublicApiResult<PublicRoomListItemDto[]> res = await PublicServerClient.ListRoomsAsync(_serverUrl, _lifetimeCts.Token).ConfigureAwait(false);
+        if (!res.Succeeded)
+        {
+            PublicServerClient.MarkUnreachable(_serverUrl);
+        }
+
         Post(() =>
         {
             ClearChildren(_roomsListVBox);

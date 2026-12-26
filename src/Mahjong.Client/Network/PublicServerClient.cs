@@ -131,7 +131,66 @@ public static class PublicServerClient
         Timeout = TimeSpan.FromSeconds(10),
     };
 
-    /// <summary>主界面探活 <c>GET /healthz</c>（默认 6s 超时）。</summary>
+    private static readonly object HealthCacheGate = new();
+    private static string _cachedHealthUrl = string.Empty;
+    private static bool _cachedHealthReachable;
+
+    /// <summary>查询指定公网地址在当前进程内是否已有探活缓存结果。</summary>
+    public static bool TryGetCachedHealth(string url, out bool reachable)
+    {
+        reachable = false;
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return false;
+        }
+
+        lock (HealthCacheGate)
+        {
+            if (string.Equals(_cachedHealthUrl, url, StringComparison.Ordinal))
+            {
+                reachable = _cachedHealthReachable;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>写入指定公网地址的探活缓存（空地址清空缓存）。</summary>
+    public static void RecordHealthResult(string url, bool reachable)
+    {
+        lock (HealthCacheGate)
+        {
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                _cachedHealthUrl = string.Empty;
+                _cachedHealthReachable = false;
+                return;
+            }
+
+            _cachedHealthUrl = url;
+            _cachedHealthReachable = reachable;
+        }
+    }
+
+    /// <summary>若指定地址与当前缓存一致，将其标记为不可用以便返回主界面时重新探活。</summary>
+    public static void MarkUnreachable(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return;
+        }
+
+        lock (HealthCacheGate)
+        {
+            if (string.Equals(_cachedHealthUrl, url, StringComparison.Ordinal))
+            {
+                _cachedHealthReachable = false;
+            }
+        }
+    }
+
+    /// <summary>主界面探活 <c>GET /healthz</c>（默认 6s 超时），结果写入进程级缓存。</summary>
     public static async Task<(bool Reachable, string Message, PublicHealthzDto? Data)> CheckHealthAsync(
         string baseUrl,
         CancellationToken cancellationToken,
@@ -152,6 +211,7 @@ public static class PublicServerClient
                 timeout ?? TimeSpan.FromSeconds(6)).ConfigureAwait(false);
             if (statusCode is < 200 or >= 300)
             {
+                RecordHealthResult(baseUrl, false);
                 return (false, $"HTTP {statusCode}", null);
             }
 
@@ -159,22 +219,31 @@ public static class PublicServerClient
             PublicHealthzDto? data = JsonSerializer.Deserialize(json, PublicServerJsonContext.Default.PublicHealthzDto);
             if (data is not { Ok: true })
             {
+                RecordHealthResult(baseUrl, false);
                 return (false, "服务响应异常", null);
             }
 
+            RecordHealthResult(baseUrl, true);
             return (true, $"已连接（{data.Version}，{data.Rooms} 房）", data);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            RecordHealthResult(baseUrl, false);
             return (false, "连接超时", null);
+        }
+        catch (OperationCanceledException)
+        {
+            return (false, "已取消", null);
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or UriFormatException)
         {
+            RecordHealthResult(baseUrl, false);
             return (false, "无法连接服务器", null);
         }
         catch (Exception ex)
         {
             GD.PrintErr($"PublicServerClient.CheckHealthAsync 异常：{ex.GetType().Name}: {ex.Message}");
+            RecordHealthResult(baseUrl, false);
             return (false, "无法连接服务器", null);
         }
     }

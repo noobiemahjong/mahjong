@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version without leading v (dry-run: builds Android, Windows server, and Docker artifacts without publishing)'
+        description: 'Version without leading v (dry-run: builds Android, Windows client, Windows server, and Docker artifacts without publishing)'
         required: true
         type: string
         default: '0.3.0-rc.1'
@@ -254,11 +254,12 @@ jobs:
           export/android/java_sdk_path = "${JAVA_HOME}"
           EOF
 
-      - name: Inject version
+      - name: Inject version and default server
         shell: bash
         env:
           VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
           VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
+          DEFAULT_PUBLIC_SERVER_URL: ${{ vars.DEFAULT_PUBLIC_SERVER_URL }}
         run: |
           set -euo pipefail
 
@@ -268,6 +269,14 @@ jobs:
 
           version_name = os.environ["VERSION_NAME"]
           version_code = os.environ["VERSION_CODE"]
+          default_server = os.environ.get("DEFAULT_PUBLIC_SERVER_URL", "").strip().rstrip("/")
+          if default_server:
+              assert default_server.startswith(("http://", "https://")), (
+                  f"DEFAULT_PUBLIC_SERVER_URL must start with http:// or https://, got: {default_server}"
+              )
+              assert '"' not in default_server and "\n" not in default_server and "\r" not in default_server, (
+                  "DEFAULT_PUBLIC_SERVER_URL must not contain quotes or newlines"
+              )
 
           project_path = "src/Mahjong.Client/project.godot"
           with open(project_path, "r", encoding="utf-8") as f:
@@ -278,6 +287,14 @@ jobs:
               project_text,
           )
           assert count_proj >= 1, "Failed to update config/version in project.godot"
+          if default_server:
+              project_text, count_srv = re.subn(
+                  r'(?m)^config/default_public_server_url="[^"]*"$',
+                  f'config/default_public_server_url="{default_server}"',
+                  project_text,
+              )
+              assert count_srv >= 1, "Failed to update config/default_public_server_url in project.godot"
+              print(f"Injected default_public_server_url={default_server}")
           with open(project_path, "w", encoding="utf-8") as f:
               f.write(project_text)
 
@@ -343,6 +360,155 @@ jobs:
           path: |
             build/android/Mahjong-${{ needs.prepare.outputs.tag_name }}-android-arm64.apk
             build/android/SHA256SUMS.android.txt
+          if-no-files-found: error
+
+  build-windows-client:
+    name: Build Windows Client
+    needs: [prepare]
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Sync content
+        shell: pwsh
+        run: pwsh -NoProfile -File tools/sync-content.ps1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+
+      - name: Cache Godot 4.7.2 mono Win64 downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/godot-4.7.2-mono-win64
+          key: godot-4.7.2-stable-mono-win64-v1
+
+      - name: Setup Godot 4.7.2 mono Win64 and export templates
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cacheDir = Join-Path $HOME '.cache/godot-4.7.2-mono-win64'
+          New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+
+          $godotZip = Join-Path $cacheDir 'Godot_v4.7.2-stable_mono_win64.zip'
+          $templatesTpz = Join-Path $cacheDir 'Godot_v4.7.2-stable_mono_export_templates.tpz'
+
+          if (-not (Test-Path $godotZip) -or (Get-Item $godotZip).Length -eq 0) {
+            Invoke-WebRequest -Uri 'https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_mono_win64.zip' -OutFile $godotZip
+          }
+          if (-not (Test-Path $templatesTpz) -or (Get-Item $templatesTpz).Length -eq 0) {
+            Invoke-WebRequest -Uri 'https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_mono_export_templates.tpz' -OutFile $templatesTpz
+          }
+
+          $godotRoot = Join-Path $env:RUNNER_TEMP 'godot'
+          if (Test-Path $godotRoot) { Remove-Item -Recurse -Force $godotRoot }
+          New-Item -ItemType Directory -Force -Path $godotRoot | Out-Null
+          Expand-Archive -Path $godotZip -DestinationPath $godotRoot -Force
+
+          $tplDir = Join-Path $env:APPDATA 'Godot\export_templates\4.7.2.stable.mono'
+          $tplTmp = Join-Path $env:RUNNER_TEMP 'godot-tpl'
+          if (Test-Path $tplDir) { Remove-Item -Recurse -Force $tplDir }
+          if (Test-Path $tplTmp) { Remove-Item -Recurse -Force $tplTmp }
+          New-Item -ItemType Directory -Force -Path $tplDir, $tplTmp | Out-Null
+          $templatesZip = Join-Path $env:RUNNER_TEMP 'export_templates.zip'
+          Copy-Item -LiteralPath $templatesTpz -Destination $templatesZip -Force
+          Expand-Archive -Path $templatesZip -DestinationPath $tplTmp -Force
+          Remove-Item -LiteralPath $templatesZip -Force
+          Move-Item -Path (Join-Path $tplTmp 'templates\*') -Destination $tplDir -Force
+          Remove-Item -Recurse -Force $tplTmp
+
+      - name: Inject version and default server
+        shell: pwsh
+        env:
+          VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
+          DEFAULT_PUBLIC_SERVER_URL: ${{ vars.DEFAULT_PUBLIC_SERVER_URL }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $projectPath = 'src/Mahjong.Client/project.godot'
+          $text = [System.IO.File]::ReadAllText($projectPath, [System.Text.UTF8Encoding]::new($false))
+
+          $verMatches = [regex]::Matches($text, '(?m)^config/version="[^"]*"$')
+          if ($verMatches.Count -lt 1) {
+            throw 'Failed to update config/version in project.godot'
+          }
+          $text = [regex]::Replace($text, '(?m)^config/version="[^"]*"$', ('config/version="' + $env:VERSION_NAME + '"'))
+
+          $defaultServer = ''
+          if ($null -ne $env:DEFAULT_PUBLIC_SERVER_URL) {
+            $defaultServer = $env:DEFAULT_PUBLIC_SERVER_URL.Trim().TrimEnd('/')
+          }
+          if ($defaultServer.Length -gt 0) {
+            if ($defaultServer -notmatch '^https?://' -or $defaultServer.Contains('"') -or $defaultServer.Contains("`n") -or $defaultServer.Contains("`r")) {
+              throw "Invalid DEFAULT_PUBLIC_SERVER_URL: $defaultServer"
+            }
+            $srvMatches = [regex]::Matches($text, '(?m)^config/default_public_server_url="[^"]*"$')
+            if ($srvMatches.Count -lt 1) {
+              throw 'Failed to update config/default_public_server_url in project.godot'
+            }
+            $text = [regex]::Replace($text, '(?m)^config/default_public_server_url="[^"]*"$', ('config/default_public_server_url="' + $defaultServer + '"'))
+            Write-Host "Injected default_public_server_url=$defaultServer"
+          }
+
+          [System.IO.File]::WriteAllText($projectPath, $text, [System.Text.UTF8Encoding]::new($false))
+          git diff -- $projectPath
+
+      - name: Export Release Windows client and package zip
+        shell: pwsh
+        env:
+          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $godotExe = Join-Path $env:RUNNER_TEMP 'godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe'
+          if (-not (Test-Path $godotExe)) {
+            throw "Godot console executable not found: $godotExe"
+          }
+
+          $clientDir = (Resolve-Path 'src/Mahjong.Client').Path
+          $stageDir = Join-Path (Get-Location).Path 'build/client-win-x64/stage'
+          if (Test-Path $stageDir) { Remove-Item -Recurse -Force $stageDir }
+          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+
+          & $godotExe --headless --path $clientDir --import
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $exePath = Join-Path $stageDir 'Mahjong.exe'
+          & $godotExe --headless --path $clientDir --export-release "Windows Desktop" $exePath
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $contentDst = Join-Path $stageDir 'content'
+          $tablesDst = Join-Path $contentDst 'tables'
+          New-Item -ItemType Directory -Force -Path $tablesDst | Out-Null
+          Copy-Item -Path 'content/*.json' -Destination $contentDst -Force
+          Copy-Item -Path 'content/tables/*' -Destination $tablesDst -Recurse -Force
+
+          $dataDll = Join-Path $stageDir 'data_Mahjong.Client_windows_x86_64/Mahjong.Client.dll'
+          $manifest = Join-Path $contentDst 'manifest.json'
+          foreach ($required in @($exePath, $dataDll, $manifest)) {
+            if (-not (Test-Path $required) -or (Get-Item $required).Length -eq 0) {
+              throw "Missing or empty Windows client artifact: $required"
+            }
+          }
+
+          $zipName = "Mahjong-$($env:TAG_NAME)-client-win-x64.zip"
+          $zipPath = Join-Path 'build/client-win-x64' $zipName
+          if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+          Compress-Archive -Path (Join-Path $stageDir '*') -DestinationPath $zipPath -Force
+
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $shaPath = 'build/client-win-x64/SHA256SUMS.windows-client.txt'
+          [System.IO.File]::WriteAllText($shaPath, "$hash  $zipName`n", [System.Text.UTF8Encoding]::new($false))
+
+          Get-ChildItem 'build/client-win-x64' | Format-Table Name, Length
+
+      - name: Upload Windows Client artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-client
+          path: |
+            build/client-win-x64/Mahjong-${{ needs.prepare.outputs.tag_name }}-client-win-x64.zip
+            build/client-win-x64/SHA256SUMS.windows-client.txt
           if-no-files-found: error
 
   build-windows-server:
@@ -476,7 +642,7 @@ jobs:
 
   publish:
     name: Publish GitHub Release and GHCR package
-    needs: [prepare, build-android, build-windows-server, build-docker]
+    needs: [prepare, build-android, build-windows-client, build-windows-server, build-docker]
     if: needs.prepare.outputs.is_release == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -500,7 +666,7 @@ jobs:
         run: |
           set -euo pipefail
           cd build/release
-          cat SHA256SUMS.android.txt SHA256SUMS.windows-server.txt > SHA256SUMS.txt
+          cat SHA256SUMS.android.txt SHA256SUMS.windows-client.txt SHA256SUMS.windows-server.txt > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           ls -lh
 
@@ -575,13 +741,16 @@ jobs:
           short_sha = commit_sha[:7]
 
           apk_name = f"Mahjong-{tag_name}-android-arm64.apk"
+          win_client_name = f"Mahjong-{tag_name}-client-win-x64.zip"
           win_name = f"Mahjong-{tag_name}-server-win-x64.zip"
           apk_path = os.path.join("build", "release", apk_name)
+          win_client_path = os.path.join("build", "release", win_client_name)
           win_path = os.path.join("build", "release", win_name)
           sha_path = os.path.join("build", "release", "SHA256SUMS.txt")
           out_path = os.path.join("build", "release", "RELEASE_NOTES.md")
 
           apk_mb = os.path.getsize(apk_path) / (1024 * 1024)
+          win_client_mb = os.path.getsize(win_client_path) / (1024 * 1024)
           win_mb = os.path.getsize(win_path) / (1024 * 1024)
 
           checksums = {}
@@ -592,6 +761,7 @@ jobs:
                       checksums[parts[1]] = parts[0]
 
           apk_sha = checksums.get(apk_name, "")
+          win_client_sha = checksums.get(win_client_name, "")
           win_sha = checksums.get(win_name, "")
           tags_display = ", ".join(f"`{t}`" for t in image_tags)
 
@@ -648,6 +818,7 @@ jobs:
               "| 产物 | 平台 / 架构 | 大小 / 标签 | 校验 |",
               "| --- | --- | --- | --- |",
               f"| `{apk_name}` | Android (`arm64-v8a`, API 26+) | {apk_mb:.1f} MB (`versionCode: {version_code}`) | `{apk_sha}` |",
+              f"| `{win_client_name}` | Windows 客户端 (`x64`, NativeAOT) | {win_client_mb:.1f} MB | `{win_client_sha}` |",
               f"| `{win_name}` | Windows (`x64` 自包含单文件) | {win_mb:.1f} MB | `{win_sha}` |",
               f"| `{image_name}` | Docker (`linux/amd64`, `linux/arm64`) | {tags_display} | `{image_digest}` |",
               "",
@@ -655,6 +826,9 @@ jobs:
               "",
               "### Android 客户端",
               "- 下载 APK 后直接安装（若系统提示，请允许当前来源安装未知应用）；正式签名可覆盖旧版本升级。",
+              "",
+              "### Windows 客户端",
+              "- 解压 `zip` 后直接运行 `Mahjong.exe`。",
               "",
               "### Windows 独立服务端",
               "- 解压 `zip` 后运行 `start-server.bat`（或执行 `Mahjong.Server.exe --serve`），无需预装 .NET 运行时。",
@@ -711,5 +885,6 @@ jobs:
           generate_release_notes: false
           files: |
             build/release/Mahjong-${{ needs.prepare.outputs.tag_name }}-android-arm64.apk
+            build/release/Mahjong-${{ needs.prepare.outputs.tag_name }}-client-win-x64.zip
             build/release/Mahjong-${{ needs.prepare.outputs.tag_name }}-server-win-x64.zip
             build/release/SHA256SUMS.txt

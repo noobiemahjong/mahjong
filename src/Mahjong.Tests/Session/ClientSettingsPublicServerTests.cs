@@ -35,4 +35,60 @@ public sealed class ClientSettingsPublicServerTests
         var invalid = new ClientSettingsData(PublicServerUrl: "ftp://bad").Normalize();
         Assert.Equal(string.Empty, invalid.PublicServerUrl);
     }
+
+    [Fact]
+    public void WithDefaultPublicServerUrl_FreshSettings_AppliesNormalizedDefaultWithoutMarkingCustomized()
+    {
+        ClientSettingsData result = new ClientSettingsData().WithDefaultPublicServerUrl("https://play.noobiemahjong.win/");
+        Assert.Equal("https://play.noobiemahjong.win", result.PublicServerUrl);
+        Assert.False(result.PublicServerUrlCustomized);
+    }
+
+    [Fact]
+    public void WithDefaultPublicServerUrl_LegacyJsonEmpty_AppliesDefault()
+    {
+        const string legacyJson = """{"playerName":"老玩家","publicServerUrl":""}""";
+        ClientSettingsData? loaded = JsonSerializer.Deserialize<ClientSettingsData>(
+            legacyJson,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.NotNull(loaded);
+
+        ClientSettingsData result = loaded.Normalize().WithDefaultPublicServerUrl("https://play.noobiemahjong.win");
+        Assert.Equal("https://play.noobiemahjong.win", result.PublicServerUrl);
+        Assert.False(result.PublicServerUrlCustomized);
+    }
+
+    [Fact]
+    public void WithDefaultPublicServerUrl_LegacyJsonWithCustomUrl_PreservesExisting()
+    {
+        const string legacyJson = """{"playerName":"老玩家","publicServerUrl":"http://192.168.1.2:8080"}""";
+        ClientSettingsData? loaded = JsonSerializer.Deserialize<ClientSettingsData>(
+            legacyJson,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.NotNull(loaded);
+
+        ClientSettingsData result = loaded.Normalize().WithDefaultPublicServerUrl("https://play.noobiemahjong.win");
+        Assert.Equal("http://192.168.1.2:8080", result.PublicServerUrl);
+    }
+
+    [Fact]
+    public void WithDefaultPublicServerUrl_UserCleared_PreservesEmpty()
+    {
+        var cleared = new ClientSettingsData(PublicServerUrl: "", PublicServerUrlCustomized: true);
+        ClientSettingsData result = cleared.WithDefaultPublicServerUrl("https://play.noobiemahjong.win");
+        Assert.Equal(string.Empty, result.PublicServerUrl);
+        Assert.True(result.PublicServerUrlCustomized);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("ftp://invalid.host")]
+    public void WithDefaultPublicServerUrl_EmptyOrInvalidDefault_LeavesUnchanged(string defaultUrl)
+    {
+        var initial = new ClientSettingsData(PublicServerUrl: "");
+        ClientSettingsData result = initial.WithDefaultPublicServerUrl(defaultUrl);
+        Assert.Equal(string.Empty, result.PublicServerUrl);
+        Assert.False(result.PublicServerUrlCustomized);
+    }
 }

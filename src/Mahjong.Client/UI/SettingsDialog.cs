@@ -344,7 +344,7 @@ public partial class SettingsDialog : Control
 
         if (normalized != ClientSettings.Current.PublicServerUrl)
         {
-            Change(s => s with { PublicServerUrl = normalized });
+            Change(s => s with { PublicServerUrl = normalized, PublicServerUrlCustomized = true });
         }
 
         if (string.IsNullOrEmpty(normalized))

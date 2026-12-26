@@ -23,6 +23,7 @@ namespace Mahjong.Session.Settings;
 /// <param name="MatchTotalRounds">总局数（4/8/16，默认 8）。</param>
 /// <param name="MatchHorseCount">翻马张数（0/2/4/6/8，默认 4）。</param>
 /// <param name="PublicServerUrl">公网服务器 HTTP 地址（支持 host:port 或 http(s)://host[:port]，空串表示未配置）。</param>
+/// <param name="PublicServerUrlCustomized">玩家是否曾显式修改或清空过公网服务器地址；为 true 时不再注入构建期默认地址。</param>
 public sealed record ClientSettingsData(
     bool SoundOn = true,
     bool MusicOn = true,
@@ -38,7 +39,8 @@ public sealed record ClientSettingsData(
     byte MatchTilePool = (byte)TilePoolMode.Standard136,
     byte MatchTotalRounds = MatchRules.DefaultTotalRounds,
     int MatchHorseCount = MatchRules.DefaultHorseCount,
-    string PublicServerUrl = "")
+    string PublicServerUrl = "",
+    bool PublicServerUrlCustomized = false)
 {
     /// <summary>女声。</summary>
     public const string FemaleVoice = "female";
@@ -120,6 +122,20 @@ public sealed record ClientSettingsData(
     /// <summary>规范化公网服务器地址；非法或空白返回空串。</summary>
     public static string NormalizePublicServerUrl(string? raw) =>
         TryNormalizePublicServerUrl(raw, out string normalized) ? normalized : string.Empty;
+
+    /// <summary>
+    /// 在玩家尚未显式修改或配置公网地址时应用构建期默认地址；已自定义（含显式清空）或已有非空地址时保持不变。
+    /// </summary>
+    public ClientSettingsData WithDefaultPublicServerUrl(string? defaultUrl)
+    {
+        string normalized = NormalizePublicServerUrl(defaultUrl);
+        if (normalized.Length == 0 || PublicServerUrlCustomized || !string.IsNullOrEmpty(PublicServerUrl))
+        {
+            return this;
+        }
+
+        return this with { PublicServerUrl = normalized };
+    }
 
     /// <summary>尝试规范化公网服务器地址：支持 <c>host:port</c> 与 <c>http(s)://host[:port]</c>；空白合法且返回空串。</summary>
     public static bool TryNormalizePublicServerUrl(string? raw, out string normalized)

@@ -13,13 +13,17 @@ public static class ClientSettings
     /// <summary>设置文件的 Godot 虚拟路径。</summary>
     public const string UserPath = "user://settings.json";
 
+    /// <summary>构建期注入的默认公网服务器地址在 <c>project.godot</c> 中的键名。</summary>
+    public const string DefaultPublicServerUrlSettingKey = "application/config/default_public_server_url";
+
     private static ClientSettingsData? s_current;
 
     /// <summary>设置变更后触发，参数为规范化后的新值。</summary>
     public static event Action<ClientSettingsData>? Changed;
 
     /// <summary>
-    /// 当前设置快照；首次加载时若文件缺失或仍为缺省占位名，自动随机分配一个玩家昵称并落盘。
+    /// 当前设置快照；首次加载时若未自定义公网地址则注入构建期默认值，
+    /// 若文件缺失或仍为缺省占位名则自动随机分配一个玩家昵称并落盘。
     /// 读取失败时回退默认值，绝不抛出。
     /// </summary>
     public static ClientSettingsData Current => s_current ??= LoadInitial();
@@ -28,9 +32,24 @@ public static class ClientSettings
     {
         string path = DiskPath();
         ClientSettingsData loaded = ClientSettingsStore.Load(path, Log);
+        bool dirty = false;
+
+        string defaultPublicServerUrl = ProjectSettings.GetSetting(DefaultPublicServerUrlSettingKey, string.Empty).AsString();
+        ClientSettingsData withDefault = loaded.WithDefaultPublicServerUrl(defaultPublicServerUrl);
+        if (withDefault != loaded)
+        {
+            loaded = withDefault;
+            dirty = true;
+        }
+
         if (string.Equals(loaded.PlayerName, ClientSettingsData.DefaultPlayerName, StringComparison.Ordinal))
         {
             loaded = (loaded with { PlayerName = PlayerNamePool.PickRandom() }).Normalize();
+            dirty = true;
+        }
+
+        if (dirty)
+        {
             ClientSettingsStore.Save(path, loaded, Log);
         }
 

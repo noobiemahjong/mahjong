@@ -1,27 +1,22 @@
 using System.Net;
 using System.Net.Sockets;
-using System.Net.WebSockets;
-using System.Security.Cryptography;
-using System.Text;
 using Godot;
 using Mahjong.Session.Network;
 
 namespace Mahjong.Client.Network;
 
 /// <summary>
-/// 基于 Godot <see cref="StreamPeerTcp"/> / <see cref="StreamPeerTls"/>（mbedTLS）与托管
-/// <see cref="WebSocket.CreateFromStream"/> 的 WebSocket 连接工厂。
-/// 绕开 Android（<c>linux-bionic-arm64</c>）上 .NET OpenSSL 崩溃，同时避免 <c>WebSocketPeer</c>
-/// 在连接 IPv4 字面量时产生重复 <c>Host:</c> 请求头而被 Cloudflare 拒绝。
+/// 基于 Godot <see cref="StreamPeerTcp"/> / <see cref="StreamPeerTls"/>（mbedTLS）与纯托管
+/// <see cref="Rfc6455ClientWebSocketConnection"/> 的 WebSocket 连接工厂。
+/// 绕开 Android（<c>linux-bionic-arm64</c>）上所有 OpenSSL 加密桥（<c>HttpClient</c>/<c>ClientWebSocket</c>/
+/// <c>RandomNumberGenerator</c>），并精确发送单个 <c>Host:</c> 请求头以兼容 Cloudflare。
 /// </summary>
 public static class GodotWebSocketConnection
 {
     private const int ConnectPollDelayMs = 5;
     private const int ReadPollDelayMs = 2;
-    private const int MaxHandshakeHeaderBytes = 16 * 1024;
-    private static readonly byte[] HeaderTerminator = "\r\n\r\n"u8.ToArray();
 
-    /// <summary>建立 <c>ws://</c> 或 <c>wss://</c> 连接并返回托管 <see cref="WebSocketConnection"/>。</summary>
+    /// <summary>建立 <c>ws://</c> 或 <c>wss://</c> 连接并返回纯托管 <see cref="Rfc6455ClientWebSocketConnection"/>。</summary>
     /// <param name="uri">目标 WebSocket URI。</param>
     /// <param name="timeout">建连与握手总超时，必须为正。</param>
     /// <param name="cancellationToken">外部取消令牌。</param>
@@ -122,18 +117,11 @@ public static class GodotWebSocketConnection
             tcp = null;
             tls = null;
 
-            await PerformUpgradeHandshakeAsync(peerStream, uri.PathAndQuery, hostHeader, deadline.Token)
+            Rfc6455ClientWebSocketConnection connection = await Rfc6455ClientWebSocketConnection
+                .UpgradeAsync(peerStream, uri.PathAndQuery, hostHeader, new DnsEndPoint(uri.Host, port), deadline.Token)
                 .ConfigureAwait(false);
-
-            WebSocket socket = WebSocket.CreateFromStream(
-                peerStream,
-                new WebSocketCreationOptions
-                {
-                    IsServer = false,
-                    KeepAliveInterval = WebSocketClientTransport.DefaultKeepAliveInterval,
-                });
             peerStream = null;
-            return new WebSocketConnection(socket, new DnsEndPoint(uri.Host, port));
+            return connection;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -155,73 +143,15 @@ public static class GodotWebSocketConnection
         }
     }
 
-    private static async Task PerformUpgradeHandshakeAsync(
-        GodotStreamPeerStream stream,
-        string pathAndQuery,
-        string hostHeader,
-        CancellationToken cancellationToken)
-    {
-        string key = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
-        string request =
-            $"GET {pathAndQuery} HTTP/1.1\r\n" +
-            $"Host: {hostHeader}\r\n" +
-            "Upgrade: websocket\r\n" +
-            "Connection: Upgrade\r\n" +
-            $"Sec-WebSocket-Key: {key}\r\n" +
-            "Sec-WebSocket-Version: 13\r\n\r\n";
-
-        byte[] requestBytes = Encoding.ASCII.GetBytes(request);
-        await stream.WriteAsync(requestBytes, cancellationToken).ConfigureAwait(false);
-
-        byte[] headerBuffer = new byte[MaxHandshakeHeaderBytes];
-        int total = 0;
-        int terminatorEnd = -1;
-        while (terminatorEnd < 0)
-        {
-            if (total >= headerBuffer.Length)
-            {
-                throw new IOException("WebSocket 握手响应头超过长度上限。");
-            }
-
-            int read = await stream.ReadAsync(headerBuffer.AsMemory(total), cancellationToken).ConfigureAwait(false);
-            if (read == 0)
-            {
-                throw new IOException("WebSocket 握手期间连接被对端关闭。");
-            }
-
-            total += read;
-            int idx = headerBuffer.AsSpan(0, total).IndexOf(HeaderTerminator);
-            if (idx >= 0)
-            {
-                terminatorEnd = idx + HeaderTerminator.Length;
-            }
-        }
-
-        string headersText = Encoding.ASCII.GetString(headerBuffer, 0, terminatorEnd);
-        int lineEnd = headersText.IndexOf("\r\n", StringComparison.Ordinal);
-        string statusLine = lineEnd >= 0 ? headersText[..lineEnd] : headersText;
-        if (!statusLine.StartsWith("HTTP/1.1 101", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new IOException($"WebSocket 握手失败：{statusLine}");
-        }
-
-        if (total > terminatorEnd)
-        {
-            stream.SetPrefetched(headerBuffer.AsSpan(terminatorEnd, total - terminatorEnd).ToArray());
-        }
-    }
-
     /// <summary>
     /// 将 Godot <see cref="StreamPeerTcp"/> / <see cref="StreamPeerTls"/> 包装为线程安全的 .NET <see cref="Stream"/>，
-    /// 供托管 <see cref="WebSocket.CreateFromStream"/> 读写。
+    /// 供纯托管 <see cref="Rfc6455ClientWebSocketConnection"/> 读写。
     /// </summary>
     private sealed class GodotStreamPeerStream : Stream
     {
         private readonly object _gate = new();
         private readonly StreamPeerTcp _tcp;
         private readonly StreamPeerTls? _tls;
-        private byte[]? _prefetched;
-        private int _prefetchedOffset;
         private int _disposed;
 
         public GodotStreamPeerStream(StreamPeerTcp tcp, StreamPeerTls? tls)
@@ -244,17 +174,6 @@ public static class GodotWebSocketConnection
             set => throw new NotSupportedException();
         }
 
-        public void SetPrefetched(byte[] bytes)
-        {
-            if (bytes.Length == 0)
-            {
-                return;
-            }
-
-            _prefetched = bytes;
-            _prefetchedOffset = 0;
-        }
-
         public override void Flush()
         {
         }
@@ -269,21 +188,6 @@ public static class GodotWebSocketConnection
             if (buffer.Length == 0)
             {
                 return 0;
-            }
-
-            if (_prefetched is { } prefetched)
-            {
-                int remaining = prefetched.Length - _prefetchedOffset;
-                int toCopy = Math.Min(remaining, buffer.Length);
-                prefetched.AsSpan(_prefetchedOffset, toCopy).CopyTo(buffer.Span);
-                _prefetchedOffset += toCopy;
-                if (_prefetchedOffset >= prefetched.Length)
-                {
-                    _prefetched = null;
-                    _prefetchedOffset = 0;
-                }
-
-                return toCopy;
             }
 
             while (true)
@@ -424,8 +328,8 @@ public static class ClientWebSocketConnector
             : WebSocketClientTransport.ConnectAsync(uri, timeout, cancellationToken);
 
     /// <summary>
-    /// 优先解析为 IPv4 字面量，规避 Godot <c>HttpClient</c>/<c>WebSocketPeer</c> 无 Happy Eyeballs
-    /// 时在 Android 劣质 IPv6 路由下卡死的问题；无 IPv4 记录或解析失败时回退原主机名以兼容纯 IPv6 网络。
+    /// 优先解析为 IPv4 字面量，规避 Godot 流在 Android 劣质 IPv6 路由下卡死的问题；
+    /// 无 IPv4 记录或解析失败时回退原主机名以兼容纯 IPv6 网络。
     /// </summary>
     internal static async Task<string> ResolveIpv4OrOriginalAsync(string host, CancellationToken cancellationToken)
     {

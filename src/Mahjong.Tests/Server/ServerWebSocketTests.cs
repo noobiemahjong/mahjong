@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -276,6 +277,61 @@ public sealed class ServerWebSocketTests
 
         HttpResponseMessage after = await harness.Client.GetAsync($"/rooms/{created.RoomCode}");
         Assert.Equal(HttpStatusCode.NotFound, after.StatusCode);
+    }
+
+    [Fact]
+    public async Task Rfc6455ClientWebSocketConnection_EndToEnd_WithServerWsEndpoint()
+    {
+        await using var harness = await WsServerHarness.StartAsync(
+            new ServerHttpOptions(HttpPort: 0, TcpPort: 0));
+
+        HttpResponseMessage createResp = await harness.Client.PostAsJsonAsync(
+            "/rooms",
+            new CreateRoomHttpRequest(Name: "rfc6455", MaxPlayers: 4),
+            JsonOptions);
+        CreateRoomHttpResponse? created = await createResp.Content.ReadFromJsonAsync<CreateRoomHttpResponse>(JsonOptions);
+        Assert.NotNull(created?.WsUrl);
+
+        static async ValueTask<IConnection> ConnectRfc6455Async(Uri uri, TimeSpan timeout, CancellationToken ct)
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(timeout);
+            var tcp = new System.Net.Sockets.TcpClient();
+            try
+            {
+                await tcp.ConnectAsync(uri.Host, uri.Port, deadline.Token);
+                NetworkStream stream = tcp.GetStream();
+                string hostHeader = uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}";
+                return await Rfc6455ClientWebSocketConnection.UpgradeAsync(
+                    stream,
+                    uri.PathAndQuery,
+                    hostHeader,
+                    new DnsEndPoint(uri.Host, uri.Port),
+                    deadline.Token);
+            }
+            catch
+            {
+                tcp.Dispose();
+                throw;
+            }
+        }
+
+        var joiner = new RoomJoinClient(new TcpTransport(), TimeProvider.System, Content.ContentHash, ConnectRfc6455Async);
+        RoomJoinResult joined = await joiner.JoinAsync(
+            CreateWsCandidate(created.RoomCode, created.WsUrl),
+            new RoomJoinRequest(Name: "Android", Role: HandshakeRoles.Player),
+            CancellationToken.None);
+        Assert.Equal(RoomJoinStatus.Joined, joined.Status);
+        Assert.NotNull(joined.Connection);
+        await using IConnection conn = joined.Connection;
+
+        HttpResponseMessage startResp = await harness.Client.PostAsJsonAsync(
+            $"/rooms/{created.RoomCode}/start",
+            new StartRoomHttpRequest(created.HostToken),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.OK, startResp.StatusCode);
+
+        Assert.True(await WaitForFrameTypeAsync(conn, FrameTypes.SyncBatch, TimeSpan.FromSeconds(5)));
     }
 
     [Fact]

@@ -435,7 +435,8 @@ public partial class NetworkLobby : Control
             UpdateRoomCodeBar(Startup.PublicLobbyRoomCode ?? welcome.RoomCode);
             _spectatorCountLabel.Text = welcome.SelfSeat == byte.MaxValue ? "观战人数：≥ 1（当前为观战席）" : "观战人数：由房主同步";
             _readyButton.Text = "准备";
-            _readyButton.Disabled = welcome.SelfSeat == byte.MaxValue;
+            _readyButton.Visible = false;
+            _readyButton.Disabled = true;
             _startButton.Visible = false;
             _startButton.Disabled = true;
             RefreshSeatSlots();
@@ -480,17 +481,20 @@ public partial class NetworkLobby : Control
 
             if (_role != HandshakeRoles.Player)
             {
+                _readyButton.Visible = false;
                 _readyButton.Disabled = true;
                 _startButton.Visible = false;
                 _startButton.Disabled = true;
             }
             else
             {
-                _readyButton.Text = IsSelfReady ? "取消准备" : "准备";
-                _readyButton.Disabled = _closed
-                    || payload.State != LobbyStates.Waiting;
                 bool isHost = _selfSeat < LobbyStatePayload.SeatCount
                     && payload.HostSeat == _selfSeat;
+                _readyButton.Text = IsSelfReady ? "取消准备" : "准备";
+                _readyButton.Visible = !isHost;
+                _readyButton.Disabled = isHost
+                    || _closed
+                    || payload.State != LobbyStates.Waiting;
                 _startButton.Visible = isHost;
                 _startButton.Disabled = !isHost
                     || _closed
@@ -537,6 +541,10 @@ public partial class NetworkLobby : Control
             {
                 bool isHost = _selfSeat < LobbyStatePayload.SeatCount
                     && latest.HostSeat == _selfSeat;
+                _readyButton.Visible = !isHost;
+                _readyButton.Disabled = isHost
+                    || _closed
+                    || latest.State != LobbyStates.Waiting;
                 _startButton.Visible = isHost;
                 _startButton.Disabled = !isHost
                     || _closed

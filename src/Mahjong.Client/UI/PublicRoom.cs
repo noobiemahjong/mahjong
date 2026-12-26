@@ -395,13 +395,14 @@ public partial class PublicRoom : Control
         var joinBtn = new Button
         {
             Text = "加入",
-            CustomMinimumSize = new Vector2(88, 38),
+            CustomMinimumSize = new Vector2(116, 42),
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
             Disabled = room.State == "playing" || room.Players >= room.MaxPlayers,
             FocusMode = FocusModeEnum.None,
             MouseDefaultCursorShape = CursorShape.PointingHand,
+            ThemeTypeVariation = "EmeraldButton",
         };
-        StyleFlatButton(joinBtn, active: !joinBtn.Disabled, padH: 14, padV: 6, radius: 8);
+        joinBtn.AddThemeFontSizeOverride("font_size", 19);
         joinBtn.Pressed += () =>
         {
             if (hasPassword)
@@ -418,12 +419,13 @@ public partial class PublicRoom : Control
         var specBtn = new Button
         {
             Text = "观战",
-            CustomMinimumSize = new Vector2(88, 38),
+            CustomMinimumSize = new Vector2(92, 42),
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
             FocusMode = FocusModeEnum.None,
             MouseDefaultCursorShape = CursorShape.PointingHand,
+            ThemeTypeVariation = "PearlButton",
         };
-        StyleFlatButton(specBtn, active: true, padH: 14, padV: 6, radius: 8);
+        specBtn.AddThemeFontSizeOverride("font_size", 18);
         specBtn.Pressed += () =>
         {
             if (hasPassword)

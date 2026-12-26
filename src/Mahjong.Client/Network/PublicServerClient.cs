@@ -367,6 +367,36 @@ public static class PublicServerClient
         }
     }
 
+    /// <summary>建房后首连失败时尽力取消尚未入座的房间，避免残留 0/4 幽灵房。</summary>
+    public static async Task CancelCreatedRoomAsync(
+        string baseUrl,
+        string roomCode,
+        string hostToken,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(baseUrl)
+            || string.IsNullOrWhiteSpace(roomCode)
+            || string.IsNullOrWhiteSpace(hostToken))
+        {
+            return;
+        }
+
+        try
+        {
+            string url = $"{baseUrl}/rooms/{Uri.EscapeDataString(roomCode.Trim().ToUpperInvariant())}?hostToken={Uri.EscapeDataString(hostToken)}";
+            _ = await SendAsync(
+                HttpMethod.Delete,
+                url,
+                jsonBody: null,
+                cancellationToken,
+                TimeSpan.FromSeconds(4)).ConfigureAwait(false);
+        }
+        catch
+        {
+            // 尽力清理，失败时由服务端 60s 宽限期自动回收。
+        }
+    }
+
     private static async Task<(int StatusCode, byte[] Body)> SendAsync(
         HttpMethod method,
         string url,
@@ -408,7 +438,9 @@ public static class PublicServerClient
         int port = uri.IsDefaultPort ? (isHttps ? 443 : 80) : uri.Port;
         GodotHttpClient.Method godotMethod = method == HttpMethod.Post
             ? GodotHttpClient.Method.Post
-            : GodotHttpClient.Method.Get;
+            : method == HttpMethod.Delete
+                ? GodotHttpClient.Method.Delete
+                : GodotHttpClient.Method.Get;
 
         string connectHost = await ClientWebSocketConnector
             .ResolveIpv4OrOriginalAsync(uri.Host, cancellationToken)

@@ -254,6 +254,31 @@ public sealed class ServerWebSocketTests
     }
 
     [Fact]
+    public async Task DeleteRoom_CreatedUnjoined_ClosesAndRejectsBadToken()
+    {
+        await using var harness = await WsServerHarness.StartAsync(
+            new ServerHttpOptions(HttpPort: 0, TcpPort: 0));
+
+        HttpResponseMessage createResp = await harness.Client.PostAsJsonAsync(
+            "/rooms",
+            new CreateRoomHttpRequest(Name: "ghost", MaxPlayers: 4),
+            JsonOptions);
+        CreateRoomHttpResponse? created = await createResp.Content.ReadFromJsonAsync<CreateRoomHttpResponse>(JsonOptions);
+        Assert.NotNull(created);
+
+        // Wrong token -> 401
+        HttpResponseMessage badToken = await harness.Client.DeleteAsync($"/rooms/{created.RoomCode}?hostToken=invalid");
+        Assert.Equal(HttpStatusCode.Unauthorized, badToken.StatusCode);
+
+        // Valid token -> 200 and room immediately removed
+        HttpResponseMessage ok = await harness.Client.DeleteAsync($"/rooms/{created.RoomCode}?hostToken={Uri.EscapeDataString(created.HostToken)}");
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+
+        HttpResponseMessage after = await harness.Client.GetAsync($"/rooms/{created.RoomCode}");
+        Assert.Equal(HttpStatusCode.NotFound, after.StatusCode);
+    }
+
+    [Fact]
     public async Task WebSocketConnection_ReadFrameAsync_FragmentedBinary_And_MalformedFrames()
     {
         // 1. Multi-chunk fragmented binary message

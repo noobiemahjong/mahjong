@@ -332,7 +332,9 @@ public partial class PublicRoom : Control
                 return;
             }
 
-            PublicRoomListItemDto[] rows = res.Data;
+            PublicRoomListItemDto[] rows = res.Data
+                .Where(r => !string.Equals(r.State, "created", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
             if (rows.Length == 0)
             {
                 ShowEmptyState(
@@ -469,7 +471,14 @@ public partial class PublicRoom : Control
                 return;
             }
 
-            await ConnectAndEnterLobbyAsync(res.Data.Host, res.Data.Port, res.Data.RoomCode, password, HandshakeRoles.Player, res.Data.WsUrl)
+            await ConnectAndEnterLobbyAsync(
+                    res.Data.Host,
+                    res.Data.Port,
+                    res.Data.RoomCode,
+                    password,
+                    HandshakeRoles.Player,
+                    res.Data.WsUrl,
+                    res.Data.HostToken)
                 .ConfigureAwait(false);
         });
     }
@@ -547,7 +556,14 @@ public partial class PublicRoom : Control
         return true;
     }
 
-    private async Task ConnectAndEnterLobbyAsync(string host, int port, string roomCode, string password, byte role, string? wsUrl = null)
+    private async Task ConnectAndEnterLobbyAsync(
+        string host,
+        int port,
+        string roomCode,
+        string password,
+        byte role,
+        string? wsUrl = null,
+        string? cancelHostTokenOnFail = null)
     {
         RoomCandidate candidate;
         if (TryResolveWebSocketUri(_serverUrl, wsUrl, out Uri? wsUri))
@@ -580,6 +596,12 @@ public partial class PublicRoom : Control
             IPAddress? address = await PublicServerClient.ResolveHostAddressAsync(host, _lifetimeCts.Token).ConfigureAwait(false);
             if (address is null)
             {
+                if (!string.IsNullOrEmpty(cancelHostTokenOnFail))
+                {
+                    await PublicServerClient.CancelCreatedRoomAsync(_serverUrl, roomCode, cancelHostTokenOnFail, CancellationToken.None)
+                        .ConfigureAwait(false);
+                }
+
                 Post(() =>
                 {
                     _busy = false;
@@ -617,6 +639,12 @@ public partial class PublicRoom : Control
         if (result.Status != RoomJoinStatus.Joined)
         {
             _ = lobby.DisposeAsync();
+            if (!string.IsNullOrEmpty(cancelHostTokenOnFail))
+            {
+                await PublicServerClient.CancelCreatedRoomAsync(_serverUrl, roomCode, cancelHostTokenOnFail, CancellationToken.None)
+                    .ConfigureAwait(false);
+            }
+
             string reason = result.Status == RoomJoinStatus.Rejected
                 ? RejectReasonTexts.Describe(result.RejectReason)
                 : "连接失败：" + (result.FailureReason ?? "未知错误");

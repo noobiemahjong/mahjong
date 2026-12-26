@@ -238,6 +238,38 @@ public static class ServerWebApp
                 JsonOptions);
         });
 
+        app.MapDelete("/rooms/{code}", (string code, string? hostToken) =>
+        {
+            ManagedRoom? room = rooms.Find(code);
+            if (room is null)
+            {
+                return Results.Json(
+                    new ErrorHttpResponse("房间不存在或已关闭。"),
+                    JsonOptions,
+                    statusCode: StatusCodes.Status404NotFound);
+            }
+
+            if (!room.MatchesHostToken(hostToken))
+            {
+                return Results.Json(
+                    new ErrorHttpResponse("hostToken 无效。"),
+                    JsonOptions,
+                    statusCode: StatusCodes.Status401Unauthorized);
+            }
+
+            RoomSummary summary = room.ToSummary();
+            if (summary.State != RoomLifecycleState.Created || summary.Players > 0)
+            {
+                return Results.Json(
+                    new ErrorHttpResponse("仅允许取消尚未入座的房间。"),
+                    JsonOptions,
+                    statusCode: StatusCodes.Status409Conflict);
+            }
+
+            rooms.Close(code, "create-aborted");
+            return Results.Json(new { closed = true }, JsonOptions);
+        });
+
         app.MapGet("/rooms", (string? state) =>
         {
             RoomLifecycleState? filter = null;

@@ -39,8 +39,17 @@ internal static class Program
     /// <summary>房主就绪标记前缀（T-5 §1）。</summary>
     private const string ReadyMarkerPrefix = "LAN HOST READY port=";
 
-    /// <summary>房间会话的逻辑 tick 率，与客户端房主一致。</summary>
-    private const int TickRate = 10;
+    /// <summary>房间会话的逻辑 tick 率（20Hz，与客户端房主一致）。</summary>
+    private const int TickRate = 20;
+
+    /// <summary>20Hz 下的回合超时 tick（60s）。</summary>
+    private const int TurnTimeoutTicks = 1200;
+
+    /// <summary>20Hz 下的响应窗口超时 tick（15s）。</summary>
+    private const int ResponseTimeoutTicks = 300;
+
+    /// <summary>20Hz 下的断线宽限 tick（30s）。</summary>
+    private const int GraceTicks = 600;
 
     private static int Main(string[] args)
     {
@@ -210,7 +219,13 @@ internal static class Program
             var options = new TcpSessionHostOptions(
                 roomCode,
                 string.Empty,
-                new SessionConfig(null, 4, TickRate),
+                new SessionConfig(
+                    null,
+                    4,
+                    TickRate,
+                    TurnTimeoutTicks: TurnTimeoutTicks,
+                    ResponseTimeoutTicks: ResponseTimeoutTicks,
+                    GraceTicks: GraceTicks),
                 content,
                 tables);
             host = new TcpSessionHost(options, new ServerSessionFactory(), TimeProvider.System, LogLine);

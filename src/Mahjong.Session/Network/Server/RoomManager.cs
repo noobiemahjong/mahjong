@@ -135,6 +135,7 @@ public sealed class RoomManager : IDisposable
                 TickRate: Math.Max(1, _options.TickRate),
                 TurnTimeoutTicks: _options.TurnTimeoutTicks,
                 ResponseTimeoutTicks: _options.ResponseTimeoutTicks,
+                GraceTicks: _options.GraceTicks,
                 RoundContinueTimeoutTicks: _options.RoundContinueTimeoutTicks,
                 Rules: rules);
 

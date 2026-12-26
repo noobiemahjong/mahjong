@@ -26,8 +26,8 @@ public sealed class LanHostOptions
     /// <summary>缺省房间名：创建面板未填时进发现应答。</summary>
     public const string DefaultRoomName = "局域网房间";
 
-    /// <summary>房主模式的逻辑 tick 率，与单机对局一致 10Hz。</summary>
-    internal const int TickRate = 10;
+    /// <summary>房主模式的逻辑 tick 率（20Hz，缩短服务端等拍排队延迟）。</summary>
+    internal const int TickRate = 20;
 
     /// <summary>创建房主模式的启动参数。</summary>
     /// <param name="roomCode">房间码：空串（单房）或 6 个 0x20–0x7E 的可见 ASCII 字符。</param>
@@ -75,8 +75,16 @@ public sealed class LanHostOptions
     /// <summary>本房玩法规则（D29）；为 null 时取内容目录默认规则。</summary>
     public MatchRules? Rules { get; }
 
-    /// <summary>房主缺省会话模板：四 Bot、无真人座位，局间确认默认 250 tick（10Hz 下 25s）；大厅开局时按已加入座位派生最终配置。</summary>
-    internal SessionConfig CreateTemplate() => new(null, 4, TickRate, RoundContinueTimeoutTicks: 250, Rules: Rules);
+    /// <summary>房主缺省会话模板：四 Bot、无真人座位，20Hz 下超时与宽限等比 ×2 保持现实秒数不变；大厅开局时按已加入座位派生最终配置。</summary>
+    internal SessionConfig CreateTemplate() => new(
+        null,
+        4,
+        TickRate,
+        TurnTimeoutTicks: 1200,
+        ResponseTimeoutTicks: 300,
+        GraceTicks: 600,
+        RoundContinueTimeoutTicks: 500,
+        Rules: Rules);
 
     /// <summary>校验房间码：空串或 6 个 0x20–0x7E 的可见 ASCII 字符。</summary>
     /// <param name="roomCode">待校验的房间码。</param>

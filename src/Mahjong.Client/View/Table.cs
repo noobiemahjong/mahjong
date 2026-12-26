@@ -53,6 +53,8 @@ public partial class Table : Control
     private const float DirLightHalfPeriodSeconds = 0.50f;
     private const float DiscardSignBouncePixels = 6f;
     private const float DiscardSignHalfPeriodSeconds = 0.40f;
+    private const float DiscardFlyDurationSeconds = 0.15f;
+    private const float DiscardFlyStartScale = 1.12f;
 
     /// <summary>用合法的哨兵牌种生成牌背路径（<see cref="TileArtPaths.RelativePath"/> 牌背下忽略牌种但仍校验合法性）。</summary>
     private static readonly TileType BackPlaceholderType = new(0, SuitType.Character, 1);
@@ -98,6 +100,10 @@ public partial class Table : Control
     private bool _forceActionsHidden;
     private TableAnimationQueue _animations = null!;
     private Control _skillFxLayer = null!;
+    private Tween? _discardFlyTween;
+    private Control? _discardFlyGhost;
+    private Control? _discardFlyTarget;
+    private int _discardFlyGeneration;
     private HorseRevealPanel _horseRevealPanel = null!;
     private int _activeDirIndex = -1;
     private Tween? _dirLightTween;
@@ -260,6 +266,7 @@ public partial class Table : Control
         StopDirLightTween();
         StopDealSequence();
         StopActionsTween();
+        StopDiscardFly();
         _animations?.KillAllTweens();
         _horseRevealPanel?.Cancel();
     }
@@ -367,6 +374,7 @@ public partial class Table : Control
         {
             StopBankerIntro();
             StopDealSequence();
+            StopDiscardFly();
             _animations.FlushImmediate();
         }
     }
@@ -675,6 +683,7 @@ public partial class Table : Control
         StopDirLightTween();
         StopDealSequence();
         StopActionsTween();
+        StopDiscardFly();
         _animations?.KillAllTweens();
         _horseRevealPanel?.Cancel();
     }
@@ -1083,6 +1092,41 @@ public partial class Table : Control
             ? selType.Id
             : null;
 
+        byte flySeat = byte.MaxValue;
+        TileView flyTile = default;
+        Vector2 flyStartGlobalCenter = Vector2.Zero;
+        if (!_dealActive
+            && _animations is { Suppressed: false }
+            && _lastState is { } prevState
+            && prevState.RoundNo == state.RoundNo
+            && state.LastDiscardTileId is { } newDiscardId
+            && newDiscardId != prevState.LastDiscardTileId)
+        {
+            for (int rel = 0; rel < Math.Min(SeatCount, Math.Min(state.Players.Count, prevState.Players.Count)); rel++)
+            {
+                IReadOnlyList<TileView> currDiscards = state.Players[rel].Discards;
+                IReadOnlyList<TileView> prevDiscards = prevState.Players[rel].Discards;
+                if (currDiscards.Count == 0 || currDiscards[^1].Id != newDiscardId)
+                {
+                    continue;
+                }
+
+                bool isNew = currDiscards.Count > prevDiscards.Count
+                    || prevDiscards.Count == 0
+                    || prevDiscards[^1].Id != newDiscardId;
+                if (!isNew)
+                {
+                    continue;
+                }
+
+                flySeat = (byte)rel;
+                flyTile = currDiscards[^1];
+                flyStartGlobalCenter = CaptureDiscardStartGlobalCenter((byte)rel, newDiscardId);
+                break;
+            }
+        }
+
+        Control? flyTargetNode = null;
         int activeDir = -1;
         int hiddenWallTiles = 0;
         for (int relativeSeat = 0; relativeSeat < Math.Min(SeatCount, state.Players.Count); relativeSeat++)
@@ -1107,7 +1151,18 @@ public partial class Table : Control
 
             ApplyOfflineState(widgets, player);
             ApplyMelds((byte)relativeSeat, widgets.Melds, player, highlightedTypeId);
-            ApplyDiscards((byte)relativeSeat, widgets.Discards, player.Discards, state.LastDiscardTileId, highlightedTypeId);
+            ushort? captureId = relativeSeat == flySeat ? flyTile.Id : null;
+            Control? captured = ApplyDiscards(
+                (byte)relativeSeat,
+                widgets.Discards,
+                player.Discards,
+                state.LastDiscardTileId,
+                highlightedTypeId,
+                captureId);
+            if (captured is not null)
+            {
+                flyTargetNode = captured;
+            }
 
             if (player.RevealedTiles.Count > 0)
             {
@@ -1153,6 +1208,146 @@ public partial class Table : Control
         ApplyHorses(state.HorseTiles);
         ApplyActions(state);
         ApplyTenpai(state);
+
+        if (flyTargetNode is not null)
+        {
+            ScheduleDiscardFly(flySeat, flyTile, flyStartGlobalCenter, flyTargetNode);
+        }
+    }
+
+    private Vector2 CaptureDiscardStartGlobalCenter(byte relativeSeat, ushort tileId)
+    {
+        if (relativeSeat == 0)
+        {
+            for (int index = 0; index < _handWidgets.Count; index++)
+            {
+                (Control control, HandTileView view) = _handWidgets[index];
+                if (view.Id == tileId && GodotObject.IsInstanceValid(control))
+                {
+                    return control.GetGlobalRect().GetCenter();
+                }
+            }
+        }
+
+        BoxContainer hand = _players[relativeSeat % SeatCount].Hand;
+        if (GodotObject.IsInstanceValid(hand))
+        {
+            return hand.GetGlobalRect().GetCenter();
+        }
+
+        return Vector2.Zero;
+    }
+
+    private void ScheduleDiscardFly(byte relativeSeat, TileView tile, Vector2 startGlobalCenter, Control targetNode)
+    {
+        StopDiscardFly();
+        if (!GodotObject.IsInstanceValid(targetNode) || !GodotObject.IsInstanceValid(_skillFxLayer))
+        {
+            return;
+        }
+
+        int generation = ++_discardFlyGeneration;
+        _discardFlyTarget = targetNode;
+        targetNode.Modulate = new Color(1f, 1f, 1f, 0f);
+        Callable.From(() => LaunchDiscardFly(generation, relativeSeat, tile, startGlobalCenter, targetNode)).CallDeferred();
+    }
+
+    private void LaunchDiscardFly(int generation, byte relativeSeat, TileView tile, Vector2 startGlobalCenter, Control targetNode)
+    {
+        if (generation != _discardFlyGeneration || !GodotObject.IsInstanceValid(this))
+        {
+            return;
+        }
+
+        if (!GodotObject.IsInstanceValid(targetNode)
+            || !ReferenceEquals(targetNode, _discardFlyTarget)
+            || !GodotObject.IsInstanceValid(_skillFxLayer)
+            || _animations is { Suppressed: true })
+        {
+            if (GodotObject.IsInstanceValid(targetNode))
+            {
+                targetNode.Modulate = Colors.White;
+            }
+
+            if (ReferenceEquals(targetNode, _discardFlyTarget))
+            {
+                _discardFlyTarget = null;
+            }
+
+            return;
+        }
+
+        Vector2 targetSize = targetNode.Size.X > 1f && targetNode.Size.Y > 1f
+            ? targetNode.Size
+            : (relativeSeat is 1 or 3 ? SideFlatTileSize : HorzFlatTileSize);
+        Transform2D inv = _skillFxLayer.GetGlobalTransformWithCanvas().AffineInverse();
+        Vector2 startCenterLocal = inv * startGlobalCenter;
+        Vector2 targetCenterLocal = inv * targetNode.GetGlobalRect().GetCenter();
+        Vector2 startTopLeft = startCenterLocal - targetSize * 0.5f;
+        Vector2 targetTopLeft = targetCenterLocal - targetSize * 0.5f;
+
+        Control ghost = CreateTileNode(relativeSeat, TileSpritePose.Flat, tile.Type, targetSize, tile.IsJoker);
+        ghost.MouseFilter = MouseFilterEnum.Ignore;
+        ghost.ZIndex = 20;
+        ghost.PivotOffset = targetSize * 0.5f;
+        ghost.Position = startTopLeft;
+        ghost.Scale = new Vector2(DiscardFlyStartScale, DiscardFlyStartScale);
+        _skillFxLayer.AddChild(ghost);
+        _discardFlyGhost = ghost;
+
+        Tween tween = ghost.CreateTween();
+        tween.SetParallel(true);
+        tween.TweenProperty(ghost, "position", targetTopLeft, DiscardFlyDurationSeconds)
+            .SetTrans(Tween.TransitionType.Cubic)
+            .SetEase(Tween.EaseType.Out);
+        tween.TweenProperty(ghost, "scale", Vector2.One, DiscardFlyDurationSeconds)
+            .SetTrans(Tween.TransitionType.Cubic)
+            .SetEase(Tween.EaseType.Out);
+        tween.Chain().TweenCallback(Callable.From(() =>
+        {
+            if (generation != _discardFlyGeneration)
+            {
+                return;
+            }
+
+            if (GodotObject.IsInstanceValid(targetNode))
+            {
+                targetNode.Modulate = Colors.White;
+            }
+
+            if (GodotObject.IsInstanceValid(ghost))
+            {
+                ghost.QueueFree();
+            }
+
+            _discardFlyTarget = null;
+            _discardFlyGhost = null;
+            _discardFlyTween = null;
+        }));
+        _discardFlyTween = tween;
+    }
+
+    private void StopDiscardFly()
+    {
+        _discardFlyGeneration++;
+        if (_discardFlyTween is not null && GodotObject.IsInstanceValid(_discardFlyTween))
+        {
+            _discardFlyTween.Kill();
+        }
+
+        _discardFlyTween = null;
+        if (_discardFlyGhost is not null && GodotObject.IsInstanceValid(_discardFlyGhost))
+        {
+            _discardFlyGhost.QueueFree();
+        }
+
+        _discardFlyGhost = null;
+        if (_discardFlyTarget is not null && GodotObject.IsInstanceValid(_discardFlyTarget))
+        {
+            _discardFlyTarget.Modulate = Colors.White;
+        }
+
+        _discardFlyTarget = null;
     }
 
     private void UpdateActiveDirLight(int activeDir)
@@ -1564,14 +1759,16 @@ public partial class Table : Control
         return CreateTileNode(relativeSeat, pose, type, tileSize, tile.IsJoker && !tile.IsBack, showMatchHighlight: match);
     }
 
-    private void ApplyDiscards(
+    private Control? ApplyDiscards(
         byte relativeSeat,
         Control container,
         IReadOnlyList<TileView> discards,
         ushort? lastDiscardTileId,
-        ushort? highlightedTypeId)
+        ushort? highlightedTypeId,
+        ushort? captureTileId = null)
     {
         ClearChildren(container);
+        Control? captured = null;
         if (relativeSeat == 0)
         {
             int rowCount = (discards.Count + HorzDiscardTilesPerRow - 1) / HorzDiscardTilesPerRow;
@@ -1593,18 +1790,23 @@ public partial class Table : Control
                     TileView tile = discards[index];
                     bool isLast = lastDiscardTileId is { } lastId && tile.Id == lastId;
                     bool match = highlightedTypeId is { } hlId && tile.Type.Id == hlId;
-                    row.AddChild(CreateTileNode(
+                    Control node = CreateTileNode(
                         relativeSeat,
                         TileSpritePose.Flat,
                         tile.Type,
                         HorzFlatTileSize,
                         tile.IsJoker,
                         showDiscardMarker: isLast,
-                        showMatchHighlight: match));
+                        showMatchHighlight: match);
+                    row.AddChild(node);
+                    if (captureTileId is { } capId && tile.Id == capId)
+                    {
+                        captured = node;
+                    }
                 }
             }
 
-            return;
+            return captured;
         }
 
         if (relativeSeat == 2)
@@ -1614,17 +1816,22 @@ public partial class Table : Control
                 TileView tile = discards[index];
                 bool isLast = lastDiscardTileId is { } lastId && tile.Id == lastId;
                 bool match = highlightedTypeId is { } hlId && tile.Type.Id == hlId;
-                container.AddChild(CreateTileNode(
+                Control node = CreateTileNode(
                     relativeSeat,
                     TileSpritePose.Flat,
                     tile.Type,
                     HorzFlatTileSize,
                     tile.IsJoker,
                     showDiscardMarker: isLast,
-                    showMatchHighlight: match));
+                    showMatchHighlight: match);
+                container.AddChild(node);
+                if (captureTileId is { } capId && tile.Id == capId)
+                {
+                    captured = node;
+                }
             }
 
-            return;
+            return captured;
         }
 
         int columnCount = (discards.Count + SideDiscardTilesPerColumn - 1) / SideDiscardTilesPerColumn;
@@ -1662,8 +1869,15 @@ public partial class Table : Control
                 {
                     col.MoveChild(node, 0);
                 }
+
+                if (captureTileId is { } capId && tile.Id == capId)
+                {
+                    captured = node;
+                }
             }
         }
+
+        return captured;
     }
 
     private void ApplyRevealedInHand(byte relativeSeat, BoxContainer container, IReadOnlyList<TileView> revealed)

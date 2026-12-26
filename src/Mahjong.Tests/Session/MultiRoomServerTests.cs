@@ -382,6 +382,40 @@ public sealed class MultiRoomServerTests
         Assert.Equal(RejectReasons.Content, ph[0]);
     }
 
+    [Fact]
+    public async Task RoomManagerOptions_DefaultsTo20Hz_WithScaledTimeoutsAndWelcomeSettings()
+    {
+        var defaults = new RoomManagerOptions();
+        Assert.Equal(20, defaults.TickRate);
+        Assert.Equal(1200, defaults.TurnTimeoutTicks);
+        Assert.Equal(300, defaults.ResponseTimeoutTicks);
+        Assert.Equal(500, defaults.RoundContinueTimeoutTicks);
+        Assert.Equal(600, defaults.GraceTicks);
+
+        using var manager = new RoomManager(
+            Content,
+            Tables,
+            new TestSessionFactory(),
+            TimeProvider.System,
+            _ => { });
+        await using var host = new MultiRoomTcpHost(manager, TimeProvider.System, _ => { });
+        host.Bind(0);
+        host.Start();
+
+        RoomCreateResult created = manager.Create(new RoomCreateRequest("Hz20"));
+        Assert.True(created.Succeeded);
+
+        using TcpClient client = await ConnectAsync(host.Port);
+        await SendFrameAsync(client, FrameTypes.Hello, BuildHelloPayload(created.Room!.RoomCode));
+
+        (byte type, byte[] payload) = await ReadFrameAsync(client);
+        Assert.Equal(FrameTypes.Welcome, type);
+        Assert.True(HandshakeReader.TryReadWelcome(payload, out WelcomeMessage welcome));
+        Assert.Equal(20, welcome.TickRate);
+        Assert.Contains(welcome.Settings, entry => entry.Key == HandshakeSettingsKeys.TurnTimeoutTicks && entry.Value == "1200");
+        Assert.Contains(welcome.Settings, entry => entry.Key == HandshakeSettingsKeys.ResponseTimeoutTicks && entry.Value == "300");
+    }
+
     private static byte[] BuildHelloPayload(
         string roomCode,
         byte role = HandshakeRoles.Player,

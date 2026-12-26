@@ -22,26 +22,28 @@ public enum RoomLifecycleState : byte
 /// <param name="MaxRooms">进程内最大并发活动房间数。</param>
 /// <param name="CreatedGraceSeconds">创建后无人入座的宽限秒数（默认 60s）。</param>
 /// <param name="WaitingIdleSeconds">Waiting 空置回收秒数（默认 0：全员真人离房立即销毁；&gt;0 时按超时回收）。</param>
-/// <param name="TickRate">会话逻辑 tick 率（默认 10Hz）。</param>
+/// <param name="TickRate">会话逻辑 tick 率（默认 20Hz）。</param>
 /// <param name="HandshakeTimeoutSeconds">TCP 握手超时秒数（默认 5s）。</param>
-/// <param name="TurnTimeoutTicks">回合超时 tick（默认 600）。</param>
-/// <param name="ResponseTimeoutTicks">响应窗口超时 tick（默认 150）。</param>
-/// <param name="RoundContinueTimeoutTicks">局间结算等待 tick（默认 250 = 25s）。</param>
+/// <param name="TurnTimeoutTicks">回合超时 tick（默认 1200 = 60s）。</param>
+/// <param name="ResponseTimeoutTicks">响应窗口超时 tick（默认 300 = 15s）。</param>
+/// <param name="RoundContinueTimeoutTicks">局间结算等待 tick（默认 500 = 25s）。</param>
 /// <param name="SpectatorLimit">单房默认观战上限（默认 8）。</param>
 /// <param name="MaxCodeGenerationAttempts">房间码冲突重试上限（默认 5）。</param>
 /// <param name="ReturnToLobbyOnGameEnd">终局后是否复位为 Waiting 支持连开（默认 true）。</param>
+/// <param name="GraceTicks">断线宽限 tick（默认 600 = 30s）。</param>
 public sealed record RoomManagerOptions(
     int MaxRooms = 64,
     int CreatedGraceSeconds = 60,
     int WaitingIdleSeconds = 0,
-    int TickRate = 10,
+    int TickRate = 20,
     int HandshakeTimeoutSeconds = 5,
-    int TurnTimeoutTicks = TcpSessionHost.DefaultTurnTimeoutTicks,
-    int ResponseTimeoutTicks = TcpSessionHost.DefaultResponseTimeoutTicks,
-    int RoundContinueTimeoutTicks = 250,
+    int TurnTimeoutTicks = 1200,
+    int ResponseTimeoutTicks = 300,
+    int RoundContinueTimeoutTicks = 500,
     int SpectatorLimit = 8,
     int MaxCodeGenerationAttempts = 5,
-    bool ReturnToLobbyOnGameEnd = true);
+    bool ReturnToLobbyOnGameEnd = true,
+    int GraceTicks = 600);
 
 /// <summary>建房请求参数。</summary>
 /// <param name="Name">房间名；为空时回退为房间码。</param>

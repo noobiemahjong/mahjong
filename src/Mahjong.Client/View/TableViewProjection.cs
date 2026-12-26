@@ -118,7 +118,8 @@ internal static class TableViewProjection
         IReadOnlyList<ushort?>? lastDrawnBySeat = null,
         IReadOnlyList<bool>? hasDrawnBySeat = null,
         TenpaiHintBuilder? tenpaiBuilder = null,
-        bool tenpaiInRound = true)
+        bool tenpaiInRound = true,
+        ushort? optimisticDiscardTileId = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         TileType currentJoker = session.CurrentJoker;
@@ -154,7 +155,8 @@ internal static class TableViewProjection
             session.Rules,
             activeJokerRule,
             jokerTile,
-            indicatorTile);
+            indicatorTile,
+            optimisticDiscardTileId);
     }
 
     /// <summary>
@@ -183,7 +185,8 @@ internal static class TableViewProjection
         MatchRules? rules = null,
         JokerRule? activeJokerOverride = null,
         TileView? jokerTile = null,
-        TileView? jokerIndicatorTile = null)
+        TileView? jokerIndicatorTile = null,
+        ushort? optimisticDiscardTileId = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(getSeatState);
@@ -208,10 +211,24 @@ internal static class TableViewProjection
                 "视角座位必须是 0–3 或 255。");
         }
 
+        Tile? optimisticTile = null;
+        if (!panorama && optimisticDiscardTileId is { } optId)
+        {
+            foreach (Tile candidate in state.Players[viewerSeat].Hand.Items)
+            {
+                if (!candidate.IsUnknown && candidate.Id == optId)
+                {
+                    optimisticTile = candidate;
+                    break;
+                }
+            }
+        }
+
         var players = new PlayerView[GameState.PlayerCount];
         for (byte seat = 0; seat < GameState.PlayerCount; seat++)
         {
             PlayerState player = state.Players[seat];
+            bool applyOptimistic = optimisticTile is not null && seat == viewerSeat;
             int viewIndex = panorama
                 ? seat
                 : (seat - viewerSeat + GameState.PlayerCount) % GameState.PlayerCount;
@@ -223,14 +240,21 @@ internal static class TableViewProjection
             IReadOnlyList<TileView> revealed = revealedBySeat is not null && seat < revealedBySeat.Count
                 ? revealedBySeat[seat]
                 : Array.Empty<TileView>();
-            ushort? lastDrawnTileId = lastDrawnBySeat is not null && seat < lastDrawnBySeat.Count
-                ? lastDrawnBySeat[seat]
-                : null;
-            bool hasDrawnTile = (hasDrawnBySeat is not null && seat < hasDrawnBySeat.Count && hasDrawnBySeat[seat])
-                || lastDrawnTileId is not null;
+            ushort? lastDrawnTileId = applyOptimistic
+                ? null
+                : (lastDrawnBySeat is not null && seat < lastDrawnBySeat.Count
+                    ? lastDrawnBySeat[seat]
+                    : null);
+            bool hasDrawnTile = !applyOptimistic
+                && ((hasDrawnBySeat is not null && seat < hasDrawnBySeat.Count && hasDrawnBySeat[seat])
+                    || lastDrawnTileId is not null);
             IReadOnlyList<TileView> handTiles = panorama
                 ? ProjectVisibleHandTiles(player, effectiveJoker, lastDrawnTileId)
                 : Array.Empty<TileView>();
+            IReadOnlyList<TileView> discards = applyOptimistic && optimisticTile is { } optTile
+                ? ProjectDiscardsWithExtra(player, effectiveJokerType, optTile)
+                : ProjectDiscards(player, effectiveJokerType);
+            int handCount = applyOptimistic ? Math.Max(0, player.Hand.Count - 1) : player.Hand.Count;
             players[viewIndex] = new PlayerView(
                 player.Seat,
                 (byte)viewIndex,
@@ -238,9 +262,9 @@ internal static class TableViewProjection
                 player.Score,
                 player.IsBanker,
                 state.CurrentSeat == player.Seat,
-                player.Hand.Count,
+                handCount,
                 ProjectMelds(player),
-                ProjectDiscards(player, effectiveJokerType),
+                discards,
                 handTiles,
                 revealed,
                 seatState,
@@ -251,12 +275,14 @@ internal static class TableViewProjection
                 hasDrawnTile);
         }
 
-        ushort? selfLastDrawnTileId = panorama
-            ? (lastDrawnBySeat is not null && lastDrawnBySeat.Count > 0 ? lastDrawnBySeat[0] : null)
-            : (lastDrawnBySeat is not null && viewerSeat < lastDrawnBySeat.Count ? lastDrawnBySeat[viewerSeat] : null);
+        ushort? selfLastDrawnTileId = optimisticTile is not null
+            ? null
+            : (panorama
+                ? (lastDrawnBySeat is not null && lastDrawnBySeat.Count > 0 ? lastDrawnBySeat[0] : null)
+                : (lastDrawnBySeat is not null && viewerSeat < lastDrawnBySeat.Count ? lastDrawnBySeat[viewerSeat] : null));
         IReadOnlyList<HandTileView> selfHand = panorama
             ? ProjectHand(state.Players[0], effectiveJoker, selfLastDrawnTileId)
-            : ProjectHand(state.Players[viewerSeat], effectiveJoker, selfLastDrawnTileId);
+            : ProjectHand(state.Players[viewerSeat], effectiveJoker, selfLastDrawnTileId, optimisticTile?.Id);
 
         return new TableViewState(
             state.RoundNo,
@@ -354,7 +380,11 @@ internal static class TableViewProjection
     /// <summary>全景/观战视角的座位名：按绝对座位编号，不用「你/下家/对家/上家」。</summary>
     private static string SeatName(int seat) => $"{seat + 1}号位";
 
-    private static IReadOnlyList<HandTileView> ProjectHand(PlayerState player, JokerRule joker, ushort? lastDrawnTileId)
+    private static IReadOnlyList<HandTileView> ProjectHand(
+        PlayerState player,
+        JokerRule joker,
+        ushort? lastDrawnTileId,
+        ushort? excludedTileId = null)
     {
         if (player.Hand.Items.Count == 0)
         {
@@ -364,7 +394,7 @@ internal static class TableViewProjection
         var known = new List<Tile>(player.Hand.Items.Count);
         foreach (Tile tile in player.Hand.Items)
         {
-            if (!tile.IsUnknown)
+            if (!tile.IsUnknown && tile.Id != excludedTileId)
             {
                 known.Add(tile);
             }
@@ -539,6 +569,20 @@ internal static class TableViewProjection
         }
 
         return groups;
+    }
+
+    private static IReadOnlyList<TileView> ProjectDiscardsWithExtra(PlayerState player, TileType? jokerType, Tile extraTile)
+    {
+        int count = player.Discards.Count;
+        var discards = new TileView[count + 1];
+        for (int index = 0; index < count; index++)
+        {
+            Tile tile = player.Discards.Items[index];
+            discards[index] = new TileView(tile.Id, Label(tile.Type), IsJoker(tile, jokerType), tile.Type);
+        }
+
+        discards[count] = new TileView(extraTile.Id, Label(extraTile.Type), IsJoker(extraTile, jokerType), extraTile.Type);
+        return discards;
     }
 
     private static IReadOnlyList<TileView> ProjectDiscards(PlayerState player, TileType? jokerType)

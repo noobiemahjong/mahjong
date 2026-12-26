@@ -80,8 +80,8 @@ public sealed class InputRouter
 
 ## 5. 结算层
 
-- 单局结算 `UI/RoundResultDialog.tscn`（`RoundResultDialog.cs`）：暖色羊皮纸卡片 + 顶部横幅（`ui_game_result_win/lose/draw.png`，观战有赢家取 `win`、流局取 `draw`）+ 固定相对座位序 4 行明细（头像与庄标、行内逐座行为标签含 `中马×N`、副露与摊牌手牌、赢家末张胡牌叠 `ui_winning_mark.png`、`num.ttf` 分差与胡标）；流局同样展示 4 家副露与手牌且隐藏行为标签与胡标；底部有马牌时展示紧凑翻马条（中马高亮），操作区仅放「继续」主按钮（`GreenBigButton`）与联机倒计时（`Lets-go-Digital.TTF`），联机提交 `CommandVerb.Pass` 后禁点等待，观战隐藏按钮仅留倒计时。
-- 终局大结算 `UI/GameResultDialog.tscn`（`GameResultDialog.cs`）：第 8 局翻马动画结束后直接弹出（不开 `RoundContinue`）；4 张竖版底板（`ui_end_game_result_positive/negative.png`）按最终名次降序并排展示头像、昵称、`num.ttf` 总分与第 1 名 `ui_big_winner.png` 大赢家标；底部「返回主界面」（`ui_btn_exit.png` → `res://Startup.tscn`），单机另显「再来一局」（`OrangeBigButton`），联机隐藏。
+- 单局结算 `UI/RoundResultDialog.tscn`（`RoundResultDialog.cs`）：羊皮纸卡片 + 顶部横幅（`ui_game_result_win/lose/draw.png`，观战有赢家取 `win`/流局取 `draw`）+ 4 行明细（头像/庄标/`中马×N`/副露/摊牌手牌/胡牌叠 `ui_winning_mark.png`/`num.ttf` 分差与胡标）；流局展手牌隐藏行为与胡标；底部紧凑翻马条；操作区「继续」（`GreenBigButton`）与倒计时（`Lets-go-Digital.TTF`），联机提交 `Pass` 禁点，观战仅留倒计时。
+- 终局结算 `UI/GameResultDialog.tscn`（`GameResultDialog.cs`）：第 8 局翻马后直弹；4 张竖板（`ui_end_game_result_positive/negative.png`）按名次降序展头像/昵称/`num.ttf` 总分/第 1 名 `ui_big_winner.png`；底部「返回主界面」（`ui_btn_exit.png` → `res://Startup.tscn`），单机另显「再来一局」（`OrangeBigButton`），联机隐藏。
 - `LanGame.tscn` 保留独立 `DisconnectOverlay` 承载断线/失步提示与返回大厅；新局开始时 `RoundResultDialog` 自动收起。
 
 ## 6. 接缝与口径
@@ -101,7 +101,8 @@ public sealed class InputRouter
 
 - 线上 `Command` 21 字节：`requestId i64, clientSeq i64, verb u8, slot u16, cardId u16`，`requestId` 填当前 `ActiveDecision.DecisionId`，`clientSeq` 每连接从 1 单调递增（`NextClientSeq`）。
 - 出口唯一：`LanUiPlayerProxy` 在本座有合法 `ActiveDecision` 时开放交互，经 `TableViewProjection.IsAllowed` 门禁后调 `LanConnection.SendCommandAsync`；`Discard` 与补杠 `Kong` 填真实手牌槽位，其余动词 `slot`/`cardId` 为 0。
-- 同一 `DecisionId` 只发一次，镜像收到权威 `ActionAnswer` 推进离开该决策点前禁点；写失败静默，不重试、不预测、不回滚。
+- 同一 `DecisionId` 只发一次，收到权威 `ActionAnswer` 前禁点；写失败静默，不重试，逻辑层不预测/回滚。
+- 延迟补偿：本座出牌上发即播音效，投影暂移牌至牌河末尾；命中权威 `OnDiscarded` 去重音效并扣减停顿至 `max(0.12s, 0.55s-elapsed)`，未命中/换局/断线/追帧静默回退。碰/杠/胡/过上发播轻按音效并隐藏按钮；`Table` 对四家新增弃牌播 150ms 飞牌动画（追帧与发牌跳过）。
 
 ## 9. 成品层模块与场景
 

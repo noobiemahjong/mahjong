@@ -34,6 +34,7 @@ public partial class LanGame : Control
     private const double SkillPauseSeconds = 1.15;
     private const double RoundRevealPauseSeconds = 1.0;
     private const double DiscardPauseSeconds = 0.55;
+    private const double MinOptimisticDiscardPauseSeconds = 0.12;
     private const double ForegroundProbeTimeoutSeconds = 3.0;
     private const ulong DoubleClickWindowMsec = 600;
     private const string StartupScenePath = "res://Startup.tscn";
@@ -93,7 +94,14 @@ public partial class LanGame : Control
     private ushort? _selectedTileId;
     private ushort? _lastClickedTileId;
     private ulong _lastClickTimeMsec;
+    private readonly record struct PendingOptimisticDiscard(
+        long DecisionId,
+        ushort CardId,
+        TileType TileType,
+        double SentAtMono);
+
     private ushort _lastDiscardedCardId;
+    private PendingOptimisticDiscard? _pendingDiscard;
     private sbyte _roundWinnerSeat = -1;
     private byte _finishedRoundNo = 1;
     private string _lastAction = "同步中";
@@ -189,6 +197,7 @@ public partial class LanGame : Control
         }
 
         _connection = connection;
+        _pendingDiscard = null;
         _spectatorModeLabel = _isSpectator
             ? (connection.IsOmniscientSpectator ? Spectator.OmniscientBannerText : Spectator.BlindBannerText)
             : null;
@@ -423,6 +432,7 @@ public partial class LanGame : Control
         {
             if (channel.IsCatchupPending)
             {
+                _pendingDiscard = null;
                 _dealAnimating = false;
                 _presentationPauseRemaining = 0;
                 _table.SetAnimationsSuppressed(true);
@@ -466,6 +476,13 @@ public partial class LanGame : Control
                     }
 
                     StepLiveMirror(session, channel);
+                }
+
+                if (_pendingDiscard is { } pending
+                    && session.ActiveDecision is { } active
+                    && active.DecisionId != pending.DecisionId)
+                {
+                    _pendingDiscard = null;
                 }
 
                 if (connection.NeedsResync || channel.NeedsResync)
@@ -522,6 +539,8 @@ public partial class LanGame : Control
         IReadOnlyList<CommandVerb> enabledActions = BuildEnabledActions();
         int countdownSeconds = ComputeCountdownSeconds();
         string statusLine = ComposeStatusLine(BuildBaseStatusLine(enabledActions), countdownSeconds);
+        ushort? pendingCardId = _pendingDiscard?.CardId;
+        ushort? effectiveLastDiscard = pendingCardId ?? (_lastDiscardedCardId == 0 ? null : _lastDiscardedCardId);
 
         return TableViewProjection.Project(
             _session!,
@@ -533,14 +552,15 @@ public partial class LanGame : Control
             avatars,
             names!,
             _horsesRevealedOnTable ? BuildHorseViews() : null,
-            _lastDiscardedCardId == 0 ? null : _lastDiscardedCardId,
+            effectiveLastDiscard,
             countdownSeconds,
             _spectatorModeLabel,
             BuildRevealedViews(),
             _lastDrawnTileIds,
             _hasDrawnTile,
             _tenpaiBuilder,
-            tenpaiInRound: !_isSpectator && !_gameOverShown && !_roundShown && !_connectionLost);
+            tenpaiInRound: !_isSpectator && !_gameOverShown && !_roundShown && !_connectionLost,
+            optimisticDiscardTileId: pendingCardId);
     }
 
     private IReadOnlyList<CommandVerb> BuildEnabledActions()
@@ -763,6 +783,14 @@ public partial class LanGame : Control
         }
     }
 
+    private void BeginOptimisticDiscard(long decisionId, ushort cardId)
+    {
+        TileType tileType = TileTypeOf(cardId);
+        _pendingDiscard = new PendingOptimisticDiscard(decisionId, cardId, tileType, NowMonoSeconds());
+        _table.PlayDiscardAudio(tileType, VoiceGenderOf(_selfSeat));
+        _lastAction = $"{SeatName(_selfSeat)} 打出 {TileLabel(cardId)}";
+    }
+
     private void OnTile(HandTileView tile)
     {
         if (!CanSend() || _session is null || _lanProxy is null || !_lanProxy.IsPromptOpen)
@@ -774,6 +802,7 @@ public partial class LanGame : Control
         bool isDoubleClick = _lastClickedTileId == tile.Id && (now - _lastClickTimeMsec) <= DoubleClickWindowMsec;
         if (isDoubleClick && TableViewProjection.IsAllowed(_lanProxy.AvailableVerbs, CommandVerb.Discard))
         {
+            long decisionId = _lanProxy.ActiveDecision?.DecisionId ?? 0;
             if (_lanProxy.TrySubmitAction(
                     _session.State,
                     _session.Verifier,
@@ -781,6 +810,7 @@ public partial class LanGame : Control
                     (ushort)tile.HandSlot,
                     tile.Id))
             {
+                BeginOptimisticDiscard(decisionId, tile.Id);
                 _selectedTileId = null;
                 _lastClickedTileId = null;
                 _lastClickTimeMsec = 0;
@@ -807,6 +837,7 @@ public partial class LanGame : Control
             return;
         }
 
+        long decisionId = _lanProxy.ActiveDecision?.DecisionId ?? 0;
         if (_lanProxy.TrySubmitAction(
                 _session.State,
                 _session.Verifier,
@@ -814,6 +845,7 @@ public partial class LanGame : Control
                 (ushort)tile.HandSlot,
                 tile.Id))
         {
+            BeginOptimisticDiscard(decisionId, tile.Id);
             _selectedTileId = null;
             _lastClickedTileId = null;
             _lastClickTimeMsec = 0;
@@ -839,6 +871,7 @@ public partial class LanGame : Control
                 return;
             }
 
+            long decisionId = _lanProxy.ActiveDecision?.DecisionId ?? 0;
             if (_lanProxy.TrySubmitAction(
                     _session.State,
                     _session.Verifier,
@@ -846,6 +879,7 @@ public partial class LanGame : Control
                     (ushort)handSlot,
                     selected))
             {
+                BeginOptimisticDiscard(decisionId, selected);
                 _selectedTileId = null;
             }
 
@@ -854,6 +888,7 @@ public partial class LanGame : Control
 
         if (_lanProxy.TrySubmitAction(_session.State, _session.Verifier, verb, 0, 0))
         {
+            _table.PlaySelectSfx();
             _selectedTileId = null;
         }
     }
@@ -1076,6 +1111,7 @@ public partial class LanGame : Control
         }
 
         CaptureSequenceProgress();
+        _pendingDiscard = null;
         _connectionLost = true;
         _returnToLobby = true;
         _connection?.Close(LanConnection.DesyncReason);
@@ -1114,6 +1150,7 @@ public partial class LanGame : Control
         }
 
         _connectionClosed = true;
+        _pendingDiscard = null;
         CaptureSequenceProgress();
         if (_connectionLost || _reconnecting || _reconnectTerminal)
         {
@@ -1605,6 +1642,7 @@ public partial class LanGame : Control
         _lastClickedTileId = null;
         _lastClickTimeMsec = 0;
         _lastDiscardedCardId = 0;
+        _pendingDiscard = null;
         _horsesRevealedOnTable = false;
         _roundHorses.Clear();
         _roundWinnerSeat = -1;
@@ -1870,6 +1908,24 @@ public partial class LanGame : Control
             {
                 _host._lastDrawnTileIds[seat] = null;
                 _host._hasDrawnTile[seat] = false;
+            }
+
+            if (!_host._isSpectator && seat == _host._selfSeat && _host._pendingDiscard is { } pending)
+            {
+                _host._pendingDiscard = null;
+                if (!tile.IsUnknown && tile.Id == pending.CardId)
+                {
+                    _host._lastDiscardedCardId = tile.Id;
+                    if (_host._channel is not { IsCatchupPending: true })
+                    {
+                        double elapsed = Math.Max(0.0, NowMonoSeconds() - pending.SentAtMono);
+                        double remaining = Math.Max(MinOptimisticDiscardPauseSeconds, DiscardPauseSeconds - elapsed);
+                        _host.RequestPresentationPause(remaining);
+                    }
+
+                    _host._lastAction = $"{_host.SeatName(seat)} 打出 {_host.TileLabel(tile.Id)}";
+                    return;
+                }
             }
 
             _host._lastDiscardedCardId = tile.IsUnknown ? (ushort)0 : tile.Id;

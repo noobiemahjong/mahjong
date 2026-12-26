@@ -24,7 +24,7 @@
 ## 4. 重连、托管与幂等
 
 - 座位状态 `SeatState`（`Online=0`/`Grace=1`/`Bot=2`/`Offline=3`）归 `GameSession`，连接与 32B `playerToken` 原文归 `SeatDirectory`（`CryptographicOperations.FixedTimeEquals`）。
-- 断线四步：先关 `IConnection`，再调 `SetSeatOffline(seat, GraceTicks)`（默认 300 tick = 30s），在 `SyncStreamHub` 发布 `SeatControl(SeatState, Grace)` 并广播 `Sync kind 2(1)`，保留座位与流。
+- 断线四步：先关 `IConnection`，再调 `SetSeatOffline(seat, GraceTicks)`（`SessionConfig` 默认 300 tick，联机宿主 20Hz 默认 600 tick，均为 30s），在 `SyncStreamHub` 发布 `SeatControl(SeatState, Grace)` 并广播 `Sync kind 2(1)`，保留座位与流。
 - `GameSession.Step` 最前扫描 `Grace` 到期（跳过 `ReconnectPending`）→ `TakeoverByBot` → 发布 `SeatControl(SeatState, Bot)` + `Sync kind 2(2)`；重连 `Hello(token≠0)` 挂起 `ReconnectPending`、踢旧连接（旧断开不产 Grace）、不发二次 `Welcome`；`Resume` 下发带外 `UiAttachMode(Detached)`（`seqBase = 0`）→ 从该座视角流 `seq = 1` 全量补发 `SyncBatch` 至 `snapshotLastSeq` → 下发带外 `UiAttachMode(Attached)` → `ResumeSeat`（切回 `RemotePlayerProxy` 并重置当前未决决策 deadline）→ 权威 `Sync kind 2(0)` → 实时 `SyncBatch`；客户端镜像追帧结束自然停在与权威同一决策点，无额外询问包。
 - `NetworkSessionAdapter`：每座 256 容量 FIFO `(seat, requestId)` 幂等桶（断线不清、终局/`Offline` 清桶）、不随重连清零的单调 `clientSeq` 校验、托管与终态拦截；客户端退避工具 `ReconnectBackoff`（1s→2s→4s→8s，30s 窗口）。
 - 客户端断线自愈（`LanGame`）：同进程内玩家、观战者与 `Desync` 统一走 `ReconnectBackoff` 自动重连（30s 超时后显示「重试连接」+「返回大厅」，收到 `room-closed` 或 `Reject` 立即停试并提示原因）；重连以 `initialClientSeq = Math.Max(1, prevLastClientSeq)` 启用 4096 批重放缓冲，先 `Start()` 再发 `Resume` 并重建镜像追帧。切回前台时若仍在重连则跳过退避立即重试，若看似在线则发 `Ping` 并在 3s 无任何入站帧时判定断线重连；对局期间开启屏幕常亮（退出恢复）。
@@ -42,4 +42,4 @@
 | `LAN HOST READY port=<p>` | `Bind` + `Start` 成功后（每进程恰一行） | stdout |
 | `LAN JOINED seat=<n>` | 收到 `Welcome` 后（观战 `<n>=255`） | stdout |
 | `LAN GRACE seat=<n>` | 座位进入 `SeatState.Grace` 时 | stdout |
-| `LAN BOT TAKEOVER seat=<n>` | 300 tick 宽限到期 `TakeoverByBot` 后 | stdout |
+| `LAN BOT TAKEOVER seat=<n>` | 30s 宽限到期 `TakeoverByBot` 后 | stdout |

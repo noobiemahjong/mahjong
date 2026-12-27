@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.WebSockets;
+using System.Reflection;
 using System.Text.Json;
 using Mahjong.Core.Protocol;
 using Mahjong.Session.Network;
@@ -27,6 +28,12 @@ public sealed record ServerHttpOptions(
 public static class ServerWebApp
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    private static readonly string AppVersion =
+        typeof(ServerWebApp).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+        ?? typeof(ServerWebApp).Assembly.GetName().Version?.ToString(3)
+        ?? "0.0.0";
 
     /// <summary>构建并配置 <see cref="WebApplication"/>；调用方负责 <c>StartAsync</c>/<c>RunAsync</c> 与释放。</summary>
     public static WebApplication Build(
@@ -454,7 +461,8 @@ public static class ServerWebApp
                 new HealthzHttpResponse(
                     Ok: true,
                     Rooms: rooms.ActiveCount,
-                    Version: $"p{ProtocolVersion.Value}-r{RulesVersion.Value}"),
+                    Version: AppVersion,
+                    Protocol: $"p{ProtocolVersion.Value}-r{RulesVersion.Value}"),
                 JsonOptions));
 
         return app;

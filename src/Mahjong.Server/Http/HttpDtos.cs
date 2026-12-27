@@ -178,7 +178,8 @@ public sealed record ReplayTokenHttpResponse(
 public sealed record HealthzHttpResponse(
     bool Ok,
     int Rooms,
-    string Version);
+    string Version,
+    string Protocol);
 
 /// <summary>统一错误响应体。</summary>
 public sealed record ErrorHttpResponse(string Error);

@@ -36,6 +36,7 @@ public partial class MobileInputOverlay : CanvasLayer
     private const float MinBarWidth = 320f;
     private const float MinBarHeight = 84f;
     private const double KeyboardHideDebounceSeconds = 0.18;
+    private const double OpenSettleGuardSeconds = 0.45;
     private const double CloseKbClearTimeoutSeconds = 0.50;
     private const int MinKeyboardPxFloor = 60;
 
@@ -58,6 +59,7 @@ public partial class MobileInputOverlay : CanvasLayer
     private bool _waitForKbClearAfterClose;
     private int _peakKbPx;
     private int _idlePrevKbPx;
+    private double _openElapsed;
     private double _hiddenKbElapsed;
     private double _closedElapsed;
 
@@ -153,6 +155,7 @@ public partial class MobileInputOverlay : CanvasLayer
                 return;
             }
 
+            _openElapsed += delta;
             int kbPx = DisplayServer.VirtualKeyboardGetHeight();
             int minKbPx = GetMinKeyboardPx();
             bool isCollapsed = _sawKeyboardVisible && _peakKbPx > 0 && kbPx <= (int)(_peakKbPx * 0.35f);
@@ -164,7 +167,7 @@ public partial class MobileInputOverlay : CanvasLayer
                 _hiddenKbElapsed = 0.0;
                 UpdateBarLayout(kbPx);
             }
-            else if (_sawKeyboardVisible)
+            else if (_openElapsed >= OpenSettleGuardSeconds && _sawKeyboardVisible)
             {
                 _hiddenKbElapsed += delta;
                 if (_hiddenKbElapsed >= KeyboardHideDebounceSeconds)
@@ -174,7 +177,7 @@ public partial class MobileInputOverlay : CanvasLayer
                 }
             }
 
-            if (_sawKeyboardVisible && !_proxyInput.HasFocus())
+            if (_openElapsed >= OpenSettleGuardSeconds && _sawKeyboardVisible && !_proxyInput.HasFocus())
             {
                 CommitAndClose();
                 return;
@@ -384,6 +387,7 @@ public partial class MobileInputOverlay : CanvasLayer
             _target = target;
             _isOpen = true;
             _barShown = true;
+            _openElapsed = 0.0;
             _hiddenKbElapsed = 0.0;
             _waitForKbClearAfterClose = false;
             _closedElapsed = 0.0;
@@ -430,8 +434,21 @@ public partial class MobileInputOverlay : CanvasLayer
             _bar.Visible = true;
             UpdateBarLayout(openKbPx);
 
-            _proxyInput.GrabFocus();
-            _proxyInput.CaretColumn = currentText.Length;
+            // 临时禁用目标框虚拟键盘，避免切焦点时触发目标失焦发送多余的 virtual_keyboard_hide()。
+            bool prevTargetVkEnabled = target.VirtualKeyboardEnabled;
+            target.VirtualKeyboardEnabled = false;
+            try
+            {
+                _proxyInput.GrabFocus();
+                _proxyInput.CaretColumn = currentText.Length;
+            }
+            finally
+            {
+                if (GodotObject.IsInstanceValid(target))
+                {
+                    target.VirtualKeyboardEnabled = prevTargetVkEnabled;
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -535,6 +552,7 @@ public partial class MobileInputOverlay : CanvasLayer
             _sawKeyboardVisible = false;
             _barShown = false;
             _peakKbPx = 0;
+            _openElapsed = 0.0;
             _hiddenKbElapsed = 0.0;
             _waitForKbClearAfterClose = true;
             _closedElapsed = 0.0;
@@ -566,6 +584,7 @@ public partial class MobileInputOverlay : CanvasLayer
         _sawKeyboardVisible = false;
         _barShown = false;
         _peakKbPx = 0;
+        _openElapsed = 0.0;
         _hiddenKbElapsed = 0.0;
         _waitForKbClearAfterClose = true;
         _closedElapsed = 0.0;

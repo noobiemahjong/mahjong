@@ -20,20 +20,20 @@
 [ext_resource type="Texture2D" path="res://content/art/ui/ui_dragon.png" id="18_dragon"]
 
 [sub_resource type="StyleBoxFlat" id="SpectatorPill_style"]
-content_margin_left = 18.0
-content_margin_top = 4.0
-content_margin_right = 18.0
-content_margin_bottom = 4.0
+content_margin_left = 14.0
+content_margin_top = 3.0
+content_margin_right = 14.0
+content_margin_bottom = 3.0
 bg_color = Color(0.07, 0.22, 0.17, 0.88)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
 border_color = Color(0.92, 0.78, 0.36, 0.9)
-corner_radius_top_left = 16
-corner_radius_top_right = 16
-corner_radius_bottom_right = 16
-corner_radius_bottom_left = 16
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
 
 [node name="Table" type="Control"]
 layout_mode = 3
@@ -617,15 +617,11 @@ vertical_alignment = 1
 [node name="SpectatorBanner" type="PanelContainer" parent="SafeArea/BoardRoot/TopBar"]
 unique_name_in_owner = true
 visible = false
-layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -124.0
-offset_top = 2.0
-offset_right = 124.0
-offset_bottom = 36.0
-grow_horizontal = 2
+layout_mode = 0
+offset_left = 10.0
+offset_top = 48.0
+offset_right = 150.0
+offset_bottom = 80.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("SpectatorPill_style")
 
@@ -634,7 +630,7 @@ unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(1, 0.92, 0.62, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 16
 text = "观战（身份盲）"
 horizontal_alignment = 1
 vertical_alignment = 1

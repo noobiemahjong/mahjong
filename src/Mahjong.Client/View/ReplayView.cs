@@ -74,6 +74,18 @@ public sealed class ReplayView
     /// <summary>正常播放进入新局时触发（<c>roundNo</c>、<c>bankerSeat</c>、<c>dealerStreak</c>）；静默追帧期由 <see cref="DetachablePresentationSink"/> 自动屏蔽。</summary>
     public event Action<byte, byte, byte>? RoundStarted;
 
+    /// <summary>正常播放摸牌时触发（<c>seat</c>、<c>tile</c>）；静默追帧期自动屏蔽。</summary>
+    public event Action<byte, Tile>? Drew;
+
+    /// <summary>正常播放弃牌时触发（<c>seat</c>、<c>tile</c>）；静默追帧期自动屏蔽。</summary>
+    public event Action<byte, Tile>? Discarded;
+
+    /// <summary>正常播放碰/杠副露时触发（<c>seat</c>、<c>kind</c>）；静默追帧期自动屏蔽。</summary>
+    public event Action<byte, MeldKind>? MeldOccurred;
+
+    /// <summary>正常播放单局结束时触发（<c>result</c>）；静默追帧期自动屏蔽。</summary>
+    public event Action<RoundResult>? RoundEnded;
+
     /// <summary>重置镜像会话与追帧器，回到初始状态。</summary>
     public void Reset()
     {
@@ -81,7 +93,11 @@ public sealed class ReplayView
         _tracker = new PresentationTracker(
             _content,
             () => _mirror is null ? default : _mirror.CurrentJoker,
-            (roundNo, bankerSeat, dealerStreak) => RoundStarted?.Invoke(roundNo, bankerSeat, dealerStreak));
+            (roundNo, bankerSeat, dealerStreak) => RoundStarted?.Invoke(roundNo, bankerSeat, dealerStreak),
+            (seat, tile) => Drew?.Invoke(seat, tile),
+            (seat, tile) => Discarded?.Invoke(seat, tile),
+            (seat, kind) => MeldOccurred?.Invoke(seat, kind),
+            result => RoundEnded?.Invoke(result));
         _presentation = new DetachablePresentationSink(_tracker, initiallyDetached: false);
         _mirror = LocalSessionFactory.CreateMirror(
             _config,
@@ -243,17 +259,29 @@ public sealed class ReplayView
         private readonly ContentCatalog _content;
         private readonly Func<TileType> _jokerProvider;
         private readonly Action<byte, byte, byte>? _onRoundStarted;
+        private readonly Action<byte, Tile>? _onDrew;
+        private readonly Action<byte, Tile>? _onDiscarded;
+        private readonly Action<byte, MeldKind>? _onMeld;
+        private readonly Action<RoundResult>? _onRoundEnded;
         private readonly List<(byte HorseSeat, ushort TileId)> _horses = [];
         private sbyte _roundWinnerSeat = -1;
 
         internal PresentationTracker(
             ContentCatalog content,
             Func<TileType> jokerProvider,
-            Action<byte, byte, byte>? onRoundStarted = null)
+            Action<byte, byte, byte>? onRoundStarted = null,
+            Action<byte, Tile>? onDrew = null,
+            Action<byte, Tile>? onDiscarded = null,
+            Action<byte, MeldKind>? onMeld = null,
+            Action<RoundResult>? onRoundEnded = null)
         {
             _content = content;
             _jokerProvider = jokerProvider;
             _onRoundStarted = onRoundStarted;
+            _onDrew = onDrew;
+            _onDiscarded = onDiscarded;
+            _onMeld = onMeld;
+            _onRoundEnded = onRoundEnded;
         }
 
         internal string StatusLine { get; private set; } = "全景回放";
@@ -320,6 +348,7 @@ public sealed class ReplayView
             }
 
             StatusLine = $"{PlayerName(seat)} 摸牌";
+            _onDrew?.Invoke(seat, tile);
         }
 
         public void OnDiscarded(byte seat, int slot, Tile tile)
@@ -332,6 +361,7 @@ public sealed class ReplayView
 
             LastDiscardTileId = tile.IsUnknown ? (ushort)0 : tile.Id;
             StatusLine = $"{PlayerName(seat)} 打出 {TableViewProjection.LabelOfCardId(_content, tile.Id)}";
+            _onDiscarded?.Invoke(seat, tile);
         }
 
         public void OnMeld(byte seat, MeldKind kind, IReadOnlyList<Tile> tiles, byte targetSeat)
@@ -355,6 +385,7 @@ public sealed class ReplayView
             }
 
             StatusLine = $"{PlayerName(seat)} {TableViewProjection.MeldAbbreviation(kind)}";
+            _onMeld?.Invoke(seat, kind);
         }
 
         public void OnHorseRevealed(byte horseSeat, Tile tile)
@@ -376,6 +407,7 @@ public sealed class ReplayView
             StatusLine = result.IsDraw
                 ? $"第 {result.RoundNo} 局流局"
                 : $"第 {result.RoundNo} 局 {PlayerName(result.WinnerSeat)} 胡牌";
+            _onRoundEnded?.Invoke(result);
         }
 
         public void OnGameEnded(IReadOnlyList<short> totalScores, IReadOnlyList<byte> ranking, string replayId) =>

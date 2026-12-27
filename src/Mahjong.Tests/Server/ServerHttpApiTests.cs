@@ -239,12 +239,18 @@ public sealed class ServerHttpApiTests
         Assert.Equal(15, rangeResp1.Content.Headers.ContentRange?.To);
         Assert.Equal(sample1.Length, rangeResp1.Content.Headers.ContentRange?.Length);
 
-        // Range token 在有效期内可继续续传
+        // Range token 在有效期内可继续续传，含开放式断点续传（bytes=32-）
         using var rangeReq2 = new HttpRequestMessage(HttpMethod.Get, token.Url);
         rangeReq2.Headers.Range = new RangeHeaderValue(16, 31);
         HttpResponseMessage rangeResp2 = await harness.Client.SendAsync(rangeReq2);
         Assert.Equal(HttpStatusCode.PartialContent, rangeResp2.StatusCode);
         Assert.Equal(sample1[16..32], await rangeResp2.Content.ReadAsByteArrayAsync());
+
+        using var resumeReq = new HttpRequestMessage(HttpMethod.Get, token.Url);
+        resumeReq.Headers.Range = new RangeHeaderValue(32, null);
+        HttpResponseMessage resumeResp = await harness.Client.SendAsync(resumeReq);
+        Assert.Equal(HttpStatusCode.PartialContent, resumeResp.StatusCode);
+        Assert.Equal(sample1[32..], await resumeResp.Content.ReadAsByteArrayAsync());
 
         // 全量下载一次性消费 token，二次复用返回 401
         HttpResponseMessage fullResp = await harness.Client.GetAsync(token.Url);

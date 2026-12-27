@@ -32,6 +32,7 @@ public partial class Table : Control
 
     private static readonly Vector2 SelfHandTileSize = new(74, 114);
     private static readonly Vector2 SelfSpectatorTileSize = new(46, 70);
+    private static readonly Vector2 SelfSpectatorMeldTileSize = new(38, 58);
     private static readonly Vector2 TopHandTileSize = new(44, 66);
     private static readonly Vector2 SideBackTileSize = new(30, 64);
     private static readonly Vector2 SideFlatTileSize = new(62, 54);
@@ -1167,7 +1168,8 @@ public partial class Table : Control
             }
 
             ApplyOfflineState(widgets, player);
-            ApplyMelds((byte)relativeSeat, widgets.Melds, player, highlightedTypeId);
+            bool isSpectatorView = state.ViewerSeat == byte.MaxValue;
+            ApplyMelds((byte)relativeSeat, widgets.Melds, player, highlightedTypeId, isSpectatorView);
             ushort? captureId = flySeat != byte.MaxValue
                 ? (relativeSeat == flySeat ? flyTile.Id : null)
                 : (_discardFlyTileId != 0 ? _discardFlyTileId : null);
@@ -1200,7 +1202,7 @@ public partial class Table : Control
                     _lastSelectedTileId = null;
                 }
 
-                ApplyRevealedInHand((byte)relativeSeat, widgets.Hand, player.RevealedTiles);
+                ApplyRevealedInHand((byte)relativeSeat, widgets.Hand, player.RevealedTiles, isSpectatorView);
                 continue;
             }
 
@@ -1690,14 +1692,16 @@ public partial class Table : Control
         }
     }
 
-    private void ApplyMelds(byte relativeSeat, BoxContainer container, PlayerView player, ushort? highlightedTypeId)
+    private void ApplyMelds(byte relativeSeat, BoxContainer container, PlayerView player, ushort? highlightedTypeId, bool isSpectatorView)
     {
         ClearChildren(container);
 
         bool vertical = relativeSeat is 1 or 3;
         Vector2 tileSize = vertical
             ? SideMeldTileSize
-            : (relativeSeat == 0 ? SelfMeldTileSize : TopMeldTileSize);
+            : (relativeSeat == 0
+                ? (isSpectatorView ? SelfSpectatorMeldTileSize : SelfMeldTileSize)
+                : TopMeldTileSize);
         if (player.MeldGroups is { Count: > 0 } groups)
         {
             foreach (MeldGroupView group in groups)
@@ -1940,7 +1944,7 @@ public partial class Table : Control
         return captured;
     }
 
-    private void ApplyRevealedInHand(byte relativeSeat, BoxContainer container, IReadOnlyList<TileView> revealed)
+    private void ApplyRevealedInHand(byte relativeSeat, BoxContainer container, IReadOnlyList<TileView> revealed, bool isSpectatorView)
     {
         ClearChildren(container);
         if (revealed.Count == 0)
@@ -1951,6 +1955,7 @@ public partial class Table : Control
         bool hasWinningTail = revealed.Count >= 2 && revealed[revealed.Count - 1].IsWinning;
         if (relativeSeat == 0)
         {
+            Vector2 selfRevealedSize = isSpectatorView ? SelfSpectatorTileSize : SelfMeldTileSize;
             int horzSpacer = DrawGapPixels - HorzHandSeparation;
             for (int index = 0; index < revealed.Count; index++)
             {
@@ -1964,7 +1969,7 @@ public partial class Table : Control
                     relativeSeat,
                     TileSpritePose.Flat,
                     tile.Type,
-                    SelfMeldTileSize,
+                    selfRevealedSize,
                     tile.IsJoker,
                     showWinningMarker: tile.IsWinning));
             }

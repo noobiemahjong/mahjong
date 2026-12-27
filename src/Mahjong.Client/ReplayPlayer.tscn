@@ -117,14 +117,14 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(84, 42)
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
-text = "-5秒"
+text = "-10帧"
 
 [node name="Forward5" type="Button" parent="SafeArea/OverlayRoot/Dock/VBox/Controls"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(84, 42)
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
-text = "+5秒"
+text = "+10帧"
 
 [node name="PrevRound" type="Button" parent="SafeArea/OverlayRoot/Dock/VBox/Controls"]
 unique_name_in_owner = true

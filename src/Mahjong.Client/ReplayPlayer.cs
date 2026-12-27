@@ -4,12 +4,15 @@ using System.Globalization;
 using Godot;
 using Mahjong.Client.Audio;
 using Mahjong.Client.Input;
+using Mahjong.Client.Settings;
 using Mahjong.Client.UI;
 using Mahjong.Client.View;
 using Mahjong.Core.Content;
 using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Flow;
+using Mahjong.Core.Rules;
 using Mahjong.Session.Replay;
+using Mahjong.Session.Settings;
 using Mahjong.Session.Sync;
 
 namespace Mahjong.Client;
@@ -23,6 +26,13 @@ namespace Mahjong.Client;
 public partial class ReplayPlayer : Control
 {
     private const int BottomDockInset = 108;
+    private const double BaseStepIntervalSeconds = 0.22;
+    private const double DrawPauseSeconds = 0.28;
+    private const double DiscardPauseSeconds = 0.65;
+    private const double SkillPauseSeconds = 1.25;
+    private const double RoundEndWinPauseSeconds = 2.20;
+    private const double RoundEndDrawPauseSeconds = 1.50;
+    private const int SeekJumpFrames = 10;
 
     private static readonly double[] Speeds = [0.5, 1.0, 2.0, 4.0, 8.0];
     private static readonly Color DimmedColor = new(0.5f, 0.5f, 0.5f);
@@ -53,6 +63,9 @@ public partial class ReplayPlayer : Control
     private bool _dragging;
     private bool _suppressProgressEvent;
     private bool _suppressRoundEvent;
+    private bool _dealAnimating;
+    private double _stepDelayRemaining;
+    private double _pendingEventDelay;
 
     public override void _Ready()
     {
@@ -99,8 +112,13 @@ public partial class ReplayPlayer : Control
 
         _view = new ReplayView(content, tables, _source.Header);
         _view.RoundStarted += OnReplayRoundStarted;
+        _view.Drew += OnReplayDrew;
+        _view.Discarded += OnReplayDiscarded;
+        _view.MeldOccurred += OnReplayMeld;
+        _view.RoundEnded += OnReplayRoundEnded;
         _clock = new ReplayClock(_source.TickRate);
         _clock.SetSpeed(1.0);
+        _table.SetAnimationsSuppressed(_clock.Speed > 1.0);
         _lastPlayable = _source.LastPlayableFrame;
 
         try
@@ -129,7 +147,19 @@ public partial class ReplayPlayer : Control
 
     public override void _Process(double delta)
     {
-        if (_rejected || _dragging || _source is null || _view is null || _clock is null || !_clock.IsPlaying)
+        if (_rejected || _source is null || _view is null || _clock is null)
+        {
+            return;
+        }
+
+        if (_dealAnimating && !_dragging)
+        {
+            _router.BeginFrame();
+            _table.Render(_view.Build(), _router, OnTableTileClicked, OnTableActionClicked);
+            return;
+        }
+
+        if (_dragging || !_clock.IsPlaying)
         {
             return;
         }
@@ -154,26 +184,37 @@ public partial class ReplayPlayer : Control
             return;
         }
 
-        int steps = clock.Advance(delta);
-        if (steps <= 0)
+        if (_stepDelayRemaining > 0)
         {
-            return;
+            _stepDelayRemaining = Math.Max(0, _stepDelayRemaining - delta);
+            if (_stepDelayRemaining > 0)
+            {
+                return;
+            }
         }
 
-        int target = clock.FrameIndex;
+        int target = _appliedFrame + 1;
         if (target > _lastPlayable)
         {
             target = _lastPlayable;
+        }
+
+        _pendingEventDelay = 0;
+        if (target > _appliedFrame)
+        {
+            view.ApplyFrame(source.GetFramesAt(target));
+            _appliedFrame = target;
             clock.MoveTo(target);
         }
 
-        for (int frame = _appliedFrame + 1; frame <= target; frame++)
+        double speed = clock.Speed;
+        if (!_dealAnimating)
         {
-            view.ApplyFrame(source.GetFramesAt(frame));
+            double nextDelay = _pendingEventDelay > 0 ? _pendingEventDelay : (BaseStepIntervalSeconds / speed);
+            _stepDelayRemaining = nextDelay;
         }
 
-        _appliedFrame = target;
-        if (clock.FrameIndex >= _lastPlayable)
+        if (_appliedFrame >= _lastPlayable)
         {
             clock.Pause();
             if (source.IsCompleted && !view.VerifyFinalPublicStateHash(source.FinalStateHash.Span))
@@ -201,6 +242,10 @@ public partial class ReplayPlayer : Control
         if (_view is not null)
         {
             _view.RoundStarted -= OnReplayRoundStarted;
+            _view.Drew -= OnReplayDrew;
+            _view.Discarded -= OnReplayDiscarded;
+            _view.MeldOccurred -= OnReplayMeld;
+            _view.RoundEnded -= OnReplayRoundEnded;
         }
 
         _source?.Dispose();
@@ -209,8 +254,88 @@ public partial class ReplayPlayer : Control
 
     private void OnReplayRoundStarted(byte roundNo, byte bankerSeat, byte dealerStreak)
     {
-        _table.PlayBankerIntro(roundNo, bankerSeat, dealerStreak);
+        double speed = _clock?.Speed ?? 1.0;
+        if (speed <= 1.0)
+        {
+            if (roundNo == 1)
+            {
+                _table.PlayOpeningSfx();
+            }
+
+            _dealAnimating = true;
+            _table.StartRoundIntroAndDeal(roundNo, bankerSeat, dealerStreak, () => _dealAnimating = false);
+            return;
+        }
+
+        RegisterEventDelay(0.35 / speed);
     }
+
+    private void OnReplayDrew(byte seat, Tile tile)
+    {
+        double speed = _clock?.Speed ?? 1.0;
+        double basePause = speed <= 1.0 ? DrawPauseSeconds : 0.24;
+        RegisterEventDelay(basePause / speed);
+    }
+
+    private void OnReplayDiscarded(byte seat, Tile tile)
+    {
+        double speed = _clock?.Speed ?? 1.0;
+        if (speed <= 1.0 && !tile.IsUnknown)
+        {
+            _table.PlayDiscardAudio(tile.Type, VoiceGenderOf(seat));
+        }
+
+        RegisterEventDelay(DiscardPauseSeconds / speed);
+    }
+
+    private void OnReplayMeld(byte seat, MeldKind kind)
+    {
+        double speed = _clock?.Speed ?? 1.0;
+        if (speed <= 1.0)
+        {
+            _table.PlaySkillFx(seat, kind == MeldKind.Pong ? SkillFxKind.Pong : SkillFxKind.Kong, VoiceGenderOf(seat));
+        }
+
+        double basePause = speed <= 1.0 ? SkillPauseSeconds : 0.90;
+        RegisterEventDelay(basePause / speed);
+    }
+
+    private void OnReplayRoundEnded(RoundResult result)
+    {
+        double speed = _clock?.Speed ?? 1.0;
+        if (speed <= 1.0)
+        {
+            if (!result.IsDraw && result.WinnerSeat < GameState.PlayerCount)
+            {
+                SkillFxKind fx = (result.ActionType & ScoreActionType.RobbingTheKong) != 0
+                    ? SkillFxKind.RobKong
+                    : SkillFxKind.Win;
+                _table.PlaySkillFx(result.WinnerSeat, fx, VoiceGenderOf(result.WinnerSeat));
+                _table.PlayRevealHandSfx(0.75f);
+                RegisterEventDelay(RoundEndWinPauseSeconds / speed);
+            }
+            else
+            {
+                _table.PlayRevealHandSfx(0f);
+                RegisterEventDelay(RoundEndDrawPauseSeconds / speed);
+            }
+
+            return;
+        }
+
+        RegisterEventDelay(1.0 / speed);
+    }
+
+    private void RegisterEventDelay(double seconds)
+    {
+        if (seconds > _pendingEventDelay)
+        {
+            _pendingEventDelay = seconds;
+        }
+    }
+
+    private static string VoiceGenderOf(byte seat) =>
+        (seat % 2 == 0) ? ClientSettingsData.FemaleVoice : ClientSettingsData.MaleVoice;
 
     private void WireNodes()
     {
@@ -325,7 +450,10 @@ public partial class ReplayPlayer : Control
 
         try
         {
-            _table.FlushAnimations();
+            _dealAnimating = false;
+            _stepDelayRemaining = 0;
+            _pendingEventDelay = 0;
+            _table.ResetAnimations();
             _view.SeekSilent(_source.SeekToFrame(target));
             _clock.MoveTo(target);
             _appliedFrame = target;
@@ -472,6 +600,11 @@ public partial class ReplayPlayer : Control
         double speed = Speeds[index];
         _clock.SetSpeed(speed);
         _table.SetAnimationsSuppressed(speed > 1.0);
+        if (speed > 1.0)
+        {
+            _dealAnimating = false;
+            _stepDelayRemaining = Math.Min(_stepDelayRemaining, 0.25);
+        }
     }
 
     private void OnRoundSelected(long index)
@@ -493,7 +626,7 @@ public partial class ReplayPlayer : Control
             return;
         }
 
-        SilentSeek(_clock.FrameIndex - (5 * _clock.TickRate));
+        SilentSeek(_clock.FrameIndex - SeekJumpFrames);
     }
 
     private void OnForward5Pressed()
@@ -504,7 +637,7 @@ public partial class ReplayPlayer : Control
             return;
         }
 
-        SilentSeek(_clock.FrameIndex + (5 * _clock.TickRate));
+        SilentSeek(_clock.FrameIndex + SeekJumpFrames);
     }
 
     private void OnPrevRoundPressed()

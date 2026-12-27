@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://UI/LocalReplayPicker.cs" id="1_script"]
 [ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="2_theme"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://UI/SafeAreaContainer.cs" id="4_safe"]
 [ext_resource type="Texture2D" path="res://content/art/ui/ui_btn_back.png" id="5_back"]
 [ext_resource type="Texture2D" path="res://content/art/ui_v2/header_emerald_filigree.png" id="6_hdr"]
+[ext_resource type="PackedScene" path="res://UI/ConnectingOverlay.tscn" id="7_connecting"]
 
 [sub_resource type="StyleBoxTexture" id="StyleBox_HeaderBar"]
 content_margin_left = 24.0
@@ -92,7 +93,7 @@ size_flags_vertical = 4
 theme_type_variation = &"TitleLabel"
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 30
-text = "本地回放"
+text = "回放浏览器"
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -114,13 +115,131 @@ text = ""
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/margin_left = 18
-theme_override_constants/margin_top = 16
+theme_override_constants/margin_top = 14
 theme_override_constants/margin_right = 18
 theme_override_constants/margin_bottom = 14
 
 [node name="Body" type="VBoxContainer" parent="SafeArea/Shell/Root/BodyMargin"]
 layout_mode = 2
 theme_override_constants/separation = 10
+
+[node name="TabRow" type="HBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="LocalTabButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/TabRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(132, 40)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 19
+text = "本地回放"
+
+[node name="ServerTabButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/TabRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(132, 40)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 19
+text = "服务器回放"
+
+[node name="TabSpacer" type="Control" parent="SafeArea/Shell/Root/BodyMargin/Body/TabRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RefreshButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/TabRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 40)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 17
+text = "刷新"
+
+[node name="LocalToolbar" type="HBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="FilterAll" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/LocalToolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(78, 34)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 16
+text = "全部"
+
+[node name="FilterSingle" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/LocalToolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(78, 34)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 16
+text = "单机"
+
+[node name="FilterLan" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/LocalToolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 34)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 16
+text = "局域网"
+
+[node name="FilterOnline" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/LocalToolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(78, 34)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 16
+text = "公网"
+
+[node name="ServerToolbar" type="HBoxContainer" parent="SafeArea/Shell/Root/BodyMargin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ServerFilterInput" type="LineEdit" parent="SafeArea/Shell/Root/BodyMargin/Body/ServerToolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 36)
+layout_mode = 2
+placeholder_text = "按 6 位房间码筛选"
+max_length = 6
+
+[node name="ServerFilterButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/ServerToolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(82, 36)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 16
+text = "筛选"
+
+[node name="ServerClearFilterButton" type="Button" parent="SafeArea/Shell/Root/BodyMargin/Body/ServerToolbar"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(82, 36)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 16
+text = "清除"
+
+[node name="ServerUrlHint" type="Label" parent="SafeArea/Shell/Root/BodyMargin/Body/ServerToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.298, 0.478, 0.412, 1)
+theme_override_font_sizes/font_size = 15
+horizontal_alignment = 2
+vertical_alignment = 1
+text_overrun_behavior = 3
 
 [node name="ListTray" type="PanelContainer" parent="SafeArea/Shell/Root/BodyMargin/Body"]
 layout_mode = 2
@@ -143,8 +262,8 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 6
 theme_override_colors/font_color = Color(0.357, 0.510, 0.451, 1)
-theme_override_font_sizes/font_size = 22
-text = "未找到本地回放文件（可在 user://replays/ 或 build/replays/ 放入 .mjr）"
+theme_override_font_sizes/font_size = 21
+text = "暂无回放记录"
 horizontal_alignment = 1
 vertical_alignment = 1
 autowrap_mode = 2
@@ -162,3 +281,7 @@ theme_override_colors/font_color = Color(0.298, 0.478, 0.412, 1)
 theme_override_font_sizes/font_size = 16
 text = "正在扫描本地回放…"
 autowrap_mode = 2
+
+[node name="ConnectingOverlay" parent="." instance=ExtResource("7_connecting")]
+unique_name_in_owner = true
+visible = false

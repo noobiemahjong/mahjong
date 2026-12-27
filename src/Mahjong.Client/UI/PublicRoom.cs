@@ -794,22 +794,25 @@ public partial class PublicRoom : Control
         row.AddChild(info);
 
         string id = item.Id;
+        string roomCode = item.RoomCode;
+        string replayDir = ProjectSettings.GlobalizePath("user://replays");
+        bool isCached = PublicServerClient.TryFindCachedReplay(replayDir, id) is not null;
         var btn = new Button
         {
-            Text = "下载并播放",
+            Text = isCached ? "播放" : "下载并播放",
             CustomMinimumSize = new Vector2(126, 38),
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
             FocusMode = FocusModeEnum.None,
             MouseDefaultCursorShape = CursorShape.PointingHand,
         };
         StyleFlatButton(btn, active: true, padH: 14, padV: 6, radius: 8);
-        btn.Pressed += () => BeginDownloadAndPlay(id);
+        btn.Pressed += () => BeginDownloadAndPlay(id, roomCode);
         row.AddChild(btn);
 
         return card;
     }
 
-    private void BeginDownloadAndPlay(string replayId)
+    private void BeginDownloadAndPlay(string replayId, string roomCode)
     {
         if (_busy || string.IsNullOrEmpty(_serverUrl))
         {
@@ -823,7 +826,12 @@ public partial class PublicRoom : Control
 
         _ = Task.Run(async () =>
         {
-            PublicApiResult<string> res = await PublicServerClient.DownloadReplayAsync(_serverUrl, replayId, replayDir, _lifetimeCts.Token).ConfigureAwait(false);
+            PublicApiResult<string> res = await PublicServerClient.DownloadReplayAsync(
+                _serverUrl,
+                replayId,
+                replayDir,
+                _lifetimeCts.Token,
+                roomCode: roomCode).ConfigureAwait(false);
             Post(() =>
             {
                 _busy = false;

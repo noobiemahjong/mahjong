@@ -384,17 +384,69 @@ public static class PublicServerClient
         }
     }
 
-    /// <summary>下载回放到 <paramref name="targetDirectory"/>；若本地已存在同 id 的 <c>.mjr</c> 则直接复用。</summary>
+    /// <summary>在本地缓存目录中查找包含指定 <paramref name="replayId"/> 的 `.mjr` 文件。</summary>
+    public static string? TryFindCachedReplay(string targetDirectory, string replayId)
+    {
+        if (string.IsNullOrWhiteSpace(targetDirectory) || string.IsNullOrWhiteSpace(replayId) || !Directory.Exists(targetDirectory))
+        {
+            return null;
+        }
+
+        try
+        {
+            return Directory.EnumerateFiles(targetDirectory, $"*{replayId}.mjr").FirstOrDefault();
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>删除本地回放文件及可能残留的同名 `.part` 断点临时文件。</summary>
+    public static bool DeleteLocalReplay(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (File.Exists(filePath))
+            {
+                File.Delete(filePath);
+            }
+
+            string partPath = filePath + ".part";
+            if (File.Exists(partPath))
+            {
+                File.Delete(partPath);
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>下载回放到 <paramref name="targetDirectory"/>；支持 `.part` + `Range: bytes=N-` 断点续传，已存在同 id `.mjr` 则直接复用。</summary>
     public static async Task<PublicApiResult<string>> DownloadReplayAsync(
         string baseUrl,
         string replayId,
         string targetDirectory,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? roomCode = null)
     {
         try
         {
             Directory.CreateDirectory(targetDirectory);
-            string? cached = Directory.EnumerateFiles(targetDirectory, $"*{replayId}.mjr").FirstOrDefault();
+            string? cached = TryFindCachedReplay(targetDirectory, replayId);
             if (cached is not null)
             {
                 return PublicApiResult<string>.Ok(cached);
@@ -422,26 +474,90 @@ public static class PublicServerClient
             string downloadUrl = tokenData.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase)
                 ? tokenData.Url
                 : baseUrl + tokenData.Url;
+
+            string safeRoom = NormalizeRoomFileTag(roomCode);
+            string targetFileName = string.IsNullOrEmpty(safeRoom)
+                ? $"server-{replayId}.mjr"
+                : $"server-{safeRoom}-{replayId}.mjr";
+            string targetPath = Path.Combine(targetDirectory, targetFileName);
+            string partPath = targetPath + ".part";
+
+            long existingBytes = File.Exists(partPath) ? new FileInfo(partPath).Length : 0;
             (int fileStatus, byte[] bytes) = await SendAsync(
                 HttpMethod.Get,
                 downloadUrl,
                 jsonBody: null,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                rangeStartBytes: existingBytes > 0 ? existingBytes : null).ConfigureAwait(false);
+
+            // 若本地 .part 长度已越界，删除临时文件并回退一次全量下载（Range 请求不会消费 token）。
+            if (fileStatus == (int)HttpStatusCode.RequestedRangeNotSatisfiable && existingBytes > 0)
+            {
+                TryDeleteFile(partPath);
+                existingBytes = 0;
+                (fileStatus, bytes) = await SendAsync(
+                    HttpMethod.Get,
+                    downloadUrl,
+                    jsonBody: null,
+                    cancellationToken,
+                    rangeStartBytes: null).ConfigureAwait(false);
+            }
+
             if (fileStatus is < 200 or >= 300)
             {
                 string errBody = Encoding.UTF8.GetString(bytes);
                 return PublicApiResult<string>.Fail(ExtractError(errBody, (HttpStatusCode)fileStatus), fileStatus);
             }
 
-            string targetPath = Path.Combine(targetDirectory, $"server-{replayId}.mjr");
-            string tempPath = targetPath + ".tmp";
-            await File.WriteAllBytesAsync(tempPath, bytes, cancellationToken).ConfigureAwait(false);
-            File.Move(tempPath, targetPath, overwrite: true);
+            if (fileStatus == (int)HttpStatusCode.PartialContent && existingBytes > 0)
+            {
+                using FileStream stream = new(partPath, FileMode.Append, System.IO.FileAccess.Write, FileShare.None);
+                await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await File.WriteAllBytesAsync(partPath, bytes, cancellationToken).ConfigureAwait(false);
+            }
+
+            File.Move(partPath, targetPath, overwrite: true);
             return PublicApiResult<string>.Ok(targetPath);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or IOException or UriFormatException)
         {
             return PublicApiResult<string>.Fail("下载回放失败：" + ex.Message);
+        }
+    }
+
+    private static string NormalizeRoomFileTag(string? roomCode)
+    {
+        if (string.IsNullOrWhiteSpace(roomCode))
+        {
+            return string.Empty;
+        }
+
+        char[] chars = roomCode
+            .Trim()
+            .ToLowerInvariant()
+            .Where(static c => c is (>= '0' and <= '9') or (>= 'a' and <= 'z'))
+            .Take(16)
+            .ToArray();
+        return chars.Length > 0 ? new string(chars) : string.Empty;
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
     }
 
@@ -480,16 +596,22 @@ public static class PublicServerClient
         string url,
         string? jsonBody,
         CancellationToken cancellationToken,
-        TimeSpan? timeout = null)
+        TimeSpan? timeout = null,
+        long? rangeStartBytes = null)
     {
         using var timeoutCts = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(10));
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
         if (ClientWebSocketConnector.UseGodotTls)
         {
-            return await SendViaGodotAsync(method, url, jsonBody, linked.Token).ConfigureAwait(false);
+            return await SendViaGodotAsync(method, url, jsonBody, linked.Token, rangeStartBytes).ConfigureAwait(false);
         }
 
         using var request = new HttpRequestMessage(method, url);
+        if (rangeStartBytes is > 0)
+        {
+            request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(rangeStartBytes.Value, null);
+        }
+
         if (jsonBody is not null)
         {
             request.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
@@ -504,7 +626,8 @@ public static class PublicServerClient
         HttpMethod method,
         string url,
         string? jsonBody,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long? rangeStartBytes = null)
     {
         var uri = new Uri(url, UriKind.Absolute);
         bool isHttps = string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
@@ -557,9 +680,18 @@ public static class PublicServerClient
                 await Task.Delay(GodotPollDelayMs, cancellationToken).ConfigureAwait(false);
             }
 
-            string[] headers = jsonBody is null
-                ? [$"Host: {hostHeader}", "Connection: close"]
-                : [$"Host: {hostHeader}", "Connection: close", "Content-Type: application/json"];
+            var headerList = new List<string> { $"Host: {hostHeader}", "Connection: close" };
+            if (rangeStartBytes is > 0)
+            {
+                headerList.Add($"Range: bytes={rangeStartBytes.Value}-");
+            }
+
+            if (jsonBody is not null)
+            {
+                headerList.Add("Content-Type: application/json");
+            }
+
+            string[] headers = [.. headerList];
             Error reqErr = client.Request(godotMethod, uri.PathAndQuery, headers, jsonBody ?? string.Empty);
             if (reqErr != Error.Ok)
             {

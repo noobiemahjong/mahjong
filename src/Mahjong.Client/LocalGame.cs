@@ -480,7 +480,15 @@ public partial class LocalGame : Control
         MatchRules rules = Startup.SinglePlayerRules ?? MatchRules.FromContent(_content);
         _sessionConfig = new SessionConfig(HumanSeat, 3, SessionTickRate, RoundContinueTimeoutTicks: -1, Rules: rules);
         AssignBotProfiles(ClientSettings.Current.AvatarId);
-        ReplayRecorder? recorder = Startup.CreateRecorder(_content, _sessionConfig, seed, out string replayId, out string recordedFilePath, forceRecord: true);
+        string[] seatVoices = [VoiceGenderOf(0), VoiceGenderOf(1), VoiceGenderOf(2), VoiceGenderOf(3)];
+        ReplayRecorder? recorder = Startup.CreateRecorder(
+            _content,
+            _sessionConfig,
+            seed,
+            out string replayId,
+            out string recordedFilePath,
+            forceRecord: true,
+            seatVoiceGenders: seatVoices);
         _recorder = recorder;
         _recordedFilePath = recordedFilePath;
         TileType initialJoker = rules.Joker.Mode == JokerMode.FixedType && rules.Joker.Type.HasValue

@@ -1,4 +1,5 @@
 using System.Text;
+using Mahjong.Core.Protocol;
 
 namespace Mahjong.Session.Replay;
 
@@ -47,8 +48,8 @@ public static class ReplayFormat
     /// <summary>一条 settings 的固定开销：keyLen 2 + valLen 2。</summary>
     public const int SettingsEntryHeaderSize = 4;
 
-    /// <summary>settings 允许的键数上限；基础三键固定，可选 roundContinueTimeoutTicks 与六项玩法规则键（含 botDifficulty）。</summary>
-    public const int SettingsKeyCount = 10;
+    /// <summary>settings 允许的键数上限；基础三键固定，可选 roundContinueTimeoutTicks、六项玩法规则键（含 botDifficulty）与四座语音键 seatVoices。</summary>
+    public const int SettingsKeyCount = 11;
 
     /// <summary>单机样例 settings 总字节：计数 2 + 三组 (4 + key + value)，合计 62 字节。</summary>
     public const int SinglePlayerSettingsSize = 2 + (4 + 5 + 1) + (4 + 16 + 3) + (4 + 20 + 3);
@@ -91,6 +92,114 @@ public static class ReplayFormat
 
     /// <summary>settings 的局间确认停顿超时键（可选第 4 键；0 时省略以兼容既有三键金标）。</summary>
     public const string RoundContinueTimeoutKey = "roundContinueTimeoutTicks";
+
+    /// <summary>settings 的四座语音性别键（可选，逗号分隔四座 male/female；省略时由播放器按座位回退）。</summary>
+    public const string SeatVoicesKey = "seatVoices";
+
+    /// <summary>把四座语音性别列表规范化并编码为逗号分隔字符串。</summary>
+    public static string FormatSeatVoices(IReadOnlyList<string> voiceGenders)
+    {
+        ArgumentNullException.ThrowIfNull(voiceGenders);
+        if (voiceGenders.Count != SeatCount)
+        {
+            throw new ArgumentException("seatVoices 必须包含四座。", nameof(voiceGenders));
+        }
+
+        string[] normalized = new string[SeatCount];
+        for (int index = 0; index < SeatCount; index++)
+        {
+            normalized[index] = VoiceGenders.ToSetting(VoiceGenders.FromSetting(voiceGenders[index]));
+        }
+
+        return string.Join(',', normalized);
+    }
+
+    /// <summary>从回放 settings 中解析四座语音性别；缺失或格式非法返回 false。</summary>
+    public static bool TryParseSeatVoices(
+        IReadOnlyList<ReplaySettingsEntry>? settings,
+        out string[] voiceGenders)
+    {
+        voiceGenders = [];
+        if (settings is null)
+        {
+            return false;
+        }
+
+        for (int index = 0; index < settings.Count; index++)
+        {
+            if (!string.Equals(settings[index].Key, SeatVoicesKey, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string[] parts = settings[index].Value.Split(',');
+            if (parts.Length != SeatCount)
+            {
+                return false;
+            }
+
+            string[] parsed = new string[SeatCount];
+            for (int seat = 0; seat < SeatCount; seat++)
+            {
+                string trimmed = parts[seat].Trim();
+                if (string.Equals(trimmed, "male", StringComparison.OrdinalIgnoreCase))
+                {
+                    parsed[seat] = "male";
+                }
+                else if (string.Equals(trimmed, "female", StringComparison.OrdinalIgnoreCase))
+                {
+                    parsed[seat] = "female";
+                }
+                else
+                {
+                    return false;
+                }
+            }
+
+            voiceGenders = parsed;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>解析回放四座语音性别：优先使用头信息记录的 seatVoices，旧录像缺失时对本地真人座回退到当前语音设置。</summary>
+    public static string[] ResolveSeatVoices(
+        ReplayHeader header,
+        string? localVoiceGender,
+        string? localPlayerName = null)
+    {
+        ArgumentNullException.ThrowIfNull(header);
+        if (TryParseSeatVoices(header.Settings, out string[] recorded))
+        {
+            return recorded;
+        }
+
+        int humanCount = 0;
+        for (int seat = 0; seat < header.Seats.Count && seat < SeatCount; seat++)
+        {
+            if (!header.Seats[seat].IsBot)
+            {
+                humanCount++;
+            }
+        }
+
+        string normalizedLocal = VoiceGenders.ToSetting(VoiceGenders.FromSetting(localVoiceGender));
+        string[] resolved = new string[SeatCount];
+        for (int seat = 0; seat < SeatCount; seat++)
+        {
+            bool useLocalVoice = seat < header.Seats.Count
+                && !header.Seats[seat].IsBot
+                && (humanCount == 1
+                    || (!string.IsNullOrWhiteSpace(localPlayerName)
+                        && string.Equals(header.Seats[seat].Name, localPlayerName, StringComparison.Ordinal)));
+            resolved[seat] = useLocalVoice
+                ? normalizedLocal
+                : (seat % 2 == 0 ? "female" : "male");
+        }
+
+        return resolved;
+    }
 
     /// <summary>魔数的字节视图，供写入与读侧校验直接比较；由 <see cref="Magic"/> 派生，避免两处字面量。</summary>
     public static ReadOnlySpan<byte> MagicBytes => MagicByteArray;

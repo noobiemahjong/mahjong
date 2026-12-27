@@ -409,7 +409,8 @@ public partial class Startup : Control
         ulong seed,
         out string replayId,
         out string recordedFilePath,
-        bool forceRecord = false)
+        bool forceRecord = false,
+        IReadOnlyList<string>? seatVoiceGenders = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(config);
@@ -431,7 +432,7 @@ public partial class Startup : Control
             string path = Path.Combine(
                 directory,
                 ReplayPaths.BuildName(ReplayPaths.SinglePlayerRoomId, id, createdAtUnixMs));
-            ReplayRecorder recorder = new(ReplayWriter.Create(path, BuildHeader(content, config, seed, createdAtUnixMs)));
+            ReplayRecorder recorder = new(ReplayWriter.Create(path, BuildHeader(content, config, seed, createdAtUnixMs, seatVoiceGenders)));
             replayId = id;
             recordedFilePath = path;
             GD.Print($"RECORDING {path}");
@@ -458,7 +459,8 @@ public partial class Startup : Control
         ContentCatalog content,
         SessionConfig config,
         ulong seed,
-        long createdAtUnixMs)
+        long createdAtUnixMs,
+        IReadOnlyList<string>? seatVoiceGenders = null)
     {
         ReplaySeatInfo[] seats = new ReplaySeatInfo[ReplayFormat.SeatCount];
         for (int seat = 0; seat < seats.Length; seat++)
@@ -490,6 +492,13 @@ public partial class Startup : Control
         if (config.Rules is not null)
         {
             settings.AddRange(MatchRulesCodec.ToReplaySettings(config.Rules));
+        }
+
+        if (seatVoiceGenders is { Count: ReplayFormat.SeatCount })
+        {
+            settings.Add(new ReplaySettingsEntry(
+                ReplayFormat.SeatVoicesKey,
+                ReplayFormat.FormatSeatVoices(seatVoiceGenders)));
         }
 
         return new ReplayHeader(

@@ -340,6 +340,7 @@ public sealed class ReplayHeader
         MatchRulesCodec.TotalRoundsKey => 7,
         MatchRulesCodec.HorseCountKey => 8,
         MatchRulesCodec.BotDifficultyKey => 9,
+        ReplayFormat.SeatVoicesKey => 10,
         _ => -1,
     };
 

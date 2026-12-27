@@ -832,6 +832,11 @@ public partial class LanGame : Control
             settings.AddRange(MatchRulesCodec.ToReplaySettings(config.Rules));
         }
 
+        string[] seatVoices = [VoiceGenderOf(0), VoiceGenderOf(1), VoiceGenderOf(2), VoiceGenderOf(3)];
+        settings.Add(new ReplaySettingsEntry(
+            ReplayFormat.SeatVoicesKey,
+            ReplayFormat.FormatSeatVoices(seatVoices)));
+
         var header = new ReplayHeader(
             ProtocolVersion.Value,
             RulesVersion.Value,

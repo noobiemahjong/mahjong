@@ -1582,11 +1582,13 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             if (_options.ReplayHook is not null)
             {
                 string[] seatNames = new string[SeatDirectory.SeatCount];
+                string[] seatVoices = new string[SeatDirectory.SeatCount];
                 for (int seat = 0; seat < seatNames.Length; seat++)
                 {
                     seatNames[seat] = _seatProfiles[seat].Occupied && !string.IsNullOrWhiteSpace(_seatProfiles[seat].Name)
                         ? _seatProfiles[seat].Name
                         : $"电脑{seat + 1}";
+                    seatVoices[seat] = VoiceGenders.ToSetting(_seatProfiles[seat].VoiceGender);
                 }
 
                 recorder = _options.ReplayHook.BeginRecording(
@@ -1596,7 +1598,8 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
                     seed,
                     seatNames,
                     out replayId,
-                    out onReplayClosed);
+                    out onReplayClosed,
+                    seatVoiceGenders: seatVoices);
             }
 
             GameSession session = Sessions.Create(config, _options.Content, _options.Tables, seed, recorder, replayId);

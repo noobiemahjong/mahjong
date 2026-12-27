@@ -48,7 +48,8 @@ public interface ISessionReplayHook
         ulong seed,
         IReadOnlyList<string> seatNames,
         out string replayId,
-        out Action<bool> onSessionClosed);
+        out Action<bool> onSessionClosed,
+        IReadOnlyList<string>? seatVoiceGenders = null);
 }
 
 /// <summary>

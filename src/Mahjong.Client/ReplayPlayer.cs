@@ -60,6 +60,7 @@ public partial class ReplayPlayer : Control
     private ReplaySource? _source;
     private ReplayView? _view;
     private ReplayClock? _clock;
+    private string[]? _seatVoiceGenders;
     private string _path = string.Empty;
     private int _lastPlayable;
     private int _appliedFrame;
@@ -107,6 +108,10 @@ public partial class ReplayPlayer : Control
         try
         {
             _source = ReplaySource.Open(_path, content);
+        _seatVoiceGenders = ReplayFormat.ResolveSeatVoices(
+            _source.Header,
+            ClientSettings.Current.VoiceGender,
+            ClientSettings.Current.PlayerName);
         }
         catch (ReplayRejectedException exception)
         {
@@ -484,8 +489,10 @@ public partial class ReplayPlayer : Control
         }
     }
 
-    private static string VoiceGenderOf(byte seat) =>
-        (seat % 2 == 0) ? ClientSettingsData.FemaleVoice : ClientSettingsData.MaleVoice;
+    private string VoiceGenderOf(byte seat) =>
+        _seatVoiceGenders is not null && seat < _seatVoiceGenders.Length
+            ? _seatVoiceGenders[seat]
+            : ((seat % 2 == 0) ? ClientSettingsData.FemaleVoice : ClientSettingsData.MaleVoice);
 
     private void WireNodes()
     {

@@ -218,6 +218,62 @@ public sealed class ReplayHeaderGoldenTests
             null!));
     }
 
+    [Fact]
+    public void Header_RoundTripsSeatVoicesSetting()
+    {
+        ReplaySettingsEntry[] settings =
+        [
+            .. ReplayTestData.Settings(),
+            new ReplaySettingsEntry(
+                ReplayFormat.SeatVoicesKey,
+                ReplayFormat.FormatSeatVoices(["male", "female", "MALE", "female"])),
+        ];
+
+        ReplayHeader encoded = Build(settings);
+        byte[] bytes = encoded.Encode();
+        ReplayHeader decoded = ReplayHeader.Decode(bytes, out int bytesRead);
+
+        Assert.Equal(bytes.Length, bytesRead);
+        Assert.True(ReplayFormat.TryParseSeatVoices(decoded.Settings, out string[] parsed));
+        Assert.Equal(["male", "female", "male", "female"], parsed);
+        Assert.Equal(
+            ["male", "female", "male", "female"],
+            ReplayFormat.ResolveSeatVoices(decoded, localVoiceGender: "female"));
+    }
+
+    [Fact]
+    public void ResolveSeatVoices_FallsBackForLegacyHeaders()
+    {
+        ReplaySeatInfo[] singleHumanSeats =
+        [
+            new(0, new byte[32], "张三", 1, IsBot: false),
+            new(1, new byte[32], "电脑1", 2, IsBot: true),
+            new(2, new byte[32], "电脑2", 3, IsBot: true),
+            new(3, new byte[32], "电脑3", 4, IsBot: true),
+        ];
+        ReplayHeader singleHuman = Build(ReplayTestData.Settings(), seats: singleHumanSeats);
+        Assert.Equal(
+            ["male", "male", "female", "male"],
+            ReplayFormat.ResolveSeatVoices(singleHuman, localVoiceGender: "male"));
+
+        ReplaySeatInfo[] multiHumanSeats =
+        [
+            new(0, new byte[32], "甲", 1, IsBot: false),
+            new(1, new byte[32], "乙", 2, IsBot: false),
+            new(2, new byte[32], "电脑1", 3, IsBot: true),
+            new(3, new byte[32], "电脑2", 4, IsBot: true),
+        ];
+        ReplayHeader multiHuman = Build(ReplayTestData.Settings(), seats: multiHumanSeats);
+        Assert.Equal(
+            ["male", "male", "female", "male"],
+            ReplayFormat.ResolveSeatVoices(multiHuman, localVoiceGender: "male", localPlayerName: "甲"));
+
+        ReplayHeader allBots = Build(ReplayTestData.Settings());
+        Assert.Equal(
+            ["female", "male", "female", "male"],
+            ReplayFormat.ResolveSeatVoices(allBots, localVoiceGender: "male"));
+    }
+
     private static ReplayHeader Build(
         IReadOnlyList<ReplaySettingsEntry>? settings,
         byte tickRate = ReplayTestData.DefaultTickRate,

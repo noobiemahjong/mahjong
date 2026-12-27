@@ -86,7 +86,8 @@ public sealed class FileReplayStore : IReplayCatalog, ISessionReplayHook
         ulong seed,
         IReadOnlyList<string> seatNames,
         out string replayId,
-        out Action<bool> onSessionClosed)
+        out Action<bool> onSessionClosed,
+        IReadOnlyList<string>? seatVoiceGenders = null)
     {
         DateTimeOffset createdAtUtc = _clock.GetUtcNow();
         long createdAtUnixMs = createdAtUtc.ToUnixTimeMilliseconds();
@@ -125,6 +126,13 @@ public sealed class FileReplayStore : IReplayCatalog, ISessionReplayHook
         if (config.Rules is not null)
         {
             settings.AddRange(MatchRulesCodec.ToReplaySettings(config.Rules));
+        }
+
+        if (seatVoiceGenders is { Count: ReplayFormat.SeatCount })
+        {
+            settings.Add(new ReplaySettingsEntry(
+                ReplayFormat.SeatVoicesKey,
+                ReplayFormat.FormatSeatVoices(seatVoiceGenders)));
         }
 
         var header = new ReplayHeader(

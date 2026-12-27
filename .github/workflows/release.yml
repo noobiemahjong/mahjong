@@ -765,6 +765,7 @@ jobs:
           TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
           VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
           VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
           REPO_OWNER: ${{ github.repository_owner }}
           IMAGE_TAGS: ${{ steps.ghcr.outputs.tags }}
           IMAGE_DIGEST: ${{ steps.ghcr.outputs.digest }}
@@ -781,6 +782,7 @@ jobs:
           tag_name = os.environ["TAG_NAME"]
           version_name = os.environ["VERSION_NAME"]
           version_code = os.environ["VERSION_CODE"]
+          is_prerelease = os.environ.get("IS_PRERELEASE", "false").lower() == "true"
           image_name = f"ghcr.io/{os.environ['REPO_OWNER'].lower()}/mahjong-server"
           image_tags = os.environ["IMAGE_TAGS"].split()
           image_digest = os.environ["IMAGE_DIGEST"]
@@ -813,18 +815,50 @@ jobs:
           win_sha = checksums.get(win_name, "")
           tags_display = ", ".join(f"`{t}`" for t in image_tags)
 
+          semver_re = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$")
+
+
+          def parse_semver(tag):
+              m = semver_re.fullmatch(tag)
+              if not m:
+                  return None
+              major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
+              pre = m.group(4)
+              if pre is None:
+                  return ((major, minor, patch, 1, ()), True)
+              tokens = tuple(
+                  (1, int(tok)) if tok.isdigit() else (0, tok.lower())
+                  for tok in re.findall(r"\d+|[^\d.]+", pre)
+              )
+              return ((major, minor, patch, 0, tokens), False)
+
+
+          current_parsed = parse_semver(tag_name)
+          current_ver = current_parsed[0] if current_parsed else None
+
           tag_proc = subprocess.run(
-              ["git", "tag", "--list", "v*", "--sort=-creatordate"],
+              ["git", "tag", "--merged", "HEAD", "--list", "v*", "--sort=-creatordate"],
               check=True,
               capture_output=True,
               text=True,
           )
-          prev_tag = None
-          for candidate in tag_proc.stdout.splitlines():
-              c = candidate.strip()
-              if c and c != tag_name:
-                  prev_tag = c
-                  break
+          candidates = []
+          for raw in tag_proc.stdout.splitlines():
+              c = raw.strip()
+              if not c or c == tag_name:
+                  continue
+              parsed = parse_semver(c)
+              if parsed is None:
+                  continue
+              cand_ver, cand_is_stable = parsed
+              if current_ver is not None and cand_ver >= current_ver:
+                  continue
+              if not is_prerelease and not cand_is_stable:
+                  continue
+              candidates.append((cand_ver, c))
+
+          candidates.sort(key=lambda item: item[0], reverse=True)
+          prev_tag = candidates[0][1] if candidates else None
 
           if prev_tag:
               log_args = ["git", "log", "--no-merges", "--format=%H%x1f%h%x1f%s", f"{prev_tag}..HEAD"]
@@ -893,6 +927,10 @@ jobs:
               "",
           ]
 
+          if prev_tag:
+              lines.append(f"> 变更范围：自 `{prev_tag}` 至 `{tag_name}`")
+              lines.append("")
+
           any_commit = False
           for title, items in groups.items():
               if not items:
@@ -920,7 +958,7 @@ jobs:
           with open(out_path, "w", encoding="utf-8", newline="\n") as out:
               out.write("\n".join(lines))
 
-          print(f"Generated {out_path} ({len(lines)} lines, prev_tag={prev_tag})")
+          print(f"Generated {out_path} ({len(lines)} lines, prev_tag={prev_tag}, is_prerelease={is_prerelease})")
           PY
 
       - name: Publish GitHub Release

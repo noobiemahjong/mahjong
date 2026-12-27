@@ -1,9 +1,10 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://ReplayPlayer.cs" id="2_player"]
 [ext_resource type="PackedScene" path="res://Table.tscn" id="3_table"]
 [ext_resource type="Script" path="res://UI/SafeAreaContainer.cs" id="4_safe"]
+[ext_resource type="PackedScene" path="res://UI/RoundResultDialog.tscn" id="5_round_dialog"]
 
 [sub_resource type="StyleBoxFlat" id="Dock_style"]
 content_margin_left = 14.0
@@ -34,7 +35,11 @@ script = ExtResource("2_player")
 
 [node name="Table" parent="." instance=ExtResource("3_table")]
 
+[node name="RoundResultDialog" parent="." instance=ExtResource("5_round_dialog")]
+offset_bottom = -108.0
+
 [node name="SafeArea" type="MarginContainer" parent="."]
+z_index = 60
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0

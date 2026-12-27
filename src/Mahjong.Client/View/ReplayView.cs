@@ -71,6 +71,21 @@ public sealed class ReplayView
     /// <summary>当前镜像会话是否已终局。</summary>
     public bool IsGameOver => _mirror.IsGameOver;
 
+    /// <summary>四座头像 ID（按绝对座位 0–3）。</summary>
+    public IReadOnlyList<ushort> AvatarIds => _avatarIds;
+
+    /// <summary>四座显示昵称（按绝对座位 0–3）。</summary>
+    public IReadOnlyList<string> PlayerNames => _playerNames;
+
+    /// <summary>构建当前局已揭示马牌视图列表（未翻马返回 null）。</summary>
+    public IReadOnlyList<TileView>? BuildHorseViews() => _tracker.BuildHorseViews();
+
+    /// <summary>统计指定赢家座位在本局中的中马数。</summary>
+    public int CountHorseHits(byte winnerSeat) => _tracker.CountHorseHits(winnerSeat);
+
+    /// <summary>构建四座局末摊牌视图列表（按绝对座位 0–3）。</summary>
+    public IReadOnlyList<IReadOnlyList<TileView>> BuildRevealedViews() => _tracker.BuildRevealedViews();
+
     /// <summary>正常播放进入新局时触发（<c>roundNo</c>、<c>bankerSeat</c>、<c>dealerStreak</c>）；静默追帧期由 <see cref="DetachablePresentationSink"/> 自动屏蔽。</summary>
     public event Action<byte, byte, byte>? RoundStarted;
 
@@ -264,6 +279,7 @@ public sealed class ReplayView
         private readonly Action<byte, MeldKind>? _onMeld;
         private readonly Action<RoundResult>? _onRoundEnded;
         private readonly List<(byte HorseSeat, ushort TileId)> _horses = [];
+        private readonly List<ushort>[] _revealedIds = [[], [], [], []];
         private sbyte _roundWinnerSeat = -1;
 
         internal PresentationTracker(
@@ -321,9 +337,88 @@ public sealed class ReplayView
             return views;
         }
 
+        internal int CountHorseHits(byte winnerSeat)
+        {
+            int count = 0;
+            for (int index = 0; index < _horses.Count; index++)
+            {
+                if (_horses[index].HorseSeat == winnerSeat)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        internal IReadOnlyList<IReadOnlyList<TileView>> BuildRevealedViews()
+        {
+            TileType currentJoker = _jokerProvider();
+            bool jokerActive = currentJoker.Id < MatchRules.TotalTileTypeCount
+                && (byte)currentJoker.Suit is >= (byte)SuitType.Character and <= (byte)SuitType.Dragon;
+            var result = new IReadOnlyList<TileView>[GameState.PlayerCount];
+            for (int seat = 0; seat < GameState.PlayerCount; seat++)
+            {
+                List<ushort> ids = _revealedIds[seat];
+                if (ids.Count == 0)
+                {
+                    result[seat] = Array.Empty<TileView>();
+                    continue;
+                }
+
+                bool isWinner = _roundWinnerSeat >= 0 && seat == _roundWinnerSeat;
+                int sortableCount = isWinner ? ids.Count - 1 : ids.Count;
+                var toSort = new Tile[sortableCount];
+                for (int index = 0; index < sortableCount; index++)
+                {
+                    ushort id = ids[index];
+                    toSort[index] = new Tile(id, _content.GetTileType((ushort)((id - 1) / 4)));
+                }
+
+                IReadOnlyList<Tile> sorted = TableViewProjection.OrderForTableDisplay(
+                    toSort,
+                    jokerActive ? new JokerRule(JokerMode.FixedType, currentJoker) : new JokerRule(JokerMode.None, null),
+                    lastDrawnTileId: null);
+                var views = new TileView[ids.Count];
+                for (int index = 0; index < sortableCount; index++)
+                {
+                    Tile tile = sorted[index];
+                    bool isJoker = jokerActive && tile.Type.Id == currentJoker.Id;
+                    views[index] = new TileView(
+                        tile.Id,
+                        TableViewProjection.Label(tile.Type),
+                        isJoker,
+                        tile.Type,
+                        IsWinning: false);
+                }
+
+                if (isWinner)
+                {
+                    ushort winningId = ids[^1];
+                    TileType type = _content.GetTileType((ushort)((winningId - 1) / 4));
+                    bool isJoker = jokerActive && type.Id == currentJoker.Id;
+                    views[^1] = new TileView(
+                        winningId,
+                        TableViewProjection.Label(type),
+                        isJoker,
+                        type,
+                        IsWinning: true);
+                }
+
+                result[seat] = views;
+            }
+
+            return result;
+        }
+
         public void OnRoundStarted(byte roundNo, byte bankerSeat, ushort wallCount, byte dealerStreak)
         {
             _horses.Clear();
+            foreach (List<ushort> list in _revealedIds)
+            {
+                list.Clear();
+            }
+
             _roundWinnerSeat = -1;
             LastDiscardTileId = 0;
             Array.Clear(LastDrawnTileIds);
@@ -399,6 +494,20 @@ public sealed class ReplayView
 
         public void OnTilesRevealed(byte seat, IReadOnlyList<Tile> tiles)
         {
+            if (seat >= GameState.PlayerCount)
+            {
+                return;
+            }
+
+            List<ushort> list = _revealedIds[seat];
+            list.Clear();
+            for (int index = 0; index < tiles.Count; index++)
+            {
+                if (!tiles[index].IsUnknown)
+                {
+                    list.Add(tiles[index].Id);
+                }
+            }
         }
 
         public void OnRoundEnded(RoundResult result)

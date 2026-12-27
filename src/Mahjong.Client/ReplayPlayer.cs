@@ -32,6 +32,9 @@ public partial class ReplayPlayer : Control
     private const double SkillPauseSeconds = 1.25;
     private const double RoundEndWinPauseSeconds = 2.20;
     private const double RoundEndDrawPauseSeconds = 1.50;
+    private const double SettlementPreDelayWinSeconds = 1.40;
+    private const double SettlementPreDelayDrawSeconds = 0.90;
+    private const double RoundDialogAutoCloseSeconds = 4.00;
     private const int SeekJumpFrames = 10;
 
     private static readonly double[] Speeds = [0.5, 1.0, 2.0, 4.0, 8.0];
@@ -40,6 +43,7 @@ public partial class ReplayPlayer : Control
     private readonly ClickRouter _router = new();
 
     private Table _table = null!;
+    private RoundResultDialog _roundDialog = null!;
     private Label _statusLine = null!;
     private Label _warning = null!;
     private Control _controls = null!;
@@ -66,6 +70,11 @@ public partial class ReplayPlayer : Control
     private bool _dealAnimating;
     private double _stepDelayRemaining;
     private double _pendingEventDelay;
+    private RoundResult? _pendingSettlementResult;
+    private double _settlementPreDelayRemaining;
+    private bool _horseRevealPending;
+    private bool _roundDialogOpen;
+    private double _roundDialogRemaining;
 
     public override void _Ready()
     {
@@ -164,6 +173,35 @@ public partial class ReplayPlayer : Control
             return;
         }
 
+        if (_horseRevealPending)
+        {
+            return;
+        }
+
+        if (_roundDialogOpen)
+        {
+            _roundDialogRemaining = Math.Max(0, _roundDialogRemaining - delta);
+            _roundDialog.UpdateCountdown((int)Math.Ceiling(_roundDialogRemaining));
+            if (_roundDialogRemaining <= 0)
+            {
+                DismissRoundDialog();
+            }
+
+            return;
+        }
+
+        if (_pendingSettlementResult is { } pendingResult)
+        {
+            _settlementPreDelayRemaining = Math.Max(0, _settlementPreDelayRemaining - delta);
+            if (_settlementPreDelayRemaining <= 0)
+            {
+                _pendingSettlementResult = null;
+                BeginHorseRevealAndSettlement(pendingResult);
+            }
+
+            return;
+        }
+
         try
         {
             AdvanceAndRender(delta);
@@ -248,6 +286,7 @@ public partial class ReplayPlayer : Control
             _view.RoundEnded -= OnReplayRoundEnded;
         }
 
+        DismissRoundSettlementUi();
         _source?.Dispose();
         _source = null;
     }
@@ -312,11 +351,15 @@ public partial class ReplayPlayer : Control
                     : SkillFxKind.Win;
                 _table.PlaySkillFx(result.WinnerSeat, fx, VoiceGenderOf(result.WinnerSeat));
                 _table.PlayRevealHandSfx(0.75f);
+                _pendingSettlementResult = result;
+                _settlementPreDelayRemaining = SettlementPreDelayWinSeconds / speed;
                 RegisterEventDelay(RoundEndWinPauseSeconds / speed);
             }
             else
             {
                 _table.PlayRevealHandSfx(0f);
+                _pendingSettlementResult = result;
+                _settlementPreDelayRemaining = SettlementPreDelayDrawSeconds / speed;
                 RegisterEventDelay(RoundEndDrawPauseSeconds / speed);
             }
 
@@ -324,6 +367,113 @@ public partial class ReplayPlayer : Control
         }
 
         RegisterEventDelay(1.0 / speed);
+    }
+
+    private void BeginHorseRevealAndSettlement(RoundResult result)
+    {
+        if (_view is null || _rejected)
+        {
+            return;
+        }
+
+        IReadOnlyList<TileView>? horses = !result.IsDraw ? _view.BuildHorseViews() : null;
+        if (horses is { Count: > 0 })
+        {
+            _horseRevealPending = true;
+            _table.ShowHorseReveal(horses, () =>
+            {
+                _horseRevealPending = false;
+                ShowReplayRoundResult(result);
+            });
+            return;
+        }
+
+        ShowReplayRoundResult(result);
+    }
+
+    private void ShowReplayRoundResult(RoundResult result)
+    {
+        if (_view is null || _clock is null || _rejected)
+        {
+            return;
+        }
+
+        IReadOnlyList<TileView> horses = _view.BuildHorseViews() ?? Array.Empty<TileView>();
+        IReadOnlyList<IReadOnlyList<TileView>> revealedBySeat = _view.BuildRevealedViews();
+        GameState state = _view.State;
+        TileType currentJoker = _view.Session.CurrentJoker;
+        TileType? activeJoker = currentJoker.Id < MatchRules.TotalTileTypeCount
+            && (byte)currentJoker.Suit is >= (byte)SuitType.Character and <= (byte)SuitType.Dragon
+            ? currentJoker
+            : null;
+
+        var rows = new RoundSettlementRow[GameState.PlayerCount];
+        for (int seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            bool isWinner = !result.IsDraw && result.WinnerSeat == seat;
+            int horseHits = isWinner ? _view.CountHorseHits((byte)seat) : 0;
+            IReadOnlyList<SettlementActionTag> tags = result.IsDraw
+                ? Array.Empty<SettlementActionTag>()
+                : SettlementTagBuilder.Build(result.SeatActionTypes[seat], horseHits);
+            (IReadOnlyList<TileView> handTiles, TileView? winningTile) =
+                SettlementTagBuilder.SplitWinningTile(revealedBySeat[seat], isWinner);
+            IReadOnlyList<MeldGroupView> meldGroups = TableViewProjection.ProjectMeldGroups(state.Players[seat], activeJoker);
+
+            rows[seat] = new RoundSettlementRow(
+                (byte)seat,
+                (byte)seat,
+                _view.PlayerNames[seat],
+                _view.AvatarIds[seat],
+                seat == result.BankerSeat,
+                isWinner,
+                result.ScoreDelta[seat],
+                state.Players[seat].Score,
+                tags,
+                meldGroups,
+                handTiles,
+                winningTile);
+        }
+
+        RoundResultBannerKind banner = result.IsDraw ? RoundResultBannerKind.Draw : RoundResultBannerKind.Win;
+        double duration = RoundDialogAutoCloseSeconds / _clock.Speed;
+        _roundDialogRemaining = duration;
+        _roundDialogOpen = true;
+        _roundDialog.ShowResult(new RoundSettlementData(
+            result.RoundNo,
+            banner,
+            rows,
+            result.IsDraw ? Array.Empty<TileView>() : horses,
+            IsLan: false,
+            IsSpectator: false,
+            CountdownSeconds: (int)Math.Ceiling(duration),
+            IsFinalRound: false));
+    }
+
+    private void OnRoundDialogContinuePressed()
+    {
+        if (_roundDialogOpen)
+        {
+            DismissRoundDialog();
+        }
+    }
+
+    private void DismissRoundDialog()
+    {
+        _roundDialogOpen = false;
+        _roundDialogRemaining = 0;
+        _roundDialog.HideDialog();
+        _stepDelayRemaining = 0;
+    }
+
+    private void DismissRoundSettlementUi()
+    {
+        _pendingSettlementResult = null;
+        _settlementPreDelayRemaining = 0;
+        _horseRevealPending = false;
+        _roundDialogOpen = false;
+        _roundDialogRemaining = 0;
+        _table?.CancelHorseReveal();
+        _roundDialog?.HideDialog();
     }
 
     private void RegisterEventDelay(double seconds)
@@ -340,6 +490,9 @@ public partial class ReplayPlayer : Control
     private void WireNodes()
     {
         _table = GetNode<Table>("Table");
+        _roundDialog = GetNode<RoundResultDialog>("RoundResultDialog");
+        _roundDialog.ContinuePressed += OnRoundDialogContinuePressed;
+        _roundDialog.HideDialog();
         _statusLine = GetNode<Label>("%StatusLine");
         _warning = GetNode<Label>("%Warning");
         _controls = GetNode<Control>("%Controls");
@@ -450,6 +603,7 @@ public partial class ReplayPlayer : Control
 
         try
         {
+            DismissRoundSettlementUi();
             _dealAnimating = false;
             _stepDelayRemaining = 0;
             _pendingEventDelay = 0;
@@ -602,6 +756,7 @@ public partial class ReplayPlayer : Control
         _table.SetAnimationsSuppressed(speed > 1.0);
         if (speed > 1.0)
         {
+            DismissRoundSettlementUi();
             _dealAnimating = false;
             _stepDelayRemaining = Math.Min(_stepDelayRemaining, 0.25);
         }

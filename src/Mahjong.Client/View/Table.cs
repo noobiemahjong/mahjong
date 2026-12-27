@@ -218,6 +218,7 @@ public partial class Table : Control
             "HandAndMelds/Melds",
             "Discards",
             "Revealed");
+        _players[0].Discards.GetParent().MoveChild(_players[0].Discards, -1);
         _players[1] = BuildPlayerWidgets(
             "SafeArea/BoardRoot/Playfield/Players/Player1",
             "InfoSlot",
@@ -1127,6 +1128,20 @@ public partial class Table : Control
             }
         }
 
+        if (flySeat != byte.MaxValue)
+        {
+            StopDiscardFly();
+        }
+        else if (_discardFlyTileId != 0
+            && _discardFlyGhost is not null
+            && GodotObject.IsInstanceValid(_discardFlyGhost)
+            && _discardFlyGhost.GetParent() is { } oldParent
+            && !ReferenceEquals(oldParent, _skillFxLayer))
+        {
+            oldParent.RemoveChild(_discardFlyGhost);
+            _skillFxLayer.AddChild(_discardFlyGhost);
+        }
+
         Control? flyTargetNode = null;
         Control? reboundFlyTarget = null;
         int activeDir = -1;
@@ -1228,8 +1243,16 @@ public partial class Table : Control
         {
             if (reboundFlyTarget is not null)
             {
-                reboundFlyTarget.Modulate = new Color(1f, 1f, 1f, 0f);
+                SetTargetTileContentVisible(reboundFlyTarget, false);
                 _discardFlyTarget = reboundFlyTarget;
+                if (_discardFlyGhost is not null
+                    && GodotObject.IsInstanceValid(_discardFlyGhost)
+                    && _discardFlyGhost.GetParent() is { } currentParent
+                    && !ReferenceEquals(currentParent, reboundFlyTarget))
+                {
+                    currentParent.RemoveChild(_discardFlyGhost);
+                    reboundFlyTarget.AddChild(_discardFlyGhost);
+                }
             }
             else
             {
@@ -1272,7 +1295,7 @@ public partial class Table : Control
         int generation = ++_discardFlyGeneration;
         _discardFlyTileId = tile.Id;
         _discardFlyTarget = targetNode;
-        targetNode.Modulate = new Color(1f, 1f, 1f, 0f);
+        SetTargetTileContentVisible(targetNode, false);
         Callable.From(() => LaunchDiscardFly(generation, relativeSeat, tile, startGlobalCenter)).CallDeferred();
     }
 
@@ -1296,24 +1319,22 @@ public partial class Table : Control
         Vector2 targetSize = targetNode.Size.X > 1f && targetNode.Size.Y > 1f
             ? targetNode.Size
             : (relativeSeat is 1 or 3 ? SideFlatTileSize : HorzFlatTileSize);
-        Transform2D inv = _skillFxLayer.GetGlobalTransformWithCanvas().AffineInverse();
+        Transform2D inv = targetNode.GetGlobalTransformWithCanvas().AffineInverse();
         Vector2 startCenterLocal = inv * startGlobalCenter;
-        Vector2 targetCenterLocal = inv * targetNode.GetGlobalRect().GetCenter();
         Vector2 startTopLeft = startCenterLocal - targetSize * 0.5f;
-        Vector2 targetTopLeft = targetCenterLocal - targetSize * 0.5f;
 
         Control ghost = CreateTileNode(relativeSeat, TileSpritePose.Flat, tile.Type, targetSize, tile.IsJoker);
         ghost.MouseFilter = MouseFilterEnum.Ignore;
-        ghost.ZIndex = 20;
+        ghost.Size = targetSize;
         ghost.PivotOffset = targetSize * 0.5f;
         ghost.Position = startTopLeft;
         ghost.Scale = new Vector2(DiscardFlyStartScale, DiscardFlyStartScale);
-        _skillFxLayer.AddChild(ghost);
+        targetNode.AddChild(ghost);
         _discardFlyGhost = ghost;
 
-        Tween tween = ghost.CreateTween();
+        Tween tween = CreateTween();
         tween.SetParallel(true);
-        tween.TweenProperty(ghost, "position", targetTopLeft, DiscardFlyDurationSeconds)
+        tween.TweenProperty(ghost, "position", Vector2.Zero, DiscardFlyDurationSeconds)
             .SetTrans(Tween.TransitionType.Cubic)
             .SetEase(Tween.EaseType.Out);
         tween.TweenProperty(ghost, "scale", Vector2.One, DiscardFlyDurationSeconds)
@@ -1328,7 +1349,7 @@ public partial class Table : Control
 
             if (_discardFlyTarget is not null && GodotObject.IsInstanceValid(_discardFlyTarget))
             {
-                _discardFlyTarget.Modulate = Colors.White;
+                SetTargetTileContentVisible(_discardFlyTarget, true);
             }
 
             if (GodotObject.IsInstanceValid(ghost))
@@ -1361,11 +1382,27 @@ public partial class Table : Control
         _discardFlyGhost = null;
         if (_discardFlyTarget is not null && GodotObject.IsInstanceValid(_discardFlyTarget))
         {
-            _discardFlyTarget.Modulate = Colors.White;
+            SetTargetTileContentVisible(_discardFlyTarget, true);
         }
 
         _discardFlyTileId = 0;
         _discardFlyTarget = null;
+    }
+
+    private void SetTargetTileContentVisible(Control targetNode, bool visible)
+    {
+        foreach (Node child in targetNode.GetChildren())
+        {
+            if (ReferenceEquals(child, _discardFlyGhost))
+            {
+                continue;
+            }
+
+            if (child is CanvasItem item)
+            {
+                item.Visible = visible;
+            }
+        }
     }
 
     private void UpdateActiveDirLight(int activeDir)
@@ -1786,6 +1823,11 @@ public partial class Table : Control
         ushort? captureTileId = null)
     {
         ClearChildren(container);
+        if (container is Container layoutContainer)
+        {
+            layoutContainer.QueueSort();
+        }
+
         Control? captured = null;
         if (relativeSeat == 0)
         {

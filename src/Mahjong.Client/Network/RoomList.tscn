@@ -139,6 +139,7 @@ size_flags_horizontal = 3
 size_flags_stretch_ratio = 2.0
 theme_override_font_sizes/font_size = 18
 placeholder_text = "手动 IP（IPv4）"
+metadata/allow_paste = true
 
 [node name="ManualPort" type="LineEdit" parent="SafeArea/Layout/ManualBar/HBox"]
 unique_name_in_owner = true

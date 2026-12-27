@@ -1,19 +1,30 @@
 using Godot;
+using Mahjong.Client.Audio;
 using Mahjong.Client.View;
+using Mahjong.Core.Content;
+using Mahjong.Session.Network;
 
 namespace Mahjong.Client.UI;
 
 /// <summary>
 /// 移动端全局悬浮输入条（Autoload）：在 <see cref="_Process"/> 中轮询 <see cref="Viewport.GuiGetFocusOwner"/>，
-/// 接管所有可编辑业务 <see cref="LineEdit"/>，在软键盘上方（高度未知或越界时兜底停靠顶部安全区下方）
-/// 弹出悬浮输入条，避免输入法遮挡输入框及在 <c>gui_focus_changed</c> 回调内同步抢焦点引发重入崩溃。
-/// 默认仅移动端启用；桌面端可通过命令行参数 <see cref="MobileInputArg"/> 强制开启预览。
+/// 仅在移动端软键盘实际弹起时接管可编辑业务 <see cref="LineEdit"/>，因此外接实体键盘不弹软键盘时直接在原框输入、不弹浮层；
+/// 桌面端可通过命令行参数 <see cref="MobileInputArg"/> 强制开启预览。
 /// 关闭时统一按「确认保留」处理：写回目标文本并触发 <see cref="LineEdit.SignalName.TextSubmitted"/>。
 /// </summary>
 public partial class MobileInputOverlay : CanvasLayer
 {
     /// <summary>目标 <see cref="LineEdit"/> 上用于指定常驻字段标题的元数据键。</summary>
     public const string InputLabelMetaKey = "input_label";
+
+    /// <summary>目标 <see cref="LineEdit"/> 上用于控制悬浮输入条是否显示粘贴图标按钮的元数据键。</summary>
+    public const string AllowPasteMetaKey = "allow_paste";
+
+    /// <summary>目标 <see cref="LineEdit"/> 上用于指定粘贴规范化模式的元数据键。</summary>
+    public const string PasteModeMetaKey = "paste_mode";
+
+    /// <summary>房间码粘贴模式：粘贴后执行 <see cref="RoomCodeGenerator.Normalize"/>。</summary>
+    public const string PasteModeRoomCode = "room_code";
 
     /// <summary>桌面端强制启用悬浮输入条的命令行参数。</summary>
     public const string MobileInputArg = "--mobile-input";
@@ -24,9 +35,8 @@ public partial class MobileInputOverlay : CanvasLayer
     private const float KeyboardGap = 8f;
     private const float MinBarWidth = 320f;
     private const float MinBarHeight = 84f;
-    private const double TopFallbackWaitSeconds = 1.0;
-    private const double ResidualSettleSeconds = 0.35;
-    private const double KeyboardHideDebounceSeconds = 0.12;
+    private const double KeyboardHideDebounceSeconds = 0.18;
+    private const double CloseKbClearTimeoutSeconds = 0.50;
     private const int MinKeyboardPxFloor = 60;
 
     private Viewport? _viewport;
@@ -35,19 +45,21 @@ public partial class MobileInputOverlay : CanvasLayer
     private PanelContainer _bar = null!;
     private Label _fieldLabel = null!;
     private LineEdit _proxyInput = null!;
+    private Button _pasteButton = null!;
     private Button _toggleSecretButton = null!;
     private Button _doneButton = null!;
 
     private LineEdit? _target;
+    private string _pasteMode = string.Empty;
     private bool _enabled;
     private bool _isOpen;
     private bool _sawKeyboardVisible;
     private bool _barShown;
-    private bool _clearedResidualKb;
-    private int _prevKbPx;
+    private bool _waitForKbClearAfterClose;
     private int _peakKbPx;
-    private double _openElapsed;
+    private int _idlePrevKbPx;
     private double _hiddenKbElapsed;
+    private double _closedElapsed;
 
     public override void _Ready()
     {
@@ -96,6 +108,27 @@ public partial class MobileInputOverlay : CanvasLayer
                     return;
                 }
 
+                if (IsMobilePlatform())
+                {
+                    int idleKbPx = DisplayServer.VirtualKeyboardGetHeight();
+                    int idleMinKbPx = GetMinKeyboardPx();
+                    if (_waitForKbClearAfterClose)
+                    {
+                        _closedElapsed += delta;
+                        if (idleKbPx < idleMinKbPx || idleKbPx > _idlePrevKbPx || _closedElapsed >= CloseKbClearTimeoutSeconds)
+                        {
+                            _waitForKbClearAfterClose = false;
+                        }
+                    }
+
+                    bool keyboardActive = !_waitForKbClearAfterClose && idleKbPx >= idleMinKbPx;
+                    _idlePrevKbPx = idleKbPx;
+                    if (!keyboardActive)
+                    {
+                        return;
+                    }
+                }
+
                 Control? focused = _viewport.GuiGetFocusOwner();
                 if (focused is LineEdit target
                     && !ReferenceEquals(target, _proxyInput)
@@ -114,35 +147,22 @@ public partial class MobileInputOverlay : CanvasLayer
                 return;
             }
 
-            _openElapsed += delta;
-            int kbPx = DisplayServer.VirtualKeyboardGetHeight();
-            int minKbPx = GetMinKeyboardPx();
-            bool isRising = kbPx > _prevKbPx;
-            if (kbPx < minKbPx)
+            if (!IsMobilePlatform())
             {
-                _clearedResidualKb = true;
+                UpdateBarLayout(0);
+                return;
             }
 
+            int kbPx = DisplayServer.VirtualKeyboardGetHeight();
+            int minKbPx = GetMinKeyboardPx();
             bool isCollapsed = _sawKeyboardVisible && _peakKbPx > 0 && kbPx <= (int)(_peakKbPx * 0.35f);
+
             if (kbPx >= minKbPx && !isCollapsed)
             {
-                if (_clearedResidualKb || isRising || _openElapsed >= ResidualSettleSeconds)
-                {
-                    _sawKeyboardVisible = true;
-                }
-
-                if (_sawKeyboardVisible)
-                {
-                    _peakKbPx = Math.Max(_peakKbPx, kbPx);
-                    if (!_barShown)
-                    {
-                        _barShown = true;
-                        _bar.Visible = true;
-                    }
-
-                    _hiddenKbElapsed = 0.0;
-                    UpdateBarLayout(kbPx);
-                }
+                _sawKeyboardVisible = true;
+                _peakKbPx = Math.Max(_peakKbPx, kbPx);
+                _hiddenKbElapsed = 0.0;
+                UpdateBarLayout(kbPx);
             }
             else if (_sawKeyboardVisible)
             {
@@ -153,18 +173,7 @@ public partial class MobileInputOverlay : CanvasLayer
                     return;
                 }
             }
-            else if (_openElapsed >= TopFallbackWaitSeconds)
-            {
-                if (!_barShown)
-                {
-                    _barShown = true;
-                    _bar.Visible = true;
-                }
 
-                UpdateBarLayout(0);
-            }
-
-            _prevKbPx = kbPx;
             if (_sawKeyboardVisible && !_proxyInput.HasFocus())
             {
                 CommitAndClose();
@@ -314,6 +323,32 @@ public partial class MobileInputOverlay : CanvasLayer
         _proxyInput.TextSubmitted += OnProxyTextSubmitted;
         hbox.AddChild(_proxyInput);
 
+        _pasteButton = new Button
+        {
+            Name = "PasteButton",
+            CustomMinimumSize = new Vector2(46f, 46f),
+            FocusMode = Control.FocusModeEnum.None,
+            TooltipText = "从剪贴板粘贴",
+            Visible = false,
+        };
+        UiIcons.ApplyFlatIconButtonStyle(_pasteButton, radius: 8);
+        _pasteButton.Pressed += OnPastePressed;
+        var pasteIcon = new TextureRect
+        {
+            Name = "PasteIcon",
+            Texture = UiIcons.CreateClipboardPasteTexture(48, new Color(0.067f, 0.420f, 0.294f, 1f)),
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+        };
+        pasteIcon.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        pasteIcon.OffsetLeft = 10f;
+        pasteIcon.OffsetTop = 10f;
+        pasteIcon.OffsetRight = -10f;
+        pasteIcon.OffsetBottom = -10f;
+        _pasteButton.AddChild(pasteIcon);
+        hbox.AddChild(_pasteButton);
+
         _toggleSecretButton = new Button
         {
             Name = "ToggleSecretButton",
@@ -344,18 +379,25 @@ public partial class MobileInputOverlay : CanvasLayer
     {
         try
         {
-            int openKbPx = DisplayServer.VirtualKeyboardGetHeight();
-            int minKbPx = GetMinKeyboardPx();
+            int openKbPx = IsMobilePlatform() ? DisplayServer.VirtualKeyboardGetHeight() : 0;
 
             _target = target;
             _isOpen = true;
-            _sawKeyboardVisible = false;
-            _barShown = false;
-            _clearedResidualKb = openKbPx < minKbPx;
-            _prevKbPx = openKbPx;
-            _peakKbPx = 0;
-            _openElapsed = 0.0;
+            _barShown = true;
             _hiddenKbElapsed = 0.0;
+            _waitForKbClearAfterClose = false;
+            _closedElapsed = 0.0;
+
+            if (IsMobilePlatform())
+            {
+                _sawKeyboardVisible = true;
+                _peakKbPx = openKbPx;
+            }
+            else
+            {
+                _sawKeyboardVisible = false;
+                _peakKbPx = 0;
+            }
 
             string placeholder = target.PlaceholderText ?? string.Empty;
             string currentText = target.Text ?? string.Empty;
@@ -375,20 +417,18 @@ public partial class MobileInputOverlay : CanvasLayer
             _fieldLabel.Text = label;
             _fieldLabel.Visible = !string.IsNullOrEmpty(label);
 
+            bool allowPaste = target.HasMeta(AllowPasteMetaKey) && target.GetMeta(AllowPasteMetaKey).AsBool();
+            _pasteMode = target.HasMeta(PasteModeMetaKey)
+                ? (target.GetMeta(PasteModeMetaKey).AsString()?.Trim() ?? string.Empty)
+                : string.Empty;
+            _pasteButton.Visible = allowPaste;
+
             _toggleSecretButton.Visible = target.Secret;
             _toggleSecretButton.Text = "显示";
 
             _root.Visible = true;
-            if (IsMobilePlatform())
-            {
-                _bar.Visible = false;
-            }
-            else
-            {
-                _barShown = true;
-                _bar.Visible = true;
-                UpdateBarLayout(0);
-            }
+            _bar.Visible = true;
+            UpdateBarLayout(openKbPx);
 
             _proxyInput.GrabFocus();
             _proxyInput.CaretColumn = currentText.Length;
@@ -429,6 +469,35 @@ public partial class MobileInputOverlay : CanvasLayer
         CommitAndClose();
     }
 
+    private void OnPastePressed()
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        string raw = DisplayServer.ClipboardGet()?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(raw))
+        {
+            return;
+        }
+
+        if (string.Equals(_pasteMode, PasteModeRoomCode, StringComparison.Ordinal))
+        {
+            raw = RoomCodeGenerator.Normalize(raw);
+        }
+
+        if (_proxyInput.MaxLength > 0 && raw.Length > _proxyInput.MaxLength)
+        {
+            raw = raw[.._proxyInput.MaxLength];
+        }
+
+        _proxyInput.Text = raw;
+        if (_target is not null && GodotObject.IsInstanceValid(_target))
+        {
+            _target.Text = raw;
+        }
+
+        _proxyInput.GrabFocus();
+        _proxyInput.CaretColumn = raw.Length;
+    }
+
     private void OnToggleSecretPressed()
     {
         int caret = _proxyInput.CaretColumn;
@@ -444,7 +513,7 @@ public partial class MobileInputOverlay : CanvasLayer
     {
         if (_isOpen && _barShown)
         {
-            UpdateBarLayout(DisplayServer.VirtualKeyboardGetHeight());
+            UpdateBarLayout(IsMobilePlatform() ? DisplayServer.VirtualKeyboardGetHeight() : 0);
         }
     }
 
@@ -462,13 +531,14 @@ public partial class MobileInputOverlay : CanvasLayer
 
             _isOpen = false;
             _target = null;
+            _pasteMode = string.Empty;
             _sawKeyboardVisible = false;
             _barShown = false;
-            _clearedResidualKb = false;
-            _prevKbPx = 0;
             _peakKbPx = 0;
-            _openElapsed = 0.0;
             _hiddenKbElapsed = 0.0;
+            _waitForKbClearAfterClose = true;
+            _closedElapsed = 0.0;
+            _idlePrevKbPx = DisplayServer.VirtualKeyboardGetHeight();
 
             _proxyInput.ReleaseFocus();
             DisplayServer.VirtualKeyboardHide();
@@ -492,13 +562,14 @@ public partial class MobileInputOverlay : CanvasLayer
     {
         _isOpen = false;
         _target = null;
+        _pasteMode = string.Empty;
         _sawKeyboardVisible = false;
         _barShown = false;
-        _clearedResidualKb = false;
-        _prevKbPx = 0;
         _peakKbPx = 0;
-        _openElapsed = 0.0;
         _hiddenKbElapsed = 0.0;
+        _waitForKbClearAfterClose = true;
+        _closedElapsed = 0.0;
+        _idlePrevKbPx = DisplayServer.VirtualKeyboardGetHeight();
         if (GodotObject.IsInstanceValid(_bar))
         {
             _bar.Visible = false;
@@ -570,7 +641,7 @@ public partial class MobileInputOverlay : CanvasLayer
 
     private static bool ShouldApplyDisplayInsets()
     {
-        if (OS.HasFeature("mobile") || OS.HasFeature("android") || OS.HasFeature("ios"))
+        if (IsMobilePlatform())
         {
             return true;
         }

@@ -442,6 +442,8 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 18
 placeholder_text = "6 位房间码（可选）"
 max_length = 6
+metadata/allow_paste = true
+metadata/paste_mode = "room_code"
 
 [node name="PasteCodeButton" type="Button" parent="SearchPanel/Center/Card/ShellVBox/FormMargin/Form/SearchCodeRow"]
 unique_name_in_owner = true

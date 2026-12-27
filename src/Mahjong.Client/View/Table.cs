@@ -2778,7 +2778,7 @@ public partial class Table : Control
             Name = "JokerBadge",
             MouseFilter = MouseFilterEnum.Ignore,
             ZIndex = 4,
-            Position = new Vector2(160, 4),
+            Position = new Vector2(10, 4),
         };
         panel.AddThemeStyleboxOverride("panel", style);
 

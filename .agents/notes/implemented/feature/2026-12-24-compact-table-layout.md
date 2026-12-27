@@ -12,9 +12,9 @@ Status: implemented — 四家牌面放大、头像改为竖向紧凑卡并引�
 
 ## Decision
 
-1. 在 `SafeArea/BoardRoot` 下新增固定逻辑尺寸 `1256×708` 的 `Playfield` 容器，收容 `TableEmblem`、`CenterCompass`、`Players`、`Actions`、`SkillFxLayer`、`TenpaiPanel` 与 `TipsButton`；绿毡 `Background` 继续全屏铺满，`TopBar` 贴顶边保留左上剩余局数与右上设置/返回按钮。
+1. 在 `SafeArea/BoardRoot` 下新增固定逻辑尺寸 `1256×708` 的 `Playfield` 容器，收容 `TableEmblem`、`CenterCompass`、`Players`、`Actions`、`SkillFxLayer`、`TenpaiPanel` 与 `TipsButton`；绿毡 `Background` 继续全屏铺满，`TopBar` 贴顶边保留左上鬼牌徽章与观战/回放标签、右上设置/返回按钮；`RoundBadge`（剩余局数）移入 `CenterCompass` 右侧（`Y = -38..-4`），与 `WallBadge`（`Y = 4..38`）同列上下排布。
 2. `Table.UpdatePlayfieldLayout` 监听 `BoardRoot.Resized` 按可用区域等比缩放 `Playfield`；高屏（如 3:2 平板）垂直按 `0.70` 偏移偏下贴近底边便于操作，超宽屏水平居中保持四家牌河紧贴罗盘不拉散。
-3. 四家 `InfoSlot` 统一改为 `84×104` 竖向紧凑卡（头像框 `54×54` + 昵称条 + 分数条），对家与下家贴右外侧上下排布（对家 `X = 1148..1232, Y = 64..168`，下家 `X = 1148..1232, Y = 264..368`），上家与自己贴左外侧上下排布，底边完整让给手牌，释放左右手牌列顶部空间至 `Y = 56..540`（`SideHandMaxHeight = 484px`）。
+3. 四家 `InfoSlot` 统一改为 `84×104` 竖向紧凑卡（头像框 `54×54` + 昵称条 + 分数条），对家位于顶部手牌右侧且左移避开下家手牌列（`X = 946..1030, Y = 4..108`），对家 `TopRow` 左移扩宽至 `X = 260..930`；下家贴右外侧（`X = 1148..1232, Y = 264..368`），上家与自己贴左外侧上下排布，底边完整让给手牌，左右手牌列高度保持 `Y = 56..540`（`SideHandMaxHeight = 484px`）。
 4. 放大各区牌面（自己手牌 `74×114`、副露 `54×84`、横向弃牌 `44×66`、竖向弃牌与摊牌 `62×54`、对家手牌 `44×66`、左右手背 `30×64`、左右平铺手牌 `54×46` / 叠距 `-16`、左右副露 `48×42`），牌河改为横向 `12` 张/行、竖向 `10` 张/列；自己 `HandAndMelds` 保持居中以兼顾手机与平板双手操作，自己摸牌间隙加大至 `36px`（他家与观战维持 `20px`）以减少误触并增强辨识，`FitSelfHandRow` 超宽时以底边居中微缩防止裁边，`FitSideHandColumn` 在左右家手牌与副露总高超过 `484px` 时以顶部居中为轴心微缩，保证常规摸打与全景回放 1.0x 完整放下不抖动，底缘不探入自己手牌与抬牌区。
 5. `TipsButton` 移至自己头像下方（左下、手牌上方），`Actions` 与 `TenpaiPanel` 随大号手牌高度同步上移悬浮。
 

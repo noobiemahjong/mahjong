@@ -15,6 +15,11 @@ namespace Mahjong.Session.Replay;
 /// <param name="IsCompatible">是否与当前协议/规则/内容兼容且可播放。</param>
 /// <param name="StatusText">列表摘要文案（帧数/局数或兼容状态）。</param>
 /// <param name="IncompatibilityReason">不兼容原因；兼容时为 null。</param>
+/// <param name="Mode">回放来源模式（单机 / 局域网 / 公网 / 未知）。</param>
+/// <param name="RoomCode">可选房间码（大写）。</param>
+/// <param name="PlayerNames">四座玩家昵称；无法读取时为 null。</param>
+/// <param name="TotalScores">四座总分净变化（累加各局 scoreDelta）；无法读取时为 null。</param>
+/// <param name="CreatedAtUnixMs">创建时间戳（UTC Unix 毫秒）；优先取 Header，缺失时回退文件修改时间。</param>
 public sealed record ReplayListItem(
     string FilePath,
     string FileName,
@@ -24,7 +29,12 @@ public sealed record ReplayListItem(
     bool IsCompleted,
     bool IsCompatible,
     string StatusText,
-    string? IncompatibilityReason);
+    string? IncompatibilityReason,
+    ReplayMode Mode = ReplayMode.Unknown,
+    string? RoomCode = null,
+    IReadOnlyList<string>? PlayerNames = null,
+    IReadOnlyList<int>? TotalScores = null,
+    long CreatedAtUnixMs = 0);
 
 /// <summary>
 /// 本地回放目录扫描器：扫描给定目录下的 <c>*.mjr</c>，复用 <see cref="ReplaySource"/>/<see cref="ReplayReader"/>
@@ -128,6 +138,7 @@ public static class LocalReplayScanner
             modifiedAtUnixMs = 0;
         }
 
+        ReplayMode mode = ReplayPaths.InferMode(fileName, out string? roomCode);
         try
         {
             using ReplaySource source = ReplaySource.Open(filePath, content);
@@ -135,6 +146,14 @@ public static class LocalReplayScanner
             string status = string.Create(
                 CultureInfo.InvariantCulture,
                 $"{source.FrameCount} 帧 · {source.Rounds.Count} 局{completion}");
+            string[] playerNames = ExtractPlayerNames(source.Header);
+            int[] totalScores = SumRoundDeltas(source.Rounds);
+            if (mode == ReplayMode.Unknown && CountBots(source.Header) >= 3)
+            {
+                mode = ReplayMode.SinglePlayer;
+            }
+
+            long createdAt = source.Header.CreatedAtUnixMs > 0 ? source.Header.CreatedAtUnixMs : modifiedAtUnixMs;
             return new ReplayListItem(
                 filePath,
                 fileName,
@@ -144,11 +163,23 @@ public static class LocalReplayScanner
                 source.IsCompleted,
                 IsCompatible: true,
                 status,
-                IncompatibilityReason: null);
+                IncompatibilityReason: null,
+                Mode: mode,
+                RoomCode: roomCode,
+                PlayerNames: playerNames,
+                TotalScores: totalScores,
+                CreatedAtUnixMs: createdAt);
         }
         catch (ReplayRejectedException exception)
         {
             string reason = FormatReason(exception.Kind, exception.Detail);
+            (string[]? names, long headerCreatedAt, int botCount) = TryReadHeaderMetadata(filePath);
+            if (mode == ReplayMode.Unknown && botCount >= 3)
+            {
+                mode = ReplayMode.SinglePlayer;
+            }
+
+            long createdAt = headerCreatedAt > 0 ? headerCreatedAt : modifiedAtUnixMs;
             return new ReplayListItem(
                 filePath,
                 fileName,
@@ -158,10 +189,22 @@ public static class LocalReplayScanner
                 IsCompleted: false,
                 IsCompatible: false,
                 StatusText: "不兼容",
-                IncompatibilityReason: reason);
+                IncompatibilityReason: reason,
+                Mode: mode,
+                RoomCode: roomCode,
+                PlayerNames: names,
+                TotalScores: null,
+                CreatedAtUnixMs: createdAt);
         }
         catch (Exception exception)
         {
+            (string[]? names, long headerCreatedAt, int botCount) = TryReadHeaderMetadata(filePath);
+            if (mode == ReplayMode.Unknown && botCount >= 3)
+            {
+                mode = ReplayMode.SinglePlayer;
+            }
+
+            long createdAt = headerCreatedAt > 0 ? headerCreatedAt : modifiedAtUnixMs;
             return new ReplayListItem(
                 filePath,
                 fileName,
@@ -171,7 +214,75 @@ public static class LocalReplayScanner
                 IsCompleted: false,
                 IsCompatible: false,
                 StatusText: "无法读取",
-                IncompatibilityReason: exception.Message);
+                IncompatibilityReason: exception.Message,
+                Mode: mode,
+                RoomCode: roomCode,
+                PlayerNames: names,
+                TotalScores: null,
+                CreatedAtUnixMs: createdAt);
+        }
+    }
+
+    private static string[] ExtractPlayerNames(ReplayHeader header)
+    {
+        string[] names = new string[header.Seats.Count];
+        for (int index = 0; index < header.Seats.Count; index++)
+        {
+            string raw = header.Seats[index].Name;
+            names[index] = string.IsNullOrWhiteSpace(raw) ? $"玩家{index + 1}" : raw;
+        }
+
+        return names;
+    }
+
+    private static int CountBots(ReplayHeader header)
+    {
+        int count = 0;
+        for (int index = 0; index < header.Seats.Count; index++)
+        {
+            if (header.Seats[index].IsBot)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static int[] SumRoundDeltas(IReadOnlyList<ReplayRound> rounds)
+    {
+        int[] totals = new int[ReplayFormat.SeatCount];
+        for (int roundIndex = 0; roundIndex < rounds.Count; roundIndex++)
+        {
+            int[] deltas = rounds[roundIndex].ScoreDelta;
+            for (int seat = 0; seat < ReplayFormat.SeatCount && seat < deltas.Length; seat++)
+            {
+                totals[seat] += deltas[seat];
+            }
+        }
+
+        return totals;
+    }
+
+    private static (string[]? Names, long CreatedAtUnixMs, int BotCount) TryReadHeaderMetadata(string filePath)
+    {
+        try
+        {
+            using FileStream stream = new(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            int toRead = (int)Math.Min(stream.Length, 4096);
+            if (toRead < ReplayFormat.HeaderFixedSize)
+            {
+                return (null, 0, 0);
+            }
+
+            byte[] buffer = new byte[toRead];
+            int read = stream.ReadAtLeast(buffer, toRead, throwOnEndOfStream: false);
+            ReplayHeader header = ReplayHeader.Decode(buffer.AsMemory(0, read), out _);
+            return (ExtractPlayerNames(header), header.CreatedAtUnixMs, CountBots(header));
+        }
+        catch (Exception)
+        {
+            return (null, 0, 0);
         }
     }
 

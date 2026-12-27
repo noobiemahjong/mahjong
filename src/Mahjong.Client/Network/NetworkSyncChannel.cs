@@ -15,6 +15,7 @@ public sealed class NetworkSyncChannel : IMirrorSyncChannel
 {
     private readonly MirrorSyncChannel _inner;
     private readonly Action<long>? _sendAck;
+    private readonly List<ActionAnswerPayload> _recordedAnswers = [];
 
     /// <summary>构造局域网网络同步通道。</summary>
     /// <param name="viewer">本连接观察视角（0–3 座位、身份盲观战或 255 全景）。</param>
@@ -50,6 +51,9 @@ public sealed class NetworkSyncChannel : IMirrorSyncChannel
 
     /// <summary>表现层倒计时估时器：仅由表现层读取，逻辑层零时钟依赖。</summary>
     public PresentationCountdownEstimator CountdownEstimator { get; }
+
+    /// <summary>本场对局已按序接收的全部权威 <see cref="ActionAnswerPayload"/>，供终局本地重演全景回放使用。</summary>
+    public IReadOnlyList<ActionAnswerPayload> RecordedAnswers => _recordedAnswers;
 
     /// <summary>是否检测到真实丢帧失步或原语失配；置位后不再接受后续批次。</summary>
     public bool NeedsResync { get; private set; }
@@ -121,7 +125,12 @@ public sealed class NetworkSyncChannel : IMirrorSyncChannel
         {
             for (int index = startIndex; index < records.Length; index++)
             {
-                _inner.Enqueue(records[index]);
+                SyncRecord record = records[index];
+                _inner.Enqueue(record);
+                if (record.Kind == SyncKind.ActionAnswer)
+                {
+                    _recordedAnswers.Add(record.ActionAnswer);
+                }
             }
 
             _inner.EnqueueBatch(Array.Empty<SyncRecord>(), batch.Tick);

@@ -164,6 +164,7 @@ public static class SyncBatchCodec
     private const byte MaxRevealReason = 8;
     private const byte MaxSeatStateValue = 3;
     private const byte SyncTagBanker = 1;
+    private const byte SyncTagReplaySeed = 2;
     private const ushort MinTileId = 1;
     private const ushort MaxTileId = 136;
 
@@ -402,7 +403,7 @@ public static class SyncBatchCodec
                 byte tag = body[0];
                 long value = BinaryPrimitives.ReadInt64LittleEndian(body[1..]);
                 long authorityTick = BinaryPrimitives.ReadInt64LittleEndian(body[9..]);
-                if (tag != SyncTagBanker || authorityTick < 0)
+                if (tag is not (SyncTagBanker or SyncTagReplaySeed) || authorityTick < 0)
                 {
                     return false;
                 }
@@ -545,7 +546,7 @@ public static class SyncBatchCodec
         switch (record.Kind)
         {
             case SyncBatchRecordKind.SyncValue:
-                if (record.Tag != SyncTagBanker || record.AuthorityTick < 0)
+                if (record.Tag is not (SyncTagBanker or SyncTagReplaySeed) || record.AuthorityTick < 0)
                 {
                     throw new ArgumentOutOfRangeException(nameof(record), "SyncValue 字段非法。");
                 }

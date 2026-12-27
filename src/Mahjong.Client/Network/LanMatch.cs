@@ -2,6 +2,7 @@ using Mahjong.Core.Content;
 using Mahjong.Core.Protocol;
 using Mahjong.Session.Network;
 using Mahjong.Session.Network.Discovery;
+using Mahjong.Session.Replay;
 
 namespace Mahjong.Client.Network;
 
@@ -38,7 +39,9 @@ public sealed class LanMatch : IDisposable
         RoomCandidate? candidate,
         string password,
         byte role,
-        SeatProfileEntry[]? seatProfiles)
+        SeatProfileEntry[]? seatProfiles,
+        ReplayMode mode,
+        string roomCode)
     {
         _connection = connection;
         SelfSeat = selfSeat;
@@ -49,6 +52,8 @@ public sealed class LanMatch : IDisposable
         Password = password;
         Role = role;
         _seatProfiles = seatProfiles;
+        Mode = mode;
+        RoomCode = roomCode;
     }
 
     /// <summary>对局连接；读循环已在大厅阶段启动，移交后继续。</summary>
@@ -74,6 +79,12 @@ public sealed class LanMatch : IDisposable
 
     /// <summary>连接角色：0 玩家 / 1 观战。</summary>
     public byte Role { get; }
+
+    /// <summary>对局模式（局域网或公网），用于终局回放命名与列表区分。</summary>
+    public ReplayMode Mode { get; }
+
+    /// <summary>房间码；局域网单房可能为空串。</summary>
+    public string RoomCode { get; }
 
     /// <summary>最近一次同步的四座档案快照；未收到时为 null。</summary>
     public SeatProfileEntry[]? SeatProfiles => Volatile.Read(ref _seatProfiles);
@@ -132,6 +143,13 @@ public sealed class LanMatch : IDisposable
             ?? throw new InvalidOperationException("大厅尚未完成握手，无法移交对局。");
         LanConnection connection = lobby.Detach();
 
+        ReplayMode mode = Startup.ReturnToPublicRoom || lobby.JoinedCandidate?.WebSocketUri is not null
+            ? ReplayMode.Online
+            : ReplayMode.Lan;
+        string roomCode = !string.IsNullOrWhiteSpace(Startup.PublicLobbyRoomCode)
+            ? Startup.PublicLobbyRoomCode
+            : (welcome.RoomCode ?? string.Empty);
+
         var match = new LanMatch(
             connection,
             welcome.SelfSeat,
@@ -141,7 +159,9 @@ public sealed class LanMatch : IDisposable
             lobby.JoinedCandidate,
             lobby.JoinedPassword,
             lobby.Role,
-            lobby.SeatProfiles);
+            lobby.SeatProfiles,
+            mode,
+            roomCode);
         LanMatch? previous = Interlocked.Exchange(ref s_current, match);
         previous?.Dispose();
         return match;

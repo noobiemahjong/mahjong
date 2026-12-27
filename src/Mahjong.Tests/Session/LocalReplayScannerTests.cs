@@ -45,6 +45,64 @@ public sealed class LocalReplayScannerTests
             Assert.True(items[1].FrameCount > 0);
             Assert.True(items[1].RoundCount > 0);
             Assert.Null(items[1].IncompatibilityReason);
+            Assert.NotNull(items[1].PlayerNames);
+            Assert.Equal(4, items[1].PlayerNames!.Count);
+            Assert.NotNull(items[1].TotalScores);
+            Assert.Equal(4, items[1].TotalScores!.Count);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void InspectFile_IncompatibleProtocolVersion_StillExtractsHeaderMetadataAndMode()
+    {
+        ContentCatalog content = ContentCatalog.Load(Path.Combine(RepoRoot, "content"));
+        string tempDir = Path.Combine(Path.GetTempPath(), "mahjong-replay-meta-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string filePath = Path.Combine(tempDir, "20261227-120000-lanab12cd-0123456789abcdef.mjr");
+            ReplaySeatInfo[] seats =
+            [
+                new(0, new byte[ReplayFormat.ContentHashSize], "张三", 1, false),
+                new(1, new byte[ReplayFormat.ContentHashSize], "李四", 2, false),
+                new(2, new byte[ReplayFormat.ContentHashSize], "王五", 3, false),
+                new(3, new byte[ReplayFormat.ContentHashSize], "赵六", 4, false),
+            ];
+            ReplaySettingsEntry[] settings =
+            [
+                new(ReplayFormat.RulesKey, Mahjong.Core.Protocol.RulesVersion.Value.ToString()),
+                new(ReplayFormat.TurnTimeoutKey, "600"),
+                new(ReplayFormat.ResponseTimeoutKey, "150"),
+            ];
+            var header = new ReplayHeader(
+                protocolVersion: (ushort)(Mahjong.Core.Protocol.ProtocolVersion.Value - 1),
+                Mahjong.Core.Protocol.RulesVersion.Value,
+                content.ContentHash,
+                tickRate: 20,
+                seed: 123,
+                createdAtUnixMs: 1_700_000_000_000,
+                ReplayFormat.SeatCount,
+                seats,
+                settings);
+            byte[] headerBytes = header.Encode();
+            byte[] dummy = new byte[headerBytes.Length + ReplayFormat.TrailerSize + 16];
+            headerBytes.CopyTo(dummy, 0);
+            File.WriteAllBytes(filePath, dummy);
+
+            ReplayListItem item = LocalReplayScanner.InspectFile(filePath, content);
+            Assert.False(item.IsCompatible);
+            Assert.Equal(ReplayMode.Lan, item.Mode);
+            Assert.Equal("AB12CD", item.RoomCode);
+            Assert.Equal(1_700_000_000_000, item.CreatedAtUnixMs);
+            Assert.Equal(["张三", "李四", "王五", "赵六"], item.PlayerNames);
+            Assert.False(string.IsNullOrWhiteSpace(item.IncompatibilityReason));
         }
         finally
         {

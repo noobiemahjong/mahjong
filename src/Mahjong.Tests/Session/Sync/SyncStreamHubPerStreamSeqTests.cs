@@ -23,10 +23,11 @@ public sealed class SyncStreamHubPerStreamSeqTests
         Assert.Equal((byte)3, (byte)SyncKind.ActionAnswer);
         Assert.Equal((byte)4, (byte)SyncKind.SeatControl);
 
-        // C1: SyncTag 为闭集，v1 仅含 Banker = 1
+        // C1: SyncTag 为闭集，含 Banker = 1 与终局 ReplaySeed = 2
         SyncTag[] tags = Enum.GetValues<SyncTag>();
-        Assert.Equal([SyncTag.Banker], tags);
+        Assert.Equal([SyncTag.Banker, SyncTag.ReplaySeed], tags);
         Assert.Equal((byte)1, (byte)SyncTag.Banker);
+        Assert.Equal((byte)2, (byte)SyncTag.ReplaySeed);
 
         // C1: 不可变值类型
         Assert.True(typeof(SyncRecord).IsValueType);

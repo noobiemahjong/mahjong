@@ -1,4 +1,4 @@
-# 游戏协议（TCP，v3）
+# 游戏协议（TCP，v4）
 
 网络协议契约，改字段需 Note + `protocolVersion` 递增。
 
@@ -6,7 +6,7 @@
 
 ## 0. 版本
 
-- `protocolVersion = 3`、`rulesVersion = 7`；两者在 `Mahjong.Core.Protocol` 的 `ProtocolVersion.Value` / `RulesVersion.Value`（`const ushort`）。
+- `protocolVersion = 4`、`rulesVersion = 7`；两者在 `Mahjong.Core.Protocol` 的 `ProtocolVersion.Value` / `RulesVersion.Value`（`const ushort`）。
 - 改帧/字段/同步原语表 → `protocolVersion + 1`；改规则语义 → `rulesVersion + 1`；改内容/表 → `contentHash` 变。
 - 加入时 `protocolVersion`、`rulesVersion` 或 `contentHash` 不匹配 → [§2](#2-握手加入) 的 `Reject(reason=0/1/2)`；回放侧对不匹配 `.mjr` 的拒播是独立路径，见 [replay-format §5](replay-format.md#5-播放规则)，两者互不替代。
 
@@ -52,6 +52,7 @@
 | 4 | `SeatControl` | `controlKind u8, seat u8, value u8` | 3B |
 
 - `SeatControl.controlKind`：`1 = SeatState`（value 为 0 Online / 1 Grace / 2 Bot / 3 Offline），`2 = UiAttachMode`（value 为 0 Detached / 1 Attached，带外下发）。
+- `SyncValue.tag`：`1 = Banker`（首局随机庄家 0–3），`2 = ReplaySeed`（终局公开下发的 8B `ulong` 回放种子位模式；仅在 `OnGameEnded` 之前发布一次，局中绝不下发，供联机客机与观战本地重演全景回放）。
 - 零询问模型：协议不含任何询问类数据包；发牌与摸牌的私有 `CardReveal` 只写入可见视角流（本座与全景 255），未摸牌墙牌序不下发；弃牌、副露、抢杠、摊牌与翻马的公开 `CardReveal` 及 `SyncValue`/`ActionAnswer`/`SeatControl` 六流广播；弃牌与抢杠窗口在流程上恒开窗，服务端对无合法动作座位同拍内部置 `Pass`。
 - S→C `Sync`（`0x21`）：`kind u8` + payload（小端定宽），承载房间与控制面辅助信号：
 

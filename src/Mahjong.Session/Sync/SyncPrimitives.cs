@@ -22,12 +22,15 @@ public enum SyncKind : byte
 }
 
 /// <summary>
-/// 权威同步标量标签（闭集）。v1 仅包含首局随机庄家；任何新增须同步递增 RulesVersion 与 ProtocolVersion。
+/// 权威同步标量标签（闭集）。包含首局随机庄家与终局下发的回放种子；任何新增须同步递增 ProtocolVersion。
 /// </summary>
 public enum SyncTag : byte
 {
     /// <summary>首局随机庄家座位（0–3）。</summary>
     Banker = 1,
+
+    /// <summary>终局公开下发的 8B 回放种子（<c>ulong</c> 位模式），仅在终局前发布。</summary>
+    ReplaySeed = 2,
 }
 
 /// <summary>物理牌揭示原因，用于区分私有手牌揭示与公开揭示的业务语义。</summary>

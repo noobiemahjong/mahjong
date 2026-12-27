@@ -139,7 +139,8 @@ public static class NetworkSessionFactory
             replayId: replayId,
             traceRecorder: null,
             recorder: recorder,
-            fallbackBotPolicy: resolvedPolicy);
+            fallbackBotPolicy: resolvedPolicy,
+            replaySeed: seed);
         return session;
     }
 

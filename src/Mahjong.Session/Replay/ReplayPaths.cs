@@ -4,8 +4,24 @@ using Mahjong.Core.Crypto;
 
 namespace Mahjong.Session.Replay;
 
+/// <summary>回放来源模式（由文件名推断，不改 `.mjr` v2 二进制格式）。</summary>
+public enum ReplayMode : byte
+{
+    /// <summary>无法从文件名推断来源模式。</summary>
+    Unknown = 0,
+
+    /// <summary>单机对局（`local`）。</summary>
+    SinglePlayer = 1,
+
+    /// <summary>局域网对局（`lan` 或 `lan{roomCode}`）。</summary>
+    Lan = 2,
+
+    /// <summary>公网联机对局（`online`、`online{roomCode}`、`server-*` 或 6 位公网房码）。</summary>
+    Online = 3,
+}
+
 /// <summary>
-/// 回放目录与文件名规则：四级目录解析、目录创建、文件名拼装与随机回放 id。
+/// 回放目录与文件名规则：四级目录解析、目录创建、文件名拼装、来源模式推断与随机回放 id。
 /// 解析只把相对值按当前工作目录转成绝对路径，不创建目录；创建由 <see cref="EnsureDirectory"/> 负责。
 /// </summary>
 public static partial class ReplayPaths
@@ -21,6 +37,12 @@ public static partial class ReplayPaths
 
     /// <summary>单机房间 id。</summary>
     public const string SinglePlayerRoomId = "local";
+
+    /// <summary>局域网房间 id 前缀；单房用 `"lan"`，带房码用 `"lan" + 小写字母数字房码`。</summary>
+    public const string LanRoomIdPrefix = "lan";
+
+    /// <summary>公网房间 id 前缀；无房码用 `"online"`，带房码用 `"online" + 小写字母数字房码`。</summary>
+    public const string OnlineRoomIdPrefix = "online";
 
     /// <summary>回放 id 的十六进制字符数。</summary>
     public const int ReplayIdLength = 16;
@@ -93,6 +115,108 @@ public static partial class ReplayPaths
     /// <summary>生成新的回放 id。</summary>
     /// <returns>16 位小写十六进制字符串；随机生成，不读时钟。</returns>
     public static string NewReplayId() => EntropySource.GetHexString(ReplayIdLength, lowercase: true);
+
+    /// <summary>拼装局域网回放的文件名 roomId 段：空房码返回 `"lan"`，非空返回 `"lan" + 小写字母数字房码`。</summary>
+    public static string BuildLanRoomId(string? roomCode) =>
+        BuildPrefixedRoomId(LanRoomIdPrefix, roomCode);
+
+    /// <summary>拼装公网回放的文件名 roomId 段：空房码返回 `"online"`，非空返回 `"online" + 小写字母数字房码`。</summary>
+    public static string BuildOnlineRoomId(string? roomCode) =>
+        BuildPrefixedRoomId(OnlineRoomIdPrefix, roomCode);
+
+    /// <summary>从回放文件名推断来源模式与可选房间码（大写）。</summary>
+    public static ReplayMode InferMode(string? fileName, out string? roomCode)
+    {
+        roomCode = null;
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            return ReplayMode.Unknown;
+        }
+
+        string name = Path.GetFileName(fileName);
+        if (!name.EndsWith(Extension, StringComparison.OrdinalIgnoreCase))
+        {
+            return ReplayMode.Unknown;
+        }
+
+        string stem = name[..^Extension.Length];
+
+        // 兼容公网客户端下载的旧命名 server-{id}.mjr 与新命名 server-{roomCode}-{id}.mjr。
+        if (stem.StartsWith("server-", StringComparison.OrdinalIgnoreCase))
+        {
+            string rest = stem[7..];
+            int dash = rest.IndexOf('-');
+            if (dash > 0)
+            {
+                roomCode = rest[..dash].ToUpperInvariant();
+            }
+
+            return ReplayMode.Online;
+        }
+
+        // 标准命名：{yyyyMMdd-HHmmss}-{roomId}-{16hex}
+        if (stem.Length > 16 && stem[8] == '-' && stem[15] == '-')
+        {
+            string remainder = stem[16..];
+            int sep = remainder.IndexOf('-');
+            if (sep > 0)
+            {
+                string roomId = remainder[..sep].ToLowerInvariant();
+                if (string.Equals(roomId, SinglePlayerRoomId, StringComparison.Ordinal))
+                {
+                    return ReplayMode.SinglePlayer;
+                }
+
+                if (string.Equals(roomId, LanRoomIdPrefix, StringComparison.Ordinal))
+                {
+                    return ReplayMode.Lan;
+                }
+
+                if (roomId.StartsWith(LanRoomIdPrefix, StringComparison.Ordinal) && roomId.Length > LanRoomIdPrefix.Length)
+                {
+                    roomCode = roomId[LanRoomIdPrefix.Length..].ToUpperInvariant();
+                    return ReplayMode.Lan;
+                }
+
+                if (string.Equals(roomId, OnlineRoomIdPrefix, StringComparison.Ordinal)
+                    || string.Equals(roomId, "server", StringComparison.Ordinal))
+                {
+                    return ReplayMode.Online;
+                }
+
+                if (roomId.StartsWith(OnlineRoomIdPrefix, StringComparison.Ordinal) && roomId.Length > OnlineRoomIdPrefix.Length)
+                {
+                    roomCode = roomId[OnlineRoomIdPrefix.Length..].ToUpperInvariant();
+                    return ReplayMode.Online;
+                }
+
+                if (roomId.Length == 6)
+                {
+                    roomCode = roomId.ToUpperInvariant();
+                    return ReplayMode.Online;
+                }
+            }
+        }
+
+        return ReplayMode.Unknown;
+    }
+
+    private static string BuildPrefixedRoomId(string prefix, string? roomCode)
+    {
+        if (string.IsNullOrWhiteSpace(roomCode))
+        {
+            return prefix;
+        }
+
+        int maxSuffix = 32 - prefix.Length;
+        char[] chars = roomCode
+            .Trim()
+            .ToLowerInvariant()
+            .Where(static c => c is (>= '0' and <= '9') or (>= 'a' and <= 'z'))
+            .Take(maxSuffix)
+            .ToArray();
+        return chars.Length > 0 ? prefix + new string(chars) : prefix;
+    }
 
     private static string ToAbsolutePath(string path) => Path.GetFullPath(path);
 

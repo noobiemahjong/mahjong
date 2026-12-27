@@ -7,7 +7,7 @@
 ## 1. 文件
 
 - 扩展名 `.mjr`；文件名 `{yyyyMMdd-HHmmss}-{roomId}-{replayId}.mjr`。
-- 单机：roomId = `local`；replayId = 16 位小写 hex（随机/时间派生）。联机：roomId = 6 位房间码。
+- 单机：roomId = `local`；局域网：roomId = `lan` 或 `lan{roomCode}`；公网：roomId = `online`、`online{roomCode}` 或 6 位房间码（兼容既有 `server-{id}.mjr`）；replayId = 16 位小写 hex（随机/时间派生）。
 - 全部小端；字符串 UTF-8（u16 长度前缀）；magic ASCII。
 
 ## 2. Header
@@ -16,8 +16,8 @@
 |---|---|---|
 | magic | 4B | `MJR1` |
 | formatVersion | u16 | 2 |
-| protocolVersion | u16 | 2（当前 `ProtocolVersion.Value`） |
-| rulesVersion | u16 | 4（当前 `RulesVersion.Value`） |
+| protocolVersion | u16 | 4（当前 `ProtocolVersion.Value`） |
+| rulesVersion | u16 | 7（当前 `RulesVersion.Value`） |
 | contentHash | 32B | 内容哈希原始字节 |
 | tickRate | u8 | 10 |
 | seed | i64 | 审计用，不参与播放重建 |

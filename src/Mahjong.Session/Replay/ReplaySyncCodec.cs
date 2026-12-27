@@ -212,12 +212,12 @@ internal static class ReplaySyncCodec
     private static SyncRecord ReadSyncValue(ReadOnlySpan<byte> payload, int offset, long seq)
     {
         byte rawTag = payload[0];
-        if (rawTag != (byte)SyncTag.Banker)
+        if (rawTag is not ((byte)SyncTag.Banker or (byte)SyncTag.ReplaySeed))
         {
             throw ReplayFormatException.At(
                 ReplayErrorKind.FrameType,
                 offset,
-                expected: "SyncTag.Banker(1)",
+                expected: "SyncTag 1–2",
                 actual: rawTag.ToString(CultureInfo.InvariantCulture));
         }
 

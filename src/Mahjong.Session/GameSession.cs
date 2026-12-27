@@ -49,6 +49,8 @@ public sealed partial class GameSession
     private readonly BotPlayerProxy?[] _fallbackBots = new BotPlayerProxy?[GameState.PlayerCount];
     private readonly List<RoundResult> _roundResults = [];
     private readonly string _replayId;
+    private readonly ulong _replaySeed;
+    private ulong _resolvedReplaySeed;
 
     private long _tick;
     private long _currentStepTick;
@@ -74,6 +76,7 @@ public sealed partial class GameSession
     /// <param name="traceRecorder">可选决策轨迹记录器；生产默认 <c>null</c> 零分配。</param>
     /// <param name="recorder">可选全景同步流录制器（仅权威模式挂接至 <paramref name="streamHub"/>）。</param>
     /// <param name="fallbackBotPolicy">可选托管 Bot 策略；未传入时使用 <see cref="SimpleBotPolicy"/>。</param>
+    /// <param name="replaySeed">权威会话随机种子（仅终局经 <see cref="SyncTag.ReplaySeed"/> 公开下发）。</param>
     public GameSession(
         SessionConfig config,
         ContentCatalog content,
@@ -86,7 +89,8 @@ public sealed partial class GameSession
         string replayId = "",
         IDecisionTraceRecorder? traceRecorder = null,
         ISyncRecorder? recorder = null,
-        IBotPolicy? fallbackBotPolicy = null)
+        IBotPolicy? fallbackBotPolicy = null,
+        ulong replaySeed = 0)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(content);
@@ -125,6 +129,7 @@ public sealed partial class GameSession
 
         _traceRecorder = traceRecorder;
         _replayId = replayId;
+        _replaySeed = channel.IsAuthority ? replaySeed : 0;
 
         _rules = config.Rules ?? MatchRules.FromContent(content);
         _rules.Validate();
@@ -204,6 +209,9 @@ public sealed partial class GameSession
 
     /// <summary>回放标识。</summary>
     public string ReplayId => _replayId;
+
+    /// <summary>终局同步后的回放随机种子；未终局或未携带时为 0。</summary>
+    public ulong ResolvedReplaySeed => _resolvedReplaySeed;
 
     /// <summary>本场生效的玩法规则（D29）。</summary>
     public MatchRules Rules => _rules;

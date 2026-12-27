@@ -190,6 +190,9 @@ public sealed partial class GameSession
             MarkAllSeatsOffline();
         }
 
+        yield return SyncValue(SyncTag.ReplaySeed, unchecked((long)_replaySeed));
+        _resolvedReplaySeed = unchecked((ulong)_syncedValue);
+
         _presentation.OnGameEnded(totals, RoundRanking.Rank(totals), _replayId);
         if (_channel.IsAuthority && _recorder is not null)
         {

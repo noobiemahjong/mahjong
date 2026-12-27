@@ -87,7 +87,8 @@ public static class LocalSessionFactory
             replayId,
             traceRecorder,
             recorder,
-            resolvedPolicy);
+            resolvedPolicy,
+            replaySeed: seed);
         return session;
     }
 
@@ -208,7 +209,8 @@ public static class LocalSessionFactory
             replayId,
             traceRecorder,
             recorder,
-            resolvedPolicy);
+            resolvedPolicy,
+            replaySeed: seed);
         return session;
     }
 

@@ -49,9 +49,9 @@ public sealed class AuthoritySyncChannel : ISyncChannel
     /// <inheritdoc />
     public bool TrySyncValue(SyncTag tag, long authorityValue, out long value)
     {
-        if (tag != SyncTag.Banker)
+        if (tag is not (SyncTag.Banker or SyncTag.ReplaySeed))
         {
-            throw new ArgumentOutOfRangeException(nameof(tag), tag, "SyncTag 不在 v1 闭集范围内。");
+            throw new ArgumentOutOfRangeException(nameof(tag), tag, "SyncTag 不在闭集范围内。");
         }
 
         var payload = new SyncValuePayload(tag, authorityValue, CurrentAuthorityTick);

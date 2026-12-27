@@ -41,5 +41,7 @@
 
 ## 6. 路径与命名
 
-- `ReplayPaths`（`static`）：`Resolve(string? explicitDirectory = null)` 按 `MAHJONG_REPLAY_DIR`、显式目录、程序基目录下 `replays`、当前工作目录下 `replays` 依次取值；`EnsureDirectory` 建目录并返回绝对路径。
+- `ReplayPaths`（`static`）：`Resolve(string? explicitDirectory = null)` 按 `MAHJONG_REPLAY_DIR`、显式目录、程序基目录下 `replays`、当前工作目录下 `replays` 依次取值；`EnsureDirectory` 建目录并返回绝对路径；`BuildLanRoomId`/`BuildOnlineRoomId`/`InferMode` 按文件名区分单机、局域网与公网模式（`ReplayMode`）。
+- `ReplayReconstructor`（`static`）：`ReconstructToFile(...)` 结合终局下发的 `SyncTag.ReplaySeed` 与对局期间收集的 `ActionAnswerPayload` 序列，用确定性权威会话与 `RecordedActionProxy` 在本地重演整场对局并原子写出标准全景 v2 `.mjr`（可选校验终态公开哈希）。
+- `LocalReplayScanner`（`static`）：`Scan`/`InspectFile` 扫描 `*.mjr` 并返回含 `Mode`、`RoomCode`、`PlayerNames`、`TotalScores`、`CreatedAtUnixMs` 的 `ReplayListItem`；不兼容文件仍尝试解码 Header 展示元数据与拒绝原因。
 - `BuildName(string roomId, string replayId, long createdAtUnixMs)` 拼 `{yyyyMMdd-HHmmss}-{roomId}-{replayId}.mjr`；`NewReplayId()` 返回 16 位小写 hex，不读时钟。

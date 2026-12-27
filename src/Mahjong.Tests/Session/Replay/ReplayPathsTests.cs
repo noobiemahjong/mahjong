@@ -185,6 +185,42 @@ public sealed class ReplayPathsTests
     }
 
     [Fact]
+    public void BuildRoomIdsAndInferMode_DistinguishSingleLanOnlineAndUnknown()
+    {
+        Assert.Equal("lan", ReplayPaths.BuildLanRoomId(null));
+        Assert.Equal("lan", ReplayPaths.BuildLanRoomId("   "));
+        Assert.Equal("lanab12cd", ReplayPaths.BuildLanRoomId("AB12-CD"));
+
+        Assert.Equal("online", ReplayPaths.BuildOnlineRoomId(null));
+        Assert.Equal("online", ReplayPaths.BuildOnlineRoomId(""));
+        Assert.Equal("onlinezx98q2", ReplayPaths.BuildOnlineRoomId("ZX98Q2"));
+
+        Assert.Equal(ReplayMode.SinglePlayer, ReplayPaths.InferMode("20261227-100000-local-0123456789abcdef.mjr", out string? singleRoom));
+        Assert.Null(singleRoom);
+
+        Assert.Equal(ReplayMode.Lan, ReplayPaths.InferMode("20261227-100000-lan-0123456789abcdef.mjr", out string? lanRoomNoCode));
+        Assert.Null(lanRoomNoCode);
+
+        Assert.Equal(ReplayMode.Lan, ReplayPaths.InferMode("20261227-100000-lanab12cd-0123456789abcdef.mjr", out string? lanRoom));
+        Assert.Equal("AB12CD", lanRoom);
+
+        Assert.Equal(ReplayMode.Online, ReplayPaths.InferMode("20261227-100000-onlinezx98q2-0123456789abcdef.mjr", out string? onlineRoom));
+        Assert.Equal("ZX98Q2", onlineRoom);
+
+        Assert.Equal(ReplayMode.Online, ReplayPaths.InferMode("20261227-100000-ab34ef-0123456789abcdef.mjr", out string? legacyOnlineRoom));
+        Assert.Equal("AB34EF", legacyOnlineRoom);
+
+        Assert.Equal(ReplayMode.Online, ReplayPaths.InferMode("server-0123456789abcdef.mjr", out string? legacyServerNoCode));
+        Assert.Null(legacyServerNoCode);
+
+        Assert.Equal(ReplayMode.Online, ReplayPaths.InferMode("server-ab34ef-0123456789abcdef.mjr", out string? legacyServerWithCode));
+        Assert.Equal("AB34EF", legacyServerWithCode);
+
+        Assert.Equal(ReplayMode.Unknown, ReplayPaths.InferMode("20261031.mjr", out string? unknownRoom));
+        Assert.Null(unknownRoom);
+    }
+
+    [Fact]
     public void EnsureDirectory_CreatesMissingDirectoryAndIsIdempotent()
     {
         using ReplayTempDirectory temp = new();

@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using Godot;
 using Mahjong.Client.Audio;
 using Mahjong.Client.Input;
@@ -15,6 +16,7 @@ using Mahjong.Core.Rules;
 using Mahjong.Session;
 using Mahjong.Session.Network;
 using Mahjong.Session.Network.Discovery;
+using Mahjong.Session.Replay;
 using Mahjong.Session.Settings;
 using Mahjong.Session.Sync;
 
@@ -118,6 +120,7 @@ public partial class LanGame : Control
     private bool _connectionLost;
     private bool _connectionClosed;
     private bool _returnToLobby;
+    private bool _replaySaved;
 
     private bool IsPresentationBusy => _dealAnimating || _presentationPauseRemaining > 0;
 
@@ -757,6 +760,125 @@ public partial class LanGame : Control
     }
 
     private void OnSettingsChanged(ClientSettingsData _) => _cached = null;
+
+    private void TrySaveReconstructedReplay(string replayId)
+    {
+        if (_replaySaved
+            || _match is null
+            || _tables is null
+            || _sessionConfig is null
+            || _channel is null
+            || _session is null)
+        {
+            return;
+        }
+
+        ulong seed = _session.ResolvedReplaySeed;
+        if (seed == 0)
+        {
+            GD.PrintErr("REPLAY RECONSTRUCT SKIPPED: 终局未收到回放种子。");
+            return;
+        }
+
+        _replaySaved = true;
+
+        ContentCatalog content = _match.Content;
+        TableCatalog tables = _tables;
+        SessionConfig config = _sessionConfig;
+        ActionAnswerPayload[] answers = _channel.RecordedAnswers.ToArray();
+        ReplayMode mode = _match.Mode;
+        string roomCode = _match.RoomCode;
+        string roomId = mode == ReplayMode.Online
+            ? ReplayPaths.BuildOnlineRoomId(roomCode)
+            : ReplayPaths.BuildLanRoomId(roomCode);
+        string effectiveReplayId = !string.IsNullOrWhiteSpace(replayId) && replayId.Length == ReplayPaths.ReplayIdLength
+            ? replayId
+            : ReplayPaths.NewReplayId();
+        long createdAtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        string directory = ReplayPaths.Resolve(ProjectSettings.GlobalizePath("user://replays"));
+        string fileName = ReplayPaths.BuildName(roomId, effectiveReplayId, createdAtUnixMs);
+        string outputPath = Path.Combine(directory, fileName);
+
+        ushort[] avatars = [1, 2, 3, 4];
+        string?[] names = [null, null, null, null];
+        ApplySeatProfilesToArrays(avatars, names, useRelativeFallbackForBots: false);
+
+        ReplaySeatInfo[] seats = new ReplaySeatInfo[ReplayFormat.SeatCount];
+        for (int seat = 0; seat < seats.Length; seat++)
+        {
+            string name = string.IsNullOrWhiteSpace(names[seat]) ? $"玩家{seat + 1}" : names[seat]!;
+            bool isBot = _seatProfiles is not null && seat < _seatProfiles.Length && _seatProfiles[seat].IsBot;
+            seats[seat] = new ReplaySeatInfo(
+                (byte)seat,
+                new byte[ReplayFormat.ContentHashSize],
+                name,
+                avatars[seat],
+                isBot);
+        }
+
+        List<ReplaySettingsEntry> settings =
+        [
+            new(ReplayFormat.RulesKey, RulesVersion.Value.ToString(CultureInfo.InvariantCulture)),
+            new(ReplayFormat.TurnTimeoutKey, config.TurnTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
+            new(ReplayFormat.ResponseTimeoutKey, config.ResponseTimeoutTicks.ToString(CultureInfo.InvariantCulture)),
+        ];
+        if (config.RoundContinueTimeoutTicks != 0)
+        {
+            settings.Add(new(ReplayFormat.RoundContinueTimeoutKey, config.RoundContinueTimeoutTicks.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        if (config.Rules is not null)
+        {
+            settings.AddRange(MatchRulesCodec.ToReplaySettings(config.Rules));
+        }
+
+        var header = new ReplayHeader(
+            ProtocolVersion.Value,
+            RulesVersion.Value,
+            content.ContentHash,
+            (byte)Math.Clamp(config.TickRate, 1, byte.MaxValue),
+            unchecked((long)seed),
+            createdAtUnixMs,
+            (byte)ReplayFormat.SeatCount,
+            seats,
+            settings);
+
+        string? expectedHash = null;
+        byte expectedViewerSeat = SyncStreamViewer.PanoramaSeat;
+        if (_isSpectator && _connection is { IsOmniscientSpectator: true })
+        {
+            expectedHash = StateHash.ComputePublicView(_session.State, SyncStreamViewer.PanoramaSeat);
+            expectedViewerSeat = SyncStreamViewer.PanoramaSeat;
+        }
+        else if (!_isSpectator)
+        {
+            expectedHash = StateHash.ComputePublicView(_session.State, _selfSeat);
+            expectedViewerSeat = _selfSeat;
+        }
+
+        _ = Task.Run(() =>
+        {
+            ReplayReconstructResult result = ReplayReconstructor.ReconstructToFile(
+                config,
+                content,
+                tables,
+                seed,
+                answers,
+                header,
+                outputPath,
+                effectiveReplayId,
+                expectedPublicStateHash: expectedHash,
+                expectedHashViewerSeat: expectedViewerSeat);
+            if (result.Succeeded)
+            {
+                GD.Print($"REPLAY SAVED {result.OutputPath} mode={mode}");
+            }
+            else
+            {
+                GD.PrintErr($"REPLAY RECONSTRUCT FAILED: {result.Error}");
+            }
+        });
+    }
 
     private void OnSettingsPressed() => SettingsDialog.Open(this);
 
@@ -2031,6 +2153,7 @@ public partial class LanGame : Control
         {
             _host._gameResult = (totalScores, ranking);
             _host._lastAction = "牌局结束";
+            _host.TrySaveReconstructedReplay(replayId);
         }
 
         public void OnSeatStateChanged(byte seat, SeatState state)

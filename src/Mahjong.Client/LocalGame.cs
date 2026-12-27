@@ -45,6 +45,7 @@ public partial class LocalGame : Control
     private GameSession? _session;
     private LocalUiPlayerProxy? _humanProxy;
     private ReplayRecorder? _recorder;
+    private string _recordedFilePath = string.Empty;
     private InputRouter? _inputRouter;
     private Table _table = null!;
     private RoundResultDialog _roundDialog = null!;
@@ -443,8 +444,27 @@ public partial class LocalGame : Control
 
     private void ReleaseRecorder()
     {
+        bool keepFile = _gameOver || _pendingGameResult is not null || Startup.RecordEnabled;
+        string path = _recordedFilePath;
+        _recordedFilePath = string.Empty;
+
         _recorder?.Dispose();
         _recorder = null;
+
+        if (!keepFile && !string.IsNullOrEmpty(path))
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
+            catch (Exception)
+            {
+                // 清理未完成回放失败不影响主流程。
+            }
+        }
     }
 
     private void StartSession()
@@ -460,8 +480,9 @@ public partial class LocalGame : Control
         MatchRules rules = Startup.SinglePlayerRules ?? MatchRules.FromContent(_content);
         _sessionConfig = new SessionConfig(HumanSeat, 3, SessionTickRate, RoundContinueTimeoutTicks: -1, Rules: rules);
         AssignBotProfiles(ClientSettings.Current.AvatarId);
-        ReplayRecorder? recorder = Startup.CreateRecorder(_content, _sessionConfig, seed, out string replayId);
+        ReplayRecorder? recorder = Startup.CreateRecorder(_content, _sessionConfig, seed, out string replayId, out string recordedFilePath, forceRecord: true);
         _recorder = recorder;
+        _recordedFilePath = recordedFilePath;
         TileType initialJoker = rules.Joker.Mode == JokerMode.FixedType && rules.Joker.Type.HasValue
             ? rules.Joker.Type.GetValueOrDefault()
             : default;

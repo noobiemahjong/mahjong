@@ -352,7 +352,7 @@ public partial class Startup : Control
             TableCatalog tables = TableCatalog.Load(Path.Combine(contentDirectory, "tables"));
 
             SessionConfig config = new(null, 4, AutoplayTickRate);
-            using ReplayRecorder? recorder = CreateRecorder(content, config, AutoplaySeed, out string replayId);
+            using ReplayRecorder? recorder = CreateRecorder(content, config, AutoplaySeed, out string replayId, out _);
             AutoplayPresentationSink sink = new();
             GameSession session = LocalSessionFactory.CreateFourBots(
                 content,
@@ -399,18 +399,23 @@ public partial class Startup : Control
     /// <param name="config">会话配置，提供 tick 率、两类超时与真人座位。</param>
     /// <param name="seed">会话随机种子，仅写入 Header 供审计。</param>
     /// <param name="replayId">成功时返回回放 id；失败或未开启录制时为空串。</param>
+    /// <param name="recordedFilePath">成功时返回本次落盘的 `.mjr` 绝对路径；失败或未开启录制时为空串。</param>
+    /// <param name="forceRecord">为 true 时忽略 <c>--record</c> 开关强制录制（单机对局默认自动保存）。</param>
     /// <returns>已装配的录制器；未开启录制或打开失败时为 null。</returns>
     /// <exception cref="ArgumentNullException"><paramref name="content"/> 或 <paramref name="config"/> 为 null。</exception>
     internal static ReplayRecorder? CreateRecorder(
         ContentCatalog content,
         SessionConfig config,
         ulong seed,
-        out string replayId)
+        out string replayId,
+        out string recordedFilePath,
+        bool forceRecord = false)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(config);
         replayId = string.Empty;
-        if (!RecordEnabled)
+        recordedFilePath = string.Empty;
+        if (!RecordEnabled && !forceRecord)
         {
             return null;
         }
@@ -428,6 +433,7 @@ public partial class Startup : Control
                 ReplayPaths.BuildName(ReplayPaths.SinglePlayerRoomId, id, createdAtUnixMs));
             ReplayRecorder recorder = new(ReplayWriter.Create(path, BuildHeader(content, config, seed, createdAtUnixMs)));
             replayId = id;
+            recordedFilePath = path;
             GD.Print($"RECORDING {path}");
             return recorder;
         }

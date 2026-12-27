@@ -365,9 +365,9 @@ mouse_filter = 2
 [node name="HandColumn" type="VBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player1"]
 layout_mode = 1
 offset_left = 1046.0
-offset_top = 112.0
+offset_top = 56.0
 offset_right = 1100.0
-offset_bottom = 528.0
+offset_bottom = 540.0
 mouse_filter = 2
 theme_override_constants/separation = 10
 alignment = 1
@@ -387,9 +387,9 @@ alignment = 1
 [node name="Revealed" type="VBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player1"]
 layout_mode = 1
 offset_left = 982.0
-offset_top = 112.0
+offset_top = 56.0
 offset_right = 1044.0
-offset_bottom = 528.0
+offset_bottom = 540.0
 mouse_filter = 2
 theme_override_constants/separation = -18
 alignment = 1
@@ -415,10 +415,10 @@ mouse_filter = 2
 
 [node name="InfoSlot" type="Control" parent="SafeArea/BoardRoot/Playfield/Players/Player2"]
 layout_mode = 1
-offset_left = 1024.0
-offset_top = 4.0
-offset_right = 1108.0
-offset_bottom = 108.0
+offset_left = 1148.0
+offset_top = 64.0
+offset_right = 1232.0
+offset_bottom = 168.0
 mouse_filter = 2
 
 [node name="TopRow" type="HBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player2"]
@@ -480,9 +480,9 @@ mouse_filter = 2
 [node name="HandColumn" type="VBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player3"]
 layout_mode = 1
 offset_left = 156.0
-offset_top = 112.0
+offset_top = 56.0
 offset_right = 210.0
-offset_bottom = 528.0
+offset_bottom = 540.0
 mouse_filter = 2
 theme_override_constants/separation = 10
 alignment = 1
@@ -502,9 +502,9 @@ alignment = 1
 [node name="Revealed" type="VBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player3"]
 layout_mode = 1
 offset_left = 212.0
-offset_top = 112.0
+offset_top = 56.0
 offset_right = 274.0
-offset_bottom = 528.0
+offset_bottom = 540.0
 mouse_filter = 2
 theme_override_constants/separation = -18
 alignment = 1

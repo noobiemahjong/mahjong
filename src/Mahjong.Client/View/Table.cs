@@ -25,9 +25,10 @@ public partial class Table : Control
     private const int SideDiscardTilesPerColumn = 10;
     private const int HorzHandSeparation = -1;
     private const int SideFlatSeparation = -18;
+    private const int SideHandFlatSeparation = -16;
     private const int SideBackSeparation = -36;
     private const float SelfHandMaxWidth = 1240f;
-    private const float SideHandMaxHeight = 416f;
+    private const float SideHandMaxHeight = 484f;
     private static readonly Vector2 PlayfieldDesignSize = new(1256f, 708f);
 
     private static readonly Vector2 SelfHandTileSize = new(74, 114);
@@ -35,6 +36,7 @@ public partial class Table : Control
     private static readonly Vector2 SelfSpectatorMeldTileSize = new(38, 58);
     private static readonly Vector2 TopHandTileSize = new(44, 66);
     private static readonly Vector2 SideBackTileSize = new(30, 64);
+    private static readonly Vector2 SideHandFlatTileSize = new(54, 46);
     private static readonly Vector2 SideFlatTileSize = new(62, 54);
     private static readonly Vector2 HorzFlatTileSize = new(44, 66);
     private static readonly Vector2 SelfMeldTileSize = new(54, 84);
@@ -1592,7 +1594,7 @@ public partial class Table : Control
         bool hasFaceUp = player.HandTiles.Count > 0;
         bool dealShowDrawGap = _dealActive && _dealShowBankerDraw && player.IsBanker;
         int separation = vertical
-            ? (hasFaceUp ? SideFlatSeparation : SideBackSeparation)
+            ? (hasFaceUp ? SideHandFlatSeparation : SideBackSeparation)
             : HorzHandSeparation;
         if (vertical)
         {
@@ -1602,7 +1604,7 @@ public partial class Table : Control
         int spacerExtent = DrawGapPixels - separation;
         if (hasFaceUp)
         {
-            Vector2 size = vertical ? SideFlatTileSize : TopHandTileSize;
+            Vector2 size = vertical ? SideHandFlatTileSize : TopHandTileSize;
             IReadOnlyList<TileView> tiles = player.HandTiles;
             int count = Math.Min(tiles.Count, maxVisible);
             bool drawGap = _dealActive

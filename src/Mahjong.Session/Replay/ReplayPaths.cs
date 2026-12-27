@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Mahjong.Core.Crypto;
 
@@ -115,6 +117,24 @@ public static partial class ReplayPaths
     /// <summary>生成新的回放 id。</summary>
     /// <returns>16 位小写十六进制字符串；随机生成，不读时钟。</returns>
     public static string NewReplayId() => EntropySource.GetHexString(ReplayIdLength, lowercase: true);
+
+    /// <summary>
+    /// 由随机种子与可选房间码确定性派生 16 位小写十六进制回放 id（SHA-256 前 8 字节，不泄露种子）。
+    /// 供服务端落盘与客户端终局本地重演对齐同一文件名标识，无需额外协议字段。
+    /// </summary>
+    public static string DeriveReplayId(ulong seed, string? roomCode)
+    {
+        string normalized = string.IsNullOrWhiteSpace(roomCode)
+            ? string.Empty
+            : new string(roomCode
+                .Trim()
+                .ToLowerInvariant()
+                .Where(static c => c is (>= '0' and <= '9') or (>= 'a' and <= 'z'))
+                .ToArray());
+        byte[] input = Encoding.UTF8.GetBytes($"mjr-id:{seed:x16}:{normalized}");
+        byte[] hash = SHA256.HashData(input);
+        return Convert.ToHexStringLower(hash.AsSpan(0, ReplayIdLength / 2));
+    }
 
     /// <summary>拼装局域网回放的文件名 roomId 段：空房码返回 `"lan"`，非空返回 `"lan" + 小写字母数字房码`。</summary>
     public static string BuildLanRoomId(string? roomCode) =>

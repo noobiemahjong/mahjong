@@ -92,7 +92,7 @@ public sealed class FileReplayStore : IReplayCatalog, ISessionReplayHook
         DateTimeOffset createdAtUtc = _clock.GetUtcNow();
         long createdAtUnixMs = createdAtUtc.ToUnixTimeMilliseconds();
         string normalizedRoom = NormalizeRoomFilePart(roomCode);
-        replayId = ReplayPaths.NewReplayId();
+        replayId = ReplayPaths.DeriveReplayId(seed, roomCode);
         string fileName = ReplayPaths.BuildName(normalizedRoom, replayId, createdAtUnixMs);
         string fullPath = Path.Combine(_directory, fileName);
 

@@ -73,18 +73,14 @@ public static class ReplayReconstructor
             proxies[seat] = new RecordedActionProxy(seat, answersById);
         }
 
-        // 重演期全部座位都由 RecordedActionProxy 即时作答，避免因无真人输入等待 RoundContinue。
-        SessionConfig replayConfig = config with
-        {
-            RoundContinueTimeoutTicks = 0,
-        };
-
+        // 保留原始 RoundContinueTimeoutTicks，确保多局 _decisionId 与权威端严格对齐；
+        // RecordedActionProxy 对续局决策首拍即回 Pass，不会产生额外等待。
         try
         {
             using (ReplayRecorder recorder = new(ReplayWriter.Create(tempPath, header)))
             {
                 GameSession session = LocalSessionFactory.CreateAuthority(
-                    replayConfig,
+                    config,
                     content,
                     tables,
                     seed,

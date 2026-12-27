@@ -103,6 +103,140 @@ public sealed class ReplayReconstructorTests
         }
     }
 
+    [Fact]
+    public void RoundContinueInfiniteWait_WithHumanSeat_ReconstructsIdenticalPanoramaHash()
+    {
+        const ulong seed = 20261228UL;
+        const int tickRate = 10;
+        var wins = new WinChecker(ReplayGoldenFixture.Tables);
+        TileType joker = ReplayGoldenFixture.Content.Joker.Mode == JokerMode.FixedType
+            && ReplayGoldenFixture.Content.Joker.Type.HasValue
+            ? ReplayGoldenFixture.Content.Joker.Type.GetValueOrDefault()
+            : default;
+        var verifier = new CardAndSkillVerifier(wins, joker);
+        var policy = new SimpleBotPolicy(wins, verifier);
+        SessionConfig config = new(
+            HumanSeat: 0,
+            BotCount: GameState.PlayerCount - 1,
+            TickRate: tickRate,
+            RoundContinueTimeoutTicks: -1);
+
+        GameSession? authority = null;
+        Func<long> tickProvider = () => authority is null ? 0 : authority.CurrentStepTick;
+        IPlayerProxy[] proxies = new IPlayerProxy[GameState.PlayerCount];
+        proxies[0] = new AutoContinueProxy(0, new BotPlayerProxy(0, policy, tickRate, tickProvider));
+        for (byte seat = 1; seat < GameState.PlayerCount; seat++)
+        {
+            proxies[seat] = new BotPlayerProxy(seat, policy, tickRate, tickProvider);
+        }
+
+        authority = LocalSessionFactory.CreateAuthority(
+            config,
+            ReplayGoldenFixture.Content,
+            ReplayGoldenFixture.Tables,
+            seed,
+            proxies: proxies,
+            replayId: "1122334455667788",
+            botPolicy: policy);
+        authority.Start();
+
+        int steps = 0;
+        while (!authority.IsGameOver)
+        {
+            Assert.True(steps < MaxSteps, "含续局确认的会话未在最大步数内终局。");
+            authority.Step(authority.Tick + 1);
+            steps++;
+        }
+
+        Assert.Equal(RoundController.TotalRounds, authority.RoundResults.Count);
+        string expectedPanoramaHash = StateHash.ComputePublicView(authority.State, SyncStreamViewer.PanoramaSeat);
+
+        SyncStreamHub hub = authority.StreamHub!;
+        using ReplayTempDirectory temp = new();
+        ISyncStream[] limitedStreams = [hub.ForSeat(0), hub.ForSpectator()];
+        for (int index = 0; index < limitedStreams.Length; index++)
+        {
+            IReadOnlyList<SyncRecord> records = limitedStreams[index].GetRecordsFrom(1);
+            SyncRecord seedRecord = Assert.Single(
+                records,
+                static r => r.Kind == SyncKind.SyncValue && r.SyncValue.Tag == SyncTag.ReplaySeed);
+            ulong receivedSeed = unchecked((ulong)seedRecord.SyncValue.Value);
+
+            List<ActionAnswerPayload> answers = [];
+            for (int r = 0; r < records.Count; r++)
+            {
+                if (records[r].Kind == SyncKind.ActionAnswer)
+                {
+                    answers.Add(records[r].ActionAnswer);
+                }
+            }
+
+            string outputPath = temp.PathOf($"reconstructed-continue-{index}.mjr");
+            ReplayReconstructResult result = ReplayReconstructor.ReconstructToFile(
+                config,
+                ReplayGoldenFixture.Content,
+                ReplayGoldenFixture.Tables,
+                receivedSeed,
+                answers,
+                BuildHeader(seed, tickRate),
+                outputPath,
+                replayId: "8877665544332211",
+                expectedPublicStateHash: expectedPanoramaHash,
+                expectedHashViewerSeat: SyncStreamViewer.PanoramaSeat);
+
+            Assert.True(result.Succeeded, result.Error);
+            using ReplaySource reopened = ReplaySource.Open(outputPath, ReplayGoldenFixture.Content);
+            Assert.True(reopened.IsCompleted);
+            Assert.Equal(RoundController.TotalRounds, reopened.Rounds.Count);
+            Assert.Equal(expectedPanoramaHash, Convert.ToHexStringLower(reopened.FinalStateHash.Span));
+        }
+    }
+
+    /// <summary>在 <see cref="DecisionKind.RoundContinue"/> 首拍自动回 Pass，其余决策转交 Bot 代理。</summary>
+    private sealed class AutoContinueProxy : IPlayerProxy
+    {
+        private readonly IPlayerProxy _inner;
+        private bool _isRoundContinue;
+
+        internal AutoContinueProxy(byte seat, IPlayerProxy inner)
+        {
+            Seat = seat;
+            _inner = inner;
+        }
+
+        public byte Seat { get; }
+
+        public void BeginDecision(in DecisionContext context, GameState localState, ICardAndSkillVerifier verifier)
+        {
+            _isRoundContinue = context.Kind == DecisionKind.RoundContinue;
+            if (!_isRoundContinue)
+            {
+                _inner.BeginDecision(in context, localState, verifier);
+            }
+        }
+
+        public bool TryPollSubmission(long decisionId, out GameCommand command)
+        {
+            if (_isRoundContinue)
+            {
+                command = new GameCommand(0, 0, Seat, CommandVerb.Pass, 0, 0, decisionId);
+                return true;
+            }
+
+            return _inner.TryPollSubmission(decisionId, out command);
+        }
+
+        public void EndDecision(long decisionId)
+        {
+            if (!_isRoundContinue)
+            {
+                _inner.EndDecision(decisionId);
+            }
+
+            _isRoundContinue = false;
+        }
+    }
+
     private static ReplayHeader BuildHeader(ulong seed, byte tickRate)
     {
         ReplaySeatInfo[] seats = new ReplaySeatInfo[ReplayFormat.SeatCount];

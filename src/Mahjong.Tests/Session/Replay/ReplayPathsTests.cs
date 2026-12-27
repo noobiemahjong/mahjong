@@ -185,6 +185,28 @@ public sealed class ReplayPathsTests
     }
 
     [Fact]
+    public void DeriveReplayId_IsDeterministicNormalizedAndSensitiveToSeedAndRoomCode()
+    {
+        const ulong seedA = 0x0123456789ABCDEFUL;
+        const ulong seedB = 0x0123456789ABCDEEUL;
+
+        string id1 = ReplayPaths.DeriveReplayId(seedA, "AB12CD");
+        string id2 = ReplayPaths.DeriveReplayId(seedA, "  ab12-cd ");
+        string id3 = ReplayPaths.DeriveReplayId(seedA, "XY98ZT");
+        string id4 = ReplayPaths.DeriveReplayId(seedB, "AB12CD");
+        string idEmpty1 = ReplayPaths.DeriveReplayId(seedA, null);
+        string idEmpty2 = ReplayPaths.DeriveReplayId(seedA, "   ");
+
+        Assert.Equal(ReplayPaths.ReplayIdLength, id1.Length);
+        Assert.Matches(@"^[0-9a-f]{16}\z", id1);
+        Assert.Equal(id1, id2);
+        Assert.NotEqual(id1, id3);
+        Assert.NotEqual(id1, id4);
+        Assert.Equal(idEmpty1, idEmpty2);
+        Assert.NotEqual(id1, idEmpty1);
+    }
+
+    [Fact]
     public void BuildRoomIdsAndInferMode_DistinguishSingleLanOnlineAndUnknown()
     {
         Assert.Equal("lan", ReplayPaths.BuildLanRoomId(null));

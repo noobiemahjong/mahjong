@@ -793,7 +793,7 @@ public partial class LanGame : Control
             : ReplayPaths.BuildLanRoomId(roomCode);
         string effectiveReplayId = !string.IsNullOrWhiteSpace(replayId) && replayId.Length == ReplayPaths.ReplayIdLength
             ? replayId
-            : ReplayPaths.NewReplayId();
+            : ReplayPaths.DeriveReplayId(seed, roomCode);
         long createdAtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         string directory = ReplayPaths.Resolve(ProjectSettings.GlobalizePath("user://replays"));
         string fileName = ReplayPaths.BuildName(roomId, effectiveReplayId, createdAtUnixMs);

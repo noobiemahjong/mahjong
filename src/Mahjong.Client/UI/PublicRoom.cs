@@ -796,7 +796,8 @@ public partial class PublicRoom : Control
         string id = item.Id;
         string roomCode = item.RoomCode;
         string replayDir = ProjectSettings.GlobalizePath("user://replays");
-        bool isCached = PublicServerClient.TryFindCachedReplay(replayDir, id) is not null;
+        string? cachedPath = PublicServerClient.TryFindCachedReplay(replayDir, id);
+        bool isCached = cachedPath is not null;
         var btn = new Button
         {
             Text = isCached ? "播放" : "下载并播放",
@@ -806,10 +807,35 @@ public partial class PublicRoom : Control
             MouseDefaultCursorShape = CursorShape.PointingHand,
         };
         StyleFlatButton(btn, active: true, padH: 14, padV: 6, radius: 8);
-        btn.Pressed += () => BeginDownloadAndPlay(id, roomCode);
+        btn.Pressed += () =>
+        {
+            if (isCached && cachedPath is not null)
+            {
+                OpenLocalReplay(cachedPath);
+            }
+            else
+            {
+                BeginDownloadAndPlay(id, roomCode);
+            }
+        };
         row.AddChild(btn);
 
         return card;
+    }
+
+    private void OpenLocalReplay(string filePath)
+    {
+        AudioManager.Instance?.PlaySfx(SfxKind.Button);
+        Startup.SetReplayFilePath(filePath);
+        Startup.ReplayFromPicker = true;
+        Startup.ReturnToPublicRoom = true;
+        Error error = GetTree().ChangeSceneToFile(Startup.ReplayScenePath);
+        if (error != Error.Ok)
+        {
+            Startup.ReplayFromPicker = false;
+            Startup.ReturnToPublicRoom = false;
+            SetStatus($"打开回放失败：{error}", ErrColor);
+        }
     }
 
     private void BeginDownloadAndPlay(string replayId, string roomCode)

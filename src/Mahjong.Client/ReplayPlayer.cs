@@ -369,7 +369,7 @@ public partial class ReplayPlayer : Control
             string name = _view is not null && payerSeat < _view.PlayerNames.Count
                 ? _view.PlayerNames[payerSeat]
                 : $"玩家{payerSeat + 1}";
-            _table.PlayTableBanner(TableBannerKind.TwelveCardsLanded, $"{name} 承包三家");
+            _table.PlayTableBanner(TableBannerKind.TwelveCardsLanded, $"{name} 即将承包三家");
             RegisterEventDelay(2.0 / speed);
         }
     }

@@ -2258,13 +2258,13 @@ public partial class LanGame : Control
 
         public void OnTwelveCardsContractArmed(byte winnerSeat, byte payerSeat)
         {
-            _host._table.PlayTableBanner(TableBannerKind.TwelveCardsLanded, $"{_host.SeatName(payerSeat)} 承包三家");
+            _host._table.PlayTableBanner(TableBannerKind.TwelveCardsLanded, $"{_host.SeatName(payerSeat)} 即将承包三家");
             if (_host._channel is not { IsCatchupPending: true })
             {
                 _host.RequestPresentationPause(2.0);
             }
 
-            _host._lastAction = $"十二张落地：{_host.SeatName(payerSeat)} 承包三家";
+            _host._lastAction = $"十二张落地：{_host.SeatName(payerSeat)} 即将承包三家";
         }
     }
 }

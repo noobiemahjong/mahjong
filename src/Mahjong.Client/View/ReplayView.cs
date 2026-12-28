@@ -548,7 +548,7 @@ public sealed class ReplayView
 
         public void OnTwelveCardsContractArmed(byte winnerSeat, byte payerSeat)
         {
-            StatusLine = $"十二张落地：{PlayerName(payerSeat)} 承包三家";
+            StatusLine = $"十二张落地：{PlayerName(payerSeat)} 即将承包三家";
             _onTwelveCardsContractArmed?.Invoke(winnerSeat, payerSeat);
         }
     }

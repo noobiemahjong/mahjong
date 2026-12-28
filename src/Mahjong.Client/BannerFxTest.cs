@@ -217,21 +217,21 @@ public partial class BannerFxTest : Control
 
     private void TriggerTwelveCards()
     {
-        _table.PlayTableBanner(TableBannerKind.TwelveCardsLanded, "电脑1 承包三家");
+        _table.PlayTableBanner(TableBannerKind.TwelveCardsLanded, "电脑1 即将承包三家");
         SetStatus("已入队：十二张落地");
     }
 
     private void TriggerPongThenTwelveCards()
     {
         _table.PlaySkillFx(0, SkillFxKind.Pong, "male");
-        _table.PlayTableBanner(TableBannerKind.TwelveCardsLanded, "电脑2 承包三家");
+        _table.PlayTableBanner(TableBannerKind.TwelveCardsLanded, "电脑2 即将承包三家");
         SetStatus("已入队：碰 → 十二张落地");
     }
 
     private void TriggerKongThenTwelveCards()
     {
         _table.PlaySkillFx(1, SkillFxKind.Kong, "male");
-        _table.PlayTableBanner(TableBannerKind.TwelveCardsLanded, "电脑1 承包三家");
+        _table.PlayTableBanner(TableBannerKind.TwelveCardsLanded, "电脑1 即将承包三家");
         SetStatus("已入队：杠 → 十二张落地");
     }
 
@@ -239,7 +239,7 @@ public partial class BannerFxTest : Control
     {
         _table.PlayTableBanner(TableBannerKind.FollowDiscard, "庄家（玩家）赔三家各 1 分");
         _table.PlaySkillFx(1, SkillFxKind.Kong, "male");
-        _table.PlayTableBanner(TableBannerKind.TwelveCardsLanded, "电脑3 承包三家");
+        _table.PlayTableBanner(TableBannerKind.TwelveCardsLanded, "电脑3 即将承包三家");
         SetStatus("已入队：跟庄 → 杠 → 十二张落地");
     }
 

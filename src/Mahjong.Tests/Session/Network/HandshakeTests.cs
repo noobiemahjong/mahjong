@@ -280,7 +280,7 @@ public sealed class HandshakeTests
         Assert.Equal(SyncKinds.Lobby, payload[0]);
         Assert.Equal(LobbyStatePayload.PayloadBytes, payload.Length - SyncEncoder.KindBytes);
         Assert.Equal(
-            new byte[] { LobbyStates.Waiting, 1, LobbyStatePayload.SeatCount, 0, 0 },
+            new byte[] { LobbyStates.Waiting, 1, LobbyStatePayload.SeatCount, 0, 0, 0 },
             payload[SyncEncoder.KindBytes..]);
         Assert.Equal((byte)0, host.Lobby.HostSeat);
     }

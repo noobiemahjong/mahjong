@@ -299,6 +299,17 @@ public sealed class NetworkLobby : IAsyncDisposable
         }
     }
 
+    /// <summary>发送返回房间通知（verb 7, slot 3）：大结算后切回大厅时清除自身结算中状态。</summary>
+    public void SendReturnToLobby()
+    {
+        if (Role != HandshakeRoles.Player)
+        {
+            return;
+        }
+
+        SendLobbyCommand(LobbyVerbs.Ready, LobbyVerbs.ReadySlotReturnToLobby);
+    }
+
     /// <summary>发送大厅 Ready（verb 7）：观战不发按钮命令；经 <see cref="LanConnection"/> 直写 Command 帧，重复发送幂等。</summary>
     /// <param name="ready">true 设为准备，false 取消准备。</param>
     public void SendReady(bool ready = true)
@@ -493,10 +504,8 @@ public sealed class NetworkLobby : IAsyncDisposable
     /// <param name="payload">kind 之后的载荷。</param>
     private void OnSyncReceived(byte kind, ReadOnlyMemory<byte> payload)
     {
-        if (kind == SyncKinds.Lobby && payload.Length == LobbyStatePayload.PayloadBytes)
+        if (kind == SyncKinds.Lobby && LobbyStatePayload.TryRead(payload.Span, out LobbyStatePayload lobby))
         {
-            ReadOnlySpan<byte> body = payload.Span;
-            var lobby = new LobbyStatePayload(body[0], body[1], body[2], body[3], body[4]);
             Lobby = lobby;
             LobbyChanged?.Invoke(lobby);
             return;

@@ -1,15 +1,19 @@
 using Mahjong.Core.Content;
 using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Flow;
+using Mahjong.Core.Protocol;
 using Mahjong.Core.Rules;
 using Mahjong.Session;
+using Mahjong.Session.Network;
 using Mahjong.Session.Sync;
+using Mahjong.Tests.Session.Reconnect;
 using Mahjong.Tests.Session.Support;
 using Mahjong.Tests.Support;
 using Xunit;
 
 namespace Mahjong.Tests.Session.Network;
 
+[Collection("network-loopback")]
 public sealed class RoundContinueTests
 {
     private const ulong TestSeed = 20261219UL;
@@ -150,6 +154,172 @@ public sealed class RoundContinueTests
         Assert.True(proxy1.SubmitFromUi(proxy1.ActiveDecision!.Value.DecisionId, CommandVerb.Pass));
         session.Step(++tick);
         Assert.Equal(2, sink.RoundsStarted);
+    }
+
+    [Fact]
+    public void RoundContinueStateChanged_TracksPendingReadyTakeoverAndClearsOnAdvance()
+    {
+        var wins = new WinChecker(_tables);
+        var verifier = SessionTestSupport.CreateVerifier(_tables);
+        TileType joker = SessionTestSupport.Joker;
+        var sink = new RoundTrackingSink();
+        var humans = new HashSet<byte> { 0, 1, 2 };
+        var config = new SessionConfig(
+            HumanSeat: null,
+            BotCount: 1,
+            TickRate: 10,
+            HumanSeats: humans,
+            RoundContinueTimeoutTicks: 150);
+
+        GameSession? session = null;
+        var proxy0 = new LocalUiPlayerProxy(0, wins, joker);
+        var proxy1 = new LocalUiPlayerProxy(1, wins, joker);
+        var proxy2 = new LocalUiPlayerProxy(2, wins, joker);
+        Func<long> tickProvider = () => session is null ? 0 : session.Tick;
+        IPlayerProxy[] proxies =
+        [
+            proxy0,
+            proxy1,
+            proxy2,
+            new BotPlayerProxy(3, wins, verifier, 10, tickProvider, joker),
+        ];
+
+        var transitions = new List<(byte PendingMask, byte ReadyMask)>();
+        session = LocalSessionFactory.CreateAuthority(
+            config,
+            SessionTestSupport.Content,
+            _tables,
+            TestSeed,
+            proxies: proxies,
+            presentation: sink);
+        session.RoundContinueStateChanged += (pending, ready) => transitions.Add((pending, ready));
+        session.Start();
+
+        long tick = 0;
+        while (sink.RoundsEnded < 1 && tick < 20_000)
+        {
+            AutoPlayIfNeeded(proxy0, session.State, verifier);
+            AutoPlayIfNeeded(proxy1, session.State, verifier);
+            AutoPlayIfNeeded(proxy2, session.State, verifier);
+            session.Step(++tick);
+        }
+
+        Assert.Equal(1, sink.RoundsEnded);
+        Assert.Equal(((byte)0b0111, (byte)0b0000), session.CurrentRoundContinueState);
+        Assert.Equal(((byte)0b0111, (byte)0b0000), transitions[0]);
+
+        // 座位 0 提交 Pass：pending 移除 0，ready 置入 0。
+        Assert.True(proxy0.SubmitFromUi(proxy0.ActiveDecision!.Value.DecisionId, CommandVerb.Pass));
+        session.Step(++tick);
+        Assert.Equal(((byte)0b0110, (byte)0b0001), session.CurrentRoundContinueState);
+
+        // 座位 2 中途转托管：pending 移除 2，且不置入 ready。
+        session.SetSeatOffline(2, (int)tick);
+        session.TakeoverByBot(2);
+        session.Step(++tick);
+        Assert.Equal(((byte)0b0010, (byte)0b0001), session.CurrentRoundContinueState);
+
+        // 座位 1 提交 Pass：全部就绪推进下一局并清零 (0, 0)。
+        Assert.True(proxy1.SubmitFromUi(proxy1.ActiveDecision!.Value.DecisionId, CommandVerb.Pass));
+        session.Step(++tick);
+        Assert.Equal(2, sink.RoundsStarted);
+        Assert.Equal(((byte)0, (byte)0), session.CurrentRoundContinueState);
+        Assert.Equal(((byte)0, (byte)0), transitions[^1]);
+    }
+
+    [Fact]
+    public async Task HostBroadcastsRoundContinueStateToPlayersAndSpectator_AndResendsOnMidJoin()
+    {
+        SessionConfig template = new(
+            HumanSeat: null,
+            BotCount: 4,
+            TickRate: 255,
+            TurnTimeoutTicks: 1,
+            ResponseTimeoutTicks: 1,
+            GraceTicks: 300,
+            RoundContinueTimeoutTicks: -1);
+        TcpSessionHostOptions options = new(
+            "",
+            "",
+            template,
+            SessionTestSupport.Content,
+            _tables);
+        await using TcpSessionHost host = NetworkTestKit.CreateHost(options, factory: new FastRoundContinueFactory());
+        await using LoopbackClient hostClient = new(host);
+        await using LoopbackClient guestClient = new(host);
+        await using LoopbackClient spectatorClient = new(host);
+
+        await hostClient.SendAsync(NetworkTestKit.BuildHello(SessionTestSupport.Content, name: "房主", avatarId: 1));
+        _ = await hostClient.ReadWelcomeAsync();
+        await guestClient.SendAsync(NetworkTestKit.BuildHello(SessionTestSupport.Content, name: "嘉宾", avatarId: 2));
+        _ = await guestClient.ReadWelcomeAsync();
+        await spectatorClient.SendAsync(NetworkTestKit.BuildHello(SessionTestSupport.Content, role: HandshakeRoles.Spectator, name: "观战", avatarId: 3));
+        _ = await spectatorClient.ReadWelcomeAsync();
+
+        await hostClient.SendAsync(ResumeReplayTests.BuildCommand(0, 1, LobbyVerbs.Start));
+        await NetworkTestKit.WaitUntilAsync(() => host.Lobby.IsPlaying, "等待对局开始。");
+        await NetworkTestKit.WaitUntilAsync(
+            () => host.ActiveSession is { CurrentRoundContinueState: (0b0011, 0b0000) },
+            "等待进入第 1 局局间结算等待态。");
+
+        static async Task<RoundContinueStatePayload> WaitForRoundContinueAsync(
+            LoopbackClient client,
+            byte expectedPending,
+            byte expectedReady)
+        {
+            using CancellationTokenSource timeout = new(NetworkTestKit.FrameTimeout);
+            while (true)
+            {
+                (byte Type, byte[] Payload)? frame = await client.ReadFrameAsync(timeout.Token);
+                Assert.NotNull(frame);
+                if (frame.Value.Type == FrameTypes.Sync
+                    && frame.Value.Payload.Length == SyncEncoder.KindBytes + RoundContinueStatePayload.PayloadBytes
+                    && frame.Value.Payload[0] == SyncKinds.RoundContinue
+                    && RoundContinueStatePayload.TryRead(frame.Value.Payload.AsSpan(1), out RoundContinueStatePayload state)
+                    && state.PendingMask == expectedPending
+                    && state.ReadyMask == expectedReady)
+                {
+                    return state;
+                }
+            }
+        }
+
+        // 两位玩家与观战都应收到 (0b0011, 0b0000)。
+        Assert.Equal(new RoundContinueStatePayload(0b0011, 0b0000), await WaitForRoundContinueAsync(hostClient, 0b0011, 0b0000));
+        Assert.Equal(new RoundContinueStatePayload(0b0011, 0b0000), await WaitForRoundContinueAsync(guestClient, 0b0011, 0b0000));
+        Assert.Equal(new RoundContinueStatePayload(0b0011, 0b0000), await WaitForRoundContinueAsync(spectatorClient, 0b0011, 0b0000));
+
+        // 座位 0 提交 Pass：全体收到 (0b0010, 0b0001)。
+        long decisionId = host.ActiveSession!.ActiveDecision!.Value.DecisionId;
+        await hostClient.SendAsync(ResumeReplayTests.BuildCommand(decisionId, 2, (byte)CommandVerb.Pass));
+        Assert.Equal(new RoundContinueStatePayload(0b0010, 0b0001), await WaitForRoundContinueAsync(hostClient, 0b0010, 0b0001));
+        Assert.Equal(new RoundContinueStatePayload(0b0010, 0b0001), await WaitForRoundContinueAsync(guestClient, 0b0010, 0b0001));
+        Assert.Equal(new RoundContinueStatePayload(0b0010, 0b0001), await WaitForRoundContinueAsync(spectatorClient, 0b0010, 0b0001));
+
+        // 局间等待期间新观战中途加入：应补发当前 (0b0010, 0b0001)。
+        await using LoopbackClient lateSpectator = new(host);
+        await lateSpectator.SendAsync(NetworkTestKit.BuildHello(SessionTestSupport.Content, role: HandshakeRoles.Spectator, name: "后入观战", avatarId: 4));
+        _ = await lateSpectator.ReadWelcomeAsync();
+        Assert.Equal(new RoundContinueStatePayload(0b0010, 0b0001), await WaitForRoundContinueAsync(lateSpectator, 0b0010, 0b0001));
+
+        // 座位 1 提交 Pass：进入第 2 局，全体收到 (0, 0)。
+        await guestClient.SendAsync(ResumeReplayTests.BuildCommand(decisionId, 1, (byte)CommandVerb.Pass));
+        Assert.Equal(new RoundContinueStatePayload(0, 0), await WaitForRoundContinueAsync(hostClient, 0, 0));
+        Assert.Equal(new RoundContinueStatePayload(0, 0), await WaitForRoundContinueAsync(guestClient, 0, 0));
+        Assert.Equal(new RoundContinueStatePayload(0, 0), await WaitForRoundContinueAsync(spectatorClient, 0, 0));
+        Assert.Equal(new RoundContinueStatePayload(0, 0), await WaitForRoundContinueAsync(lateSpectator, 0, 0));
+    }
+
+    private sealed class FastRoundContinueFactory : ISessionHostFactory
+    {
+        public GameSession Create(
+            SessionConfig config,
+            ContentCatalog content,
+            TableCatalog tables,
+            ulong seed,
+            ISyncRecorder? recorder,
+            string replayId) =>
+            NetworkSessionFactory.Create(config with { TickRate = 1 }, content, tables, seed, recorder, replayId);
     }
 
     [Fact]

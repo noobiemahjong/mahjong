@@ -17,6 +17,9 @@ public static class LobbyVerbs
 
     /// <summary><see cref="Ready"/> 的 slot：对局中玩家主动退出，服务端立即交由 Bot 接管并断开连接。</summary>
     public const ushort ReadySlotVoluntaryLeave = 2;
+
+    /// <summary><see cref="Ready"/> 的 slot：大结算后玩家点击「返回房间」，清除自身结算中状态。</summary>
+    public const ushort ReadySlotReturnToLobby = 3;
 }
 
 /// <summary>大厅命令处理结论：非大厅命令、已消费、或需要宿主创建并启动会话。</summary>
@@ -58,11 +61,12 @@ public sealed class LobbyState
 {
     private readonly bool[] _joined = new bool[LobbyStatePayload.SeatCount];
     private readonly bool[] _ready = new bool[LobbyStatePayload.SeatCount];
+    private readonly bool[] _settling = new bool[LobbyStatePayload.SeatCount];
     private byte _hostSeat = LobbyStatePayload.NoHost;
     private byte _state = LobbyStates.Waiting;
 
-    /// <summary>当前五字段大厅态快照。</summary>
-    public LobbyStatePayload Snapshot => new(_state, (byte)PlayerCount, LobbyStatePayload.SeatCount, ReadyMask, _hostSeat);
+    /// <summary>当前大厅态快照。</summary>
+    public LobbyStatePayload Snapshot => new(_state, (byte)PlayerCount, LobbyStatePayload.SeatCount, ReadyMask, _hostSeat, SettlingMask);
 
     /// <summary>是否等待开局。</summary>
     public bool IsWaiting => _state == LobbyStates.Waiting;
@@ -112,8 +116,26 @@ public sealed class LobbyState
         }
     }
 
-    /// <summary>四座全加入且全部 Ready（自动开局条件，D-M2-46）。</summary>
-    public bool AllReady => PlayerCount == LobbyStatePayload.SeatCount && ReadyMask == 0x0F;
+    /// <summary>大结算后仍在看结算页面的座位位图，只在已加入座位上有意义。</summary>
+    public byte SettlingMask
+    {
+        get
+        {
+            byte mask = 0;
+            for (byte seat = 0; seat < LobbyStatePayload.SeatCount; seat++)
+            {
+                if (_settling[seat])
+                {
+                    mask |= (byte)(1 << seat);
+                }
+            }
+
+            return mask;
+        }
+    }
+
+    /// <summary>四座全加入且全部 Ready 且无结算中（自动开局条件，D-M2-46）。</summary>
+    public bool AllReady => PlayerCount == LobbyStatePayload.SeatCount && ReadyMask == 0x0F && SettlingMask == 0;
 
     /// <summary>登记一个玩家座位；首个加入者成为房主。只在 Waiting 期生效。</summary>
     /// <param name="seat">座位 0–3。</param>
@@ -129,6 +151,7 @@ public sealed class LobbyState
 
         _joined[seat] = true;
         _ready[seat] = false;
+        _settling[seat] = false;
         if (_hostSeat == LobbyStatePayload.NoHost)
         {
             _hostSeat = seat;
@@ -152,6 +175,7 @@ public sealed class LobbyState
 
         _joined[seat] = false;
         _ready[seat] = false;
+        _settling[seat] = false;
         if (reassignHost && _hostSeat == seat)
         {
             _hostSeat = LobbyStatePayload.NoHost;
@@ -168,21 +192,40 @@ public sealed class LobbyState
         return true;
     }
 
-    /// <summary>设置一个已加入座位的 Ready 位；重复设置同一值是幂等的无变化。</summary>
+    /// <summary>清除指定已加入座位的结算中状态（Waiting 期生效）。</summary>
     /// <param name="seat">座位 0–3。</param>
-    /// <param name="ready">目标状态。</param>
-    /// <returns>Ready 位实际变化返回 true。</returns>
+    /// <returns>状态实际变化返回 true。</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="seat"/> 不在 0–3。</exception>
-    public bool SetReady(byte seat, bool ready)
+    public bool ClearSettling(byte seat)
     {
         ValidateSeat(seat);
-        if (!IsWaiting || !_joined[seat] || _ready[seat] == ready)
+        if (!IsWaiting || !_joined[seat] || !_settling[seat])
         {
             return false;
         }
 
-        _ready[seat] = ready;
+        _settling[seat] = false;
         return true;
+    }
+
+    /// <summary>设置一个已加入座位的 Ready 位；同时清除该座结算中状态。重复设置同一值且无结算态变化是幂等的。</summary>
+    /// <param name="seat">座位 0–3。</param>
+    /// <param name="ready">目标状态。</param>
+    /// <returns>Ready 位或结算态实际变化返回 true。</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="seat"/> 不在 0–3。</exception>
+    public bool SetReady(byte seat, bool ready)
+    {
+        ValidateSeat(seat);
+        if (!IsWaiting || !_joined[seat])
+        {
+            return false;
+        }
+
+        bool settlingChanged = _settling[seat];
+        _settling[seat] = false;
+        bool readyChanged = _ready[seat] != ready;
+        _ready[seat] = ready;
+        return readyChanged || settlingChanged;
     }
 
     /// <summary>
@@ -210,6 +253,7 @@ public sealed class LobbyState
 
         if (verb == LobbyVerbs.Start)
         {
+            ClearSettling(seat);
             if (!TryStart(seat, out LobbyStartPlan plan))
             {
                 return LobbyCommandResult.Handled;
@@ -220,6 +264,12 @@ public sealed class LobbyState
 
         if (verb == LobbyVerbs.Ready)
         {
+            if (slot == LobbyVerbs.ReadySlotReturnToLobby)
+            {
+                ClearSettling(seat);
+                return LobbyCommandResult.Handled;
+            }
+
             bool ready = slot == LobbyVerbs.ReadySlotSet;
             if (!SetReady(seat, ready) || !ready || !AllReady || !TryAutoStart(out LobbyStartPlan plan))
             {
@@ -236,12 +286,14 @@ public sealed class LobbyState
     public void Close() => _state = LobbyStates.Closed;
 
     /// <summary>对局结束后返回 Waiting 态：清零全部座位的 Ready 位，保留已加入座位与房主座位。</summary>
-    public void ResetToWaiting()
+    /// <param name="markSeatedAsSettling">为 true 时把当前已加入座位标为大结算结算中；否则清零结算中标志。</param>
+    public void ResetToWaiting(bool markSeatedAsSettling = false)
     {
         _state = LobbyStates.Waiting;
         for (int seat = 0; seat < _ready.Length; seat++)
         {
             _ready[seat] = false;
+            _settling[seat] = markSeatedAsSettling && _joined[seat];
         }
     }
 
@@ -258,6 +310,11 @@ public sealed class LobbyState
         }
 
         _state = LobbyStates.Playing;
+        for (int seat = 0; seat < _settling.Length; seat++)
+        {
+            _settling[seat] = false;
+        }
+
         startedSession = session;
         return LobbyCommandResult.StartRequested;
     }
@@ -266,6 +323,12 @@ public sealed class LobbyState
     {
         plan = default;
         if (!IsWaiting || !_joined[seat] || seat != _hostSeat || PlayerCount < 1)
+        {
+            return false;
+        }
+
+        // 硬防御：仍有其他已入座真人处于大结算结算中时拒绝开始。
+        if ((SettlingMask & ~(1 << seat)) != 0)
         {
             return false;
         }

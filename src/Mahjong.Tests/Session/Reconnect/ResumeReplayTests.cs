@@ -141,10 +141,10 @@ public sealed class ResumeReplayTests
             "重放完成后座位 0 应恢复 Online。");
     }
 
-    internal static byte[] BuildCommand(long decisionId, long clientSeq, byte verb)
+    internal static byte[] BuildCommand(long decisionId, long clientSeq, byte verb, ushort slot = 0)
     {
         byte[] frame = new byte[FrameCodec.HeaderBytes + 21];
-        int length = FrameCodec.WriteCommand(frame, new CommandMessage(decisionId, clientSeq, verb, 0, 0));
+        int length = FrameCodec.WriteCommand(frame, new CommandMessage(decisionId, clientSeq, verb, slot, 0));
         return frame[..length];
     }
 

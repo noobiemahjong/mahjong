@@ -153,7 +153,9 @@ public partial class RoundResultDialog : Control
         }
         else if (data.IsSpectator)
         {
-            _continueButton.Visible = false;
+            _continueButton.Visible = true;
+            _continueButton.Disabled = false;
+            _continueButton.Text = "关闭";
             UpdateCountdown(data.CountdownSeconds);
         }
         else

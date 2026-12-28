@@ -1,4 +1,4 @@
-# 游戏协议（TCP，v4）
+# 游戏协议（TCP，v5）
 
 网络协议契约，改字段需 Note + `protocolVersion` 递增。
 
@@ -6,7 +6,7 @@
 
 ## 0. 版本
 
-- `protocolVersion = 4`、`rulesVersion = 7`；两者在 `Mahjong.Core.Protocol` 的 `ProtocolVersion.Value` / `RulesVersion.Value`（`const ushort`）。
+- `protocolVersion = 5`、`rulesVersion = 7`；两者在 `Mahjong.Core.Protocol` 的 `ProtocolVersion.Value` / `RulesVersion.Value`（`const ushort`）。
 - 改帧/字段/同步原语表 → `protocolVersion + 1`；改规则语义 → `rulesVersion + 1`；改内容/表 → `contentHash` 变。
 - 加入时 `protocolVersion`、`rulesVersion` 或 `contentHash` 不匹配 → [§2](#2-握手加入) 的 `Reject(reason=0/1/2)`；回放侧对不匹配 `.mjr` 的拒播是独立路径，见 [replay-format §5](replay-format.md#5-播放规则)，两者互不替代。
 
@@ -38,7 +38,7 @@
 ## 3. 命令与同构同步批
 
 - C→S `Command`（21B）：`requestId i64, clientSeq i64, verb u8, slot u16, cardId u16`。
-  - `requestId` 为当前决策点 `DecisionId`；verb：1 Discard、2 Pong、3 Kong、4 Win、5 Pass、6 Start（房主）、7 Ready。
+  - `requestId` 为当前决策点 `DecisionId`；verb：1 Discard、2 Pong、3 Kong、4 Win、5 Pass、6 Start（房主）、7 Ready（`slot`: 0 准备、1 取消准备、2 主动离场托管、3 大结算返回房间清除结算位）。
   - `Discard` 与补杠 `Kong` 通过 `slot` 传手牌槽位；服务端按 `(seat, requestId)` 幂等，重复返回上次结果。
 - S→C `SyncBatch`（`0x23`）：18B 批头 `[i64 tick][i64 seqBase][u16 count]` + `count` 条紧排记录 `[u8 kind][body]`。
   - 6 条视角流（座 0–3、身份盲观战、全景 255）各自维护严格连续 `Seq`（1, 2, 3...），`seqBase` 为本批首条记录序号，无跳号；带外追帧控制批（`UiAttachMode`）置 `seqBase = 0`，不占流内序号。
@@ -62,8 +62,9 @@
 | 1 | 鬼牌 | `tileId u16` |
 | 2 | 座位状态 | `seat u8, state u8`（0 在线/1 宽限/2 托管/3 离线） |
 | 3 | tick 校准 | `serverTick i64` |
-| 4 | 大厅态 | `state u8, players u8, maxPlayers u8, readyMask u8, hostSeat u8`（`state` 0 Waiting/1 Playing/2 Closed；`readyMask` bit0-3） |
+| 4 | 大厅态 | `state u8, players u8, maxPlayers u8, readyMask u8, hostSeat u8, settlingMask u8`（`state` 0 Waiting/1 Playing/2 Closed；`readyMask`/`settlingMask` bit0-3） |
 | 5 | 座位档案 | 4 座依次：`occupied u8, isBot u8, avatarId u16, voiceGender u8, nameLen u16 + UTF8 name`（`occupied`/`isBot`/`voiceGender` 取 0/1） |
+| 6 | 局间结算态 | `pendingMask u8, readyMask u8`（bit0-3；全 0 表示不在局间等待期） |
 
 - C→S `Ack`：`lastAppliedSeq i64`；每 32 条记录或 200ms 一次。
 - 心跳：C→S `Ping` 每 5s；S→C `Pong`；任一侧 15s 无有效帧 → 断开。tick 换算：10Hz → 1 tick = 100ms。

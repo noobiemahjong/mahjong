@@ -5,7 +5,7 @@
 ## 1. 发现（`Mahjong.Session.Network.Discovery`）
 
 - 公开面：`IRoomAdvertisement`（13 属性含 16B `RoomId`）、`DiscoveryLimits`（`MaxDatagramBytes=1024`、`MaxResponseBytes=585`）、`LanDiscoveryResponder`（默认端口 47777，一 responder 只服务一房，单播应答 + 0–50ms 随机抖动）、`LanDiscoveryClient`（单飞 + 500ms 限速 + 1s 收集窗口、按 16B `RoomId` 聚合同房多网卡端点）、`RoomCandidate`（`EndPoints` 去重升序 + `Compatible`/`IncompatibleReasonKey`）、`RoomRowModel`、`RoomTexts`。
-- 版本门控：解析时比对 `ProtocolVersion.Value`（3）、`RulesVersion.Value`（7）、`ContentCatalog.ContentHash`，不匹配写原因键 `incompatible.protocol`/`incompatible.rules`/`incompatible.content` 且列表行置灰。
+- 版本门控：解析时比对 `ProtocolVersion.Value`（5）、`RulesVersion.Value`（7）、`ContentCatalog.ContentHash`，不匹配写原因键 `incompatible.protocol`/`incompatible.rules`/`incompatible.content` 且列表行置灰。
 
 ## 2. 传输与帧协议（`Mahjong.Core.Protocol` + `Mahjong.Session.Network`）
 
@@ -17,9 +17,10 @@
 - 单宿主线程 `lan-session-host`（后台、间隔 `1/TickRate`）驱动 `Pump()` 五段：① 排空 `AcceptRequest`/`CloseRequest` 与入站帧（未握手走 `HandshakeProcessor`，已握手走 `CommandIngress`/`PumpResume`/`PumpAck`/`PumpPing`）→ ② `GameSession.Step(Tick + 1)` → ③ `PumpOutbound` 按连接视角从 `SyncStreamHub` 取 `GetRecordsFrom(LastSentSeq + 1)` 经 `BatchAssembler` 组 `0x23 SyncBatch` 下发 → ④ `HeartbeatMonitor`（5s Ping、15s 判死）→ ⑤ `PumpLobby`（应用待改设置、5s 握手/重连超时、目录对账、终局转 `Closed` 关全部连接）。
 - 宿主会话装配经 `NetworkSessionFactory`（默认 `ISessionHostFactory`），为大厅真人座装配 `RemotePlayerProxy`、其余座装配 `BotPlayerProxy`。
 - 每连接一读一写任务：入站有界 `Channel` 256（`Wait` 背压），出站有界 64（`TryWrite`，满即投 `CloseRequest`）；连接表与 `NextConnectionId` 只由宿主线程写，单连接关闭唯一归口 `CloseConnection`。
-- 大厅态 `LobbyState`（`Waiting`/`Playing`/`Closed`）：verb 6 `Start`（房主）与 verb 7 `Ready`（`slot = 0` 准备、`slot = 1` 取消准备；4 座全就绪自动开局）不进 `GameSession.Submit`；经 `Sync kind 4`（5B `LobbyStatePayload`）下发。UI 仅对房主显示「开始对局」，且多人房间须其他在座真人全部准备后才启用。
+- 大厅态 `LobbyState`（`Waiting`/`Playing`/`Closed`）：verb 6 `Start`（房主，他人结算中时拒开）与 verb 7 `Ready`（`slot=0` 准备、`1` 取消、`3` 返回房间清结算位；4 座全就绪且无结算中自动开局）不进 `GameSession.Submit`；经 `Sync kind 4`（6B `LobbyStatePayload`，含 `settlingMask`）下发。
+- 局间结算态：`GameSession` 在 `AskRoundContinue` 变化时经 `RoundContinueStateChanged` 触发 `Sync kind 6`（2B `pendingMask`/`readyMask`）广播全房间（含观战），重连/中途观战追帧后补发。
 - 四座档案 `Sync kind 5`（`SeatProfilesCodec`）：在入座、离座、重连、观战加入与开局时下发 `(occupied, isBot, avatarId, voiceGender, name)`；开局时宿主为 Bot 随机分配不重复头像与语音性别（`Name` 留空由客户端回退相对方位名）。大厅、牌桌、结算与语音播放统一消费该档案。
-- 终局回房：`TcpSessionHostOptions.ReturnToLobbyOnGameEnd = true`（`LanHostMode` 默认开启）时，`GameEnded` 清理会话与适配器、重置全部连接的 `LastSentSeq = 0`、清除 Bot 档案并调用 `LobbyState.ResetToWaiting()`（保留在线真人并清零准备位，对账解绑已断线座位），随后广播 `Sync kind 4 (Waiting)` 与 `Sync kind 5`；客户端通过 `NetworkLobby.Adopt(LanMatch)` 保留原连接返回房间等待面板并支持连续开下一场。
+- 终局回房：`TcpSessionHostOptions.ReturnToLobbyOnGameEnd = true` 时终局保留在线连接并调 `ResetToWaiting(markSeatedAsSettling: true)` 标结算中（离线座离座清位）；客户端经 `NetworkLobby.Adopt` 回房并上报 `Ready(slot=3)` 清位。
 
 ## 4. 重连、托管与幂等
 

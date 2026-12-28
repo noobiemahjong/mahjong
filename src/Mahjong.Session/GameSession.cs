@@ -60,6 +60,12 @@ public sealed partial class GameSession
     private DrawSource _lastDrawSource;
     private ActiveDecisionState? _activeDecision;
 
+    /// <summary>局间结算等待态变更（权威端）：参数为 (pendingMask, readyMask)，全 0 表示等待结束。</summary>
+    public event Action<byte, byte>? RoundContinueStateChanged;
+
+    /// <summary>当前局间结算等待态掩码（权威端实时更新；非等待期为 (0, 0)）。</summary>
+    public (byte PendingMask, byte ReadyMask) CurrentRoundContinueState { get; private set; }
+
     /// <summary>
     /// 构造同构会话（权威或镜像）：校验配置、通道、随机源硬约束与四座代理，装配规则校验器；不启动。
     /// 权威模式要求 <paramref name="rng"/> 非空；镜像模式强制要求 <paramref name="rng"/> 为 <c>null</c>。

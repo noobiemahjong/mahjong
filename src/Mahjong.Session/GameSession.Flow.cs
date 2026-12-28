@@ -507,6 +507,7 @@ public sealed partial class GameSession
         if (_channel.IsAuthority)
         {
             bool[] answered = new bool[GameState.PlayerCount];
+            bool[] submittedPass = new bool[GameState.PlayerCount];
             int waitingCount = 0;
             for (byte seat = 0; seat < GameState.PlayerCount; seat++)
             {
@@ -534,6 +535,8 @@ public sealed partial class GameSession
                     }
                 }
 
+                PublishRoundContinueMasks(notifiedSeats, answered, submittedPass);
+
                 while (true)
                 {
                     bool anyPending = false;
@@ -556,12 +559,15 @@ public sealed partial class GameSession
                             && cmd.Verb == CommandVerb.Pass)
                         {
                             answered[seat] = true;
+                            submittedPass[seat] = true;
                             active.MarkAnswered(seat);
                             continue;
                         }
 
                         anyPending = true;
                     }
+
+                    PublishRoundContinueMasks(notifiedSeats, answered, submittedPass);
 
                     if (!anyPending || _scheduler.Tick >= active.Context.DeadlineTick)
                     {
@@ -590,6 +596,11 @@ public sealed partial class GameSession
 
         yield return SyncAnswer(decisionId, authorityAnswer);
         _activeDecision = null;
+        if (_channel.IsAuthority)
+        {
+            SetRoundContinueState(0, 0);
+        }
+
         for (byte seat = 0; seat < GameState.PlayerCount; seat++)
         {
             if (notifiedSeats[seat])
@@ -599,6 +610,48 @@ public sealed partial class GameSession
         }
 
         RecordDecisionTrace(decisionId, DecisionKind.RoundContinue);
+    }
+
+    private void PublishRoundContinueMasks(bool[] notifiedSeats, bool[] answered, bool[] submittedPass)
+    {
+        byte pendingMask = 0;
+        byte readyMask = 0;
+        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            if (!notifiedSeats[seat])
+            {
+                continue;
+            }
+
+            bool seatActive = _seatStates[seat].State is SeatState.Online or SeatState.Grace;
+            if (!seatActive)
+            {
+                continue;
+            }
+
+            if (submittedPass[seat])
+            {
+                readyMask |= (byte)(1 << seat);
+            }
+            else if (!answered[seat])
+            {
+                pendingMask |= (byte)(1 << seat);
+            }
+        }
+
+        SetRoundContinueState(pendingMask, readyMask);
+    }
+
+    private void SetRoundContinueState(byte pendingMask, byte readyMask)
+    {
+        var next = (pendingMask, readyMask);
+        if (CurrentRoundContinueState == next)
+        {
+            return;
+        }
+
+        CurrentRoundContinueState = next;
+        RoundContinueStateChanged?.Invoke(pendingMask, readyMask);
     }
 
     /// <summary>

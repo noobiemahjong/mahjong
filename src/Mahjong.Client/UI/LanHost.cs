@@ -124,6 +124,7 @@ public partial class LanHost : Control
             returned.LobbyChanged += OnLobbyChanged;
             returned.SeatProfilesChanged += OnSeatProfilesChanged;
             returned.Closed += OnClosed;
+            returned.SendReturnToLobby();
             _lastSeatProfiles = returned.SeatProfiles;
             LobbyStatePayload returnedState = returned.Lobby ?? new LobbyStatePayload(LobbyStates.Waiting, 1, 4, 0, HostSeat);
             OnLobbyChanged(returnedState);
@@ -431,7 +432,7 @@ public partial class LanHost : Control
             bool isHumanOccupied = _lastSeatProfiles is { Length: 4 }
                 ? _lastSeatProfiles[seat] is { Occupied: true, IsBot: false }
                 : seat < payload.Players;
-            if (isHumanOccupied && (payload.ReadyMask & (1 << seat)) == 0)
+            if (isHumanOccupied && ((payload.ReadyMask & (1 << seat)) == 0 || (payload.SettlingMask & (1 << seat)) != 0))
             {
                 return false;
             }
@@ -446,6 +447,7 @@ public partial class LanHost : Control
         ClientSettingsData profile = ClientSettings.Current;
         int players = _lastLobbyState?.Players ?? (_joined ? 1 : 0);
         byte readyMask = _lastLobbyState?.ReadyMask ?? 0;
+        byte settlingMask = _lastLobbyState?.SettlingMask ?? 0;
         byte hostSeat = _lastLobbyState?.HostSeat ?? HostSeat;
 
         for (int seat = 0; seat < _seatSlots.Length; seat++)
@@ -453,6 +455,7 @@ public partial class LanHost : Control
             bool isSelf = seat == HostSeat;
             bool isHost = hostSeat == seat;
             bool isReady = (readyMask & (1 << seat)) != 0;
+            bool isSettling = (settlingMask & (1 << seat)) != 0;
             SeatProfileEntry? remote = _lastSeatProfiles is { Length: 4 } ? _lastSeatProfiles[seat] : null;
             bool isHumanOccupied = remote is { Occupied: true, IsBot: false };
             bool occupied = (isSelf && _joined) || isHost || isReady || isHumanOccupied || seat < players;
@@ -466,7 +469,7 @@ public partial class LanHost : Control
                 : (isHumanOccupied && remote!.Value.AvatarId is >= 1 and <= 18
                     ? remote.Value.AvatarId
                     : (ushort)((seat % 4) + 1));
-            _seatSlots[seat].UpdateSlot(seat, occupied, name, avatarId, isHost, isReady, isSelf);
+            _seatSlots[seat].UpdateSlot(seat, occupied, name, avatarId, isHost, isReady, isSelf, isSettling);
         }
     }
 

@@ -11,6 +11,7 @@ public partial class LobbySeatSlot : PanelContainer
 {
     private static readonly string[] SeatWinds = ["东", "南", "西", "北"];
     private static readonly Color OccupiedStatusColor = new(0.106f, 0.478f, 0.345f, 1f);
+    private static readonly Color SettlingStatusColor = new(0.82f, 0.48f, 0.08f, 1f);
     private static readonly Color EmptyStatusColor = new(0.357f, 0.510f, 0.451f, 1f);
     private static readonly Color EmptyModulate = new(0.75f, 0.80f, 0.78f, 0.58f);
 
@@ -68,7 +69,8 @@ public partial class LobbySeatSlot : PanelContainer
         ushort avatarId,
         bool isHost,
         bool isReady,
-        bool isSelf)
+        bool isSelf,
+        bool isSettling = false)
     {
         if (_seatLabel is null)
         {
@@ -78,7 +80,7 @@ public partial class LobbySeatSlot : PanelContainer
         string wind = seatIndex >= 0 && seatIndex < SeatWinds.Length ? SeatWinds[seatIndex] : "?";
         _seatLabel.Text = $"座位 {seatIndex + 1}（{wind}）";
         _hostBadge.Visible = isHost;
-        bool showTick = occupied && (isHost || isReady);
+        bool showTick = occupied && !isSettling && (isHost || isReady);
         _readyBadge.Visible = showTick;
         if (showTick)
         {
@@ -90,8 +92,16 @@ public partial class LobbySeatSlot : PanelContainer
             _avatarIcon.Texture = _textures.GetAvatar(avatarId);
             _avatarIcon.Modulate = Colors.White;
             _nameLabel.Text = isSelf ? displayName + "（我）" : displayName;
-            _statusLabel.Text = isHost ? "房主 · 等待开局" : (isReady ? "已准备" : "已入座");
-            _statusLabel.AddThemeColorOverride("font_color", OccupiedStatusColor);
+            if (isSettling)
+            {
+                _statusLabel.Text = isHost ? "房主 · 结算中" : "结算中";
+                _statusLabel.AddThemeColorOverride("font_color", SettlingStatusColor);
+            }
+            else
+            {
+                _statusLabel.Text = isHost ? "房主 · 等待开局" : (isReady ? "已准备" : "已入座");
+                _statusLabel.AddThemeColorOverride("font_color", OccupiedStatusColor);
+            }
         }
         else
         {

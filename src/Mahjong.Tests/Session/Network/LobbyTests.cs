@@ -22,7 +22,7 @@ public sealed class LobbyTests
     public LobbyTests(TableCatalogFixture tables) => _tables = tables;
 
     [Fact]
-    public void Snapshot_HasFiveFieldsAndStartsWaiting()
+    public void Snapshot_HasSixFieldsAndStartsWaiting()
     {
         LobbyStatePayload payload = LobbyStatePayload.Empty;
 
@@ -31,10 +31,11 @@ public sealed class LobbyTests
         Assert.Equal(LobbyStatePayload.SeatCount, payload.MaxPlayers);
         Assert.Equal((byte)0, payload.ReadyMask);
         Assert.Equal(LobbyStatePayload.NoHost, payload.HostSeat);
+        Assert.Equal((byte)0, payload.SettlingMask);
 
         byte[] body = new byte[LobbyStatePayload.PayloadBytes];
         payload.WriteTo(body);
-        Assert.Equal(new byte[] { LobbyStates.Waiting, 0, LobbyStatePayload.SeatCount, 0, LobbyStatePayload.NoHost }, body);
+        Assert.Equal(new byte[] { LobbyStates.Waiting, 0, LobbyStatePayload.SeatCount, 0, LobbyStatePayload.NoHost, 0 }, body);
 
         byte[] frame = new byte[32];
         int length = SyncEncoder.Write(frame, SyncKinds.Lobby, body);
@@ -489,7 +490,18 @@ public sealed class LobbyTests
         await NetworkTestKit.WaitUntilAsync(() => host.Lobby.IsWaiting && host.ActiveSession is null, "等待第 1 场终局返回房间。");
         Assert.Equal(2, host.Lobby.PlayerCount);
         Assert.Equal((byte)0, host.Lobby.ReadyMask);
+        Assert.Equal((byte)0b0011, host.Lobby.SettlingMask);
         Assert.False(host.Lobby.IsClosed);
+
+        // 硬防御：仍有其他座位处于结算中时，房主 Start 被拒绝（同时清除房主自身结算位）。
+        await hostClient.SendAsync(Mahjong.Tests.Session.Reconnect.ResumeReplayTests.BuildCommand(0, 2, LobbyVerbs.Start));
+        await NetworkTestKit.WaitUntilAsync(() => (host.Lobby.SettlingMask & 0b0001) == 0, "等待房主自身结算位清除。");
+        Assert.True(host.Lobby.IsWaiting);
+        Assert.Equal((byte)0b0010, host.Lobby.SettlingMask);
+
+        // 嘉宾发送返回房间（slot=3），清除自身结算位。
+        await guestClient.SendAsync(Mahjong.Tests.Session.Reconnect.ResumeReplayTests.BuildCommand(0, 1, LobbyVerbs.Ready, LobbyVerbs.ReadySlotReturnToLobby));
+        await NetworkTestKit.WaitUntilAsync(() => host.Lobby.SettlingMask == 0, "等待嘉宾结算位清除。");
 
         // 模拟客户端在终局回房后发出在途的旧场 Ack：不得被 ack-out-of-range 踢断
         static async Task SendAckAndVerifyPingAliveAsync(LoopbackClient client, long ackSeq)
@@ -521,9 +533,9 @@ public sealed class LobbyTests
             SendAckAndVerifyPingAliveAsync(guestClient, match1MaxSeq[1]));
 
         // 嘉宾准备，房主开第 2 场：原连接继续从 seqBase == 1 推流，新场 Ack 同样正常
-        await guestClient.SendAsync(Mahjong.Tests.Session.Reconnect.ResumeReplayTests.BuildCommand(0, 1, LobbyVerbs.Ready));
+        await guestClient.SendAsync(Mahjong.Tests.Session.Reconnect.ResumeReplayTests.BuildCommand(0, 2, LobbyVerbs.Ready));
         await NetworkTestKit.WaitUntilAsync(() => (host.Lobby.ReadyMask & 0b0010) != 0, "等待嘉宾准备。");
-        await hostClient.SendAsync(Mahjong.Tests.Session.Reconnect.ResumeReplayTests.BuildCommand(0, 2, LobbyVerbs.Start));
+        await hostClient.SendAsync(Mahjong.Tests.Session.Reconnect.ResumeReplayTests.BuildCommand(0, 3, LobbyVerbs.Start));
         await NetworkTestKit.WaitUntilAsync(() => host.Lobby.IsPlaying, "等待第 2 场开始。");
 
         static async Task<long> WaitForFirstSyncBatchSeqBaseAsync(LoopbackClient client)
@@ -547,6 +559,46 @@ public sealed class LobbyTests
         await Task.WhenAll(
             SendAckAndVerifyPingAliveAsync(hostClient, 1),
             SendAckAndVerifyPingAliveAsync(guestClient, 1));
+    }
+
+    [Fact]
+    public void SettlingMask_BlocksStartAndClearsOnReturnReadyOrLeave()
+    {
+        LobbyState lobby = new();
+        lobby.Join(0);
+        lobby.Join(1);
+        lobby.ResetToWaiting(markSeatedAsSettling: true);
+        Assert.Equal((byte)0b0011, lobby.SettlingMask);
+
+        int starts = 0;
+        GameSession? StartSession(LobbyStartPlan plan)
+        {
+            starts++;
+            return NetworkSessionFactory.Create(plan.ToSessionConfig(template: null), SessionTestSupport.Content, _tables.Catalog, seed: 42);
+        }
+
+        // 他人结算中，房主 Start 被拒，但自身结算位会被清除。
+        Assert.Equal(LobbyCommandResult.Handled, lobby.HandleCommand(LobbyVerbs.Start, 0, StartSession, out GameSession? started));
+        Assert.Null(started);
+        Assert.Equal(0, starts);
+        Assert.Equal((byte)0b0010, lobby.SettlingMask);
+
+        // Ready(slot=3) 清除结算位。
+        Assert.Equal(LobbyCommandResult.Handled, lobby.HandleCommand(LobbyVerbs.Ready, 1, StartSession, out _, LobbyVerbs.ReadySlotReturnToLobby));
+        Assert.Equal((byte)0, lobby.SettlingMask);
+
+        // 再次置结算中，Ready(slot=0) 与 Leave 同样自动清除结算位。
+        lobby.ResetToWaiting(markSeatedAsSettling: true);
+        Assert.True(lobby.SetReady(0, true));
+        Assert.Equal((byte)0b0010, lobby.SettlingMask);
+        Assert.True(lobby.Leave(1));
+        Assert.Equal((byte)0, lobby.SettlingMask);
+
+        // 无他人结算中时房主可正常开局。
+        Assert.Equal(LobbyCommandResult.StartRequested, lobby.HandleCommand(LobbyVerbs.Start, 0, StartSession, out started));
+        Assert.NotNull(started);
+        Assert.Equal(1, starts);
+        Assert.Equal((byte)0, lobby.SettlingMask);
     }
 
     private sealed class FastGameSessionFactory : ISessionHostFactory

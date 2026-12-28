@@ -16,7 +16,7 @@
 |---|---|---|
 | magic | 4B | `MJR1` |
 | formatVersion | u16 | 2 |
-| protocolVersion | u16 | 4（当前 `ProtocolVersion.Value`） |
+| protocolVersion | u16 | 5（当前 `ProtocolVersion.Value`） |
 | rulesVersion | u16 | 7（当前 `RulesVersion.Value`） |
 | contentHash | 32B | 内容哈希原始字节 |
 | tickRate | u8 | 10 |

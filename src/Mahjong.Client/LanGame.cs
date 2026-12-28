@@ -110,6 +110,9 @@ public partial class LanGame : Control
     private RoundResult? _roundResult;
     private (IReadOnlyList<short> TotalScores, IReadOnlyList<byte> Ranking)? _gameResult;
     private bool _roundShown;
+    private bool _roundDismissed;
+    private byte _roundContinuePendingMask;
+    private byte _roundContinueReadyMask;
     private bool _gameOverShown;
     private bool _finalRoundResultDismissed;
     private bool _returnToRoom;
@@ -374,12 +377,16 @@ public partial class LanGame : Control
         // 消费大厅/开局/运行期 Sync 快照（kind 4 更新大厅态与发现广告，kind 5 更新四座档案），避免队列积压。
         while (connection.TryDequeueSync(out byte syncKind, out ReadOnlyMemory<byte> syncPayload))
         {
-            if (syncKind == SyncKinds.Lobby && syncPayload.Length == LobbyStatePayload.PayloadBytes)
+            if (syncKind == SyncKinds.Lobby && LobbyStatePayload.TryRead(syncPayload.Span, out LobbyStatePayload lobby))
             {
-                ReadOnlySpan<byte> body = syncPayload.Span;
-                var lobby = new LobbyStatePayload(body[0], body[1], body[2], body[3], body[4]);
                 _match?.UpdateLobbyState(lobby);
                 Startup.HostMode?.SetAdvertisement(lobby.Players, lobby.State == LobbyStates.Playing);
+            }
+            else if (syncKind == SyncKinds.RoundContinue
+                && RoundContinueStatePayload.TryRead(syncPayload.Span, out RoundContinueStatePayload roundContinue))
+            {
+                _roundContinuePendingMask = roundContinue.PendingMask;
+                _roundContinueReadyMask = roundContinue.ReadyMask;
             }
             else if (syncKind == SyncKinds.SeatProfiles
                 && SeatProfilesCodec.TryReadPayload(syncPayload.Span, out SeatProfileEntry[] profiles))
@@ -562,8 +569,38 @@ public partial class LanGame : Control
             _lastDrawnTileIds,
             _hasDrawnTile,
             _tenpaiBuilder,
-            tenpaiInRound: !_isSpectator && !_gameOverShown && !_roundShown && !_connectionLost,
-            optimisticDiscardTileId: pendingCardId);
+            tenpaiInRound: !_isSpectator && !_gameOverShown && !_roundShown && !_roundDismissed && !_connectionLost,
+            optimisticDiscardTileId: pendingCardId,
+            getRoundContinueBadge: GetRoundContinueBadge);
+    }
+
+    private RoundContinueBadge GetRoundContinueBadge(byte seat)
+    {
+        if (seat >= SeatCount || !_roundDismissed || _gameOverShown)
+        {
+            return RoundContinueBadge.None;
+        }
+
+        bool isWaiting = _session?.ActiveDecision is { Kind: DecisionKind.RoundContinue }
+            || _roundContinuePendingMask != 0
+            || _roundContinueReadyMask != 0;
+        if (!isWaiting)
+        {
+            return RoundContinueBadge.None;
+        }
+
+        int bit = 1 << seat;
+        if ((_roundContinueReadyMask & bit) != 0)
+        {
+            return RoundContinueBadge.Ready;
+        }
+
+        if ((_roundContinuePendingMask & bit) != 0)
+        {
+            return RoundContinueBadge.Settling;
+        }
+
+        return RoundContinueBadge.None;
     }
 
     private IReadOnlyList<CommandVerb> BuildEnabledActions()
@@ -594,6 +631,14 @@ public partial class LanGame : Control
         if (_roundShown)
         {
             return $"第 {_finishedRoundNo} 局结束";
+        }
+
+        if (_roundDismissed
+            && (_session?.ActiveDecision is { Kind: DecisionKind.RoundContinue }
+                || _roundContinuePendingMask != 0))
+        {
+            int seconds = ComputeCountdownSeconds();
+            return seconds >= 0 ? $"等待其他玩家继续 ({seconds}s)" : "等待其他玩家继续";
         }
 
         if (Contains(enabledActions, CommandVerb.Discard))
@@ -1074,6 +1119,11 @@ public partial class LanGame : Control
 
         if (_roundResult is { } round && !_finalRoundResultDismissed)
         {
+            if (_roundDismissed)
+            {
+                return;
+            }
+
             if (!_roundShown && !_horseRevealPending)
             {
                 IReadOnlyList<TileView>? horses = !round.IsDraw && !_horsesRevealedOnTable && _channel is { IsCatchupPending: false } ? BuildHorseViews() : null;
@@ -1126,6 +1176,7 @@ public partial class LanGame : Control
 
         _gameOverShown = false;
         _roundShown = false;
+        _roundDismissed = false;
         _horseRevealPending = false;
         _table.CancelHorseReveal();
         if (_roundDialog.Visible || _gameDialog.Visible)
@@ -1545,6 +1596,9 @@ public partial class LanGame : Control
 
         _gameResult = null;
         _roundShown = false;
+        _roundDismissed = false;
+        _roundContinuePendingMask = 0;
+        _roundContinueReadyMask = 0;
         _gameOverShown = false;
         _finalRoundResultDismissed = false;
         _horseRevealPending = false;
@@ -1646,13 +1700,29 @@ public partial class LanGame : Control
             return;
         }
 
-        if (!_isSpectator
-            && _session is not null
+        if (_isSpectator)
+        {
+            _roundDismissed = true;
+            _roundShown = false;
+            HideOverlay();
+            return;
+        }
+
+        if (_session is not null
             && _lanProxy is { ActiveDecision: { Kind: DecisionKind.RoundContinue } })
         {
             if (_lanProxy.TrySubmitAction(_session.State, _session.Verifier, CommandVerb.Pass, 0, 0))
             {
-                _roundDialog.SetWaitingForOthers();
+                if (_selfSeat < SeatCount)
+                {
+                    byte bit = (byte)(1 << _selfSeat);
+                    _roundContinuePendingMask = (byte)(_roundContinuePendingMask & ~bit);
+                    _roundContinueReadyMask |= bit;
+                }
+
+                _roundDismissed = true;
+                _roundShown = false;
+                HideOverlay();
             }
 
             return;
@@ -1774,6 +1844,9 @@ public partial class LanGame : Control
         _roundHorses.Clear();
         _roundWinnerSeat = -1;
         _roundResult = null;
+        _roundDismissed = false;
+        _roundContinuePendingMask = 0;
+        _roundContinueReadyMask = 0;
         foreach (List<ushort> revealed in _revealedIds)
         {
             revealed.Clear();
@@ -1980,6 +2053,9 @@ public partial class LanGame : Control
             _host._table.ResetAnimations();
             _host._roundResult = null;
             _host._roundShown = false;
+            _host._roundDismissed = false;
+            _host._roundContinuePendingMask = 0;
+            _host._roundContinueReadyMask = 0;
             if ((_host._roundDialog.Visible || _host._gameDialog.Visible) && !_host._connectionLost && !_host._gameOverShown)
             {
                 _host.HideOverlay();

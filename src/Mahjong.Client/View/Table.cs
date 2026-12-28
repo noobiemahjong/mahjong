@@ -172,6 +172,10 @@ public partial class Table : Control
 
         public required Label StateBadge { get; init; }
 
+        public required PanelContainer RoundContinueBadgePanel { get; init; }
+
+        public required Label RoundContinueBadgeLabel { get; init; }
+
         public required BoxContainer Hand { get; init; }
 
         public required BoxContainer Melds { get; init; }
@@ -1006,6 +1010,31 @@ public partial class Table : Control
         offlineMark.AddChild(statePill);
         statePill.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
+        var roundContinueBadgePanel = new PanelContainer
+        {
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore,
+            ZIndex = 2,
+        };
+        roundContinueBadgePanel.AddThemeStyleboxOverride("panel", BuildRoundContinueBadgeStyle(SettlingBadgeColor));
+        var roundContinueBadgeLabel = new Label
+        {
+            MouseFilter = MouseFilterEnum.Ignore,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        roundContinueBadgeLabel.AddThemeFontSizeOverride("font_size", 11);
+        roundContinueBadgeLabel.AddThemeColorOverride("font_color", Colors.White);
+        roundContinueBadgeLabel.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.72f));
+        roundContinueBadgeLabel.AddThemeConstantOverride("outline_size", 2);
+        roundContinueBadgePanel.AddChild(roundContinueBadgeLabel);
+        avatarFrame.AddChild(roundContinueBadgePanel);
+        roundContinueBadgePanel.SetAnchorsPreset(LayoutPreset.CenterBottom);
+        roundContinueBadgePanel.OffsetLeft = -28;
+        roundContinueBadgePanel.OffsetRight = 28;
+        roundContinueBadgePanel.OffsetTop = -18;
+        roundContinueBadgePanel.OffsetBottom = 2;
+
         var nameBg = new TextureRect
         {
             CustomMinimumSize = new Vector2(82, 22),
@@ -1069,6 +1098,8 @@ public partial class Table : Control
             OfflineMark = offlineMark,
             OfflineIcon = offlineIcon,
             StateBadge = stateBadge,
+            RoundContinueBadgePanel = roundContinueBadgePanel,
+            RoundContinueBadgeLabel = roundContinueBadgeLabel,
             Hand = root.GetNode<BoxContainer>(handPath),
             Melds = root.GetNode<BoxContainer>(meldsPath),
             Discards = root.GetNode<Control>(discardsPath),
@@ -1456,14 +1487,37 @@ public partial class Table : Control
         }
     }
 
+    private static readonly Color SettlingBadgeColor = new(0.84f, 0.50f, 0.10f, 0.94f);
+    private static readonly Color ReadyBadgeColor = new(0.11f, 0.62f, 0.36f, 0.94f);
+
+    private static StyleBoxFlat BuildRoundContinueBadgeStyle(Color bgColor) => new()
+    {
+        BgColor = bgColor,
+        BorderColor = Colors.White,
+        BorderWidthLeft = 1,
+        BorderWidthTop = 1,
+        BorderWidthRight = 1,
+        BorderWidthBottom = 1,
+        CornerRadiusTopLeft = 8,
+        CornerRadiusTopRight = 8,
+        CornerRadiusBottomLeft = 8,
+        CornerRadiusBottomRight = 8,
+        ContentMarginLeft = 5,
+        ContentMarginRight = 5,
+        ContentMarginTop = 1,
+        ContentMarginBottom = 1,
+    };
+
     private static void ApplyOfflineState(PlayerWidgets widgets, PlayerView player)
     {
         if (player.SeatState == SeatState.Online && player.IsOnline)
         {
             widgets.OfflineMark.Visible = false;
+            ApplyRoundContinueBadge(widgets, player.RoundContinueBadge);
             return;
         }
 
+        ApplyRoundContinueBadge(widgets, RoundContinueBadge.None);
         widgets.OfflineMark.Visible = true;
         if (player.SeatState == SeatState.Grace || player.SeatState == SeatState.Bot)
         {
@@ -1477,6 +1531,27 @@ public partial class Table : Control
             widgets.OfflineIcon.Visible = true;
             widgets.StateBadge.GetParent<Control>().Visible = false;
             widgets.StateBadge.Visible = false;
+        }
+    }
+
+    private static void ApplyRoundContinueBadge(PlayerWidgets widgets, RoundContinueBadge badge)
+    {
+        if (badge == RoundContinueBadge.None)
+        {
+            widgets.RoundContinueBadgePanel.Visible = false;
+            return;
+        }
+
+        widgets.RoundContinueBadgePanel.Visible = true;
+        if (badge == RoundContinueBadge.Ready)
+        {
+            widgets.RoundContinueBadgeLabel.Text = "已准备";
+            widgets.RoundContinueBadgePanel.AddThemeStyleboxOverride("panel", BuildRoundContinueBadgeStyle(ReadyBadgeColor));
+        }
+        else
+        {
+            widgets.RoundContinueBadgeLabel.Text = "结算中";
+            widgets.RoundContinueBadgePanel.AddThemeStyleboxOverride("panel", BuildRoundContinueBadgeStyle(SettlingBadgeColor));
         }
     }
 
@@ -2903,6 +2978,7 @@ public partial class Table : Control
         && current.HandCount == next.HandCount
         && current.SeatState == next.SeatState
         && current.IsOnline == next.IsOnline
+        && current.RoundContinueBadge == next.RoundContinueBadge
         && current.AvatarId == next.AvatarId
         && current.LastDrawnTileId == next.LastDrawnTileId
         && current.HasDrawnTile == next.HasDrawnTile

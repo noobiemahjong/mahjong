@@ -80,7 +80,7 @@ public sealed class InputRouter
 
 ## 5. 结算层
 
-- 单局结算 `UI/RoundResultDialog.tscn`（`RoundResultDialog.cs`）：羊皮纸卡片 + 顶部横幅（`ui_game_result_win/lose/draw.png`，观战有赢家取 `win`/流局取 `draw`）+ 4 行明细（头像/庄标/`中马×N`/副露/摊牌手牌/胡牌叠 `ui_winning_mark.png`/`num.ttf` 分差与胡标）；流局展手牌隐藏行为与胡标；底部紧凑翻马条；操作区「继续」（`GreenBigButton`）与倒计时（`Lets-go-Digital.TTF`），联机提交 `Pass` 禁点，观战仅留倒计时。
+- 单局结算 `UI/RoundResultDialog.tscn`：含顶栏、4 行明细与翻马条；联机点「继续」或观战点「关闭」收起弹窗，牌桌状态栏显倒计时并在在线玩家头像旁以 `结算中`/`已准备` 徽章区分状态。
 - 终局结算 `UI/GameResultDialog.tscn`（`GameResultDialog.cs`）：第 8 局翻马后直弹；4 张竖板（`ui_end_game_result_positive/negative.png`）按名次降序展头像/昵称/`num.ttf` 总分/第 1 名 `ui_big_winner.png`；底部「返回主界面」（`ui_btn_exit.png` → `res://Startup.tscn`），单机另显「再来一局」（`OrangeBigButton`），联机隐藏。
 - `LanGame.tscn` 保留独立 `DisconnectOverlay` 承载断线/失步提示与返回大厅；新局开始时 `RoundResultDialog` 自动收起。
 

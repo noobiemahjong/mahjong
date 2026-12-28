@@ -91,11 +91,14 @@ public static class SyncKinds
     /// <summary>tick 校准：payload <c>serverTick i64</c>。</summary>
     public const byte TickCalibration = 3;
 
-    /// <summary>大厅态：payload <c>state u8, players u8, maxPlayers u8, readyMask u8, hostSeat u8</c>。</summary>
+    /// <summary>大厅态：payload <c>state u8, players u8, maxPlayers u8, readyMask u8, hostSeat u8, settlingMask u8</c>。</summary>
     public const byte Lobby = 4;
 
     /// <summary>四座档案：4 座依次为 <c>occupied u8, isBot u8, avatarId u16, voiceGender u8, nameLen u16 + UTF8 name</c>。</summary>
     public const byte SeatProfiles = 5;
+
+    /// <summary>局间结算等待态：payload <c>pendingMask u8, readyMask u8</c>（bit0–3 对应座位 0–3）。</summary>
+    public const byte RoundContinue = 6;
 }
 
 /// <summary>语音性别线取值（protocol §2/§3）：0 女声 / 1 男声。</summary>

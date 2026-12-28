@@ -302,7 +302,7 @@ public sealed class ReplayHeaderGoldenTests
         // 固定段 60B。
         bytes.AddRange([0x4D, 0x4A, 0x52, 0x31]);                                   // magic "MJR1"
         bytes.AddRange([0x02, 0x00]);                                               // formatVersion 2
-        bytes.AddRange([0x04, 0x00]);                                               // protocolVersion 4
+        bytes.AddRange([0x05, 0x00]);                                               // protocolVersion 5
         bytes.AddRange([0x07, 0x00]);                                               // rulesVersion 7
         for (int index = 0; index < 32; index++)
         {

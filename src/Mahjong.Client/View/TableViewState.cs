@@ -19,6 +19,19 @@ public sealed record MeldGroupView(
     IReadOnlyList<TileView> Tiles,
     byte TargetRelativeSeat = Meld.NoTargetSeat);
 
+/// <summary>局间结算阶段玩家头像旁的胶囊徽章状态。</summary>
+public enum RoundContinueBadge : byte
+{
+    /// <summary>不显示（非等待期或 Bot / 托管 / 离线）。</summary>
+    None = 0,
+
+    /// <summary>仍在查看局间结算弹窗。</summary>
+    Settling = 1,
+
+    /// <summary>已点击「继续」，等待其他玩家。</summary>
+    Ready = 2,
+}
+
 /// <summary>
 /// 一个座位的展示快照。相对座位 0 是自己、1 下家、2 对家、3 上家；
 /// 他人手牌默认只暴露张数；回放全景把真牌面放 <see cref="HandTiles"/>，本地对局恒为空集合。
@@ -42,7 +55,8 @@ public sealed record PlayerView(
     ushort AvatarId = 1,
     IReadOnlyList<MeldGroupView>? MeldGroups = null,
     ushort? LastDrawnTileId = null,
-    bool HasDrawnTile = false);
+    bool HasDrawnTile = false,
+    RoundContinueBadge RoundContinueBadge = RoundContinueBadge.None);
 
 /// <summary>自己手牌的展示项：展示序号与手牌域真实槽位分离，提交命令必须用 <see cref="HandSlot"/>。</summary>
 public readonly record struct HandTileView(

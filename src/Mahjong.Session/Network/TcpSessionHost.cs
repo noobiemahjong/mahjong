@@ -202,7 +202,24 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     private GameSession? Session
     {
         get => _session;
-        set => _session = value;
+        set
+        {
+            if (ReferenceEquals(_session, value))
+            {
+                return;
+            }
+
+            if (_session is not null)
+            {
+                _session.RoundContinueStateChanged -= OnSessionRoundContinueStateChanged;
+            }
+
+            _session = value;
+            if (_session is not null)
+            {
+                _session.RoundContinueStateChanged += OnSessionRoundContinueStateChanged;
+            }
+        }
     }
 
     /// <summary>房源模板的 tick 率；未给模板时用 <see cref="DefaultTickRate"/>。</summary>
@@ -675,6 +692,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         }
 
         EnqueueLobbyStateSync(connection);
+        EnqueueRoundContinueStateSyncIfActive(connection, session);
     }
 
     private void EnqueueLobbyStateSync(HostedConnection connection)
@@ -863,6 +881,8 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         {
             return;
         }
+
+        EnqueueRoundContinueStateSyncIfActive(connection, session);
 
         // 放行实时帧：紧随其后的 FlushOutbound 会从 snapshotLastSeq + 1 续发（含 SeatControl(Online) 与后续实时记录）。
         connection.AwaitingResume = false;
@@ -1277,7 +1297,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
                     }
                 }
 
-                _lobby.ResetToWaiting();
+                _lobby.ResetToWaiting(markSeatedAsSettling: true);
                 Volatile.Write(ref _lobbyState, LobbyStates.Waiting);
                 ReconcileDirectories();
                 BroadcastLobbyState();
@@ -1286,6 +1306,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             }
 
             CaptureGameEndedState(_session);
+            _session.RoundContinueStateChanged -= OnSessionRoundContinueStateChanged;
             _adapter?.ClearAllBuckets();
             _lobby.Close();
             BroadcastLobbyState();
@@ -1527,7 +1548,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         return trimmed;
     }
 
-    /// <summary>向全部已握手连接（四座 + 观战）重发 <c>Sync kind 4</c> 五字节大厅态。</summary>
+    /// <summary>向全部已握手连接（四座 + 观战）重发 <c>Sync kind 4</c> 六字节大厅态。</summary>
     private void BroadcastLobbyState()
     {
         LobbyStatePayload payload = _lobby.Snapshot;
@@ -1553,6 +1574,52 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
                 TryEnqueueOutbound(connection, frame[..length]);
             }
         }
+    }
+
+    private void OnSessionRoundContinueStateChanged(byte pendingMask, byte readyMask) =>
+        BroadcastRoundContinueState(pendingMask, readyMask);
+
+    /// <summary>向全部已握手连接（四座 + 观战）广播 <c>Sync kind 6</c> 局间结算等待态。</summary>
+    private void BroadcastRoundContinueState(byte pendingMask, byte readyMask)
+    {
+        if (_connections.Count == 0)
+        {
+            return;
+        }
+
+        Span<byte> frame = stackalloc byte[FrameCodec.HeaderBytes + SyncEncoder.KindBytes + RoundContinueStatePayload.PayloadBytes];
+        Span<byte> body = stackalloc byte[RoundContinueStatePayload.PayloadBytes];
+        new RoundContinueStatePayload(pendingMask, readyMask).WriteTo(body);
+        int length = SyncEncoder.Write(frame, SyncKinds.RoundContinue, body);
+
+        foreach (HostedConnection connection in _connections.Values)
+        {
+            if (!connection.Closed && connection.HandshakeComplete)
+            {
+                TryEnqueueOutbound(connection, frame[..length]);
+            }
+        }
+    }
+
+    /// <summary>重连/中途观战追帧完成后，若当前仍在局间结算等待期则补发一次 <c>Sync kind 6</c>。</summary>
+    private void EnqueueRoundContinueStateSyncIfActive(HostedConnection connection, GameSession session)
+    {
+        if (!session.IsStarted || session.IsGameOver)
+        {
+            return;
+        }
+
+        (byte pendingMask, byte readyMask) = session.CurrentRoundContinueState;
+        if (pendingMask == 0 && readyMask == 0)
+        {
+            return;
+        }
+
+        Span<byte> frame = stackalloc byte[FrameCodec.HeaderBytes + SyncEncoder.KindBytes + RoundContinueStatePayload.PayloadBytes];
+        Span<byte> body = stackalloc byte[RoundContinueStatePayload.PayloadBytes];
+        new RoundContinueStatePayload(pendingMask, readyMask).WriteTo(body);
+        int length = SyncEncoder.Write(frame, SyncKinds.RoundContinue, body);
+        TryEnqueueOutbound(connection, frame[..length]);
     }
 
     /// <summary>握手设置快照：内容哈希、房间码、密码、tick 率与 settings 六键取值。</summary>

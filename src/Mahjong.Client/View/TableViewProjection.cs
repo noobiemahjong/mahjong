@@ -119,7 +119,8 @@ internal static class TableViewProjection
         IReadOnlyList<bool>? hasDrawnBySeat = null,
         TenpaiHintBuilder? tenpaiBuilder = null,
         bool tenpaiInRound = true,
-        ushort? optimisticDiscardTileId = null)
+        ushort? optimisticDiscardTileId = null,
+        Func<byte, RoundContinueBadge>? getRoundContinueBadge = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         TileType currentJoker = session.CurrentJoker;
@@ -156,7 +157,8 @@ internal static class TableViewProjection
             activeJokerRule,
             jokerTile,
             indicatorTile,
-            optimisticDiscardTileId);
+            optimisticDiscardTileId,
+            getRoundContinueBadge);
     }
 
     /// <summary>
@@ -186,7 +188,8 @@ internal static class TableViewProjection
         JokerRule? activeJokerOverride = null,
         TileView? jokerTile = null,
         TileView? jokerIndicatorTile = null,
-        ushort? optimisticDiscardTileId = null)
+        ushort? optimisticDiscardTileId = null,
+        Func<byte, RoundContinueBadge>? getRoundContinueBadge = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(getSeatState);
@@ -272,7 +275,8 @@ internal static class TableViewProjection
                 avatarId,
                 ProjectMeldGroups(player, effectiveJokerType, viewerSeat),
                 lastDrawnTileId,
-                hasDrawnTile);
+                hasDrawnTile,
+                getRoundContinueBadge?.Invoke(seat) ?? RoundContinueBadge.None);
         }
 
         ushort? selfLastDrawnTileId = optimisticTile is not null

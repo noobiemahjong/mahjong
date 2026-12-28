@@ -391,7 +391,7 @@ public sealed class TableAnimationQueue
         float aspect = Math.Max(0.2f, mainTex.GetWidth() / texH);
         Vector2 wordSize = new(targetHeight * aspect, targetHeight);
         float ribbonHeight = string.IsNullOrWhiteSpace(subtitle) ? 0f : 34f;
-        float ribbonGap = ribbonHeight > 0f ? 6f : 0f;
+        float ribbonGap = ribbonHeight > 0f ? 8f : 0f;
         float containerWidth = Math.Max(wordSize.X + 48f, 380f);
         float containerHeight = wordSize.Y + ribbonGap + ribbonHeight;
         Vector2 containerSize = new(containerWidth, containerHeight);
@@ -421,16 +421,6 @@ public sealed class TableAnimationQueue
             Modulate = new Color(1f, 1f, 1f, 0f),
         };
         fxRoot.AddChild(container);
-
-        // 背后衬一条极淡的深墨横带，确保上黑下红大字与副标题在深绿牌桌上清晰跳出。
-        var backdrop = new ColorRect
-        {
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-            Color = new Color(0.05f, 0.04f, 0.04f, 0.48f),
-            Position = new Vector2(-24f, wordSize.Y * 0.22f),
-            Size = new Vector2(containerWidth + 48f, containerHeight - (wordSize.Y * 0.16f)),
-        };
-        container.AddChild(backdrop);
 
         var sprite = CreateSkillSprite(mainTex, wordSize);
         sprite.Position = new Vector2((containerWidth - wordSize.X) * 0.5f, 0f);
@@ -1935,12 +1925,5 @@ public sealed class TableAnimationQueue
         return rect;
     }
 
-    private static TextureRect CreateSkillSprite(Texture2D texture, Vector2 size) => new()
-    {
-        Texture = texture,
-        Size = size,
-        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-        StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-        MouseFilter = Control.MouseFilterEnum.Ignore,
-    };
+    private static TextureRect CreateSkillSprite(Texture2D texture, Vector2 size) => CreateSizedSprite(texture, size);
 }

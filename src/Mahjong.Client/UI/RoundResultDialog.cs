@@ -274,8 +274,8 @@ public partial class RoundResultDialog : Control
             Texture = _textures.GetAvatar(row.AvatarId),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-            Position = new Vector2(4, 4),
-            Size = new Vector2(50, 50),
+            Position = Vector2.Zero,
+            Size = new Vector2(58, 58),
         };
         avatarHost.AddChild(avatar);
 

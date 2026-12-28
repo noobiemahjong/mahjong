@@ -201,8 +201,8 @@ public partial class GameResultDialog : Control
             Texture = _textures.GetAvatar(row.AvatarId),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-            Position = new Vector2(6, 6),
-            Size = new Vector2(80, 80),
+            Position = Vector2.Zero,
+            Size = new Vector2(92, 92),
         };
         avatarHost.AddChild(avatar);
 

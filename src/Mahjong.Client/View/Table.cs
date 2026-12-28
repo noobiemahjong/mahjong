@@ -925,10 +925,6 @@ public partial class Table : Control
         };
         avatarFrame.AddChild(avatar);
         avatar.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        avatar.OffsetLeft = 3;
-        avatar.OffsetTop = 3;
-        avatar.OffsetRight = -3;
-        avatar.OffsetBottom = -3;
 
         var avatarBorder = new TextureRect
         {

@@ -57,13 +57,48 @@
 
 ## 架构概览
 
+三种模式共用同一套纯 C# 确定性内核（`Mahjong.Core`）与同构会话层（`Mahjong.Session`）：权威端推进 `GameSession` 并扇出 6 条视角流，联机与观战端以镜像会话消费增量 `SyncBatch` 复现牌桌。
+
 ```mermaid
-flowchart LR
-  Client["Mahjong.Client (Godot 4.7.2)"] --> Session["Mahjong.Session"]
-  Server["Mahjong.Server"] --> Session
-  Session --> Core["Mahjong.Core (纯 C# 确定性内核)"]
-  Core --> Tables["content/tables/*.bytes"]
+flowchart TB
+  subgraph Modes["三种运行模式"]
+    direction LR
+
+    subgraph Solo["单机模式"]
+      SoloClient["Mahjong.Client<br/>本地权威 GameSession<br/>1 真人 + 3 Bot"]
+    end
+
+    subgraph Lan["局域网联机"]
+      LanHost["房主 Client<br/>内嵌 TcpSessionHost<br/>权威 GameSession"]
+      LanGuest["客机 / 观战 Client<br/>镜像 GameSession"]
+      LanGuest <-->|"UDP 发现 / TCP"| LanHost
+    end
+
+    subgraph Online["互联网联机"]
+      Server["Mahjong.Server (--serve)<br/>HTTP API · MultiRoomTcpHost<br/>多房间权威 · 回放仓库"]
+      OnlineClient["公网 / 观战 Client<br/>镜像 GameSession"]
+      OnlineClient <-->|"HTTP / TCP 或 WSS"| Server
+    end
+  end
+
+  subgraph Shared["共享同构底座"]
+    direction LR
+    Session["Mahjong.Session<br/>同构会话 · 六视角流 · 重连 · .mjr 回放"]
+    Core["Mahjong.Core<br/>确定性内核 · 规则 · 动作树 · Bot · 协议"]
+    Tables["content/tables/*.bytes"]
+    Session --> Core --> Tables
+  end
+
+  Solo --> Shared
+  Lan --> Shared
+  Online --> Shared
 ```
+
+| 模式 | 权威会话所在 | 发现与传输 | 说明 |
+| --- | --- | --- | --- |
+| 单机 | 客户端本地 | 无网络，本地直驱 | 1 真人 + 3 Bot 跑满 8 局，支持 `.mjr` 录制回放 |
+| 局域网 | 房主内嵌 `TcpSessionHost` | UDP 广播 + TCP | 局域网建房/加入，支持观战、断线重连与托管 |
+| 互联网 | 独立无头 `Mahjong.Server` | HTTP 房间码 + TCP/WSS（`/ws`） | 单端口多房间，适配 Docker/反代与服务端回放 |
 
 模块职责、tick 循环与同步原语见 [架构说明](docs/architecture.md)，目标架构与协议设计见 [设计文档](docs/DESIGN.md)。
 

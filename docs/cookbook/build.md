@@ -10,6 +10,7 @@
 | .NET SDK | `10.0.401`，由 [global.json](../../global.json) 锁定；`dotnet --list-sdks` 能看到该版本 |
 | PowerShell | 7 以上（`pwsh`），门禁与钩子测试用它跑 |
 | Git | 能执行 `git config`（安装 commit-msg 钩子） |
+| Docker | 可选；用于构建 `mahjong-server` 多阶段容器镜像 |
 
 `dotnet` 缺 `10.0.401` 时会被 global.json 拒绝构建，装对应 SDK 后重跑；`rollForward` 为 `latestPatch`，只接受同一 feature band 的补丁版本。
 
@@ -84,7 +85,37 @@ pwsh -NoProfile -File tools/git-hooks/tests/run.ps1
 
 失败处置：钩子由 Git 自带 `sh` 执行，`git --exec-path` 异常的 Git for Windows 会整体失败；钩子规则见 [git-hooks README](../../tools/git-hooks/README.md)。
 
-## 7. 一次跑完
+## 7. 无头服务端（`Mahjong.Server`）与 Docker 构建
+
+同步客户端内容目录（修改 `content/` 后或首次克隆时执行）：
+
+```sh
+pwsh -NoProfile -File tools/sync-content.ps1
+```
+
+本地空参冒烟（期望打印 `M0.1 SERVER OK` 并以 0 退出）、公网多房间服务与单房模式：
+
+```sh
+dotnet run --project src/Mahjong.Server
+dotnet run --project src/Mahjong.Server -- --serve
+dotnet run --project src/Mahjong.Server -- --host --game-port 9000 --room AB12CD
+```
+
+Windows 自包含单文件发布（与 `.github/workflows/release.yml` 参数一致）：
+
+```sh
+dotnet publish src/Mahjong.Server/Mahjong.Server.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -p:DebugSymbols=false
+```
+
+构建服务端 Docker 镜像（多阶段构建 `sdk:10.0` → `aspnet:10.0`）：
+
+```sh
+docker build -t mahjong-server .
+```
+
+容器运行、环境变量、单端口 WSS 部署、`curl` 冒烟与排障见 [server](server.md)。
+
+## 8. 一次跑完
 
 ```sh
 dotnet build Mahjong.sln -warnaserror && dotnet test Mahjong.sln && pwsh -NoProfile -File tools/doc-gate/doc-gate.ps1 -Fail && pwsh -NoProfile -File tools/git-hooks/tests/run.ps1

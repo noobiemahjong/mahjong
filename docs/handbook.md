@@ -4,15 +4,16 @@
 
 ## 1. 这个项目是什么
 
-四人麻将（单机 / 局域网 / 公网房间），Godot 4.7.2 + C#（net10）重写；单机 1 真人 + 3 Bot 的 8 局闭环可玩（[怎么玩一局](cookbook/play.md)），进度与任务状态以 [里程碑索引](milestones/README.md) 与各阶段任务表为准。
+四人麻将（单机 / 局域网 / 公网无头服务端 / 全景回放），Godot 4.7.2 + C#（net10）重写；单机 1 真人 + 3 Bot 的 8 局闭环可玩（[怎么玩一局](cookbook/play.md)），进度与任务状态以 [里程碑索引](milestones/README.md) 与各阶段任务表为准。
 
 ## 2. 环境
 
 | 项 | 要求 |
 |---|---|
-| 系统 | Windows 10/11（M0–M4 只支持 Windows；移动端在 M5） |
+| 系统 | Windows 10/11（桌面端开发与导出）；服务端支持 Linux 容器与 Windows |
 | .NET SDK | **10.0.401**；`global.json` 锁定版本 |
 | Godot | **4.7.2 mono/.NET**，本机路径 `D:\Program Files\Godot_v4.7.2-stable_mono_win64\` |
+| Docker | 可选；用于构建与运行 `Mahjong.Server` 多阶段容器镜像 |
 | AOT 工具链 | MSVC C++ 工作负载 + Windows 10 SDK（`dotnet publish` AOT 前置）；用 `vswhere`/`ls "C:\Program Files (x86)\Windows Kits\10\Include"` 自检 |
 | Git | 能执行 `git config core.hooksPath tools/git-hooks`（安装提交钩子） |
 | MCP | C# 符号 MCP：Visual Studio 打开 `Mahjong.sln` 后托管，端点 `http://localhost:3011/SDK/`（DSH 注册名 `mahjong`）；Godot MCP 另按需启用；开工先探活，见 [development](development.md) |
@@ -24,15 +25,18 @@
 ````sh
 git clone <repo>
 cd mahjong
-git config core.hooksPath tools/git-hooks   # 每克隆一次
+git config core.hooksPath tools/git-hooks        # 每克隆一次
+pwsh -NoProfile -File tools/sync-content.ps1    # 同步内容到 Godot 客户端
 dotnet build Mahjong.sln -warnaserror
 dotnet test  Mahjong.sln
+dotnet run --project src/Mahjong.Server -- --serve   # 本地启动公网无头服务端
+docker build -t mahjong-server .                     # 构建服务端 Docker 镜像
 pwsh -File tools/doc-gate/doc-gate.ps1 -Fail
 pwsh -File tools/git-hooks/tests/run.ps1     # 钩子自检
 pwsh -File tools/aot-smoke/aot-smoke.ps1     # AOT 导出 + 独立 exe 冒烟
 ````
 
-命令的期望输出、退出码与失败处置见 [cookbook/build](cookbook/build.md)；运行客户端见 [cookbook/run](cookbook/run.md)，玩一局见 [cookbook/play](cookbook/play.md)，AOT 导出与冒烟见 [cookbook/aot-export](cookbook/aot-export.md)。
+命令的期望输出、退出码与失败处置见 [cookbook/build](cookbook/build.md)；运行客户端见 [cookbook/run](cookbook/run.md)，玩一局见 [cookbook/play](cookbook/play.md)，无头服务端部署与 Docker 运维见 [cookbook/server](cookbook/server.md)，AOT 导出与冒烟见 [cookbook/aot-export](cookbook/aot-export.md)。
 
 ## 4. 读文档顺序
 
@@ -67,6 +71,7 @@ pwsh -File tools/aot-smoke/aot-smoke.ps1     # AOT 导出 + 独立 exe 冒烟
 |---|---|
 | 当前代码怎么跑 | [architecture.md](architecture.md) |
 | 构建/运行/导出的具体命令 | [cookbook](cookbook/build.md) |
+| 无头服务器运行与 Docker 部署 | [cookbook/server.md](cookbook/server.md) |
 | 怎么启动、操作、重开一局 | [cookbook/play](cookbook/play.md) |
 | 目标设计/约束 | [DESIGN.md](DESIGN.md) |
 | 为什么做这个选择 | [.agents/notes/](../.agents/notes/README.md) |

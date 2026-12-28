@@ -36,7 +36,7 @@ public enum SfxKind : byte
     /// <summary>开局。</summary>
     Opening = 6,
 
-    /// <summary>局势横幅提示音（跟庄/十二张落地通用，玉磬/金铃双音）。</summary>
+    /// <summary>局势横幅提示音（跟庄/十二张落地通用，清脆「嗖」滑入扫风声）。</summary>
     FollowDiscard = 7,
 }
 

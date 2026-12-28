@@ -391,7 +391,7 @@ public sealed class LobbyTests
             Assert.True(startedProfiles[seat].IsBot);
             Assert.Equal(string.Empty, startedProfiles[seat].Name);
             Assert.InRange(startedProfiles[seat].AvatarId, (ushort)1, (ushort)18);
-            Assert.True(startedProfiles[seat].VoiceGender is VoiceGenders.Female or VoiceGenders.Male);
+            Assert.Equal(VoiceGenders.ForAvatar(startedProfiles[seat].AvatarId), startedProfiles[seat].VoiceGender);
         }
     }
 

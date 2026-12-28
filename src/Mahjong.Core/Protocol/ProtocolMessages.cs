@@ -116,6 +116,13 @@ public static class VoiceGenders
 
     /// <summary>把线取值映射为客户端设置字符串。</summary>
     public static string ToSetting(byte value) => value == Male ? "male" : "female";
+
+    /// <summary>按内置头像编号（1–18）返回匹配的语音性别；越界默认回退女声。</summary>
+    public static byte ForAvatar(ushort avatarId) => avatarId switch
+    {
+        1 or 3 or 4 or 7 or 8 or 9 or 10 or 14 or 15 or 18 => Male,
+        _ => Female,
+    };
 }
 
 /// <summary>单个座位的档案快照（<see cref="SyncKinds.SeatProfiles"/>）。</summary>

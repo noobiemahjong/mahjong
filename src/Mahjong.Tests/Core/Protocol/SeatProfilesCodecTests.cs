@@ -108,4 +108,18 @@ public sealed class SeatProfilesCodecTests
         byte[] buf = new byte[128];
         Assert.Throws<ArgumentOutOfRangeException>(() => SeatProfilesCodec.WritePayload(buf, badGender));
     }
+
+    [Fact]
+    public void VoiceGenders_ForAvatar_MapsAll18AvatarsByGender()
+    {
+        HashSet<ushort> maleAvatars = [1, 3, 4, 7, 8, 9, 10, 14, 15, 18];
+        for (ushort id = 1; id <= 18; id++)
+        {
+            byte expected = maleAvatars.Contains(id) ? VoiceGenders.Male : VoiceGenders.Female;
+            Assert.Equal(expected, VoiceGenders.ForAvatar(id));
+        }
+
+        Assert.Equal(VoiceGenders.Female, VoiceGenders.ForAvatar(0));
+        Assert.Equal(VoiceGenders.Female, VoiceGenders.ForAvatar(19));
+    }
 }

@@ -1496,9 +1496,9 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
                 continue;
             }
 
-            byte[] random = EntropySource.GetBytes(2);
-            byte voiceGender = (random[0] & 1) == 0 ? VoiceGenders.Female : VoiceGenders.Male;
-            ushort avatarId = PickBotAvatar(random[1], usedAvatars);
+            byte[] random = EntropySource.GetBytes(1);
+            ushort avatarId = PickBotAvatar(random[0], usedAvatars);
+            byte voiceGender = VoiceGenders.ForAvatar(avatarId);
             usedAvatars.Add(avatarId);
             _seatProfiles[seat] = new SeatProfileEntry(
                 Occupied: true,

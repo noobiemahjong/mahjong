@@ -9,6 +9,7 @@ using Mahjong.Client.View;
 using Mahjong.Core.Content;
 using Mahjong.Core.Content.Tables;
 using Mahjong.Core.Flow;
+using Mahjong.Core.Protocol;
 using Mahjong.Core.Rules;
 using Mahjong.Session;
 using Mahjong.Session.Replay;
@@ -68,7 +69,7 @@ public partial class LocalGame : Control
     private readonly ushort?[] _lastDrawnTileIds = new ushort?[4];
     private readonly bool[] _hasDrawnTile = new bool[4];
     private readonly ushort[] _botAvatarIds = [2, 3, 4];
-    private readonly string[] _botVoiceGenders = [ClientSettingsData.FemaleVoice, ClientSettingsData.MaleVoice, ClientSettingsData.FemaleVoice];
+    private readonly string[] _botVoiceGenders = [ClientSettingsData.FemaleVoice, ClientSettingsData.MaleVoice, ClientSettingsData.MaleVoice];
     private sbyte _roundWinnerSeat = -1;
     private RoundResult? _pendingRoundResult;
     private (IReadOnlyList<short> TotalScores, IReadOnlyList<byte> Ranking)? _pendingGameResult;
@@ -537,9 +538,6 @@ public partial class LocalGame : Control
         HashSet<ushort> used = [humanAvatarId];
         for (int index = 0; index < 3; index++)
         {
-            _botVoiceGenders[index] = Random.Shared.Next(2) == 0
-                ? ClientSettingsData.FemaleVoice
-                : ClientSettingsData.MaleVoice;
             ushort avatar = (ushort)(Random.Shared.Next(ClientSettingsData.MaxAvatarId) + 1);
             for (int tries = 0; tries < ClientSettingsData.MaxAvatarId && used.Contains(avatar); tries++)
             {
@@ -548,6 +546,7 @@ public partial class LocalGame : Control
 
             used.Add(avatar);
             _botAvatarIds[index] = avatar;
+            _botVoiceGenders[index] = VoiceGenders.ToSetting(VoiceGenders.ForAvatar(avatar));
         }
     }
 

@@ -40,7 +40,8 @@ public enum ScoreActionType : ushort
     DealerStreak = 128,
 
     /// <summary>
-    /// 跟庄：非庄胡时由庄家付给赢家的一笔。一位规则，赢家收的一笔与庄家付的一笔同置本位置，
+    /// 破庄（原内部名 FollowingTheBanker，与 <see cref="FollowDiscard"/> 首轮跟庄区分）：
+    /// 非庄胡时由庄家付给赢家的一笔。一位规则，赢家收的一笔与庄家付的一笔同置本位置，
     /// 金额为 0 时不置位。
     /// </summary>
     FollowingTheBanker = 256,

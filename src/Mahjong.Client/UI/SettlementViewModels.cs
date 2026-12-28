@@ -118,7 +118,7 @@ public static class SettlementTagBuilder
 
         if ((seatFlags & ScoreActionType.FollowingTheBanker) != 0)
         {
-            tags.Add(new SettlementActionTag("跟庄", SettlementTagTone.Bonus));
+            tags.Add(new SettlementActionTag("破庄", SettlementTagTone.Bonus));
         }
 
         if ((seatFlags & ScoreActionType.HorseWinner) != 0 || horseHitCount > 0)

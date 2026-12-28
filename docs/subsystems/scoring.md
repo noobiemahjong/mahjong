@@ -27,14 +27,14 @@
 | `KongUpFlower` | 32 | 杠上开花 |
 | `NoJoker` | 64 | 无鬼牌自摸 |
 | `DealerStreak` | 128 | 连庄奖励 |
-| `FollowingTheBanker` | 256 | 跟庄 |
+| `FollowingTheBanker` | 256 | 破庄（非庄胡时庄家付赢家） |
 | `HorseWinner` | 512 | 中马 |
 | `RobbingTheKong` | 1024 | 抢杠 |
 | `RobbingTheKongPayForEveryone` | 2048 | 抢杠包三家 |
 | `KongUpFlowerPayForEveryone` | 4096 | 杠上开花包三家 |
 | `TwelveCardsConceded` | 8192 | 12 张落地承包 |
 | `ThirteenOrphans` | 16384 | 十三幺（国士无双） |
-| `FollowDiscard` | 32768 | 首轮跟庄（庄家赔三家） |
+| `FollowDiscard` | 32768 | 首轮跟庄（四家连打同牌，庄家赔三家） |
 
 - `AllActionTypes` 为上表非 `None` 16 位并集（`ushort` 全部定义）；具名入口不做掩码校验。
 - 一位规则两侧同置；二位规则正位进赢家、负位进 payer；杠上开花赢家笔置 `SelfDrawn | KongUpFlower`；`RoundActionType` 取并集。

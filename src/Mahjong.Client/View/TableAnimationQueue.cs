@@ -398,12 +398,26 @@ public sealed class TableAnimationQueue
 
         Vector2 center = new(layerSize.X * 0.50f, layerSize.Y * 0.44f);
         Vector2 restPos = center - (containerSize * 0.5f);
-        float slideOffset = 180f;
-        float driftHalf = 14f;
-        const float enterSec = 0.28f;
-        const float holdSec = 1.15f;
-        const float exitSec = 0.28f;
-        const float totalSeconds = enterSec + holdSec + exitSec;
+
+        const float wordEnterSec = 0.24f;
+        const float wordHoldSec = 1.08f;
+        const float wordExitSec = 0.24f;
+        const float wordSlideIn = 200f;
+        const float wordDriftHalf = 14f;
+        const float wordSlideOut = 210f;
+
+        const float ribbonEnterDelay = 0.10f;
+        const float ribbonEnterSec = 0.24f;
+        const float ribbonHoldSec = 1.04f;
+        const float ribbonExitSec = 0.24f;
+        const float ribbonSlideIn = 130f;
+        const float ribbonDriftHalf = 10f;
+        const float ribbonSlideOut = 150f;
+
+        const float totalSeconds = 1.65f;
+
+        AudioManager.Instance?.PlaySfx(
+            kind == TableBannerKind.FollowDiscard ? SfxKind.FollowDiscard : SfxKind.TwelveCards);
 
         var fxRoot = new Control
         {
@@ -417,44 +431,72 @@ public sealed class TableAnimationQueue
         {
             MouseFilter = Control.MouseFilterEnum.Ignore,
             Size = containerSize,
-            Position = new Vector2(restPos.X - slideOffset, restPos.Y),
-            Modulate = new Color(1f, 1f, 1f, 0f),
+            Position = restPos,
         };
         fxRoot.AddChild(container);
 
+        float spriteRestX = (containerWidth - wordSize.X) * 0.5f;
         var sprite = CreateSkillSprite(mainTex, wordSize);
-        sprite.Position = new Vector2((containerWidth - wordSize.X) * 0.5f, 0f);
+        sprite.Position = new Vector2(spriteRestX - wordSlideIn, 0f);
+        sprite.Modulate = new Color(1f, 1f, 1f, 0f);
         container.AddChild(sprite);
+
+        var ownedTweens = new List<Tween>(6);
+        Tween wordMoveTween = fxRoot.CreateTween();
+        wordMoveTween.TweenProperty(sprite, "position:x", spriteRestX - wordDriftHalf, wordEnterSec)
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+        wordMoveTween.TweenProperty(sprite, "position:x", spriteRestX + wordDriftHalf, wordHoldSec)
+            .SetTrans(Tween.TransitionType.Linear);
+        wordMoveTween.TweenProperty(sprite, "position:x", spriteRestX + wordSlideOut, wordExitSec)
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.In);
+        TrackTween(wordMoveTween, ownedTweens);
+
+        Tween wordFadeTween = fxRoot.CreateTween();
+        wordFadeTween.TweenProperty(sprite, "modulate:a", 1f, wordEnterSec)
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+        wordFadeTween.TweenInterval(wordHoldSec);
+        wordFadeTween.TweenProperty(sprite, "modulate:a", 0f, wordExitSec)
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.In);
+        TrackTween(wordFadeTween, ownedTweens);
 
         if (ribbonHeight > 0f)
         {
             float ribbonY = wordSize.Y + ribbonGap;
+            var ribbonRoot = new Control
+            {
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Position = new Vector2(-ribbonSlideIn, ribbonY),
+                Size = new Vector2(containerWidth, ribbonHeight),
+                Modulate = new Color(1f, 1f, 1f, 0f),
+            };
+            container.AddChild(ribbonRoot);
+
             var ribbonBg = new ColorRect
             {
                 MouseFilter = Control.MouseFilterEnum.Ignore,
                 Color = new Color(0.08f, 0.05f, 0.05f, 0.78f),
-                Position = new Vector2(0f, ribbonY),
+                Position = Vector2.Zero,
                 Size = new Vector2(containerWidth, ribbonHeight),
             };
-            container.AddChild(ribbonBg);
+            ribbonRoot.AddChild(ribbonBg);
 
             var topLine = new ColorRect
             {
                 MouseFilter = Control.MouseFilterEnum.Ignore,
                 Color = new Color(0.84f, 0.67f, 0.34f, 0.78f),
-                Position = new Vector2(0f, ribbonY),
+                Position = Vector2.Zero,
                 Size = new Vector2(containerWidth, 1.5f),
             };
-            container.AddChild(topLine);
+            ribbonRoot.AddChild(topLine);
 
             var bottomLine = new ColorRect
             {
                 MouseFilter = Control.MouseFilterEnum.Ignore,
                 Color = new Color(0.84f, 0.67f, 0.34f, 0.78f),
-                Position = new Vector2(0f, ribbonY + ribbonHeight - 1.5f),
+                Position = new Vector2(0f, ribbonHeight - 1.5f),
                 Size = new Vector2(containerWidth, 1.5f),
             };
-            container.AddChild(bottomLine);
+            ribbonRoot.AddChild(bottomLine);
 
             var label = new Label
             {
@@ -462,32 +504,34 @@ public sealed class TableAnimationQueue
                 MouseFilter = Control.MouseFilterEnum.Ignore,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-                Position = new Vector2(8f, ribbonY),
+                Position = new Vector2(8f, 0f),
                 Size = new Vector2(containerWidth - 16f, ribbonHeight),
                 Modulate = new Color(0.98f, 0.92f, 0.76f, 1f),
             };
             label.AddThemeFontSizeOverride("font_size", 18);
             UiFont.Apply(label);
-            container.AddChild(label);
+            ribbonRoot.AddChild(label);
+
+            // 副标题条比主大字晚 0.10s 入场、晚 0.06s 退场，制造错峰冲击感。
+            Tween ribbonMoveTween = fxRoot.CreateTween();
+            ribbonMoveTween.TweenInterval(ribbonEnterDelay);
+            ribbonMoveTween.TweenProperty(ribbonRoot, "position:x", -ribbonDriftHalf, ribbonEnterSec)
+                .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+            ribbonMoveTween.TweenProperty(ribbonRoot, "position:x", ribbonDriftHalf, ribbonHoldSec)
+                .SetTrans(Tween.TransitionType.Linear);
+            ribbonMoveTween.TweenProperty(ribbonRoot, "position:x", ribbonSlideOut, ribbonExitSec)
+                .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.In);
+            TrackTween(ribbonMoveTween, ownedTweens);
+
+            Tween ribbonFadeTween = fxRoot.CreateTween();
+            ribbonFadeTween.TweenInterval(ribbonEnterDelay);
+            ribbonFadeTween.TweenProperty(ribbonRoot, "modulate:a", 1f, ribbonEnterSec)
+                .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+            ribbonFadeTween.TweenInterval(ribbonHoldSec);
+            ribbonFadeTween.TweenProperty(ribbonRoot, "modulate:a", 0f, ribbonExitSec)
+                .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.In);
+            TrackTween(ribbonFadeTween, ownedTweens);
         }
-
-        var ownedTweens = new List<Tween>(4);
-        Tween moveTween = fxRoot.CreateTween();
-        moveTween.TweenProperty(container, "position:x", restPos.X - driftHalf, enterSec)
-            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-        moveTween.TweenProperty(container, "position:x", restPos.X + driftHalf, holdSec)
-            .SetTrans(Tween.TransitionType.Linear);
-        moveTween.TweenProperty(container, "position:x", restPos.X + slideOffset, exitSec)
-            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.In);
-        TrackTween(moveTween, ownedTweens);
-
-        Tween fadeTween = fxRoot.CreateTween();
-        fadeTween.TweenProperty(container, "modulate:a", 1f, enterSec)
-            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-        fadeTween.TweenInterval(holdSec);
-        fadeTween.TweenProperty(container, "modulate:a", 0f, exitSec)
-            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.In);
-        TrackTween(fadeTween, ownedTweens);
 
         bool advanced = false;
         Tween advanceTween = fxRoot.CreateTween();

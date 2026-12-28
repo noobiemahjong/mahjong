@@ -35,6 +35,12 @@ public enum SfxKind : byte
 
     /// <summary>开局。</summary>
     Opening = 6,
+
+    /// <summary>首轮跟庄横幅提示音（玉磬/金铃双音）。</summary>
+    FollowDiscard = 7,
+
+    /// <summary>十二张落地横幅提示音（惊堂木起拍+锋锐金鸣）。</summary>
+    TwelveCards = 8,
 }
 
 /// <summary>技能语音。</summary>
@@ -79,6 +85,8 @@ public static class AudioPaths
         SfxKind.GameDeal => "audio/sfx/game_deal.mp3",
         SfxKind.SelectTile => "audio/sfx/select_mahjong.mp3",
         SfxKind.Opening => "audio/bgm/openning.mp3",
+        SfxKind.FollowDiscard => "audio/sfx/follow_discard.wav",
+        SfxKind.TwelveCards => "audio/sfx/twelve_cards.wav",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "unknown sfx"),
     };
 

@@ -83,8 +83,8 @@ public sealed class ClientSettingsAndAudioMapTests
             paths.AddRange(Enum.GetValues<SkillVoiceKind>().Select(k => AudioPaths.SkillVoice(gender, k)));
         }
 
-        Assert.Equal(83, paths.Count);
-        Assert.Equal(83, paths.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(85, paths.Count);
+        Assert.Equal(85, paths.Distinct(StringComparer.Ordinal).Count());
         foreach (string path in paths)
         {
             Assert.True(File.Exists(Path.Combine(RepoPaths.ContentDirectory, path.Replace('/', Path.DirectorySeparatorChar))), $"missing {path}");

@@ -39,6 +39,16 @@ public interface IPresentationSink
 
     /// <summary>某座在线/宽限/托管/离线状态变化。</summary>
     void OnSeatStateChanged(byte seat, SeatState state);
+
+    /// <summary>首轮四家连续打出同牌种且无人碰杠时触发跟庄结算提醒。</summary>
+    void OnFirstRoundFollowDiscard(byte bankerSeat)
+    {
+    }
+
+    /// <summary>某座第 4 副明副露落地，触发十二张落地承包锁定提醒。</summary>
+    void OnTwelveCardsContractArmed(byte winnerSeat, byte payerSeat)
+    {
+    }
 }
 
 /// <summary>空表现接收器：无头服务端与单测默认注入，全部回调无副作用。</summary>
@@ -105,11 +115,21 @@ public sealed class NullPresentationSink : IPresentationSink
     public void OnSeatStateChanged(byte seat, SeatState state)
     {
     }
+
+    /// <inheritdoc />
+    public void OnFirstRoundFollowDiscard(byte bankerSeat)
+    {
+    }
+
+    /// <inheritdoc />
+    public void OnTwelveCardsContractArmed(byte winnerSeat, byte payerSeat)
+    {
+    }
 }
 
 /// <summary>
 /// 带追帧静默开关的表现接收器包装：<see cref="IsDetached"/> 为 <c>true</c>（<see cref="UiAttachMode.Detached"/>）期间
-/// 抑制全部 11 个表现回调，切回 <c>false</c>（<see cref="UiAttachMode.Attached"/>）后恢复转发，不阻塞逻辑 tick。
+/// 抑制全部 13 个表现回调，切回 <c>false</c>（<see cref="UiAttachMode.Attached"/>）后恢复转发，不阻塞逻辑 tick。
 /// </summary>
 public sealed class DetachablePresentationSink : IPresentationSink
 {
@@ -251,6 +271,24 @@ public sealed class DetachablePresentationSink : IPresentationSink
         if (!IsDetached)
         {
             _inner.OnSeatStateChanged(seat, state);
+        }
+    }
+
+    /// <inheritdoc />
+    public void OnFirstRoundFollowDiscard(byte bankerSeat)
+    {
+        if (!IsDetached)
+        {
+            _inner.OnFirstRoundFollowDiscard(bankerSeat);
+        }
+    }
+
+    /// <inheritdoc />
+    public void OnTwelveCardsContractArmed(byte winnerSeat, byte payerSeat)
+    {
+        if (!IsDetached)
+        {
+            _inner.OnTwelveCardsContractArmed(winnerSeat, payerSeat);
         }
     }
 }

@@ -2244,5 +2244,27 @@ public partial class LanGame : Control
                 _host._lastAction = $"{_host.SeatName(seat)} 托管中";
             }
         }
+
+        public void OnFirstRoundFollowDiscard(byte bankerSeat)
+        {
+            _host._table.PlayTableBanner(TableBannerKind.FollowDiscard, $"庄家（{_host.SeatName(bankerSeat)}）赔三家各 1 分");
+            if (_host._channel is not { IsCatchupPending: true })
+            {
+                _host.RequestPresentationPause(1.75);
+            }
+
+            _host._lastAction = $"首轮跟庄：{_host.SeatName(bankerSeat)} 赔三家";
+        }
+
+        public void OnTwelveCardsContractArmed(byte winnerSeat, byte payerSeat)
+        {
+            _host._table.PlayTableBanner(TableBannerKind.TwelveCardsLanded, $"{_host.SeatName(payerSeat)} 承包三家");
+            if (_host._channel is not { IsCatchupPending: true })
+            {
+                _host.RequestPresentationPause(2.0);
+            }
+
+            _host._lastAction = $"十二张落地：{_host.SeatName(payerSeat)} 承包三家";
+        }
     }
 }

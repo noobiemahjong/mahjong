@@ -6,42 +6,42 @@ using Xunit;
 namespace Mahjong.Tests.Session.Sync;
 
 /// <summary>
-/// 覆盖 M2.6 T-2 判据 C8：IPresentationSink 全部 11 个表现回调、NullPresentationSink，
+/// 覆盖 M2.6 T-2 判据 C8：IPresentationSink 全部 13 个表现回调（含首轮跟庄与十二张落地横幅）、NullPresentationSink，
 /// 以及 DetachablePresentationSink 在 UiDetached 期间抑制回调、切回 UiAttached 后恢复。
 /// </summary>
 public sealed class PresentationSinkDetachTests
 {
     [Fact]
-    public void NullPresentationSink_HandlesAllElevenCallbacksWithoutSideEffects()
+    public void NullPresentationSink_HandlesAllCallbacksWithoutSideEffects()
     {
         IPresentationSink sink = NullPresentationSink.Instance;
-        InvokeAllElevenCallbacks(sink);
+        InvokeAllCallbacks(sink);
     }
 
     [Fact]
-    public void DetachablePresentationSink_SuppressesAllElevenCallbacksWhileDetached_AndResumesWhenAttached()
+    public void DetachablePresentationSink_SuppressesAllCallbacksWhileDetached_AndResumesWhenAttached()
     {
         var recorder = new RecordingPresentationSink();
         var wrapper = new DetachablePresentationSink(recorder);
 
-        // 1. 默认 Attached：全部 11 个回调正常转发
+        // 1. 默认 Attached：全部 13 个回调正常转发
         Assert.False(wrapper.IsDetached);
-        InvokeAllElevenCallbacks(wrapper);
-        Assert.Equal(11, recorder.Events.Count);
+        InvokeAllCallbacks(wrapper);
+        Assert.Equal(13, recorder.Events.Count);
         recorder.Events.Clear();
 
-        // 2. 通过 SeatControl(UiAttachMode.Detached) 进入追帧静默：11 个回调全部被抑制
+        // 2. 通过 SeatControl(UiAttachMode.Detached) 进入追帧静默：13 个回调全部被抑制
         wrapper.ApplySeatControl(SeatControlPayload.ForUiAttachMode(0, UiAttachMode.Detached));
         Assert.True(wrapper.IsDetached);
-        InvokeAllElevenCallbacks(wrapper);
+        InvokeAllCallbacks(wrapper);
         wrapper.ApplySeatControl(SeatControlPayload.ForSeatState(1, SeatState.Grace));
         Assert.Empty(recorder.Events);
 
-        // 3. 通过 SeatControl(UiAttachMode.Attached) 恢复表现：全部 11 个回调重新转发
+        // 3. 通过 SeatControl(UiAttachMode.Attached) 恢复表现：全部 13 个回调重新转发
         wrapper.ApplySeatControl(SeatControlPayload.ForUiAttachMode(0, UiAttachMode.Attached));
         Assert.False(wrapper.IsDetached);
-        InvokeAllElevenCallbacks(wrapper);
-        Assert.Equal(11, recorder.Events.Count);
+        InvokeAllCallbacks(wrapper);
+        Assert.Equal(13, recorder.Events.Count);
         Assert.Equal(
         [
             "RoundStarted",
@@ -55,11 +55,13 @@ public sealed class PresentationSinkDetachTests
             "RoundEnded",
             "GameEnded",
             "SeatStateChanged",
+            "FirstRoundFollowDiscard",
+            "TwelveCardsContractArmed",
         ],
         recorder.Events);
     }
 
-    private static void InvokeAllElevenCallbacks(IPresentationSink sink)
+    private static void InvokeAllCallbacks(IPresentationSink sink)
     {
         Tile sampleTile = new(1, new TileType(0, SuitType.Character, 1));
         Tile[] tiles = [sampleTile];
@@ -82,6 +84,8 @@ public sealed class PresentationSinkDetachTests
         sink.OnRoundEnded(roundResult);
         sink.OnGameEnded([6, -2, -2, -2], [0, 1, 2, 3], "replay-1");
         sink.OnSeatStateChanged(1, SeatState.Bot);
+        sink.OnFirstRoundFollowDiscard(0);
+        sink.OnTwelveCardsContractArmed(1, 2);
     }
 
     private sealed class RecordingPresentationSink : IPresentationSink
@@ -109,5 +113,9 @@ public sealed class PresentationSinkDetachTests
         public void OnGameEnded(IReadOnlyList<short> totalScores, IReadOnlyList<byte> ranking, string replayId) => Events.Add("GameEnded");
 
         public void OnSeatStateChanged(byte seat, SeatState state) => Events.Add("SeatStateChanged");
+
+        public void OnFirstRoundFollowDiscard(byte bankerSeat) => Events.Add("FirstRoundFollowDiscard");
+
+        public void OnTwelveCardsContractArmed(byte winnerSeat, byte payerSeat) => Events.Add("TwelveCardsContractArmed");
     }
 }

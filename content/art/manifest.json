@@ -1194,6 +1194,16 @@
     "usage": "skill ui_Pong"
   },
   {
+    "source": "ai/nano-banana/banners",
+    "target": "art/skills/ui_Follow_Discard.png",
+    "usage": "banner ui_Follow_Discard"
+  },
+  {
+    "source": "ai/nano-banana/banners",
+    "target": "art/skills/ui_Twelve_Cards.png",
+    "usage": "banner ui_Twelve_Cards"
+  },
+  {
     "source": "Textures/UI/Skill/ui_Self_Drawn.png",
     "target": "art/skills/ui_Self_Drawn.png",
     "usage": "skill ui_Self_Drawn"

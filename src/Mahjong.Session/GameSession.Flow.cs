@@ -155,6 +155,7 @@ public sealed partial class GameSession
                 if (firstRoundTracking && firstRoundDiscardCount == GameState.PlayerCount)
                 {
                     _scores.ApplyFirstRoundFollowDiscard(bankerSeat, amount: 1);
+                    _presentation.OnFirstRoundFollowDiscard(bankerSeat);
                     firstRoundTracking = false;
                 }
 
@@ -913,6 +914,10 @@ public sealed partial class GameSession
 
         Meld meld = player.Melds[meldsBefore];
         _presentation.OnMeld(winnerSeat, kind, meld.Tiles, discarderSeat);
+        if (TryGetTwelveCardsPayer(player, out byte twelveCardsPayer))
+        {
+            _presentation.OnTwelveCardsContractArmed(winnerSeat, twelveCardsPayer);
+        }
 
         if (kind == MeldKind.KongExposed)
         {

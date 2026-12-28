@@ -101,6 +101,12 @@ public sealed class ReplayView
     /// <summary>正常播放单局结束时触发（<c>result</c>）；静默追帧期自动屏蔽。</summary>
     public event Action<RoundResult>? RoundEnded;
 
+    /// <summary>正常播放触发首轮跟庄时触发（<c>bankerSeat</c>）；静默追帧期自动屏蔽。</summary>
+    public event Action<byte>? FirstRoundFollowDiscardOccurred;
+
+    /// <summary>正常播放第 4 副明副露落地锁定承包时触发（<c>winnerSeat</c>、<c>payerSeat</c>）；静默追帧期自动屏蔽。</summary>
+    public event Action<byte, byte>? TwelveCardsContractArmed;
+
     /// <summary>重置镜像会话与追帧器，回到初始状态。</summary>
     public void Reset()
     {
@@ -112,7 +118,9 @@ public sealed class ReplayView
             (seat, tile) => Drew?.Invoke(seat, tile),
             (seat, tile) => Discarded?.Invoke(seat, tile),
             (seat, kind) => MeldOccurred?.Invoke(seat, kind),
-            result => RoundEnded?.Invoke(result));
+            result => RoundEnded?.Invoke(result),
+            bankerSeat => FirstRoundFollowDiscardOccurred?.Invoke(bankerSeat),
+            (winnerSeat, payerSeat) => TwelveCardsContractArmed?.Invoke(winnerSeat, payerSeat));
         _presentation = new DetachablePresentationSink(_tracker, initiallyDetached: false);
         _mirror = LocalSessionFactory.CreateMirror(
             _config,
@@ -278,6 +286,8 @@ public sealed class ReplayView
         private readonly Action<byte, Tile>? _onDiscarded;
         private readonly Action<byte, MeldKind>? _onMeld;
         private readonly Action<RoundResult>? _onRoundEnded;
+        private readonly Action<byte>? _onFirstRoundFollowDiscard;
+        private readonly Action<byte, byte>? _onTwelveCardsContractArmed;
         private readonly List<(byte HorseSeat, ushort TileId)> _horses = [];
         private readonly List<ushort>[] _revealedIds = [[], [], [], []];
         private sbyte _roundWinnerSeat = -1;
@@ -289,7 +299,9 @@ public sealed class ReplayView
             Action<byte, Tile>? onDrew = null,
             Action<byte, Tile>? onDiscarded = null,
             Action<byte, MeldKind>? onMeld = null,
-            Action<RoundResult>? onRoundEnded = null)
+            Action<RoundResult>? onRoundEnded = null,
+            Action<byte>? onFirstRoundFollowDiscard = null,
+            Action<byte, byte>? onTwelveCardsContractArmed = null)
         {
             _content = content;
             _jokerProvider = jokerProvider;
@@ -298,6 +310,8 @@ public sealed class ReplayView
             _onDiscarded = onDiscarded;
             _onMeld = onMeld;
             _onRoundEnded = onRoundEnded;
+            _onFirstRoundFollowDiscard = onFirstRoundFollowDiscard;
+            _onTwelveCardsContractArmed = onTwelveCardsContractArmed;
         }
 
         internal string StatusLine { get; private set; } = "全景回放";
@@ -524,6 +538,18 @@ public sealed class ReplayView
 
         public void OnSeatStateChanged(byte seat, SeatState state)
         {
+        }
+
+        public void OnFirstRoundFollowDiscard(byte bankerSeat)
+        {
+            StatusLine = $"首轮跟庄：{PlayerName(bankerSeat)} 赔三家";
+            _onFirstRoundFollowDiscard?.Invoke(bankerSeat);
+        }
+
+        public void OnTwelveCardsContractArmed(byte winnerSeat, byte payerSeat)
+        {
+            StatusLine = $"十二张落地：{PlayerName(payerSeat)} 承包三家";
+            _onTwelveCardsContractArmed?.Invoke(winnerSeat, payerSeat);
         }
     }
 }

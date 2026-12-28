@@ -406,6 +406,9 @@ public partial class Table : Control
     /// <summary>在对应相对座位上方播放碰/杠/自摸特效并联动语音。</summary>
     public void PlaySkillFx(byte relativeSeat, SkillFxKind kind, string? voiceGender = null) => _animations?.PlaySkillFx(relativeSeat, kind, voiceGender);
 
+    /// <summary>在牌桌中央播放跟庄/十二张落地等局势提醒横幅（经 FIFO 动效队列串行播放）。</summary>
+    public void PlayTableBanner(TableBannerKind kind, string subtitle) => _animations?.PlayTableBanner(kind, subtitle);
+
     /// <summary>启动从庄家开始的 4-4-4-1 分段发牌动画（末段补齐庄家第 14 张摸牌）。</summary>
     public void StartDealSequence(byte bankerRelativeSeat, Action? onCompleted = null)
     {

@@ -23,6 +23,16 @@ public enum SkillFxKind : byte
     RobKong = 3,
 }
 
+/// <summary>对局事件中央横幅种类（纯表现层，经 FIFO 动效队列串行播放）。</summary>
+public enum TableBannerKind : byte
+{
+    /// <summary>首轮跟庄（四家连打同牌，庄家赔三家）。</summary>
+    FollowDiscard = 0,
+
+    /// <summary>十二张落地承包锁定（第 4 副明副露落地）。</summary>
+    TwelveCardsLanded = 1,
+}
+
 /// <summary>庄家确定与交接动效种类（纯表现层）。</summary>
 public enum BankerAnimMode : byte
 {
@@ -68,6 +78,8 @@ public sealed class TableAnimationQueue
     private readonly Control _skillLayer;
     private readonly TileTextureCatalog _textures;
     private readonly List<Tween> _activeTweens = [];
+    private readonly Queue<Action> _fxQueue = [];
+    private bool _isPlayingQueuedFx;
 
     /// <summary>构造纯表现层动效队列。</summary>
     /// <param name="skillLayer">挂在 <c>BoardRoot</c> 下的全屏透明特效层。</param>
@@ -168,11 +180,63 @@ public sealed class TableAnimationQueue
         }));
     }
 
-    /// <summary>在触发者/赢家座位锚点上播放对应技能的独立动作签名特效，并联动语音。</summary>
+    /// <summary>在触发者/赢家座位锚点上播放对应技能的独立动作签名特效，并联动语音（经 FIFO 队列串行播放）。</summary>
     public void PlaySkillFx(byte relativeSeat, SkillFxKind kind, string? voiceGender = null)
     {
         if (Suppressed || relativeSeat >= SkillAnchorFactors.Length)
         {
+            return;
+        }
+
+        EnqueueFx(() => StartSkillFxImmediate(relativeSeat, kind, voiceGender));
+    }
+
+    /// <summary>在牌桌中央播放局势提醒横幅（左进淡入 → 停留 → 右出淡出，经 FIFO 队列串行播放）。</summary>
+    public void PlayTableBanner(TableBannerKind kind, string subtitle)
+    {
+        if (Suppressed)
+        {
+            return;
+        }
+
+        EnqueueFx(() => StartTableBannerImmediate(kind, subtitle));
+    }
+
+    private void EnqueueFx(Action starter)
+    {
+        _fxQueue.Enqueue(starter);
+        TryStartNextQueuedFx();
+    }
+
+    private void TryStartNextQueuedFx()
+    {
+        if (_isPlayingQueuedFx || _fxQueue.Count == 0)
+        {
+            return;
+        }
+
+        if (Suppressed || !GodotObject.IsInstanceValid(_skillLayer))
+        {
+            _fxQueue.Clear();
+            return;
+        }
+
+        _isPlayingQueuedFx = true;
+        Action next = _fxQueue.Dequeue();
+        next();
+    }
+
+    private void CompleteQueuedFx()
+    {
+        _isPlayingQueuedFx = false;
+        TryStartNextQueuedFx();
+    }
+
+    private void StartSkillFxImmediate(byte relativeSeat, SkillFxKind kind, string? voiceGender)
+    {
+        if (Suppressed || relativeSeat >= SkillAnchorFactors.Length || !GodotObject.IsInstanceValid(_skillLayer))
+        {
+            CompleteQueuedFx();
             return;
         }
 
@@ -189,6 +253,7 @@ public sealed class TableAnimationQueue
         Texture2D? mainTex = _textures.Get(mainPath);
         if (mainTex is null)
         {
+            CompleteQueuedFx();
             return;
         }
 
@@ -245,9 +310,213 @@ public sealed class TableAnimationQueue
                 break;
         }
 
+        bool advanced = false;
+        Tween advanceTween = fxRoot.CreateTween();
+        advanceTween.TweenInterval(totalSeconds);
+        advanceTween.TweenCallback(Callable.From(() =>
+        {
+            if (advanced)
+            {
+                return;
+            }
+
+            advanced = true;
+            _activeTweens.Remove(advanceTween);
+            CompleteQueuedFx();
+        }));
+        TrackTween(advanceTween, ownedTweens);
+
         // 总生命周期收尾：清理所有关联 tween 与根节点。
         Tween cleanupTween = fxRoot.CreateTween();
         cleanupTween.TweenInterval(totalSeconds + 0.40f);
+        cleanupTween.TweenCallback(Callable.From(() =>
+        {
+            for (int index = 0; index < ownedTweens.Count; index++)
+            {
+                _activeTweens.Remove(ownedTweens[index]);
+            }
+
+            ownedTweens.Clear();
+            if (GodotObject.IsInstanceValid(fxRoot))
+            {
+                fxRoot.QueueFree();
+            }
+        }));
+        TrackTween(cleanupTween, ownedTweens);
+
+        fxRoot.TreeExiting += () =>
+        {
+            for (int index = 0; index < ownedTweens.Count; index++)
+            {
+                Tween tween = ownedTweens[index];
+                _activeTweens.Remove(tween);
+                if (GodotObject.IsInstanceValid(tween) && tween.IsRunning())
+                {
+                    tween.Kill();
+                }
+            }
+
+            ownedTweens.Clear();
+        };
+    }
+
+    private void StartTableBannerImmediate(TableBannerKind kind, string subtitle)
+    {
+        if (Suppressed || !GodotObject.IsInstanceValid(_skillLayer))
+        {
+            CompleteQueuedFx();
+            return;
+        }
+
+        (string texPath, float targetHeight) = kind switch
+        {
+            TableBannerKind.FollowDiscard => ("art/skills/ui_Follow_Discard.png", 162f),
+            _ => ("art/skills/ui_Twelve_Cards.png", 174f),
+        };
+
+        Texture2D? mainTex = _textures.Get(texPath);
+        if (mainTex is null)
+        {
+            CompleteQueuedFx();
+            return;
+        }
+
+        Vector2 layerSize = _skillLayer.Size;
+        if (layerSize.X <= 1f || layerSize.Y <= 1f)
+        {
+            layerSize = new Vector2(1280f, 720f);
+        }
+
+        float texH = Math.Max(1f, mainTex.GetHeight());
+        float aspect = Math.Max(0.2f, mainTex.GetWidth() / texH);
+        Vector2 wordSize = new(targetHeight * aspect, targetHeight);
+        float ribbonHeight = string.IsNullOrWhiteSpace(subtitle) ? 0f : 34f;
+        float ribbonGap = ribbonHeight > 0f ? 6f : 0f;
+        float containerWidth = Math.Max(wordSize.X + 48f, 380f);
+        float containerHeight = wordSize.Y + ribbonGap + ribbonHeight;
+        Vector2 containerSize = new(containerWidth, containerHeight);
+
+        Vector2 center = new(layerSize.X * 0.50f, layerSize.Y * 0.44f);
+        Vector2 restPos = center - (containerSize * 0.5f);
+        float slideOffset = 180f;
+        float driftHalf = 14f;
+        const float enterSec = 0.28f;
+        const float holdSec = 1.15f;
+        const float exitSec = 0.28f;
+        const float totalSeconds = enterSec + holdSec + exitSec;
+
+        var fxRoot = new Control
+        {
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Position = Vector2.Zero,
+            Size = layerSize,
+        };
+        _skillLayer.AddChild(fxRoot);
+
+        var container = new Control
+        {
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Size = containerSize,
+            Position = new Vector2(restPos.X - slideOffset, restPos.Y),
+            Modulate = new Color(1f, 1f, 1f, 0f),
+        };
+        fxRoot.AddChild(container);
+
+        // 背后衬一条极淡的深墨横带，确保上黑下红大字与副标题在深绿牌桌上清晰跳出。
+        var backdrop = new ColorRect
+        {
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Color = new Color(0.05f, 0.04f, 0.04f, 0.48f),
+            Position = new Vector2(-24f, wordSize.Y * 0.22f),
+            Size = new Vector2(containerWidth + 48f, containerHeight - (wordSize.Y * 0.16f)),
+        };
+        container.AddChild(backdrop);
+
+        var sprite = CreateSkillSprite(mainTex, wordSize);
+        sprite.Position = new Vector2((containerWidth - wordSize.X) * 0.5f, 0f);
+        container.AddChild(sprite);
+
+        if (ribbonHeight > 0f)
+        {
+            float ribbonY = wordSize.Y + ribbonGap;
+            var ribbonBg = new ColorRect
+            {
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Color = new Color(0.08f, 0.05f, 0.05f, 0.78f),
+                Position = new Vector2(0f, ribbonY),
+                Size = new Vector2(containerWidth, ribbonHeight),
+            };
+            container.AddChild(ribbonBg);
+
+            var topLine = new ColorRect
+            {
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Color = new Color(0.84f, 0.67f, 0.34f, 0.78f),
+                Position = new Vector2(0f, ribbonY),
+                Size = new Vector2(containerWidth, 1.5f),
+            };
+            container.AddChild(topLine);
+
+            var bottomLine = new ColorRect
+            {
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Color = new Color(0.84f, 0.67f, 0.34f, 0.78f),
+                Position = new Vector2(0f, ribbonY + ribbonHeight - 1.5f),
+                Size = new Vector2(containerWidth, 1.5f),
+            };
+            container.AddChild(bottomLine);
+
+            var label = new Label
+            {
+                Text = subtitle,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Position = new Vector2(8f, ribbonY),
+                Size = new Vector2(containerWidth - 16f, ribbonHeight),
+                Modulate = new Color(0.98f, 0.92f, 0.76f, 1f),
+            };
+            label.AddThemeFontSizeOverride("font_size", 18);
+            UiFont.Apply(label);
+            container.AddChild(label);
+        }
+
+        var ownedTweens = new List<Tween>(4);
+        Tween moveTween = fxRoot.CreateTween();
+        moveTween.TweenProperty(container, "position:x", restPos.X - driftHalf, enterSec)
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+        moveTween.TweenProperty(container, "position:x", restPos.X + driftHalf, holdSec)
+            .SetTrans(Tween.TransitionType.Linear);
+        moveTween.TweenProperty(container, "position:x", restPos.X + slideOffset, exitSec)
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.In);
+        TrackTween(moveTween, ownedTweens);
+
+        Tween fadeTween = fxRoot.CreateTween();
+        fadeTween.TweenProperty(container, "modulate:a", 1f, enterSec)
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+        fadeTween.TweenInterval(holdSec);
+        fadeTween.TweenProperty(container, "modulate:a", 0f, exitSec)
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.In);
+        TrackTween(fadeTween, ownedTweens);
+
+        bool advanced = false;
+        Tween advanceTween = fxRoot.CreateTween();
+        advanceTween.TweenInterval(totalSeconds);
+        advanceTween.TweenCallback(Callable.From(() =>
+        {
+            if (advanced)
+            {
+                return;
+            }
+
+            advanced = true;
+            _activeTweens.Remove(advanceTween);
+            CompleteQueuedFx();
+        }));
+        TrackTween(advanceTween, ownedTweens);
+
+        Tween cleanupTween = fxRoot.CreateTween();
+        cleanupTween.TweenInterval(totalSeconds + 0.05f);
         cleanupTween.TweenCallback(Callable.From(() =>
         {
             for (int index = 0; index < ownedTweens.Count; index++)
@@ -1633,6 +1902,8 @@ public sealed class TableAnimationQueue
         }
 
         _activeTweens.Clear();
+        _fxQueue.Clear();
+        _isPlayingQueuedFx = false;
         if (!GodotObject.IsInstanceValid(_skillLayer))
         {
             return;

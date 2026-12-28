@@ -1063,5 +1063,19 @@ public partial class LocalGame : Control
         public void OnSeatStateChanged(byte seat, SeatState state)
         {
         }
+
+        public void OnFirstRoundFollowDiscard(byte bankerSeat)
+        {
+            _host._table.PlayTableBanner(TableBannerKind.FollowDiscard, $"庄家（{_host.RelativeName(bankerSeat)}）赔三家各 1 分");
+            _host.RequestPresentationPause(1.75);
+            _host._lastAction = $"首轮跟庄：{_host.RelativeName(bankerSeat)} 赔三家";
+        }
+
+        public void OnTwelveCardsContractArmed(byte winnerSeat, byte payerSeat)
+        {
+            _host._table.PlayTableBanner(TableBannerKind.TwelveCardsLanded, $"{_host.RelativeName(payerSeat)} 承包三家");
+            _host.RequestPresentationPause(2.0);
+            _host._lastAction = $"十二张落地：{_host.RelativeName(payerSeat)} 承包三家";
+        }
     }
 }

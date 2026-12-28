@@ -130,6 +130,8 @@ public partial class ReplayPlayer : Control
         _view.Discarded += OnReplayDiscarded;
         _view.MeldOccurred += OnReplayMeld;
         _view.RoundEnded += OnReplayRoundEnded;
+        _view.FirstRoundFollowDiscardOccurred += OnReplayFirstRoundFollowDiscard;
+        _view.TwelveCardsContractArmed += OnReplayTwelveCardsContractArmed;
         _clock = new ReplayClock(_source.TickRate);
         _clock.SetSpeed(1.0);
         _table.SetAnimationsSuppressed(_clock.Speed > 1.0);
@@ -289,6 +291,8 @@ public partial class ReplayPlayer : Control
             _view.Discarded -= OnReplayDiscarded;
             _view.MeldOccurred -= OnReplayMeld;
             _view.RoundEnded -= OnReplayRoundEnded;
+            _view.FirstRoundFollowDiscardOccurred -= OnReplayFirstRoundFollowDiscard;
+            _view.TwelveCardsContractArmed -= OnReplayTwelveCardsContractArmed;
         }
 
         DismissRoundSettlementUi();
@@ -342,6 +346,32 @@ public partial class ReplayPlayer : Control
 
         double basePause = speed <= 1.0 ? SkillPauseSeconds : 0.90;
         RegisterEventDelay(basePause / speed);
+    }
+
+    private void OnReplayFirstRoundFollowDiscard(byte bankerSeat)
+    {
+        double speed = _clock?.Speed ?? 1.0;
+        if (speed <= 1.0)
+        {
+            string name = _view is not null && bankerSeat < _view.PlayerNames.Count
+                ? _view.PlayerNames[bankerSeat]
+                : $"玩家{bankerSeat + 1}";
+            _table.PlayTableBanner(TableBannerKind.FollowDiscard, $"庄家（{name}）赔三家各 1 分");
+            RegisterEventDelay(1.75 / speed);
+        }
+    }
+
+    private void OnReplayTwelveCardsContractArmed(byte winnerSeat, byte payerSeat)
+    {
+        double speed = _clock?.Speed ?? 1.0;
+        if (speed <= 1.0)
+        {
+            string name = _view is not null && payerSeat < _view.PlayerNames.Count
+                ? _view.PlayerNames[payerSeat]
+                : $"玩家{payerSeat + 1}";
+            _table.PlayTableBanner(TableBannerKind.TwelveCardsLanded, $"{name} 承包三家");
+            RegisterEventDelay(2.0 / speed);
+        }
     }
 
     private void OnReplayRoundEnded(RoundResult result)

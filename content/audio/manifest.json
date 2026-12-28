@@ -50,11 +50,6 @@
     "usage": "sfx follow_discard"
   },
   {
-    "source": "procedural/synth_banner_sfx",
-    "target": "audio/sfx/twelve_cards.wav",
-    "usage": "sfx twelve_cards"
-  },
-  {
     "source": "Resources/Sounds/Mandarin/Female/Mahjong/1.mp3",
     "target": "audio/voice/female/mahjong/1.mp3",
     "usage": "voice female mahjong 1"

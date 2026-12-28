@@ -416,8 +416,7 @@ public sealed class TableAnimationQueue
 
         const float totalSeconds = 1.65f;
 
-        AudioManager.Instance?.PlaySfx(
-            kind == TableBannerKind.FollowDiscard ? SfxKind.FollowDiscard : SfxKind.TwelveCards);
+        AudioManager.Instance?.PlaySfx(SfxKind.FollowDiscard);
 
         var fxRoot = new Control
         {

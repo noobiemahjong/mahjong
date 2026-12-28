@@ -47,7 +47,7 @@ public sealed class ServerHttpApiTests
         Assert.NotNull(health);
         Assert.True(health.Ok);
         Assert.Equal(0, health.Rooms);
-        Assert.Equal("0.6.0", health.Version);
+        Assert.Equal("0.7.0", health.Version);
         Assert.Equal($"p{ProtocolVersion.Value}-r{RulesVersion.Value}", health.Protocol);
 
         // 2. POST /rooms 带自定义 D29 规则与密码

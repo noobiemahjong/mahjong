@@ -15,4 +15,3 @@
 *.apk binary
 *.mjr binary
 tools/git-hooks/* text eol=lf
-tools/doc-gate/tests/fixtures/** -text

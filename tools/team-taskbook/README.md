@@ -39,10 +39,8 @@ pwsh -File tools/team-taskbook/check-review-sessions.ps1 -List 5 -Steps 80 -AvgC
 
 ## 依赖的本仓口径
 
-- 根 [AGENTS.md](../../AGENTS.md)：常驻规矩与红线（一任务一 commit、不 push、不手改查表、变异只登记）。
-- `docs/AGENTS.md`：tier / 预算 / 门禁；`docs/development.md`：L1/L2/L3、团队与委派、MCP、提交。
-- [doc-gate](../doc-gate/README.md)：`pwsh -File tools/doc-gate/doc-gate.ps1 -Fail`（扫描已排除 `.agent-work/`）。
-- [变异台账](../../docs/reference/mutation-ledger.md)：常规任务只登记「未跑」，用户统一批次执行。
+- 根 [AGENTS.md](../../AGENTS.md)：常驻规矩与红线（一任务一 commit、不 push、不手改查表）。
+- `docs/AGENTS.md`：tier 与写法；`docs/development.md`：L1/L2/L3、团队与委派、MCP、提交。
 - DSH 的 subagent / teammate / 共享任务板：承载选择与状态跟踪见 lead-brief §3.2-2。
 
 ## 维护

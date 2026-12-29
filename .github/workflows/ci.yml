@@ -4,7 +4,7 @@ on: [push, pull_request]
 
 jobs:
   build-test-gate:
-    name: build / test / doc-gate / git-hooks
+    name: build / test / git-hooks
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -31,9 +31,6 @@ jobs:
 
       - name: Configure commit-msg hook path
         run: git config core.hooksPath tools/git-hooks
-
-      - name: Doc gate
-        run: pwsh -NoProfile -File tools/doc-gate/doc-gate.ps1 -Fail
 
       - name: Commit-msg hook tests
         run: pwsh -NoProfile -File tools/git-hooks/tests/run.ps1

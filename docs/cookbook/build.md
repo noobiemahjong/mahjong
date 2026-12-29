@@ -1,6 +1,6 @@
 # cookbook：构建与验证
 
-本页给出构建、单测、文档门禁与钩子自检的可复制命令、期望输出与失败处置；命令定义见 [development](../development.md)，门禁规则见 [docs/AGENTS.md](../AGENTS.md)。命令都在仓库根执行，路径相对仓库根。
+本页给出构建、单测、基准与钩子自检的可复制命令、期望输出与失败处置；命令定义见 [development](../development.md)。命令都在仓库根执行，路径相对仓库根。
 
 ## 0. 前置
 
@@ -54,27 +54,7 @@ M0.2-T7 memory: game1Peak=<bytes> game2Peak=<bytes> growth=<bytes> allowance=<by
 
 失败处置：p99 超限先排除机器负载（并行构建、另一份测试、GC 抖动）再查调度器改动；内存超限查新增静态缓存与未置空的会话引用，允许额度为 `game1Peak / 4 + 4 MiB`。
 
-## 4. 文档门禁（L2）
-
-```sh
-pwsh -NoProfile -File tools/doc-gate/doc-gate.ps1 -Fail
-```
-
-期望：末两行 `doc-gate: <N> files, 0 errors, <W> warnings` 与 `doc-gate: OK`；退出码 0。ERROR 配合 `-Fail` 才退出 1，WARN 永不阻断；每条发现按 `<ERROR|WARN> <Gid> <relpath>:<line> <message>` 打印。
-
-失败处置：按 G 编号查 [docs/AGENTS.md](../AGENTS.md) 门禁表；预算类 G7 先下沉迁移、再精简、最后才提额；改门禁规则要同批改夹具与规则表。
-
-## 5. 门禁夹具自检（L2）
-
-```sh
-pwsh -NoProfile -File tools/doc-gate/tests/run.ps1
-```
-
-期望：每例一行 `PASS <case> (G<n>)`，末行 `doc-gate tests: 6 passed, 0 failed`；退出码 0。改 `doc-gate.ps1`、规则表或夹具后必跑。
-
-失败处置：夹具扫描根必须自带最小合法 `doc-budgets.json` 与 `doc-budgets-baseline.txt`；新增夹具按 [doc-gate README](../../tools/doc-gate/README.md) 的「夹具」节加 bad/good 根与用例行。
-
-## 6. commit-msg 钩子自检（L2）
+## 4. commit-msg 钩子自检（L2）
 
 ```sh
 git config core.hooksPath tools/git-hooks
@@ -85,7 +65,7 @@ pwsh -NoProfile -File tools/git-hooks/tests/run.ps1
 
 失败处置：钩子由 Git 自带 `sh` 执行，`git --exec-path` 异常的 Git for Windows 会整体失败；钩子规则见 [git-hooks README](../../tools/git-hooks/README.md)。
 
-## 7. 无头服务端（`Mahjong.Server`）与 Docker 构建
+## 5. 无头服务端（`Mahjong.Server`）与 Docker 构建
 
 同步客户端内容目录（修改 `content/` 后或首次克隆时执行）：
 
@@ -115,12 +95,12 @@ docker build -t mahjong-server .
 
 容器运行、环境变量、单端口 WSS 部署、`curl` 冒烟与排障见 [server](server.md)。
 
-## 8. 一次跑完
+## 6. 一次跑完
 
 ```sh
-dotnet build Mahjong.sln -warnaserror && dotnet test Mahjong.sln && pwsh -NoProfile -File tools/doc-gate/doc-gate.ps1 -Fail && pwsh -NoProfile -File tools/git-hooks/tests/run.ps1
+dotnet build Mahjong.sln -warnaserror && dotnet test Mahjong.sln && pwsh -NoProfile -File tools/git-hooks/tests/run.ps1
 ```
 
-期望：四段输出分别如上，整体退出码 0；任何一段失败即停，先修再往下跑。
+期望：各段输出分别如上，整体退出码 0；任何一段失败即停，先修再往下跑。
 
 运行客户端见 [run](run.md)；AOT 导出与冒烟见 [aot-export](aot-export.md)。

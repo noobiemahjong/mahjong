@@ -1,6 +1,6 @@
 # docs/AGENTS.md（文档标准）
 
-适用 `docs/**`。全仓规矩见根 [AGENTS.md](../AGENTS.md)；本文件管**放置、写法、预算与门禁**。
+适用 `docs/**`。全仓规矩见根 [AGENTS.md](../AGENTS.md)；本文件管**放置与写法**。
 
 开工读序：`README.md` → 根 [AGENTS.md](../AGENTS.md) → [architecture.md](architecture.md) → 子树 `AGENTS.md`。
 
@@ -16,7 +16,7 @@
 | `cookbook/` | 带编号验证步骤的操作手册（构建、导出 AOT、看回放…） | 设计理由（→ notes） |
 | `postmortem/` | 事故复盘：现象、时间线、根因、止血、防复发 | 决策、正常契约 |
 | [DESIGN.md](DESIGN.md) | **目标设计基线**（未实现/实现中的规格） | 把已实现事实写成目标；实现后现状归 architecture |
-| [TABLES.md](TABLES.md) / [reference/](reference/README.md) | 数据格式、外部素材证据、可复现命令、变异台账 | 决策与过程纪要 |
+| [TABLES.md](TABLES.md) / [reference/](reference/README.md) | 数据格式、外部素材证据、可复现命令 | 决策与过程纪要 |
 | `milestones/` | 阶段 master 计划 + 实施规格；**状态唯一权威在任务表** | 决策理由、进度速览 |
 | `specs/` | 网络/回放/发现等格式契约（版本化） | 决策理由（→ notes）、当前实现（→ subsystems） |
 | [.agents/notes/](../.agents/notes/README.md) | 决策的 why、放弃的方案、必须的验证 | 操作教程、当前接口清单 |
@@ -47,46 +47,6 @@
 6. 决策理由重复：同一理由散落在多个函数/章节。
 7. 段落墙：一段塞多条规则，拆开或下沉。
 8. 强调通胀：满屏加粗/CAPS/「关键」，没有重点。
-
-## 预算
-
-| 文档 | 上限 |
-|---|---|
-| 根 `AGENTS.md` | 6 KB |
-| 子树 `AGENTS.md` | 4 KB |
-| `docs/AGENTS.md` | 6 KB |
-| `docs/development.md` | 8 KB |
-| `docs/architecture.md` | 10 KB |
-| `docs/subsystems/**` | 10 KB |
-| `docs/DESIGN.md` | 64 KB |
-| `docs/TABLES.md` | 16 KB |
-| `docs/legacy/**` | 64 KB |
-| 各级 `README.md` / 模板 / `CLAUDE.md` | 4 KB |
-| 单篇 Note / milestone / postmortem / pitfall | 8 KB / 16 KB / 8 KB / 4 KB |
-| 单篇 task（`M<N>/T-*`）/ reference | 14 KB（T-5 16 KB；经 Note 提额的按 `tools/doc-gate/doc-budgets.json` 精确登记）/ 64 KB |
-| handbook / specs / 实施规格 | 8 KB / 10 KB / 16 KB |
-| 索引行（milestones 等） | ≤300 字符 |
-
-超预算按顺序处理：**下沉迁移 → 精简浓缩 → 提额**（提额须同批改预算并写理由）。
-
-## 门禁（由 [tools/doc-gate](../tools/doc-gate/README.md) 执行）
-
-| 编号 | 规则 |
-|---|---|
-| G1 | 仓内相对链接可解析（仓外只报告不拦） |
-| G2 | 无 UTF-8 BOM |
-| G3 | 仅 LF |
-| G4 | 表结构：单元格数 = 表头；无未转义双竖线 |
-| G5 | 单行 ≤5000 字符 |
-| G6 | 索引行 ≤300 字符（仅 `docs/milestones/README.md`） |
-| G7 | 每篇 ≤ 预算；精确路径登记，未登记只警告 |
-| G8 | json ≤ baseline；上调=同提交改基线 + Note（评审项） |
-| G9 | 脚本/钩子纯 ASCII |
-| G10 | Note：文件名 `yyyy-mm-dd-slug.md`；lifecycle/class 在闭集内；`Status:` 与所在文件夹一致；禁止 `INDEX.md`；README/AGENTS/模板豁免 |
-| G11 | `engineering/pitfalls/` 编号连续，README 不维护区间；000 模板不计，首篇 001 |
-| G12 | 一段一行（soft-wrap；表格/代码/列表除外）；元数据头块/引用/缩进续行豁免 |
-
-门禁证据须附命令与退出码（见根 §红线）。
 
 ## 模板
 

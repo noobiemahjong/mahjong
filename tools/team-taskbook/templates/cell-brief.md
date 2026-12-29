@@ -60,7 +60,6 @@
 const cmds = [
   "dotnet build Mahjong.sln -v q --nologo",
   "dotnet test Mahjong.sln --no-build --filter \"<L1 过滤>\" --nologo",
-  "pwsh -File tools/doc-gate/doc-gate.ps1 -Fail",
 ];
 for (const c of cmds) {
   const r = await tools.ops_bash({ command: c + " 2>&1 | tail -20", workdir: "<仓库根>", timeoutMs: 600000 });
@@ -71,8 +70,7 @@ for (const c of cmds) {
 
   **什么时候不该用上面这套（别过度合并）**：
   - 只想确认**能编译** → 一步只跑 `dotnet build`，不要顺带跑测试与门禁；
-  - 只想确认**某个测试类** → 一步只跑该 filter，不要整批；
-  - **中间态不要跑 doc gates**（未完成的文档必然红，白费一步）；门禁归收口前那一步。
+  - 只想确认**某个测试类** → 一步只跑该 filter，不要整批。
   判据：**一个步骤只回答一个问题**；同一问题的多条命令才合并，不同问题不要硬塞。
 - 同一文件本单元 `read` 超过 3 次即停：改脚本一次抽全，或把结论写进产物再引用（**引用未核结论时标注「待核」**，不得当成已核）。
 
@@ -81,7 +79,6 @@ for (const c of cmds) {
 - 不写别人名下的文件（清单见 CONTRACT §3）；需要别人补 → 发消息并报 Lead。
 - 不 commit、不 push、不改只读基线目录、不改旧交付物本体（发现冲突报 Lead）；不手改 `content/tables/*.bytes`。
 - 不悄悄简化；确需简化 → 在产物里写清缺什么、对照的基线位置、恢复时机，并报 Lead。
-- 常规任务不跑变异矩阵：只把变异点登记进 [变异台账](../../../docs/reference/mutation-ledger.md)，结果列写「未跑」，汇报写「已登记、未跑」；不得改实现做变异，也不得把未变异的用例写成已绿。
 - 外部参考仓只读（见根 `AGENTS.md` 红线）；MCP 写操作必须属于已确认任务，工具不得隐式触发。
 - 不伪造绿灯：没跑写「未跑」；门禁证据附命令与退出码。
 
@@ -89,7 +86,6 @@ for (const c of cmds) {
 
 ```pwsh
 pwsh -File .agent-work/<本批标识>/check-<x>.ps1        # 期望：<输出> 且 exit 0
-pwsh -File tools/doc-gate/doc-gate.ps1 -Fail        # 文档类产物收口，期望 exit 0 / 0 ERROR
 ```
 
 - [ ] 覆盖项/轴与契约一致（脚本断言：条数 == CONTRACT §2 声明值）

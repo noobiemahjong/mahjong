@@ -123,7 +123,6 @@ dotnet build Mahjong.sln -warnaserror
 dotnet test Mahjong.sln
 dotnet run --project src/Mahjong.Server -- --serve
 docker build -t mahjong-server .
-pwsh -NoProfile -File tools/doc-gate/doc-gate.ps1 -Fail
 ```
 
 用 Godot 打开 `src/Mahjong.Client` 运行 `Startup.tscn` 即可启动客户端；完整步骤与导出指南见 [开发手册](docs/handbook.md)、[构建指南](docs/cookbook/build.md) 与 [公网服务器部署手册](docs/cookbook/server.md)。

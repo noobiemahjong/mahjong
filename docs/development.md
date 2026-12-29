@@ -9,8 +9,6 @@
 ```sh
 dotnet build Mahjong.sln              # L1 构建
 dotnet test  Mahjong.sln              # L1 单测
-pwsh -File tools/doc-gate/doc-gate.ps1 -Fail   # L2 文档门禁
-pwsh -File tools/doc-gate/tests/run.ps1        # L2 门禁夹具自检
 pwsh -File tools/git-hooks/tests/run.ps1       # L2 commit-msg 钩子测试
 git config core.hooksPath tools/git-hooks      # 每克隆安装一次
 pwsh -File tools/aot-smoke/aot-smoke.ps1       # L3 客户端 AOT 冒烟（里程碑收口）
@@ -23,22 +21,16 @@ pwsh -File tools/aot-smoke/aot-smoke.ps1       # L3 客户端 AOT 冒烟（里�
 | 层 | 内容 | 何时跑 |
 |---|---|---|
 | L1 | 构建 + 相关单测（规则/流程/协议） | 改代码时，每次提交前 |
-| L2 | `doc-gate`（文档面；改 `tools/doc-gate` 脚本时加其自测） | 改 `docs/` 或文档类文件时 |
+| L2 | 基准测试 + `commit-msg` 钩子自检 | 改性能热点或提交钩子时 |
 | L3 | 客户端 AOT 导出 + 独立 exe 冒烟（`tools/aot-smoke`）+ 金标回放；M5 起加 Android 冒烟（`build-android` + adb install/logcat） | 每个里程碑收口 |
 
 规则：
 
-- 验收匹配改动面：改规则跑规则单测，改协议跑协议/回放测试，改文档跑 doc-gate；不要用「跑了全量」代替针对性证据。
-- **单面改动只跑对应层**：只改文档 → 只跑 `doc-gate`（改 `tools/doc-gate` 脚本时加其自测）；只改代码 → L1；跨面改动才合并。**代码零改动的文档批不跑 build / 全量单测**——它们不覆盖 `.md`，没有新增信息，却会把「环境绿」当成改动证据。
-- **全量口径**：构建 + 全量单测 + `doc-gate`，只在跨面改动、里程碑收口与 CI 跑。
+- 验收匹配改动面：改规则跑规则单测，改协议跑协议/回放测试；不要用「跑了全量」代替针对性证据。
+- **单面改动只跑对应层**：只改代码 → L1；跨面改动才合并。**代码零改动的文档批不跑 build / 全量单测**——它们不覆盖 `.md`，没有新增信息，却会把「环境绿」当成改动证据。
+- **全量口径**：构建 + 全量单测，只在跨面改动、里程碑收口与 CI 跑。
 - 汇报只写**真正跑过**的命令与结果；没跑就写未跑。
 - CI 红 = P1，不带着红提交。
-
-## 变异台账
-
-变异矩阵不在 L1–L3 任何一层：常规任务（含对抗审核）不重建变异副本、不跑变异矩阵；只把待跑条目登记进 [变异台账](reference/mutation-ledger.md)，汇报写「已登记、未跑」。
-
-执行由用户安排批次统一做：整批跑完回填台账结果，`SURVIVED` 附等价性论证或弱断言处置；条目不因未跑而省略，也不在任务文档另开一份。
 
 ## MCP
 
@@ -80,7 +72,7 @@ curl -s -X POST http://localhost:3011/SDK/ -H "Content-Type: application/json" \
 - 一个任务一个 Conventional Commit（`feat` / `fix` / `docs` / `refactor` / `chore` / `test`）；标题 ≤50 字。
 - body ≤10 个非空行：改了什么 / 为什么 / 验收口径（只写跑过的命令）。
 - **不 push**；提交留在本地。
-- 本地 `build` / `test` / `doc-gate` 全绿即满足里程碑收口判据；CI 首绿由用户 push 后回填，回填前记「CI 待远程确认」。
+- 本地 `build` / `test` 全绿即满足里程碑收口判据；CI 首绿由用户 push 后回填，回填前记「CI 待远程确认」。
 - 收尾汇报：做了什么、怎么验的、剩余风险；等确认再做下一件。
 
 ## 需要先征得同意

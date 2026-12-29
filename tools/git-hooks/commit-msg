@@ -9,7 +9,7 @@
 #   body:    at most 10 non-empty lines (blank lines are not counted)
 #
 # A violation prints the reason on stderr and exits 1; a valid message exits 0.
-# The script is pure ASCII on purpose (doc-gate G9).
+# The script is pure ASCII on purpose.
 
 LC_ALL=C
 export LC_ALL

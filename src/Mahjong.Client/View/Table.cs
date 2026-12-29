@@ -166,6 +166,8 @@ public partial class Table : Control
 
         public required TextureRect BankerMark { get; init; }
 
+        public required BotBadgeIcon BotMark { get; init; }
+
         public required Control OfflineMark { get; init; }
 
         public required TextureRect OfflineIcon { get; init; }
@@ -954,6 +956,18 @@ public partial class Table : Control
         bankerMark.OffsetRight = 18;
         bankerMark.OffsetBottom = 18;
 
+        var botMark = new BotBadgeIcon
+        {
+            Visible = false,
+        };
+        botMark.Configure(_textures);
+        avatarFrame.AddChild(botMark);
+        botMark.SetAnchorsPreset(LayoutPreset.TopRight);
+        botMark.OffsetLeft = -21f;
+        botMark.OffsetTop = -9f;
+        botMark.OffsetRight = 7f;
+        botMark.OffsetBottom = 19f;
+
         var offlineMark = new Control
         {
             Visible = false,
@@ -1094,6 +1108,7 @@ public partial class Table : Control
             Name = nameLabel,
             Score = scoreLabel,
             BankerMark = bankerMark,
+            BotMark = botMark,
             OfflineMark = offlineMark,
             OfflineIcon = offlineIcon,
             StateBadge = stateBadge,
@@ -1509,6 +1524,14 @@ public partial class Table : Control
 
     private static void ApplyOfflineState(PlayerWidgets widgets, PlayerView player)
     {
+        widgets.BotMark.Visible = player.IsBot;
+        if (player.IsBot)
+        {
+            widgets.OfflineMark.Visible = false;
+            ApplyRoundContinueBadge(widgets, RoundContinueBadge.None);
+            return;
+        }
+
         if (player.SeatState == SeatState.Online && player.IsOnline)
         {
             widgets.OfflineMark.Visible = false;
@@ -1523,7 +1546,7 @@ public partial class Table : Control
             widgets.OfflineIcon.Visible = false;
             widgets.StateBadge.GetParent<Control>().Visible = true;
             widgets.StateBadge.Visible = true;
-            widgets.StateBadge.Text = player.SeatState == SeatState.Grace ? "宽" : "托";
+            widgets.StateBadge.Text = "托";
         }
         else
         {
@@ -2977,6 +3000,7 @@ public partial class Table : Control
         && current.HandCount == next.HandCount
         && current.SeatState == next.SeatState
         && current.IsOnline == next.IsOnline
+        && current.IsBot == next.IsBot
         && current.RoundContinueBadge == next.RoundContinueBadge
         && current.AvatarId == next.AvatarId
         && current.LastDrawnTileId == next.LastDrawnTileId

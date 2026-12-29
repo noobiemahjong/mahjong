@@ -466,7 +466,8 @@ public partial class ReplayPlayer : Control
                 tags,
                 meldGroups,
                 handTiles,
-                winningTile);
+                winningTile,
+                IsBot: _view.IsBotBySeat[seat]);
         }
 
         RoundResultBannerKind banner = result.IsDraw ? RoundResultBannerKind.Draw : RoundResultBannerKind.Win;

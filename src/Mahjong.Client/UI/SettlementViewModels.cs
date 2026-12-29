@@ -36,7 +36,8 @@ public sealed record RoundSettlementRow(
     IReadOnlyList<SettlementActionTag> ActionTags,
     IReadOnlyList<MeldGroupView> MeldGroups,
     IReadOnlyList<TileView> HandTiles,
-    TileView? WinningTile);
+    TileView? WinningTile,
+    bool IsBot = false);
 
 /// <summary>单局结算弹窗数据快照。</summary>
 public sealed record RoundSettlementData(
@@ -56,7 +57,8 @@ public sealed record GameSettlementRow(
     string Name,
     ushort AvatarId,
     short TotalScore,
-    bool IsSelf);
+    bool IsSelf,
+    bool IsBot = false);
 
 /// <summary>终局大结算弹窗数据快照。</summary>
 public sealed record GameSettlementData(

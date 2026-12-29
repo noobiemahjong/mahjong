@@ -30,6 +30,7 @@ public partial class LocalGame : Control
     private const double TickSeconds = 1.0 / SessionTickRate;
     private const int MaxStepsPerFrame = 5;
     private const byte HumanSeat = 0;
+    private static readonly bool[] SinglePlayerBots = [false, true, true, true];
     private const double SkillPauseSeconds = 1.15;
     private const double RoundRevealPauseSeconds = 1.0;
     private const ulong DoubleClickWindowMsec = 600;
@@ -154,7 +155,8 @@ public partial class LocalGame : Control
             _lastDrawnTileIds,
             _hasDrawnTile,
             _tenpaiBuilder,
-            !_paused && !_gameOver);
+            !_paused && !_gameOver,
+            isBotBySeat: SinglePlayerBots);
         _clickRouter.BeginFrame();
         _table.Render(_view, _clickRouter, OnTileClicked, OnActionClicked, OnTileSwipedUp);
         DrainPointers();
@@ -626,7 +628,8 @@ public partial class LocalGame : Control
                 tags,
                 meldGroups,
                 handTiles,
-                winningTile);
+                winningTile,
+                IsBot: seat != HumanSeat);
         }
 
         RoundResultBannerKind banner = result.IsDraw
@@ -670,7 +673,8 @@ public partial class LocalGame : Control
                 playerNames[seat],
                 avatarIds[seat],
                 totalScores[seat],
-                seat == HumanSeat);
+                seat == HumanSeat,
+                IsBot: seat != HumanSeat);
         }
 
         _roundDialog.HideDialog();

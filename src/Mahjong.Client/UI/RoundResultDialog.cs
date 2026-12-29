@@ -305,6 +305,18 @@ public partial class RoundResultDialog : Control
             avatarHost.AddChild(banker);
         }
 
+        if (row.IsBot)
+        {
+            var botBadge = new BotBadgeIcon
+            {
+                Animate = true,
+                Position = new Vector2(37f, -9f),
+                Size = new Vector2(28f, 28f),
+            };
+            botBadge.Configure(_textures);
+            avatarHost.AddChild(botBadge);
+        }
+
         var nameLabel = new Label
         {
             Text = row.Name,

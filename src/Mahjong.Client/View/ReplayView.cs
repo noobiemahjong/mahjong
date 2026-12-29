@@ -22,6 +22,7 @@ public sealed class ReplayView
     private readonly SessionConfig _config;
     private readonly ushort[] _avatarIds;
     private readonly string[] _playerNames;
+    private readonly bool[] _isBotBySeat;
 
     private MirrorSyncChannel _channel = null!;
     private PresentationTracker _tracker = null!;
@@ -41,6 +42,7 @@ public sealed class ReplayView
         _config = BuildConfig(header, content);
         _avatarIds = new ushort[GameState.PlayerCount];
         _playerNames = new string[GameState.PlayerCount];
+        _isBotBySeat = new bool[GameState.PlayerCount];
         for (int seat = 0; seat < GameState.PlayerCount; seat++)
         {
             if (seat < header.Seats.Count)
@@ -51,6 +53,7 @@ public sealed class ReplayView
                 _playerNames[seat] = string.IsNullOrWhiteSpace(header.Seats[seat].Name)
                     ? PlayerName((byte)seat)
                     : header.Seats[seat].Name;
+                _isBotBySeat[seat] = header.Seats[seat].IsBot;
             }
             else
             {
@@ -76,6 +79,9 @@ public sealed class ReplayView
 
     /// <summary>四座显示昵称（按绝对座位 0–3）。</summary>
     public IReadOnlyList<string> PlayerNames => _playerNames;
+
+    /// <summary>四座是否为原生 Bot（按绝对座位 0–3）。</summary>
+    public IReadOnlyList<bool> IsBotBySeat => _isBotBySeat;
 
     /// <summary>构建当前局已揭示马牌视图列表（未翻马返回 null）。</summary>
     public IReadOnlyList<TileView>? BuildHorseViews() => _tracker.BuildHorseViews();
@@ -189,7 +195,8 @@ public sealed class ReplayView
             spectatorModeLabel: "全景回放",
             revealedBySeat: null,
             _tracker.LastDrawnTileIds,
-            _tracker.HasDrawnTile);
+            _tracker.HasDrawnTile,
+            isBotBySeat: _isBotBySeat);
 
     private void EnqueueFrames(IReadOnlyList<ReplayFrame> frames)
     {

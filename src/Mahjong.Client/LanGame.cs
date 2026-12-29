@@ -571,7 +571,8 @@ public partial class LanGame : Control
             _tenpaiBuilder,
             tenpaiInRound: !_isSpectator && !_gameOverShown && !_roundShown && !_roundDismissed && !_connectionLost,
             optimisticDiscardTileId: pendingCardId,
-            getRoundContinueBadge: GetRoundContinueBadge);
+            getRoundContinueBadge: GetRoundContinueBadge,
+            isBotBySeat: BuildIsBotBySeat());
     }
 
     private RoundContinueBadge GetRoundContinueBadge(byte seat)
@@ -729,6 +730,12 @@ public partial class LanGame : Control
 
         return ClientSettings.Current.VoiceGender;
     }
+
+    private bool IsBotSeat(byte seat) =>
+        _seatProfiles is { Length: 4 } && seat < SeatCount && _seatProfiles[seat].IsBot;
+
+    private bool[] BuildIsBotBySeat() =>
+        [IsBotSeat(0), IsBotSeat(1), IsBotSeat(2), IsBotSeat(3)];
 
     private void ApplySeatProfilesToArrays(ushort[] avatars, string?[] names, bool useRelativeFallbackForBots)
     {
@@ -1229,7 +1236,8 @@ public partial class LanGame : Control
                 tags,
                 meldGroups,
                 handTiles,
-                winningTile);
+                winningTile,
+                IsBot: IsBotSeat(seat));
         }
 
         RoundResultBannerKind banner = result.IsDraw
@@ -1266,7 +1274,8 @@ public partial class LanGame : Control
                 names[seat] ?? $"{seat + 1}号位",
                 avatars[seat],
                 totalScores[seat],
-                !_isSpectator && seat == _selfSeat);
+                !_isSpectator && seat == _selfSeat,
+                IsBot: IsBotSeat(seat));
         }
 
         bool isPositive = _isSpectator || _selfSeat >= SeatCount || totalScores[_selfSeat] >= 0;

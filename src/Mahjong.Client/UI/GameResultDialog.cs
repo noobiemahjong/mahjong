@@ -219,6 +219,18 @@ public partial class GameResultDialog : Control
             avatarHost.AddChild(border);
         }
 
+        if (row.IsBot)
+        {
+            var botBadge = new BotBadgeIcon
+            {
+                Animate = true,
+                Position = new Vector2(60f, -12f),
+                Size = new Vector2(42f, 42f),
+            };
+            botBadge.Configure(_textures);
+            avatarHost.AddChild(botBadge);
+        }
+
         var nameLabel = new Label
         {
             Text = row.Name,

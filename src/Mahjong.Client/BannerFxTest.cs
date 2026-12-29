@@ -130,7 +130,8 @@ public partial class BannerFxTest : Control
             lastDrawnBySeat: null,
             hasDrawnBySeat: null,
             tenpaiBuilder: null,
-            tenpaiInRound: false);
+            tenpaiInRound: false,
+            isBotBySeat: [false, true, true, true]);
         _clickRouter.BeginFrame();
         _table.Render(view, _clickRouter, _ => { }, _ => { });
     }

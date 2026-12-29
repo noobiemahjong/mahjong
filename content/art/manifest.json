@@ -1467,5 +1467,20 @@
     "source": "ai/nano-banana/menu_cards",
     "target": "art/ui_v2/menu_card_frame.png",
     "usage": "main menu card ornate frame overlay"
+  },
+  {
+    "source": "ai/nano-banana/bot_badge",
+    "target": "art/ui/ui_bot_badge_head.png",
+    "usage": "ui bot badge head layer"
+  },
+  {
+    "source": "ai/nano-banana/bot_badge",
+    "target": "art/ui/ui_bot_badge_eyes.png",
+    "usage": "ui bot badge eyes layer"
+  },
+  {
+    "source": "ai/nano-banana/bot_badge",
+    "target": "art/ui/ui_bot_badge_antenna.png",
+    "usage": "ui bot badge antenna layer"
   }
 ]

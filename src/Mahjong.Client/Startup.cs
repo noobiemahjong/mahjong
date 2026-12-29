@@ -1025,7 +1025,7 @@ public partial class Startup : Control
         internetButton.Text = string.Empty;
         replayButton.Text = string.Empty;
         quitButton.Text = string.Empty;
-        versionLabel.Text = "v" + ProjectSettings.GetSetting("application/config/version", "0.7.0");
+        versionLabel.Text = "v" + ProjectSettings.GetSetting("application/config/version", "0.7.1");
 
         BindMenuCardEffects(singleButton, new Color(1.06f, 0.96f, 0.78f, 1.0f), new Color(1.25f, 1.15f, 0.90f, 1.0f));
         BindMenuCardEffects(lanButton, new Color(0.88f, 0.98f, 0.90f, 0.96f), new Color(1.06f, 1.18f, 1.08f, 1.0f));

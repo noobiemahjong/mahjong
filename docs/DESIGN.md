@@ -708,7 +708,6 @@ mahjong/
     milestones/  postmortem/  engineering/pitfalls/  reference/  legacy/
   .agents/notes/             # 决策记录（implemented/rejected/...）
   tools/
-    doc-gate/                # 文档门禁
     table-inspect/           # 查表解码
     aot-smoke/               # 导出+AOT 冒烟（每个里程碑跑）
 ```

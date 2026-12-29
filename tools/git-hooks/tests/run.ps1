@@ -5,7 +5,7 @@
 # Usage:  pwsh -NoProfile -File tools/git-hooks/tests/run.ps1
 # Exit:   0 = every case passed, 1 = at least one case failed.
 #
-# The file is pure ASCII on purpose (doc-gate G9); the CJK fixture is built from
+# The file is pure ASCII on purpose; the CJK fixture is built from
 # Unicode code points, so no non-ASCII byte appears in this source file.
 
 Set-StrictMode -Version Latest

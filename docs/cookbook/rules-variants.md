@@ -69,8 +69,4 @@ dotnet test Mahjong.sln --filter FullyQualifiedName~RobbingKongFlowTests
 
 ## 8. 改开关后的收口
 
-```pwsh
-pwsh -File tools/doc-gate/doc-gate.ps1 -Fail
-```
-
-输出末行 `doc-gate: OK`，退出码 0。改 `variants` 会改 `contentHash`：`content/manifest.json` 与三处落点的口径见 [T-1 §3](../milestones/M0.3/T-1-规则表与数值定稿.md#3-contentrulesjson-schema)，字段与校验见 [TABLES §7](../TABLES.md)。
+改 `variants` 会改 `contentHash`：`content/manifest.json` 与三处落点的口径见 [T-1 §3](../milestones/M0.3/T-1-规则表与数值定稿.md#3-contentrulesjson-schema)，字段与校验见 [TABLES §7](../TABLES.md)。

@@ -27,8 +27,10 @@ public partial class Table : Control
     private const int SideFlatSeparation = -18;
     private const int SideHandFlatSeparation = -16;
     private const int SideBackSeparation = -36;
-    private const float SelfHandMaxWidth = 1240f;
-    private const float SideHandMaxHeight = 484f;
+    private const float SelfHandMaxWidth = 1150f;
+    private const float TopHandMaxWidth = 726f;
+    private const float RightSideHandMaxHeight = 532f;
+    private const float LeftSideHandMaxHeight = 490f;
     private static readonly Vector2 PlayfieldDesignSize = new(1256f, 708f);
 
     private static readonly Vector2 SelfHandTileSize = new(74, 114);
@@ -85,6 +87,7 @@ public partial class Table : Control
     private Control _boardRoot = null!;
     private Control _playfield = null!;
     private HBoxContainer _selfHandAndMelds = null!;
+    private HBoxContainer _topHandRow = null!;
     private VBoxContainer _rightHandColumn = null!;
     private VBoxContainer _leftHandColumn = null!;
     private Control _spectatorBanner = null!;
@@ -215,6 +218,7 @@ public partial class Table : Control
         _boardRoot = GetNode<Control>("SafeArea/BoardRoot");
         _playfield = GetNode<Control>("%Playfield");
         _selfHandAndMelds = GetNode<HBoxContainer>("SafeArea/BoardRoot/Playfield/Players/Player0/HandAndMelds");
+        _topHandRow = GetNode<HBoxContainer>("SafeArea/BoardRoot/Playfield/Players/Player2/TopRow");
         _rightHandColumn = GetNode<VBoxContainer>("SafeArea/BoardRoot/Playfield/Players/Player1/HandColumn");
         _leftHandColumn = GetNode<VBoxContainer>("SafeArea/BoardRoot/Playfield/Players/Player3/HandColumn");
         _boardRoot.Resized += UpdatePlayfieldLayout;
@@ -328,7 +332,7 @@ public partial class Table : Control
         _playfield.Position = new Vector2(posX, posY);
     }
 
-    /// <summary>当自己手牌与副露总宽超出牌桌宽度时等比微缩并贴底居中，防止裁边。</summary>
+    /// <summary>当自己手牌与副露总宽超出牌桌宽度时贴左下角锚点等比微缩，防止裁边。</summary>
     private void FitSelfHandRow()
     {
         if (_selfHandAndMelds is null || !GodotObject.IsInstanceValid(_selfHandAndMelds))
@@ -338,7 +342,7 @@ public partial class Table : Control
 
         float neededWidth = _selfHandAndMelds.GetCombinedMinimumSize().X;
         Vector2 boxSize = _selfHandAndMelds.Size;
-        _selfHandAndMelds.PivotOffset = new Vector2(boxSize.X * 0.5f, boxSize.Y);
+        _selfHandAndMelds.PivotOffset = new Vector2(0f, boxSize.Y);
         if (neededWidth > SelfHandMaxWidth && neededWidth > 1f)
         {
             float factor = SelfHandMaxWidth / neededWidth;
@@ -350,8 +354,29 @@ public partial class Table : Control
         }
     }
 
-    /// <summary>当左右家手牌与副露总高超出可用高度时以顶部居中为轴心等比微缩，严格锁住底缘不探入底牌区。</summary>
-    private static void FitSideHandColumn(Control handColumn)
+    /// <summary>当对家手牌与副露总宽超出容器设计宽度时以左上角为轴心等比微缩，使右缘锁死在锚点且不压头像。</summary>
+    private void FitTopHandRow()
+    {
+        if (_topHandRow is null || !GodotObject.IsInstanceValid(_topHandRow))
+        {
+            return;
+        }
+
+        float neededWidth = _topHandRow.GetCombinedMinimumSize().X;
+        _topHandRow.PivotOffset = Vector2.Zero;
+        if (neededWidth > TopHandMaxWidth && neededWidth > 1f)
+        {
+            float factor = TopHandMaxWidth / neededWidth;
+            _topHandRow.Scale = new Vector2(factor, factor);
+        }
+        else
+        {
+            _topHandRow.Scale = Vector2.One;
+        }
+    }
+
+    /// <summary>当左右家手牌与副露总高超出设计高度时以顶部居中为轴心等比微缩，严格锁住底缘不探入底牌区。</summary>
+    private static void FitSideHandColumn(Control handColumn, float maxHeight)
     {
         if (handColumn is null || !GodotObject.IsInstanceValid(handColumn))
         {
@@ -360,9 +385,9 @@ public partial class Table : Control
 
         float neededHeight = handColumn.GetCombinedMinimumSize().Y;
         handColumn.PivotOffset = new Vector2(handColumn.Size.X * 0.5f, 0f);
-        if (neededHeight > SideHandMaxHeight && neededHeight > 1f)
+        if (neededHeight > maxHeight && neededHeight > 1f)
         {
-            float factor = SideHandMaxHeight / neededHeight;
+            float factor = maxHeight / neededHeight;
             handColumn.Scale = new Vector2(factor, factor);
         }
         else
@@ -1437,8 +1462,9 @@ public partial class Table : Control
 
         _wallNum.Text = (state.WallCount + hiddenWallTiles).ToString();
         FitSelfHandRow();
-        FitSideHandColumn(_rightHandColumn);
-        FitSideHandColumn(_leftHandColumn);
+        FitTopHandRow();
+        FitSideHandColumn(_rightHandColumn, RightSideHandMaxHeight);
+        FitSideHandColumn(_leftHandColumn, LeftSideHandMaxHeight);
         UpdateActiveDirLight(activeDir);
         ApplyHorses(state.HorseTiles);
         ApplyActions(state);
@@ -1773,11 +1799,6 @@ public partial class Table : Control
                     TileView tile = player0.HandTiles[index];
                     container.AddChild(CreateTileNode(0, TileSpritePose.Flat, tile.Type, SelfSpectatorTileSize, tile.IsJoker));
                 }
-
-                if (!_dealActive && !hasDrawGap && count > 0)
-                {
-                    AppendDrawSlotPlaceholder(container, vertical: false, horzSpacer, SelfSpectatorTileSize);
-                }
             }
             else
             {
@@ -1793,11 +1814,6 @@ public partial class Table : Control
                     }
 
                     container.AddChild(CreateTileNode(0, TileSpritePose.BackStanding, BackPlaceholderType, SelfSpectatorTileSize));
-                }
-
-                if (!_dealActive && !hasDrawGap && count > 0)
-                {
-                    AppendDrawSlotPlaceholder(container, vertical: false, horzSpacer, SelfSpectatorTileSize);
                 }
             }
 
@@ -1835,11 +1851,6 @@ public partial class Table : Control
                 _handWidgets.Add((hitTarget, tile));
             }
         }
-
-        if (!_dealActive && !drawGap && selfCount > 0)
-        {
-            AppendDrawSlotPlaceholder(container, vertical: false, selfHorzSpacer, SelfHandTileSize);
-        }
     }
 
     private void ApplyOtherSeatHand(byte relativeSeat, PlayerView player, BoxContainer container, int maxVisible)
@@ -1875,10 +1886,6 @@ public partial class Table : Control
                     container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.Flat, drawn.Type, size, drawn.IsJoker));
                     container.AddChild(CreateGapSpacer(vertical, spacerExtent));
                 }
-                else if (!_dealActive)
-                {
-                    PrependDrawSlotPlaceholder(container, vertical, spacerExtent, size);
-                }
 
                 int mainCount = drawGap ? count - 1 : count;
                 for (int index = 0; index < mainCount; index++)
@@ -1900,11 +1907,6 @@ public partial class Table : Control
                 TileView tile = tiles[index];
                 container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.Flat, tile.Type, size, tile.IsJoker));
             }
-
-            if (!_dealActive && !drawGap && count > 0)
-            {
-                AppendDrawSlotPlaceholder(container, vertical, spacerExtent, size);
-            }
         }
         else
         {
@@ -1919,10 +1921,6 @@ public partial class Table : Control
                 {
                     container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.BackStanding, BackPlaceholderType, size));
                     container.AddChild(CreateGapSpacer(vertical, spacerExtent));
-                }
-                else if (!_dealActive)
-                {
-                    PrependDrawSlotPlaceholder(container, vertical, spacerExtent, size);
                 }
 
                 int mainCount = drawGap ? count - 1 : count;
@@ -1943,11 +1941,6 @@ public partial class Table : Control
 
                 container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.BackStanding, BackPlaceholderType, size));
             }
-
-            if (!_dealActive && !drawGap && count > 0)
-            {
-                AppendDrawSlotPlaceholder(container, vertical, spacerExtent, size);
-            }
         }
     }
 
@@ -1956,6 +1949,7 @@ public partial class Table : Control
         ClearChildren(container);
 
         bool vertical = relativeSeat is 1 or 3;
+        bool reverseOrder = relativeSeat is 1 or 2;
         Vector2 tileSize = vertical
             ? SideMeldTileSize
             : (relativeSeat == 0
@@ -1963,19 +1957,40 @@ public partial class Table : Control
                 : TopMeldTileSize);
         if (player.MeldGroups is { Count: > 0 } groups)
         {
-            foreach (MeldGroupView group in groups)
+            if (reverseOrder)
             {
-                container.AddChild(BuildMeldGroupNode(relativeSeat, group, vertical, tileSize, highlightedTypeId));
+                for (int index = groups.Count - 1; index >= 0; index--)
+                {
+                    container.AddChild(BuildMeldGroupNode(relativeSeat, groups[index], vertical, tileSize, highlightedTypeId));
+                }
             }
-
-            return;
+            else
+            {
+                foreach (MeldGroupView group in groups)
+                {
+                    container.AddChild(BuildMeldGroupNode(relativeSeat, group, vertical, tileSize, highlightedTypeId));
+                }
+            }
         }
-
-        foreach (TileView tile in player.Melds)
+        else if (reverseOrder)
         {
-            bool match = highlightedTypeId is { } hlId && tile.Type.Id == hlId;
-            container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.Flat, tile.Type, tileSize, tile.IsJoker, showMatchHighlight: match));
+            for (int index = player.Melds.Count - 1; index >= 0; index--)
+            {
+                TileView tile = player.Melds[index];
+                bool match = highlightedTypeId is { } hlId && tile.Type.Id == hlId;
+                container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.Flat, tile.Type, tileSize, tile.IsJoker, showMatchHighlight: match));
+            }
         }
+        else
+        {
+            foreach (TileView tile in player.Melds)
+            {
+                bool match = highlightedTypeId is { } hlId && tile.Type.Id == hlId;
+                container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.Flat, tile.Type, tileSize, tile.IsJoker, showMatchHighlight: match));
+            }
+        }
+
+        container.Visible = container.GetChildCount() > 0;
     }
 
     private Control BuildMeldGroupNode(byte relativeSeat, MeldGroupView group, bool vertical, Vector2 tileSize, ushort? highlightedTypeId)
@@ -2943,26 +2958,8 @@ public partial class Table : Control
     private static bool HasTailDrawGap(IReadOnlyList<HandTileView> tiles, ushort? lastDrawnTileId) =>
         lastDrawnTileId is { } drawnId && tiles.Count >= 2 && tiles[^1].Id == drawnId;
 
-    private static void PrependDrawSlotPlaceholder(BoxContainer container, bool vertical, int spacerExtent, Vector2 tileSize)
-    {
-        container.AddChild(CreatePlaceholderSlot(tileSize));
-        container.AddChild(CreateGapSpacer(vertical, spacerExtent));
-    }
-
-    private static void AppendDrawSlotPlaceholder(BoxContainer container, bool vertical, int spacerExtent, Vector2 tileSize)
-    {
-        container.AddChild(CreateGapSpacer(vertical, spacerExtent));
-        container.AddChild(CreatePlaceholderSlot(tileSize));
-    }
-
     private static Control CreateGapSpacer(bool vertical, int extent) =>
         vertical ? CreateVerticalSpacer(extent) : CreateHorizontalSpacer(extent);
-
-    private static Control CreatePlaceholderSlot(Vector2 tileSize) => new()
-    {
-        CustomMinimumSize = tileSize,
-        MouseFilter = MouseFilterEnum.Ignore,
-    };
 
     private static Control CreateHorizontalSpacer(int width) => new()
     {

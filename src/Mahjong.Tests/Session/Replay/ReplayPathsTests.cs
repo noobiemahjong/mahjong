@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Mahjong.Session.Replay;
 using Mahjong.Tests.Session.Support;
 using Xunit;
@@ -204,6 +206,16 @@ public sealed class ReplayPathsTests
         Assert.NotEqual(id1, id4);
         Assert.Equal(idEmpty1, idEmpty2);
         Assert.NotEqual(id1, idEmpty1);
+    }
+
+    [Fact]
+    public void DeriveReplayId_MatchesSystemSha256Prefix()
+    {
+        const ulong seed = 0x0123456789ABCDEFUL;
+        byte[] input = Encoding.UTF8.GetBytes("mjr-id:0123456789abcdef:ab12cd");
+        string expected = Convert.ToHexStringLower(SHA256.HashData(input).AsSpan(0, 8));
+
+        Assert.Equal(expected, ReplayPaths.DeriveReplayId(seed, "AB12CD"));
     }
 
     [Fact]

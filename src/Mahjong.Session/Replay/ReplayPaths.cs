@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Mahjong.Core.Crypto;
@@ -132,7 +131,7 @@ public static partial class ReplayPaths
                 .Where(static c => c is (>= '0' and <= '9') or (>= 'a' and <= 'z'))
                 .ToArray());
         byte[] input = Encoding.UTF8.GetBytes($"mjr-id:{seed:x16}:{normalized}");
-        byte[] hash = SHA256.HashData(input);
+        byte[] hash = ManagedSha256.HashData(input);
         return Convert.ToHexStringLower(hash.AsSpan(0, ReplayIdLength / 2));
     }
 

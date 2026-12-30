@@ -327,10 +327,10 @@ mouse_filter = 2
 
 [node name="InfoSlot" type="Control" parent="SafeArea/BoardRoot/Playfield/Players/Player0"]
 layout_mode = 1
-offset_left = 24.0
-offset_top = 400.0
-offset_right = 108.0
-offset_bottom = 504.0
+offset_left = 18.0
+offset_top = 396.0
+offset_right = 114.0
+offset_bottom = 508.0
 mouse_filter = 2
 
 [node name="Discards" type="VBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player0"]
@@ -390,10 +390,10 @@ mouse_filter = 2
 
 [node name="InfoSlot" type="Control" parent="SafeArea/BoardRoot/Playfield/Players/Player1"]
 layout_mode = 1
-offset_left = 1148.0
-offset_top = 264.0
-offset_right = 1232.0
-offset_bottom = 368.0
+offset_left = 1142.0
+offset_top = 260.0
+offset_right = 1238.0
+offset_bottom = 372.0
 mouse_filter = 2
 
 [node name="HandColumn" type="VBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player1"]
@@ -449,10 +449,10 @@ mouse_filter = 2
 
 [node name="InfoSlot" type="Control" parent="SafeArea/BoardRoot/Playfield/Players/Player2"]
 layout_mode = 1
-offset_left = 946.0
-offset_top = 4.0
-offset_right = 1030.0
-offset_bottom = 108.0
+offset_left = 940.0
+offset_top = 6.0
+offset_right = 1036.0
+offset_bottom = 118.0
 mouse_filter = 2
 
 [node name="TopRow" type="HBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player2"]
@@ -505,10 +505,10 @@ mouse_filter = 2
 
 [node name="InfoSlot" type="Control" parent="SafeArea/BoardRoot/Playfield/Players/Player3"]
 layout_mode = 1
-offset_left = 24.0
-offset_top = 180.0
-offset_right = 108.0
-offset_bottom = 284.0
+offset_left = 18.0
+offset_top = 176.0
+offset_right = 114.0
+offset_bottom = 288.0
 mouse_filter = 2
 
 [node name="HandColumn" type="VBoxContainer" parent="SafeArea/BoardRoot/Playfield/Players/Player3"]

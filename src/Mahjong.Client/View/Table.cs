@@ -44,10 +44,23 @@ public partial class Table : Control
     private static readonly Vector2 SideMeldTileSize = new(48, 42);
     private static readonly Vector2 HorseTileSize = new(34, 52);
 
+    private const float AvatarCardWidth = 96f;
+    private const float AvatarCardTotalHeight = 112f;
+    private const float AvatarPortraitHeight = 100f;
+    private const int AvatarCardCornerRadius = 12;
+    private const float FlowBorderSpeed = 0.55f;
+    private const float FlowBorderWidth = 3.2f;
+    private const float FlowBorderTailLength = 0.38f;
+
     private static readonly Color ActiveNameColor = new(1f, 0.94f, 0.62f, 1f);
     private static readonly Color NormalNameColor = new(0.96f, 0.97f, 0.94f, 1f);
-    private static readonly Color ScoreTextColor = new(1f, 0.96f, 0.80f, 1f);
+    private static readonly Color NormalBorderGold = new(0.86f, 0.76f, 0.45f, 0.90f);
+    private static readonly Color ScorePositiveColor = new(1.0f, 0.90f, 0.48f, 1.0f);
+    private static readonly Color ScoreNegativeColor = new(1.0f, 0.52f, 0.48f, 1.0f);
     private static readonly Color ScoreOutlineColor = new(0.06f, 0.08f, 0.05f, 0.95f);
+    private static readonly Color FlowBorderBaseColor = new(0x1B / 255f, 0x57 / 255f, 0x40 / 255f, 0.88f);
+    private static readonly Color FlowBorderHighlightColor = new(0x5C / 255f, 0xFF / 255f, 0xD2 / 255f, 1.0f);
+    private static readonly Color ActiveScorePillBorder = new(0x5C / 255f, 0xFF / 255f, 0xD2 / 255f, 0.78f);
     private static readonly Color HorseHighlightColor = new(1f, 0.85f, 0.25f, 0.88f);
     private static readonly Color MatchHighlightColor = new(0.25f, 0.58f, 1.0f, 0.42f);
     private const float SelectedLiftY = -24f;
@@ -89,15 +102,16 @@ public partial class Table : Control
     private TileView? _lastJokerBadgeTile;
     private TileView? _lastJokerBadgeIndicator;
 
-    private Texture2D? _avatarBorderTex;
-    private Texture2D? _nameBgTex;
-    private Texture2D? _scoreBgTex;
     private Texture2D? _bankerTex;
     private Texture2D? _offlineTex;
     private Texture2D? _jokerMarkTex;
     private Texture2D? _discardMarkTex;
     private Texture2D? _winningMarkTex;
     private Texture2D? _highlightTex;
+    private GradientTexture2D? _avatarNameScrimTex;
+    private Shader? _flowingBorderShader;
+    private StyleBoxFlat _normalScorePillStyle = null!;
+    private StyleBoxFlat _activeScorePillStyle = null!;
 
     private TableViewState? _lastState;
     private bool _forceActionsHidden;
@@ -159,6 +173,12 @@ public partial class Table : Control
     private sealed class PlayerWidgets
     {
         public required TextureRect Avatar { get; init; }
+
+        public required Panel NormalBorder { get; init; }
+
+        public required ColorRect ActiveFlowBorder { get; init; }
+
+        public required Panel ScorePill { get; init; }
 
         public required Label Name { get; init; }
 
@@ -881,16 +901,93 @@ public partial class Table : Control
 
     private void LoadSharedTextures()
     {
-        _avatarBorderTex = _textures.Get("art/ui/ui_avatar_border.png");
-        _nameBgTex = _textures.Get("art/ui/ui_avatar_name_bg.png");
-        _scoreBgTex = _textures.Get("art/ui/ui_score.png");
         _bankerTex = _textures.Get("art/ui/ui_blanker.png");
         _offlineTex = _textures.Get("art/ui/ui_offline_flag.png");
         _highlightTex = _textures.Get("art/ui/ui_highlight.png");
         _jokerMarkTex = _textures.GetMark("joker");
         _discardMarkTex = _textures.GetMark("discard");
         _winningMarkTex = _textures.GetMark("winning");
+
+        var scrimGradient = new Gradient
+        {
+            Offsets = [0.0f, 0.50f, 1.0f],
+            Colors =
+            [
+                new Color(0.02f, 0.08f, 0.06f, 0.0f),
+                new Color(0.03f, 0.10f, 0.07f, 0.65f),
+                new Color(0.02f, 0.08f, 0.06f, 0.90f),
+            ],
+        };
+        _avatarNameScrimTex = new GradientTexture2D
+        {
+            Width = 1,
+            Height = 64,
+            Fill = GradientTexture2D.FillEnum.Linear,
+            FillFrom = new Vector2(0, 0),
+            FillTo = new Vector2(0, 1),
+            Gradient = scrimGradient,
+        };
+
+        _flowingBorderShader = new Shader
+        {
+            Code = """
+                shader_type canvas_item;
+
+                uniform vec2 rect_size = vec2(96.0, 100.0);
+                uniform float corner_radius = 12.0;
+                uniform float border_width = 3.2;
+                uniform float speed = 0.55;
+                uniform float tail_length = 0.38;
+                uniform vec4 base_color : source_color = vec4(0.1059, 0.3412, 0.2510, 0.88);
+                uniform vec4 highlight_color : source_color = vec4(0.3608, 1.0, 0.8235, 1.0);
+
+                float streak(float ph, float len) {
+                    float head = 0.96;
+                    float start = max(0.0, head - len);
+                    return smoothstep(start, head, ph) * (1.0 - smoothstep(head, 1.0, ph));
+                }
+
+                void fragment() {
+                    vec2 half_size = rect_size * 0.5;
+                    vec2 p = (UV - 0.5) * rect_size;
+                    float r = max(0.0, corner_radius - 0.75);
+                    vec2 q = abs(p) - (half_size - vec2(0.75 + r));
+                    float sdf = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+
+                    float outer = 1.0 - smoothstep(-0.75, 0.75, sdf);
+                    float inner = smoothstep(-border_width - 0.75, -border_width + 0.75, sdf);
+                    float ring = outer * inner;
+
+                    float t = (atan(p.y, p.x) + 3.14159265) / 6.2831853;
+                    float phase1 = fract(t - TIME * speed);
+                    float phase2 = fract(phase1 + 0.5);
+                    float flow = clamp(streak(phase1, tail_length) + 0.72 * streak(phase2, tail_length), 0.0, 1.0);
+
+                    vec4 col = mix(base_color, highlight_color, pow(flow, 0.85));
+                    COLOR = vec4(col.rgb, col.a * ring);
+                }
+                """,
+        };
+
+        _normalScorePillStyle = BuildScorePillStyle(NormalBorderGold);
+        _activeScorePillStyle = BuildScorePillStyle(ActiveScorePillBorder);
     }
+
+    private static StyleBoxFlat BuildScorePillStyle(Color borderColor) => new()
+    {
+        BgColor = new Color(0.05f, 0.17f, 0.13f, 0.96f),
+        BorderColor = borderColor,
+        BorderWidthLeft = 1,
+        BorderWidthTop = 1,
+        BorderWidthRight = 1,
+        BorderWidthBottom = 1,
+        CornerRadiusTopLeft = 11,
+        CornerRadiusTopRight = 11,
+        CornerRadiusBottomLeft = 11,
+        CornerRadiusBottomRight = 11,
+        ShadowColor = new Color(0f, 0f, 0f, 0.45f),
+        ShadowSize = 3,
+    };
 
     private PlayerWidgets BuildPlayerWidgets(
         string playerRootPath,
@@ -903,44 +1000,165 @@ public partial class Table : Control
         Control root = GetNode<Control>(playerRootPath);
         Control infoSlot = root.GetNode<Control>(infoSlotPath);
 
-        var card = new VBoxContainer
+        var outer = new Control
         {
+            CustomMinimumSize = new Vector2(AvatarCardWidth, AvatarCardTotalHeight),
             MouseFilter = MouseFilterEnum.Ignore,
-            Alignment = BoxContainer.AlignmentMode.Center,
         };
-        card.AddThemeConstantOverride("separation", 2);
-        infoSlot.AddChild(card);
-        card.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        infoSlot.AddChild(outer);
+        outer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
-        var avatarFrame = new Control
+        // 卡片底部柔和暗阴影（无外发光）
+        var dropShadow = new Panel
         {
-            CustomMinimumSize = new Vector2(54, 54),
-            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
-            SizeFlagsVertical = SizeFlags.ShrinkCenter,
             MouseFilter = MouseFilterEnum.Ignore,
+            Position = Vector2.Zero,
+            Size = new Vector2(AvatarCardWidth, AvatarPortraitHeight),
         };
-        card.AddChild(avatarFrame);
+        dropShadow.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+        {
+            BgColor = new Color(0f, 0f, 0f, 0.25f),
+            CornerRadiusTopLeft = AvatarCardCornerRadius,
+            CornerRadiusTopRight = AvatarCardCornerRadius,
+            CornerRadiusBottomLeft = AvatarCardCornerRadius,
+            CornerRadiusBottomRight = AvatarCardCornerRadius,
+            ShadowColor = new Color(0f, 0f, 0f, 0.42f),
+            ShadowSize = 4,
+            ShadowOffset = new Vector2(0, 2),
+        });
+        outer.AddChild(dropShadow);
+
+        // 圆角裁剪头像卡（96×100）
+        var clipPanel = new Panel
+        {
+            ClipChildren = CanvasItem.ClipChildrenMode.AndDraw,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Position = Vector2.Zero,
+            Size = new Vector2(AvatarCardWidth, AvatarPortraitHeight),
+        };
+        clipPanel.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+        {
+            BgColor = new Color(0.95f, 0.91f, 0.82f, 1.0f),
+            CornerRadiusTopLeft = AvatarCardCornerRadius,
+            CornerRadiusTopRight = AvatarCardCornerRadius,
+            CornerRadiusBottomLeft = AvatarCardCornerRadius,
+            CornerRadiusBottomRight = AvatarCardCornerRadius,
+        });
+        outer.AddChild(clipPanel);
 
         var avatar = new TextureRect
         {
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
             MouseFilter = MouseFilterEnum.Ignore,
             Texture = _textures.GetAvatar(1),
         };
-        avatarFrame.AddChild(avatar);
+        clipPanel.AddChild(avatar);
         avatar.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        avatar.OffsetTop = -4f;
+        avatar.OffsetBottom = -4f;
 
-        var avatarBorder = new TextureRect
+        var scrim = new TextureRect
         {
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            StretchMode = TextureRect.StretchModeEnum.Scale,
             MouseFilter = MouseFilterEnum.Ignore,
-            Texture = _avatarBorderTex,
+            Texture = _avatarNameScrimTex,
         };
-        avatarFrame.AddChild(avatarBorder);
-        avatarBorder.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        clipPanel.AddChild(scrim);
+        scrim.AnchorLeft = 0f;
+        scrim.AnchorRight = 1f;
+        scrim.AnchorTop = 0.62f;
+        scrim.AnchorBottom = 1f;
 
+        var nameLabel = new Label
+        {
+            MouseFilter = MouseFilterEnum.Ignore,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+        };
+        nameLabel.AddThemeFontSizeOverride("font_size", 13);
+        nameLabel.AddThemeColorOverride("font_color", NormalNameColor);
+        nameLabel.AddThemeColorOverride("font_outline_color", new Color(0.03f, 0.08f, 0.06f, 0.95f));
+        nameLabel.AddThemeConstantOverride("outline_size", 2);
+        clipPanel.AddChild(nameLabel);
+        nameLabel.AnchorLeft = 0f;
+        nameLabel.AnchorRight = 1f;
+        nameLabel.AnchorTop = 0.72f;
+        nameLabel.AnchorBottom = 0.91f;
+        nameLabel.OffsetLeft = 4f;
+        nameLabel.OffsetRight = -4f;
+
+        // 静态金边（非当前回合）
+        var normalBorder = new Panel
+        {
+            MouseFilter = MouseFilterEnum.Ignore,
+            Position = Vector2.Zero,
+            Size = new Vector2(AvatarCardWidth, AvatarPortraitHeight),
+        };
+        normalBorder.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+        {
+            DrawCenter = false,
+            BorderColor = NormalBorderGold,
+            BorderWidthLeft = 2,
+            BorderWidthTop = 2,
+            BorderWidthRight = 2,
+            BorderWidthBottom = 2,
+            CornerRadiusTopLeft = AvatarCardCornerRadius,
+            CornerRadiusTopRight = AvatarCardCornerRadius,
+            CornerRadiusBottomLeft = AvatarCardCornerRadius,
+            CornerRadiusBottomRight = AvatarCardCornerRadius,
+        });
+        outer.AddChild(normalBorder);
+
+        // 玉翠流光边框（当前回合）
+        var flowMat = new ShaderMaterial { Shader = _flowingBorderShader };
+        flowMat.SetShaderParameter("rect_size", new Vector2(AvatarCardWidth, AvatarPortraitHeight));
+        flowMat.SetShaderParameter("corner_radius", (float)AvatarCardCornerRadius);
+        flowMat.SetShaderParameter("border_width", FlowBorderWidth);
+        flowMat.SetShaderParameter("speed", FlowBorderSpeed);
+        flowMat.SetShaderParameter("tail_length", FlowBorderTailLength);
+        flowMat.SetShaderParameter("base_color", FlowBorderBaseColor);
+        flowMat.SetShaderParameter("highlight_color", FlowBorderHighlightColor);
+        var activeFlowBorder = new ColorRect
+        {
+            Visible = false,
+            Color = Colors.White,
+            Material = flowMat,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Position = Vector2.Zero,
+            Size = new Vector2(AvatarCardWidth, AvatarPortraitHeight),
+        };
+        outer.AddChild(activeFlowBorder);
+
+        // 骑底边分数胶囊（86×22）
+        const float pillW = 86f;
+        const float pillH = 22f;
+        var scorePill = new Panel
+        {
+            MouseFilter = MouseFilterEnum.Ignore,
+            Position = new Vector2((AvatarCardWidth - pillW) * 0.5f, AvatarPortraitHeight - 11f),
+            Size = new Vector2(pillW, pillH),
+        };
+        scorePill.AddThemeStyleboxOverride("panel", _normalScorePillStyle);
+        outer.AddChild(scorePill);
+
+        var scoreLabel = new Label
+        {
+            ThemeTypeVariation = "ScoreLabel",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        scoreLabel.AddThemeFontSizeOverride("font_size", 15);
+        scoreLabel.AddThemeColorOverride("font_color", ScorePositiveColor);
+        scoreLabel.AddThemeColorOverride("font_outline_color", ScoreOutlineColor);
+        scoreLabel.AddThemeConstantOverride("outline_size", 3);
+        scorePill.AddChild(scoreLabel);
+        scoreLabel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        // 角标（不裁剪，探出圆角边框外）
         var bankerMark = new TextureRect
         {
             Visible = false,
@@ -948,37 +1166,28 @@ public partial class Table : Control
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
             MouseFilter = MouseFilterEnum.Ignore,
             Texture = _bankerTex,
+            Position = new Vector2(-6f, -6f),
+            Size = new Vector2(26f, 26f),
         };
-        avatarFrame.AddChild(bankerMark);
-        bankerMark.SetAnchorsPreset(LayoutPreset.TopLeft);
-        bankerMark.OffsetLeft = -4;
-        bankerMark.OffsetTop = -4;
-        bankerMark.OffsetRight = 18;
-        bankerMark.OffsetBottom = 18;
+        outer.AddChild(bankerMark);
 
         var botMark = new BotBadgeIcon
         {
             Visible = false,
+            Position = new Vector2(AvatarCardWidth - 32f + 8f, -10f),
+            Size = new Vector2(32f, 32f),
         };
         botMark.Configure(_textures);
-        avatarFrame.AddChild(botMark);
-        botMark.SetAnchorsPreset(LayoutPreset.TopRight);
-        botMark.OffsetLeft = -21f;
-        botMark.OffsetTop = -9f;
-        botMark.OffsetRight = 7f;
-        botMark.OffsetBottom = 19f;
+        outer.AddChild(botMark);
 
         var offlineMark = new Control
         {
             Visible = false,
             MouseFilter = MouseFilterEnum.Ignore,
+            Position = new Vector2(AvatarCardWidth - 34f + 4f, 51f),
+            Size = new Vector2(34f, 20f),
         };
-        avatarFrame.AddChild(offlineMark);
-        offlineMark.SetAnchorsPreset(LayoutPreset.BottomRight);
-        offlineMark.OffsetLeft = -34;
-        offlineMark.OffsetTop = -20;
-        offlineMark.OffsetRight = 4;
-        offlineMark.OffsetBottom = 2;
+        outer.AddChild(offlineMark);
 
         var offlineIcon = new TextureRect
         {
@@ -997,18 +1206,20 @@ public partial class Table : Control
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        stateBadge.AddThemeFontSizeOverride("font_size", 13);
+        stateBadge.AddThemeFontSizeOverride("font_size", 12);
         stateBadge.AddThemeColorOverride("font_color", ActiveNameColor);
         stateBadge.AddThemeColorOverride("font_outline_color", Colors.Black);
         stateBadge.AddThemeConstantOverride("outline_size", 3);
         var statePill = new PanelContainer
         {
             MouseFilter = MouseFilterEnum.Ignore,
+            Position = new Vector2(8f, 0f),
+            Size = new Vector2(26f, 20f),
         };
         var pillStyle = new StyleBoxFlat
         {
-            BgColor = new Color(0.08f, 0.16f, 0.12f, 0.88f),
-            BorderColor = new Color(0.85f, 0.72f, 0.35f, 0.85f),
+            BgColor = new Color(0.08f, 0.16f, 0.12f, 0.90f),
+            BorderColor = new Color(0.85f, 0.72f, 0.35f, 0.90f),
             BorderWidthLeft = 1,
             BorderWidthTop = 1,
             BorderWidthRight = 1,
@@ -1021,13 +1232,14 @@ public partial class Table : Control
         statePill.AddThemeStyleboxOverride("panel", pillStyle);
         statePill.AddChild(stateBadge);
         offlineMark.AddChild(statePill);
-        statePill.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
         var roundContinueBadgePanel = new PanelContainer
         {
             Visible = false,
             MouseFilter = MouseFilterEnum.Ignore,
             ZIndex = 2,
+            Position = new Vector2(18f, 44f),
+            Size = new Vector2(60f, 20f),
         };
         roundContinueBadgePanel.AddThemeStyleboxOverride("panel", BuildRoundContinueBadgeStyle(SettlingBadgeColor));
         var roundContinueBadgeLabel = new Label
@@ -1041,70 +1253,14 @@ public partial class Table : Control
         roundContinueBadgeLabel.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.72f));
         roundContinueBadgeLabel.AddThemeConstantOverride("outline_size", 2);
         roundContinueBadgePanel.AddChild(roundContinueBadgeLabel);
-        avatarFrame.AddChild(roundContinueBadgePanel);
-        roundContinueBadgePanel.SetAnchorsPreset(LayoutPreset.CenterBottom);
-        roundContinueBadgePanel.OffsetLeft = -28;
-        roundContinueBadgePanel.OffsetRight = 28;
-        roundContinueBadgePanel.OffsetTop = -18;
-        roundContinueBadgePanel.OffsetBottom = 2;
-
-        var nameBg = new TextureRect
-        {
-            CustomMinimumSize = new Vector2(82, 22),
-            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.Scale,
-            MouseFilter = MouseFilterEnum.Ignore,
-            Texture = _nameBgTex,
-        };
-        card.AddChild(nameBg);
-
-        var nameLabel = new Label
-        {
-            MouseFilter = MouseFilterEnum.Ignore,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
-        };
-        nameLabel.AddThemeFontSizeOverride("font_size", 13);
-        nameLabel.AddThemeColorOverride("font_color", NormalNameColor);
-        nameLabel.AddThemeColorOverride("font_outline_color", new Color(0.05f, 0.08f, 0.06f, 0.95f));
-        nameLabel.AddThemeConstantOverride("outline_size", 2);
-        nameBg.AddChild(nameLabel);
-        nameLabel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        nameLabel.OffsetLeft = 4;
-        nameLabel.OffsetRight = -4;
-
-        var scoreBg = new TextureRect
-        {
-            CustomMinimumSize = new Vector2(82, 20),
-            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.Scale,
-            MouseFilter = MouseFilterEnum.Ignore,
-            Texture = _scoreBgTex,
-        };
-        card.AddChild(scoreBg);
-
-        var scoreLabel = new Label
-        {
-            ThemeTypeVariation = "ScoreLabel",
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            MouseFilter = MouseFilterEnum.Ignore,
-        };
-        scoreLabel.AddThemeFontSizeOverride("font_size", 14);
-        scoreLabel.AddThemeColorOverride("font_color", ScoreTextColor);
-        scoreLabel.AddThemeColorOverride("font_outline_color", ScoreOutlineColor);
-        scoreLabel.AddThemeConstantOverride("outline_size", 3);
-        scoreBg.AddChild(scoreLabel);
-        scoreLabel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        scoreLabel.OffsetLeft = 4;
-        scoreLabel.OffsetRight = -4;
+        outer.AddChild(roundContinueBadgePanel);
 
         return new PlayerWidgets
         {
             Avatar = avatar,
+            NormalBorder = normalBorder,
+            ActiveFlowBorder = activeFlowBorder,
+            ScorePill = scorePill,
             Name = nameLabel,
             Score = scoreLabel,
             BankerMark = bankerMark,
@@ -1205,9 +1361,13 @@ public partial class Table : Control
             }
 
             widgets.Avatar.Texture = _textures.GetAvatar(player.AvatarId);
+            widgets.NormalBorder.Visible = !player.IsCurrent;
+            widgets.ActiveFlowBorder.Visible = player.IsCurrent;
+            widgets.ScorePill.AddThemeStyleboxOverride("panel", player.IsCurrent ? _activeScorePillStyle : _normalScorePillStyle);
             widgets.Name.Text = player.Name;
             widgets.Name.AddThemeColorOverride("font_color", player.IsCurrent ? ActiveNameColor : NormalNameColor);
             widgets.Score.Text = FormatSigned(player.Score);
+            widgets.Score.AddThemeColorOverride("font_color", player.Score >= 0 ? ScorePositiveColor : ScoreNegativeColor);
             widgets.BankerMark.Visible = player.IsBanker && relativeSeat != _hiddenBankerRelativeSeat;
             if (!_bankerIntroActive && player.IsBanker)
             {

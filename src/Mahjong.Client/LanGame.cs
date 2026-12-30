@@ -392,7 +392,9 @@ public partial class LanGame : Control
                 && SeatProfilesCodec.TryReadPayload(syncPayload.Span, out SeatProfileEntry[] profiles))
             {
                 _match?.UpdateSeatProfiles(profiles);
-                if (_gameResult is null)
+                if (_gameResult is null
+                    && _match?.LatestLobbyState is not { State: not LobbyStates.Playing }
+                    && !ClearsOccupiedSeat(_seatProfiles, profiles))
                 {
                     _seatProfiles = profiles;
                 }
@@ -736,6 +738,24 @@ public partial class LanGame : Control
 
     private bool[] BuildIsBotBySeat() =>
         [IsBotSeat(0), IsBotSeat(1), IsBotSeat(2), IsBotSeat(3)];
+
+    private static bool ClearsOccupiedSeat(SeatProfileEntry[]? current, SeatProfileEntry[] incoming)
+    {
+        if (current is not { Length: SeatCount } || incoming.Length != SeatCount)
+        {
+            return false;
+        }
+
+        for (int seat = 0; seat < SeatCount; seat++)
+        {
+            if (current[seat].Occupied && !incoming[seat].Occupied)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private void ApplySeatProfilesToArrays(ushort[] avatars, string?[] names, bool useRelativeFallbackForBots)
     {

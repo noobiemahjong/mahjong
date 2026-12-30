@@ -70,6 +70,7 @@ public partial class LocalGame : Control
     private readonly ushort?[] _lastDrawnTileIds = new ushort?[4];
     private readonly bool[] _hasDrawnTile = new bool[4];
     private readonly ushort[] _botAvatarIds = [2, 3, 4];
+    private readonly string[] _botNames = ["阿芳", "阿强", "辉哥"];
     private readonly string[] _botVoiceGenders = [ClientSettingsData.FemaleVoice, ClientSettingsData.MaleVoice, ClientSettingsData.MaleVoice];
     private sbyte _roundWinnerSeat = -1;
     private RoundResult? _pendingRoundResult;
@@ -136,8 +137,8 @@ public partial class LocalGame : Control
         PruneSelection();
         IReadOnlyList<CommandVerb> enabledActions = BuildEnabledActions();
         ClientSettingsData profile = ClientSettings.Current;
-        ushort[] avatarIds = [profile.AvatarId, _botAvatarIds[0], _botAvatarIds[1], _botAvatarIds[2]];
-        string[] playerNames = [profile.PlayerName, "电脑1", "电脑2", "电脑3"];
+        ushort[] avatarIds = BuildAvatarIds(profile);
+        string[] playerNames = BuildPlayerNames(profile);
         _view = TableViewProjection.Project(
             _session,
             _content!,
@@ -482,7 +483,10 @@ public partial class LocalGame : Control
         ulong seed = GenerateSessionSeed();
         MatchRules rules = Startup.SinglePlayerRules ?? MatchRules.FromContent(_content);
         _sessionConfig = new SessionConfig(HumanSeat, 3, SessionTickRate, RoundContinueTimeoutTicks: -1, Rules: rules);
-        AssignBotProfiles(ClientSettings.Current.AvatarId);
+        ClientSettingsData profile = ClientSettings.Current;
+        AssignBotProfiles(profile.AvatarId, profile.PlayerName);
+        ushort[] seatAvatarIds = BuildAvatarIds(profile);
+        string[] seatNames = BuildPlayerNames(profile);
         string[] seatVoices = [VoiceGenderOf(0), VoiceGenderOf(1), VoiceGenderOf(2), VoiceGenderOf(3)];
         ReplayRecorder? recorder = Startup.CreateRecorder(
             _content,
@@ -491,7 +495,9 @@ public partial class LocalGame : Control
             out string replayId,
             out string recordedFilePath,
             forceRecord: true,
-            seatVoiceGenders: seatVoices);
+            seatVoiceGenders: seatVoices,
+            seatNames: seatNames,
+            seatAvatarIds: seatAvatarIds);
         _recorder = recorder;
         _recordedFilePath = recordedFilePath;
         TileType initialJoker = rules.Joker.Mode == JokerMode.FixedType && rules.Joker.Type.HasValue
@@ -535,20 +541,36 @@ public partial class LocalGame : Control
         _session.Start();
     }
 
-    private void AssignBotProfiles(ushort humanAvatarId)
+    private ushort[] BuildAvatarIds(ClientSettingsData profile) =>
+        [profile.AvatarId, _botAvatarIds[0], _botAvatarIds[1], _botAvatarIds[2]];
+
+    private string[] BuildPlayerNames(ClientSettingsData profile) =>
+        [profile.PlayerName, _botNames[0], _botNames[1], _botNames[2]];
+
+    private void AssignBotProfiles(ushort humanAvatarId, string? humanPlayerName)
     {
-        HashSet<ushort> used = [humanAvatarId];
+        HashSet<ushort> usedAvatars = [humanAvatarId];
+        HashSet<string> usedNames = new(StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(humanPlayerName))
+        {
+            usedNames.Add(humanPlayerName);
+        }
+
         for (int index = 0; index < 3; index++)
         {
             ushort avatar = (ushort)(Random.Shared.Next(ClientSettingsData.MaxAvatarId) + 1);
-            for (int tries = 0; tries < ClientSettingsData.MaxAvatarId && used.Contains(avatar); tries++)
+            for (int tries = 0; tries < ClientSettingsData.MaxAvatarId && usedAvatars.Contains(avatar); tries++)
             {
                 avatar = (ushort)((avatar % ClientSettingsData.MaxAvatarId) + 1);
             }
 
-            used.Add(avatar);
+            usedAvatars.Add(avatar);
+            byte voiceGender = VoiceGenders.ForAvatar(avatar);
+            string botName = BotNamePool.PickRandom(voiceGender, usedNames);
+            usedNames.Add(botName);
             _botAvatarIds[index] = avatar;
-            _botVoiceGenders[index] = VoiceGenders.ToSetting(VoiceGenders.ForAvatar(avatar));
+            _botNames[index] = botName;
+            _botVoiceGenders[index] = VoiceGenders.ToSetting(voiceGender);
         }
     }
 
@@ -593,8 +615,8 @@ public partial class LocalGame : Control
         _selectedTileId = null;
 
         ClientSettingsData profile = ClientSettings.Current;
-        ushort[] avatarIds = [profile.AvatarId, _botAvatarIds[0], _botAvatarIds[1], _botAvatarIds[2]];
-        string[] playerNames = [profile.PlayerName, "电脑1", "电脑2", "电脑3"];
+        ushort[] avatarIds = BuildAvatarIds(profile);
+        string[] playerNames = BuildPlayerNames(profile);
         IReadOnlyList<TileView> horses = BuildHorseViews() ?? Array.Empty<TileView>();
         IReadOnlyList<IReadOnlyList<TileView>> revealedBySeat = BuildRevealedViews();
         GameState state = _session.State;
@@ -661,8 +683,8 @@ public partial class LocalGame : Control
         _selectedTileId = null;
 
         ClientSettingsData profile = ClientSettings.Current;
-        ushort[] avatarIds = [profile.AvatarId, _botAvatarIds[0], _botAvatarIds[1], _botAvatarIds[2]];
-        string[] playerNames = [profile.PlayerName, "电脑1", "电脑2", "电脑3"];
+        ushort[] avatarIds = BuildAvatarIds(profile);
+        string[] playerNames = BuildPlayerNames(profile);
         var rows = new GameSettlementRow[ranking.Count];
         for (int index = 0; index < ranking.Count; index++)
         {

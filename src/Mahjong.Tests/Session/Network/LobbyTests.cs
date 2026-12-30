@@ -3,6 +3,7 @@ using Mahjong.Core.Flow;
 using Mahjong.Core.Protocol;
 using Mahjong.Session;
 using Mahjong.Session.Network;
+using Mahjong.Session.Settings;
 using Mahjong.Tests.Content.Tables;
 using Mahjong.Tests.Session.Support;
 using Xunit;
@@ -386,12 +387,15 @@ public sealed class LobbyTests
             p => p.All(entry => entry.Occupied));
         Assert.Equal("房主甲", startedProfiles[0].Name);
         Assert.Equal("嘉宾乙", startedProfiles[1].Name);
+        HashSet<string> usedNames = new(StringComparer.Ordinal) { startedProfiles[0].Name, startedProfiles[1].Name };
         for (int seat = 2; seat < 4; seat++)
         {
             Assert.True(startedProfiles[seat].IsBot);
-            Assert.Equal(string.Empty, startedProfiles[seat].Name);
+            Assert.False(string.IsNullOrWhiteSpace(startedProfiles[seat].Name));
             Assert.InRange(startedProfiles[seat].AvatarId, (ushort)1, (ushort)18);
             Assert.Equal(VoiceGenders.ForAvatar(startedProfiles[seat].AvatarId), startedProfiles[seat].VoiceGender);
+            Assert.Contains(startedProfiles[seat].Name, BotNamePool.ForVoiceGender(startedProfiles[seat].VoiceGender));
+            Assert.True(usedNames.Add(startedProfiles[seat].Name));
         }
     }
 

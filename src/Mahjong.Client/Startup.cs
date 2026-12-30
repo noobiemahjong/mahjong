@@ -410,7 +410,9 @@ public partial class Startup : Control
         out string replayId,
         out string recordedFilePath,
         bool forceRecord = false,
-        IReadOnlyList<string>? seatVoiceGenders = null)
+        IReadOnlyList<string>? seatVoiceGenders = null,
+        IReadOnlyList<string>? seatNames = null,
+        IReadOnlyList<ushort>? seatAvatarIds = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(config);
@@ -432,7 +434,7 @@ public partial class Startup : Control
             string path = Path.Combine(
                 directory,
                 ReplayPaths.BuildName(ReplayPaths.SinglePlayerRoomId, id, createdAtUnixMs));
-            ReplayRecorder recorder = new(ReplayWriter.Create(path, BuildHeader(content, config, seed, createdAtUnixMs, seatVoiceGenders)));
+            ReplayRecorder recorder = new(ReplayWriter.Create(path, BuildHeader(content, config, seed, createdAtUnixMs, seatVoiceGenders, seatNames, seatAvatarIds)));
             replayId = id;
             recordedFilePath = path;
             GD.Print($"RECORDING {path}");
@@ -447,7 +449,7 @@ public partial class Startup : Control
     }
 
     /// <summary>
-    /// 组装单机回放头：协议/规则/内容摘要取常量与内容目录，座位按单机口径填零令牌、零头像与固定名，
+    /// 组装单机回放头：协议/规则/内容摘要取常量与内容目录，座位优先取传入的名字与头像（缺失时按单机口径回退），
     /// settings 固定写规则版本与两类超时三个键。
     /// </summary>
     /// <param name="content">已加载的内容目录。</param>
@@ -460,7 +462,9 @@ public partial class Startup : Control
         SessionConfig config,
         ulong seed,
         long createdAtUnixMs,
-        IReadOnlyList<string>? seatVoiceGenders = null)
+        IReadOnlyList<string>? seatVoiceGenders = null,
+        IReadOnlyList<string>? seatNames = null,
+        IReadOnlyList<ushort>? seatAvatarIds = null)
     {
         ReplaySeatInfo[] seats = new ReplaySeatInfo[ReplayFormat.SeatCount];
         for (int seat = 0; seat < seats.Length; seat++)
@@ -468,13 +472,22 @@ public partial class Startup : Control
             byte seatId = (byte)seat;
             bool isBot = config.HumanSeat != seatId;
             ClientSettingsData profile = ClientSettings.Current;
-            // Bot 按座位序固定头像 2/3/4 与名称「电脑1/2/3」；真人座用设置里的昵称与头像。
+            // 优先采用对局实际分配的名字与头像；未传入时 Bot 按座位序回退固定头像 2/3/4 与名称「电脑1/2/3」。
             int botOrdinal = seat - (seat > config.HumanSeat ? 1 : 0) + 1;
+            string fallbackName = isBot ? "电脑" + botOrdinal.ToString(CultureInfo.InvariantCulture) : profile.PlayerName;
+            ushort fallbackAvatarId = isBot ? (ushort)(botOrdinal + 1) : profile.AvatarId;
+            string seatName = seatNames is { Count: ReplayFormat.SeatCount } && !string.IsNullOrWhiteSpace(seatNames[seat])
+                ? seatNames[seat]
+                : fallbackName;
+            ushort seatAvatarId = seatAvatarIds is { Count: ReplayFormat.SeatCount }
+                && seatAvatarIds[seat] is >= 1 and <= ClientSettingsData.MaxAvatarId
+                ? seatAvatarIds[seat]
+                : fallbackAvatarId;
             seats[seat] = new ReplaySeatInfo(
                 seatId,
                 new byte[ReplayFormat.ContentHashSize],
-                isBot ? "电脑" + botOrdinal.ToString(CultureInfo.InvariantCulture) : profile.PlayerName,
-                isBot ? (ushort)(botOrdinal + 1) : profile.AvatarId,
+                seatName,
+                seatAvatarId,
                 isBot);
         }
 

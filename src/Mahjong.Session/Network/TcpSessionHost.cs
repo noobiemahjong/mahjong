@@ -7,6 +7,7 @@ using System.Threading.Channels;
 using Mahjong.Core.Crypto;
 using Mahjong.Core.Protocol;
 using Mahjong.Core.Rules;
+using Mahjong.Session.Settings;
 using Mahjong.Session.Sync;
 
 namespace Mahjong.Session.Network;
@@ -1481,11 +1482,22 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     private void AssignBotProfiles()
     {
         HashSet<ushort> usedAvatars = [];
+        HashSet<string> usedNames = new(StringComparer.Ordinal);
         for (int seat = 0; seat < SeatDirectory.SeatCount; seat++)
         {
-            if (_seatProfiles[seat].Occupied && _seatProfiles[seat].AvatarId is >= 1 and <= 18)
+            if (!_seatProfiles[seat].Occupied)
+            {
+                continue;
+            }
+
+            if (_seatProfiles[seat].AvatarId is >= 1 and <= 18)
             {
                 usedAvatars.Add(_seatProfiles[seat].AvatarId);
+            }
+
+            if (!string.IsNullOrWhiteSpace(_seatProfiles[seat].Name))
+            {
+                usedNames.Add(_seatProfiles[seat].Name);
             }
         }
 
@@ -1499,13 +1511,15 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             byte[] random = EntropySource.GetBytes(1);
             ushort avatarId = PickBotAvatar(random[0], usedAvatars);
             byte voiceGender = VoiceGenders.ForAvatar(avatarId);
+            string botName = BotNamePool.PickRandom(voiceGender, usedNames);
             usedAvatars.Add(avatarId);
+            usedNames.Add(botName);
             _seatProfiles[seat] = new SeatProfileEntry(
                 Occupied: true,
                 IsBot: true,
                 AvatarId: avatarId,
                 VoiceGender: voiceGender,
-                Name: string.Empty);
+                Name: botName);
         }
     }
 

@@ -130,7 +130,7 @@ public static class VoiceGenders
 /// <param name="IsBot">是否为 Bot 补位。</param>
 /// <param name="AvatarId">头像编号 1–18。</param>
 /// <param name="VoiceGender">语音性别：0 女声 / 1 男声。</param>
-/// <param name="Name">显示名；Bot 或空座可为空串。</param>
+/// <param name="Name">显示名；真人取玩家昵称，Bot 由宿主按头像性别分配，空座为空串（旧版或空串时客户端保留兜底）。</param>
 public readonly record struct SeatProfileEntry(
     bool Occupied,
     bool IsBot,

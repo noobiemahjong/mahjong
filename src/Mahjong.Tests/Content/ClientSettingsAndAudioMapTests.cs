@@ -1,5 +1,6 @@
 using Mahjong.Core.Bot;
 using Mahjong.Core.Content;
+using Mahjong.Core.Protocol;
 using Mahjong.Core.Rules;
 using Mahjong.Session.Settings;
 using Mahjong.Tests.Support;
@@ -128,6 +129,46 @@ public sealed class ClientSettingsAndAudioMapTests
             Assert.NotEqual(current, picked);
             current = picked;
         }
+    }
+
+    [Fact]
+    public void BotNamePool_Has20ValidDisjointNamesPerGenderAndExcludesUsed()
+    {
+        IReadOnlyList<string> male = BotNamePool.MaleNames;
+        IReadOnlyList<string> female = BotNamePool.FemaleNames;
+
+        Assert.Equal(20, male.Count);
+        Assert.Equal(20, female.Count);
+        Assert.Equal(20, male.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(20, female.Distinct(StringComparer.Ordinal).Count());
+        Assert.Empty(male.Intersect(female, StringComparer.Ordinal));
+        Assert.Empty(male.Intersect(PlayerNamePool.Names, StringComparer.Ordinal));
+        Assert.Empty(female.Intersect(PlayerNamePool.Names, StringComparer.Ordinal));
+
+        foreach (string name in male.Concat(female))
+        {
+            Assert.False(string.IsNullOrWhiteSpace(name));
+            Assert.Equal(name.Trim(), name);
+            Assert.InRange(name.Length, 1, ClientSettingsData.MaxPlayerNameLength);
+            Assert.NotEqual(ClientSettingsData.DefaultPlayerName, name);
+        }
+
+        Assert.Same(male, BotNamePool.ForVoiceGender(VoiceGenders.Male));
+        Assert.Same(female, BotNamePool.ForVoiceGender(VoiceGenders.Female));
+        for (ushort avatarId = 1; avatarId <= ClientSettingsData.MaxAvatarId; avatarId++)
+        {
+            byte expectedGender = VoiceGenders.ForAvatar(avatarId);
+            Assert.Same(BotNamePool.ForVoiceGender(expectedGender), BotNamePool.ForAvatar(avatarId));
+            string pickedForAvatar = BotNamePool.PickForAvatar(avatarId, rng: new Random(avatarId));
+            Assert.Contains(pickedForAvatar, BotNamePool.ForVoiceGender(expectedGender));
+        }
+
+        var rng = new Random(123);
+        var exclude = new HashSet<string>(male.Take(19), StringComparer.Ordinal);
+        Assert.Equal(male[19], BotNamePool.PickRandom(VoiceGenders.Male, exclude, rng));
+
+        var allFemale = new HashSet<string>(female, StringComparer.Ordinal);
+        Assert.Contains(BotNamePool.PickRandom(VoiceGenders.Female, allFemale, rng), female);
     }
 
     [Fact]

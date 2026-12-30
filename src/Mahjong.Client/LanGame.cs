@@ -757,7 +757,7 @@ public partial class LanGame : Control
                     avatars[seat] = entry.AvatarId;
                 }
 
-                if (!entry.IsBot && !string.IsNullOrWhiteSpace(entry.Name))
+                if (!string.IsNullOrWhiteSpace(entry.Name))
                 {
                     names[seat] = entry.Name;
                     continue;

@@ -58,14 +58,14 @@ public sealed class ClientAssetManifestTests
         }
 
         Assert.Equal(art.Count, art.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(288, art.Count(t => t.EndsWith(".png", StringComparison.Ordinal)));
+        Assert.Equal(289, art.Count(t => t.EndsWith(".png", StringComparison.Ordinal)));
         Assert.Equal(4, art.Count(t => t.EndsWith(".jpg", StringComparison.Ordinal)));
         Assert.Equal(4, fonts.Count(t => t.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase)));
-        Assert.Equal(83, audio.Count(t => t.EndsWith(".mp3", StringComparison.Ordinal)));
+        Assert.Equal(85, audio.Count(t => t.EndsWith(".mp3", StringComparison.Ordinal)));
         Assert.Equal(1, audio.Count(t => t.EndsWith(".wav", StringComparison.Ordinal)));
-        Assert.Equal(292, art.Count);
+        Assert.Equal(293, art.Count);
         Assert.Equal(4, fonts.Count);
-        Assert.Equal(84, audio.Count);
+        Assert.Equal(86, audio.Count);
 
         // 清单无缺项：磁盘上的资源文件都登记在清单里。
         AssertDiskMatchesManifest("art", art);

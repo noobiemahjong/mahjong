@@ -49,6 +49,11 @@ public interface IPresentationSink
     void OnTwelveCardsContractArmed(byte winnerSeat, byte payerSeat)
     {
     }
+
+    /// <summary>某座宣告补杠（抢杠窗口前亮出第 4 张牌，供表现层先展示杠牌与动效）。</summary>
+    void OnSupplementKongDeclared(byte seat, Tile tile)
+    {
+    }
 }
 
 /// <summary>空表现接收器：无头服务端与单测默认注入，全部回调无副作用。</summary>
@@ -123,6 +128,11 @@ public sealed class NullPresentationSink : IPresentationSink
 
     /// <inheritdoc />
     public void OnTwelveCardsContractArmed(byte winnerSeat, byte payerSeat)
+    {
+    }
+
+    /// <inheritdoc />
+    public void OnSupplementKongDeclared(byte seat, Tile tile)
     {
     }
 }
@@ -289,6 +299,15 @@ public sealed class DetachablePresentationSink : IPresentationSink
         if (!IsDetached)
         {
             _inner.OnTwelveCardsContractArmed(winnerSeat, payerSeat);
+        }
+    }
+
+    /// <inheritdoc />
+    public void OnSupplementKongDeclared(byte seat, Tile tile)
+    {
+        if (!IsDetached)
+        {
+            _inner.OnSupplementKongDeclared(seat, tile);
         }
     }
 }

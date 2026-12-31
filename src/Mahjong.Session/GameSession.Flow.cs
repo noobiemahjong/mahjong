@@ -807,6 +807,7 @@ public sealed partial class GameSession
 
         if (IsSupplementKongSlot(player, slot))
         {
+            _presentation.OnSupplementKongDeclared(seat, resolvedAnchor);
             if (_robbingKong)
             {
                 yield return ActionState.Run(AskRobbingKongResponse(seat, resolvedAnchor));

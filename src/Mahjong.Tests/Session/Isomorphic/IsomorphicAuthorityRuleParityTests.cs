@@ -335,12 +335,14 @@ public sealed class IsomorphicAuthorityRuleParityTests
     [Fact]
     public void C4_K02_RobbingKong_WithJoker_UsesBaseTwo()
     {
-        IsomorphicHarness harness = CreateAdapterHarness(seed: 11);
+        var sink = new RecordingPresentationSink();
+        IsomorphicHarness harness = CreateAdapterHarness(seed: 11, presentation: sink);
         harness.Step();
         byte banker = harness.Banker;
         byte kongSeat = Next(banker, 2);
         byte winner = banker;
         ushort x = 14;
+        int declaredBeforePrompt = -1;
 
         harness.SetAllPolicies(request =>
         {
@@ -357,6 +359,7 @@ public sealed class IsomorphicAuthorityRuleParityTests
 
             if (request.Kind == RequestKind.RobbingKong)
             {
+                declaredBeforePrompt = sink.SupplementKongsDeclared.Count(d => d.Seat == kongSeat && d.Tile.Type.Id == x);
                 // 确保全部 4 张马都不中，精确核对 +6/-6
                 MoveHorseTilesToWallHead(harness.Session.State, banker, [Next(winner, 1), Next(winner, 1), Next(winner, 1), Next(winner, 1)]);
                 return new GameCommand(0, 0, request.Seat, CommandVerb.Win, 0, 0, request.DecisionId);
@@ -366,6 +369,8 @@ public sealed class IsomorphicAuthorityRuleParityTests
         });
 
         Assert.True(harness.RunUntil(() => harness.Session.RoundResults.Count == 1));
+        Assert.Equal(1, declaredBeforePrompt);
+        Assert.DoesNotContain(sink.Melds, m => m.Kind == MeldKind.KongSupplement && m.Seat == kongSeat);
         RoundResult round = harness.Session.RoundResults[0];
 
         Assert.Equal(winner, round.WinnerSeat);
@@ -387,6 +392,8 @@ public sealed class IsomorphicAuthorityRuleParityTests
         byte candidate = Next(banker, 1);
         ushort x = 5;
         ushort z = 14;
+        int declaredBeforePrompt = -1;
+        int meldsBeforePrompt = -1;
 
         harness.SetAllPolicies(request =>
         {
@@ -410,6 +417,8 @@ public sealed class IsomorphicAuthorityRuleParityTests
 
             if (request.Kind == RequestKind.RobbingKong)
             {
+                declaredBeforePrompt = sink.SupplementKongsDeclared.Count(d => d.Seat == kongSeat && d.Tile.Type.Id == x);
+                meldsBeforePrompt = sink.Melds.Count(m => m.Kind == MeldKind.KongSupplement && m.Seat == kongSeat);
                 return new GameCommand(0, 0, request.Seat, CommandVerb.Pass, 0, 0, request.DecisionId);
             }
 
@@ -423,6 +432,8 @@ public sealed class IsomorphicAuthorityRuleParityTests
         });
 
         Assert.True(harness.RunUntil(() => harness.Session.RoundResults.Count == 1));
+        Assert.Equal(1, declaredBeforePrompt);
+        Assert.Equal(0, meldsBeforePrompt);
         Assert.Contains(sink.Melds, m => m.Kind == MeldKind.KongSupplement && m.Seat == kongSeat);
 
         RoundResult round = harness.Session.RoundResults[0];

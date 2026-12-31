@@ -196,7 +196,8 @@ public sealed class ReplayView
             revealedBySeat: null,
             _tracker.LastDrawnTileIds,
             _tracker.HasDrawnTile,
-            isBotBySeat: _isBotBySeat);
+            isBotBySeat: _isBotBySeat,
+            pendingSupplementKong: _tracker.PendingSupplementKong);
 
     private void EnqueueFrames(IReadOnlyList<ReplayFrame> frames)
     {
@@ -325,6 +326,8 @@ public sealed class ReplayView
 
         internal ushort LastDiscardTileId { get; private set; }
 
+        internal (byte Seat, Tile Tile)? PendingSupplementKong { get; private set; }
+
         internal ushort?[] LastDrawnTileIds { get; } = new ushort?[GameState.PlayerCount];
 
         internal bool[] HasDrawnTile { get; } = new bool[GameState.PlayerCount];
@@ -442,6 +445,7 @@ public sealed class ReplayView
 
             _roundWinnerSeat = -1;
             LastDiscardTileId = 0;
+            PendingSupplementKong = null;
             Array.Clear(LastDrawnTileIds);
             Array.Clear(HasDrawnTile);
             StatusLine = $"第 {roundNo} 局开始";
@@ -480,12 +484,33 @@ public sealed class ReplayView
             _onDiscarded?.Invoke(seat, tile);
         }
 
+        public void OnSupplementKongDeclared(byte seat, Tile tile)
+        {
+            if (seat < GameState.PlayerCount)
+            {
+                LastDrawnTileIds[seat] = null;
+                HasDrawnTile[seat] = false;
+            }
+
+            PendingSupplementKong = (seat, tile);
+            StatusLine = $"{PlayerName(seat)} 补杠 {TableViewProjection.LabelOfCardId(_content, tile.Id)}";
+            _onMeld?.Invoke(seat, MeldKind.KongSupplement);
+        }
+
         public void OnMeld(byte seat, MeldKind kind, IReadOnlyList<Tile> tiles, byte targetSeat)
         {
             if (seat < GameState.PlayerCount)
             {
                 LastDrawnTileIds[seat] = null;
                 HasDrawnTile[seat] = false;
+            }
+
+            bool alreadyAnnounced = kind == MeldKind.KongSupplement
+                && PendingSupplementKong is { } pending
+                && pending.Seat == seat;
+            if (alreadyAnnounced)
+            {
+                PendingSupplementKong = null;
             }
 
             if (targetSeat != Meld.NoTargetSeat)
@@ -501,7 +526,10 @@ public sealed class ReplayView
             }
 
             StatusLine = $"{PlayerName(seat)} {TableViewProjection.MeldAbbreviation(kind)}";
-            _onMeld?.Invoke(seat, kind);
+            if (!alreadyAnnounced)
+            {
+                _onMeld?.Invoke(seat, kind);
+            }
         }
 
         public void OnHorseRevealed(byte horseSeat, Tile tile)
@@ -533,6 +561,7 @@ public sealed class ReplayView
 
         public void OnRoundEnded(RoundResult result)
         {
+            PendingSupplementKong = null;
             _roundWinnerSeat = result.IsDraw ? (sbyte)-1 : (sbyte)result.WinnerSeat;
             StatusLine = result.IsDraw
                 ? $"第 {result.RoundNo} 局流局"

@@ -236,6 +236,8 @@ public sealed class RecordingPresentationSink : IPresentationSink
 
     public List<(byte Seat, MeldKind Kind, Tile[] Tiles, byte TargetSeat)> Melds { get; } = [];
 
+    public List<(byte Seat, Tile Tile)> SupplementKongsDeclared { get; } = [];
+
     public List<(byte HorseSeat, Tile Tile)> HorsesRevealed { get; } = [];
 
     public List<(byte Seat, Tile[] Tiles)> TilesRevealed { get; } = [];
@@ -278,4 +280,7 @@ public sealed class RecordingPresentationSink : IPresentationSink
 
     public void OnSeatStateChanged(byte seat, SeatState state) =>
         SeatStatesChanged.Add((seat, state));
+
+    public void OnSupplementKongDeclared(byte seat, Tile tile) =>
+        SupplementKongsDeclared.Add((seat, tile));
 }

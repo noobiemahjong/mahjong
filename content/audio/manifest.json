@@ -235,6 +235,11 @@
     "usage": "voice female skill SelfDrawn"
   },
   {
+    "source": "generated/minimax_voice_clone",
+    "target": "audio/voice/female/skills/RobKong.mp3",
+    "usage": "voice female skill RobKong"
+  },
+  {
     "source": "Resources/Sounds/Mandarin/Male/Mahjong/1.mp3",
     "target": "audio/voice/male/mahjong/1.mp3",
     "usage": "voice male mahjong 1"
@@ -418,5 +423,10 @@
     "source": "Resources/Sounds/Mandarin/Male/Skills/SelfDrawn.mp3",
     "target": "audio/voice/male/skills/SelfDrawn.mp3",
     "usage": "voice male skill SelfDrawn"
+  },
+  {
+    "source": "generated/minimax_voice_clone",
+    "target": "audio/voice/male/skills/RobKong.mp3",
+    "usage": "voice male skill RobKong"
   }
 ]

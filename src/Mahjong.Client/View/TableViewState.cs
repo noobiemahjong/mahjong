@@ -84,7 +84,8 @@ public sealed record TableViewState(
     TenpaiHint? Tenpai = null,
     byte TotalRounds = 8,
     TileView? JokerTile = null,
-    TileView? JokerIndicatorTile = null);
+    TileView? JokerIndicatorTile = null,
+    bool IsRobbingKongPrompt = false);
 
 /// <summary>听牌提示阶段：打出前（14 张折算）与打出后等待（13 张折算）。</summary>
 public enum TenpaiPhase

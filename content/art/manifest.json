@@ -1184,6 +1184,11 @@
     "usage": "skill ui_button_skill_win"
   },
   {
+    "source": "ai/nano-banana/skills",
+    "target": "art/skills/ui_button_skill_rob_kong.png",
+    "usage": "skill ui_button_skill_rob_kong"
+  },
+  {
     "source": "Textures/UI/Skill/ui_Kong.png",
     "target": "art/skills/ui_Kong.png",
     "usage": "skill ui_Kong"

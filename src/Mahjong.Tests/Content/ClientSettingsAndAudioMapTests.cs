@@ -84,12 +84,15 @@ public sealed class ClientSettingsAndAudioMapTests
             paths.AddRange(Enum.GetValues<SkillVoiceKind>().Select(k => AudioPaths.SkillVoice(gender, k)));
         }
 
-        Assert.Equal(84, paths.Count);
-        Assert.Equal(84, paths.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(86, paths.Count);
+        Assert.Equal(86, paths.Distinct(StringComparer.Ordinal).Count());
         foreach (string path in paths)
         {
             Assert.True(File.Exists(Path.Combine(RepoPaths.ContentDirectory, path.Replace('/', Path.DirectorySeparatorChar))), $"missing {path}");
         }
+
+        Assert.Equal("audio/voice/male/skills/RobKong.mp3", AudioPaths.SkillVoice("male", SkillVoiceKind.RobKong));
+        Assert.Equal("audio/voice/female/skills/RobKong.mp3", AudioPaths.SkillVoice("female", SkillVoiceKind.RobKong));
 
         // 牌种到序号的公式覆盖 1..34 且无重复，且筒/条与音频文件顺序一致。
         var tiles = ContentCatalog.Load(RepoPaths.ContentDirectory).TileTypes;

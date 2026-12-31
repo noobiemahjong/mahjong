@@ -51,6 +51,9 @@ public enum SkillVoiceKind : byte
 
     /// <summary>胡。</summary>
     Win = 2,
+
+    /// <summary>抢杠。</summary>
+    RobKong = 3,
 }
 
 /// <summary>
@@ -126,6 +129,7 @@ public static class AudioPaths
             SkillVoiceKind.Pong => "Pong",
             SkillVoiceKind.Kong => "Kong",
             SkillVoiceKind.Win => "SelfDrawn",
+            SkillVoiceKind.RobKong => "RobKong",
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "unknown skill voice"),
         };
         return $"audio/voice/{GenderFolder(gender)}/skills/{file}.mp3";

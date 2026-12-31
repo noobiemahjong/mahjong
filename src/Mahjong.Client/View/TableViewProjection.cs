@@ -121,7 +121,9 @@ internal static class TableViewProjection
         bool tenpaiInRound = true,
         ushort? optimisticDiscardTileId = null,
         Func<byte, RoundContinueBadge>? getRoundContinueBadge = null,
-        IReadOnlyList<bool>? isBotBySeat = null)
+        IReadOnlyList<bool>? isBotBySeat = null,
+        bool isRobbingKongPrompt = false,
+        (byte Seat, Tile Tile)? pendingSupplementKong = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         TileType currentJoker = session.CurrentJoker;
@@ -160,7 +162,9 @@ internal static class TableViewProjection
             indicatorTile,
             optimisticDiscardTileId,
             getRoundContinueBadge,
-            isBotBySeat);
+            isBotBySeat,
+            isRobbingKongPrompt,
+            pendingSupplementKong);
     }
 
     /// <summary>
@@ -192,7 +196,9 @@ internal static class TableViewProjection
         TileView? jokerIndicatorTile = null,
         ushort? optimisticDiscardTileId = null,
         Func<byte, RoundContinueBadge>? getRoundContinueBadge = null,
-        IReadOnlyList<bool>? isBotBySeat = null)
+        IReadOnlyList<bool>? isBotBySeat = null,
+        bool isRobbingKongPrompt = false,
+        (byte Seat, Tile Tile)? pendingSupplementKong = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(getSeatState);
@@ -261,6 +267,14 @@ internal static class TableViewProjection
                 ? ProjectDiscardsWithExtra(player, effectiveJokerType, optTile)
                 : ProjectDiscards(player, effectiveJokerType);
             int handCount = applyOptimistic ? Math.Max(0, player.Hand.Count - 1) : player.Hand.Count;
+            Tile? pendingKongTile = pendingSupplementKong is { } pending && pending.Seat == seat
+                ? pending.Tile
+                : null;
+            if (pendingKongTile is not null)
+            {
+                handCount = Math.Max(0, handCount - 1);
+            }
+
             players[viewIndex] = new PlayerView(
                 player.Seat,
                 (byte)viewIndex,
@@ -276,7 +290,7 @@ internal static class TableViewProjection
                 seatState,
                 seatState == SeatState.Online,
                 avatarId,
-                ProjectMeldGroups(player, effectiveJokerType, viewerSeat),
+                ProjectMeldGroups(player, effectiveJokerType, viewerSeat, pendingKongTile),
                 lastDrawnTileId,
                 hasDrawnTile,
                 getRoundContinueBadge?.Invoke(seat) ?? RoundContinueBadge.None,
@@ -288,9 +302,15 @@ internal static class TableViewProjection
             : (panorama
                 ? (lastDrawnBySeat is not null && lastDrawnBySeat.Count > 0 ? lastDrawnBySeat[0] : null)
                 : (lastDrawnBySeat is not null && viewerSeat < lastDrawnBySeat.Count ? lastDrawnBySeat[viewerSeat] : null));
+        ushort? selfExcludedTileId = optimisticTile?.Id;
+        if (!panorama && pendingSupplementKong is { } selfPending && selfPending.Seat == viewerSeat && !selfPending.Tile.IsUnknown)
+        {
+            selfExcludedTileId = selfPending.Tile.Id;
+        }
+
         IReadOnlyList<HandTileView> selfHand = panorama
             ? ProjectHand(state.Players[0], effectiveJoker, selfLastDrawnTileId)
-            : ProjectHand(state.Players[viewerSeat], effectiveJoker, selfLastDrawnTileId, optimisticTile?.Id);
+            : ProjectHand(state.Players[viewerSeat], effectiveJoker, selfLastDrawnTileId, selfExcludedTileId);
 
         return new TableViewState(
             state.RoundNo,
@@ -310,7 +330,8 @@ internal static class TableViewProjection
                 : BuildTenpai(tenpaiBuilder, state, viewerSeat, effectiveJokerType, effectiveRules, enabledActions, tenpaiInRound),
             effectiveRules.TotalRounds,
             jokerTile,
-            jokerIndicatorTile);
+            jokerIndicatorTile,
+            isRobbingKongPrompt);
     }
 
     /// <summary>
@@ -538,7 +559,8 @@ internal static class TableViewProjection
     internal static IReadOnlyList<MeldGroupView> ProjectMeldGroups(
         PlayerState player,
         TileType? jokerType,
-        byte viewerSeat = PanoramaSeat)
+        byte viewerSeat = PanoramaSeat,
+        Tile? pendingSupplementTile = null)
     {
         if (player.Melds.Count == 0)
         {
@@ -546,16 +568,49 @@ internal static class TableViewProjection
         }
 
         bool panorama = viewerSeat == PanoramaSeat;
+        bool pendingUpgraded = false;
         var groups = new MeldGroupView[player.Melds.Count];
         for (int index = 0; index < player.Melds.Count; index++)
         {
             Meld meld = player.Melds[index];
-            var tiles = new TileView[meld.Tiles.Count];
+            bool upgradePending = !pendingUpgraded
+                && pendingSupplementTile is { IsUnknown: false } fourth
+                && meld.Kind == MeldKind.Pong
+                && meld.Tiles.Count == 3
+                && meld.Tiles[0].Type.Id == fourth.Type.Id;
+
+            if (upgradePending && pendingSupplementTile is { } fourthTile)
+            {
+                pendingUpgraded = true;
+                var tiles = new TileView[4];
+                for (int tileIndex = 0; tileIndex < 3; tileIndex++)
+                {
+                    Tile tile = meld.Tiles[tileIndex];
+                    tiles[tileIndex] = new TileView(
+                        tile.Id,
+                        Label(tile.Type),
+                        IsJoker(tile, jokerType),
+                        tile.Type,
+                        IsBack: false);
+                }
+
+                tiles[3] = new TileView(
+                    fourthTile.Id,
+                    Label(fourthTile.Type),
+                    IsJoker(fourthTile, jokerType),
+                    fourthTile.Type,
+                    IsBack: false,
+                    IsWinning: true);
+                groups[index] = new MeldGroupView(MeldKind.KongSupplement, tiles, Meld.NoTargetSeat);
+                continue;
+            }
+
+            var standardTiles = new TileView[meld.Tiles.Count];
             for (int tileIndex = 0; tileIndex < meld.Tiles.Count; tileIndex++)
             {
                 Tile tile = meld.Tiles[tileIndex];
                 bool isBack = meld.Kind == MeldKind.KongConcealed && tileIndex is 1 or 2;
-                tiles[tileIndex] = new TileView(
+                standardTiles[tileIndex] = new TileView(
                     tile.Id,
                     Label(tile.Type),
                     IsJoker(tile, jokerType),
@@ -573,7 +628,7 @@ internal static class TableViewProjection
                     : (byte)((meld.TargetSeat - viewerSeat + GameState.PlayerCount) % GameState.PlayerCount);
             }
 
-            groups[index] = new MeldGroupView(meld.Kind, tiles, targetRelativeSeat);
+            groups[index] = new MeldGroupView(meld.Kind, standardTiles, targetRelativeSeat);
         }
 
         return groups;

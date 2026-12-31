@@ -103,6 +103,7 @@ public partial class LanGame : Control
         double SentAtMono);
 
     private ushort _lastDiscardedCardId;
+    private (byte Seat, Tile Tile)? _pendingSupplementKong;
     private PendingOptimisticDiscard? _pendingDiscard;
     private sbyte _roundWinnerSeat = -1;
     private byte _finishedRoundNo = 1;
@@ -549,8 +550,9 @@ public partial class LanGame : Control
         ApplySeatProfilesToArrays(avatars, names, useRelativeFallbackForBots: false);
 
         IReadOnlyList<CommandVerb> enabledActions = BuildEnabledActions();
+        bool isRobbingKongPrompt = _lanProxy is { IsPromptOpen: true, ActiveDecision: { Kind: DecisionKind.RobbingKongResponse } };
         int countdownSeconds = ComputeCountdownSeconds();
-        string statusLine = ComposeStatusLine(BuildBaseStatusLine(enabledActions), countdownSeconds);
+        string statusLine = ComposeStatusLine(BuildBaseStatusLine(enabledActions, isRobbingKongPrompt), countdownSeconds);
         ushort? pendingCardId = _pendingDiscard?.CardId;
         ushort? effectiveLastDiscard = pendingCardId ?? (_lastDiscardedCardId == 0 ? null : _lastDiscardedCardId);
 
@@ -574,7 +576,9 @@ public partial class LanGame : Control
             tenpaiInRound: !_isSpectator && !_gameOverShown && !_roundShown && !_roundDismissed && !_connectionLost,
             optimisticDiscardTileId: pendingCardId,
             getRoundContinueBadge: GetRoundContinueBadge,
-            isBotBySeat: BuildIsBotBySeat());
+            isBotBySeat: BuildIsBotBySeat(),
+            isRobbingKongPrompt: isRobbingKongPrompt,
+            pendingSupplementKong: _pendingSupplementKong);
     }
 
     private RoundContinueBadge GetRoundContinueBadge(byte seat)
@@ -619,7 +623,7 @@ public partial class LanGame : Control
         return TableViewProjection.MapAllowedActions(_lanProxy.AvailableVerbs);
     }
 
-    private string BuildBaseStatusLine(IReadOnlyList<CommandVerb> enabledActions)
+    private string BuildBaseStatusLine(IReadOnlyList<CommandVerb> enabledActions, bool isRobbingKongPrompt)
     {
         if (_channel is { IsCatchupPending: true })
         {
@@ -647,6 +651,13 @@ public partial class LanGame : Control
         if (Contains(enabledActions, CommandVerb.Discard))
         {
             return _selectedTileId is null ? "轮到你 - 请选择一张牌" : "已选牌 - 双击或上滑出牌";
+        }
+
+        if (isRobbingKongPrompt && Contains(enabledActions, CommandVerb.Win))
+        {
+            return _pendingSupplementKong is { } pk
+                ? $"{SeatName(pk.Seat)} 补杠 {TileLabel(pk.Tile.Id)} - 抢杠或过"
+                : "抢杠可用 - 抢杠或过";
         }
 
         if (Contains(enabledActions, CommandVerb.Win))
@@ -1868,6 +1879,7 @@ public partial class LanGame : Control
         _lastClickedTileId = null;
         _lastClickTimeMsec = 0;
         _lastDiscardedCardId = 0;
+        _pendingSupplementKong = null;
         _pendingDiscard = null;
         _horsesRevealedOnTable = false;
         _roundHorses.Clear();
@@ -2077,6 +2089,7 @@ public partial class LanGame : Control
 
         public void OnRoundStarted(byte roundNo, byte bankerSeat, ushort wallCount, byte dealerStreak)
         {
+            _host._pendingSupplementKong = null;
             _host._horseRevealPending = false;
             _host._presentationPauseRemaining = 0;
             _host._table.ResetAnimations();
@@ -2173,12 +2186,40 @@ public partial class LanGame : Control
             _host._lastAction = $"{_host.SeatName(seat)} 打出 {_host.TileLabel(tile.Id)}";
         }
 
+        public void OnSupplementKongDeclared(byte seat, Tile tile)
+        {
+            if (seat < SeatCount)
+            {
+                _host._lastDrawnTileIds[seat] = null;
+                _host._hasDrawnTile[seat] = false;
+            }
+
+            _host._pendingSupplementKong = (seat, tile);
+            byte viewer = _host._isSpectator ? (byte)0 : _host._selfSeat;
+            byte relativeSeat = (byte)((seat - viewer + SeatCount) % SeatCount);
+            _host._table.PlaySkillFx(relativeSeat, SkillFxKind.Kong, _host.VoiceGenderOf(seat));
+            if (_host._channel is not { IsCatchupPending: true })
+            {
+                _host.RequestPresentationPause(SkillPauseSeconds);
+            }
+
+            _host._lastAction = $"{_host.SeatName(seat)} 补杠 {_host.TileLabel(tile.Id)}";
+        }
+
         public void OnMeld(byte seat, MeldKind kind, IReadOnlyList<Tile> tiles, byte targetSeat)
         {
             if (seat < SeatCount)
             {
                 _host._lastDrawnTileIds[seat] = null;
                 _host._hasDrawnTile[seat] = false;
+            }
+
+            bool alreadyAnnounced = kind == MeldKind.KongSupplement
+                && _host._pendingSupplementKong is { } pending
+                && pending.Seat == seat;
+            if (alreadyAnnounced)
+            {
+                _host._pendingSupplementKong = null;
             }
 
             if (targetSeat != Meld.NoTargetSeat)
@@ -2193,12 +2234,15 @@ public partial class LanGame : Control
                 }
             }
 
-            byte viewer = _host._isSpectator ? (byte)0 : _host._selfSeat;
-            byte relativeSeat = (byte)((seat - viewer + SeatCount) % SeatCount);
-            _host._table.PlaySkillFx(relativeSeat, kind == MeldKind.Pong ? SkillFxKind.Pong : SkillFxKind.Kong, _host.VoiceGenderOf(seat));
-            if (_host._channel is not { IsCatchupPending: true })
+            if (!alreadyAnnounced)
             {
-                _host.RequestPresentationPause(SkillPauseSeconds);
+                byte viewer = _host._isSpectator ? (byte)0 : _host._selfSeat;
+                byte relativeSeat = (byte)((seat - viewer + SeatCount) % SeatCount);
+                _host._table.PlaySkillFx(relativeSeat, kind == MeldKind.Pong ? SkillFxKind.Pong : SkillFxKind.Kong, _host.VoiceGenderOf(seat));
+                if (_host._channel is not { IsCatchupPending: true })
+                {
+                    _host.RequestPresentationPause(SkillPauseSeconds);
+                }
             }
 
             _host._lastAction = $"{_host.SeatName(seat)} {TableViewProjection.MeldAbbreviation(kind)}";
@@ -2232,6 +2276,7 @@ public partial class LanGame : Control
 
         public void OnRoundEnded(RoundResult result)
         {
+            _host._pendingSupplementKong = null;
             bool isCatchup = _host._channel is { IsCatchupPending: true };
             if (!result.IsDraw && result.WinnerSeat < SeatCount)
             {

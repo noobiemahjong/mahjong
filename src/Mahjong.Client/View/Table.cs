@@ -111,6 +111,8 @@ public partial class Table : Control
     private Texture2D? _discardMarkTex;
     private Texture2D? _winningMarkTex;
     private Texture2D? _highlightTex;
+    private Texture2D? _winButtonDefaultTexture;
+    private Texture2D? _robKongButtonTexture;
     private GradientTexture2D? _avatarNameScrimTex;
     private Shader? _flowingBorderShader;
     private StyleBoxFlat _normalScorePillStyle = null!;
@@ -278,6 +280,7 @@ public partial class Table : Control
         _actionButtons[CommandVerb.Kong] = _actionsRoot.GetNode<BaseButton>("Kong");
         _actionButtons[CommandVerb.Win] = _actionsRoot.GetNode<BaseButton>("Win");
         _actionButtons[CommandVerb.Pass] = _actionsRoot.GetNode<BaseButton>("Pass");
+        _winButtonDefaultTexture = (_actionButtons[CommandVerb.Win] as TextureButton)?.TextureNormal;
         foreach (BaseButton button in _actionButtons.Values)
         {
             button.MouseFilter = MouseFilterEnum.Ignore;
@@ -2423,6 +2426,15 @@ public partial class Table : Control
         bool becameVisible = !_actionsWereVisible;
         _actionsWereVisible = true;
         _actionsRoot.Visible = true;
+        if (_actionButtons.TryGetValue(CommandVerb.Win, out BaseButton? winControl)
+            && winControl is TextureButton winButton)
+        {
+            _robKongButtonTexture ??= _textures.Get("art/skills/ui_button_skill_rob_kong.png");
+            winButton.TextureNormal = state.IsRobbingKongPrompt && _robKongButtonTexture is not null
+                ? _robKongButtonTexture
+                : _winButtonDefaultTexture;
+        }
+
         UpdateWinButtonPulse(Contains(state.EnabledActions, CommandVerb.Win));
         if (!becameVisible || _animations is { Suppressed: true })
         {

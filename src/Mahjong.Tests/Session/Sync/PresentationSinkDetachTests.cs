@@ -6,7 +6,7 @@ using Xunit;
 namespace Mahjong.Tests.Session.Sync;
 
 /// <summary>
-/// 覆盖 M2.6 T-2 判据 C8：IPresentationSink 全部 13 个表现回调（含首轮跟庄与十二张落地横幅）、NullPresentationSink，
+/// 覆盖 M2.6 T-2 判据 C8：IPresentationSink 全部 14 个表现回调（含首轮跟庄、十二张落地横幅与补杠宣告）、NullPresentationSink，
 /// 以及 DetachablePresentationSink 在 UiDetached 期间抑制回调、切回 UiAttached 后恢复。
 /// </summary>
 public sealed class PresentationSinkDetachTests
@@ -24,24 +24,24 @@ public sealed class PresentationSinkDetachTests
         var recorder = new RecordingPresentationSink();
         var wrapper = new DetachablePresentationSink(recorder);
 
-        // 1. 默认 Attached：全部 13 个回调正常转发
+        // 1. 默认 Attached：全部 14 个回调正常转发
         Assert.False(wrapper.IsDetached);
         InvokeAllCallbacks(wrapper);
-        Assert.Equal(13, recorder.Events.Count);
+        Assert.Equal(14, recorder.Events.Count);
         recorder.Events.Clear();
 
-        // 2. 通过 SeatControl(UiAttachMode.Detached) 进入追帧静默：13 个回调全部被抑制
+        // 2. 通过 SeatControl(UiAttachMode.Detached) 进入追帧静默：14 个回调全部被抑制
         wrapper.ApplySeatControl(SeatControlPayload.ForUiAttachMode(0, UiAttachMode.Detached));
         Assert.True(wrapper.IsDetached);
         InvokeAllCallbacks(wrapper);
         wrapper.ApplySeatControl(SeatControlPayload.ForSeatState(1, SeatState.Grace));
         Assert.Empty(recorder.Events);
 
-        // 3. 通过 SeatControl(UiAttachMode.Attached) 恢复表现：全部 13 个回调重新转发
+        // 3. 通过 SeatControl(UiAttachMode.Attached) 恢复表现：全部 14 个回调重新转发
         wrapper.ApplySeatControl(SeatControlPayload.ForUiAttachMode(0, UiAttachMode.Attached));
         Assert.False(wrapper.IsDetached);
         InvokeAllCallbacks(wrapper);
-        Assert.Equal(13, recorder.Events.Count);
+        Assert.Equal(14, recorder.Events.Count);
         Assert.Equal(
         [
             "RoundStarted",
@@ -57,6 +57,7 @@ public sealed class PresentationSinkDetachTests
             "SeatStateChanged",
             "FirstRoundFollowDiscard",
             "TwelveCardsContractArmed",
+            "SupplementKongDeclared",
         ],
         recorder.Events);
     }
@@ -86,6 +87,7 @@ public sealed class PresentationSinkDetachTests
         sink.OnSeatStateChanged(1, SeatState.Bot);
         sink.OnFirstRoundFollowDiscard(0);
         sink.OnTwelveCardsContractArmed(1, 2);
+        sink.OnSupplementKongDeclared(1, sampleTile);
     }
 
     private sealed class RecordingPresentationSink : IPresentationSink
@@ -117,5 +119,7 @@ public sealed class PresentationSinkDetachTests
         public void OnFirstRoundFollowDiscard(byte bankerSeat) => Events.Add("FirstRoundFollowDiscard");
 
         public void OnTwelveCardsContractArmed(byte winnerSeat, byte payerSeat) => Events.Add("TwelveCardsContractArmed");
+
+        public void OnSupplementKongDeclared(byte seat, Tile tile) => Events.Add("SupplementKongDeclared");
     }
 }

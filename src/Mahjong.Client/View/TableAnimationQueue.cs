@@ -244,7 +244,7 @@ public sealed class TableAnimationQueue
         {
             SkillFxKind.Pong => ("art/skills/ui_Pong.png", SkillVoiceKind.Pong, 188f, 1.35f),
             SkillFxKind.Kong => ("art/skills/ui_Kong.png", SkillVoiceKind.Kong, 208f, 1.55f),
-            SkillFxKind.RobKong => ("art/skills/ui_Rob_Kong.png", SkillVoiceKind.Win, 220f, 2.20f),
+            SkillFxKind.RobKong => ("art/skills/ui_Rob_Kong.png", SkillVoiceKind.RobKong, 220f, 2.20f),
             _ => ("art/skills/ui_Self_Drawn.png", SkillVoiceKind.Win, 220f, 2.15f),
         };
 

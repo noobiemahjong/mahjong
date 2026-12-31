@@ -61,6 +61,7 @@ public partial class LocalGame : Control
     private ushort? _lastClickedTileId;
     private ulong _lastClickTimeMsec;
     private ushort _lastDiscardedCardId;
+    private (byte Seat, Tile Tile)? _pendingSupplementKong;
     private bool _paused;
     private bool _gameOver;
     private bool _localReadyPrinted;
@@ -136,6 +137,7 @@ public partial class LocalGame : Control
 
         PruneSelection();
         IReadOnlyList<CommandVerb> enabledActions = BuildEnabledActions();
+        bool isRobbingKongPrompt = _humanProxy is { IsPromptOpen: true, ActiveDecision: { Kind: DecisionKind.RobbingKongResponse } };
         ClientSettingsData profile = ClientSettings.Current;
         ushort[] avatarIds = BuildAvatarIds(profile);
         string[] playerNames = BuildPlayerNames(profile);
@@ -144,7 +146,7 @@ public partial class LocalGame : Control
             _content!,
             HumanSeat,
             _selectedTileId,
-            BuildStatusLine(enabledActions),
+            BuildStatusLine(enabledActions, isRobbingKongPrompt),
             enabledActions,
             avatarIds,
             playerNames,
@@ -157,7 +159,9 @@ public partial class LocalGame : Control
             _hasDrawnTile,
             _tenpaiBuilder,
             !_paused && !_gameOver,
-            isBotBySeat: SinglePlayerBots);
+            isBotBySeat: SinglePlayerBots,
+            isRobbingKongPrompt: isRobbingKongPrompt,
+            pendingSupplementKong: _pendingSupplementKong);
         _clickRouter.BeginFrame();
         _table.Render(_view, _clickRouter, OnTileClicked, OnActionClicked, OnTileSwipedUp);
         DrainPointers();
@@ -584,6 +588,7 @@ public partial class LocalGame : Control
         _lastClickedTileId = null;
         _lastClickTimeMsec = 0;
         _lastDiscardedCardId = 0;
+        _pendingSupplementKong = null;
         _horsesRevealedOnTable = false;
         _roundHorses.Clear();
         _roundWinnerSeat = -1;
@@ -743,7 +748,7 @@ public partial class LocalGame : Control
         return TableViewProjection.MapAllowedActions(_humanProxy.AvailableVerbs);
     }
 
-    private string BuildStatusLine(IReadOnlyList<CommandVerb> enabledActions)
+    private string BuildStatusLine(IReadOnlyList<CommandVerb> enabledActions, bool isRobbingKongPrompt)
     {
         if (_gameOver)
         {
@@ -758,6 +763,13 @@ public partial class LocalGame : Control
         if (Contains(enabledActions, CommandVerb.Discard))
         {
             return _selectedTileId is null ? "轮到你 - 请选择一张牌" : "已选牌 - 双击或上滑出牌";
+        }
+
+        if (isRobbingKongPrompt && Contains(enabledActions, CommandVerb.Win))
+        {
+            return _pendingSupplementKong is { } pk
+                ? $"{RelativeName(pk.Seat)} 补杠 {TileLabel(pk.Tile.Id)} - 抢杠或过"
+                : "抢杠可用 - 抢杠或过";
         }
 
         if (Contains(enabledActions, CommandVerb.Win))
@@ -939,6 +951,7 @@ public partial class LocalGame : Control
 
         public void OnRoundStarted(byte roundNo, byte bankerSeat, ushort wallCount, byte dealerStreak)
         {
+            _host._pendingSupplementKong = null;
             _host._horseRevealPending = false;
             _host._presentationPauseRemaining = 0;
             _host._table.ResetAnimations();
@@ -1005,12 +1018,35 @@ public partial class LocalGame : Control
             _host._lastAction = $"{_host.RelativeName(seat)} 打出 {_host.TileLabel(tile.Id)}";
         }
 
+        public void OnSupplementKongDeclared(byte seat, Tile tile)
+        {
+            if (seat < GameState.PlayerCount)
+            {
+                _host._lastDrawnTileIds[seat] = null;
+                _host._hasDrawnTile[seat] = false;
+            }
+
+            _host._pendingSupplementKong = (seat, tile);
+            byte relativeSeat = (byte)((seat - HumanSeat + GameState.PlayerCount) % GameState.PlayerCount);
+            _host._table.PlaySkillFx(relativeSeat, SkillFxKind.Kong, _host.VoiceGenderOf(seat));
+            _host.RequestPresentationPause(SkillPauseSeconds);
+            _host._lastAction = $"{_host.RelativeName(seat)} 补杠 {_host.TileLabel(tile.Id)}";
+        }
+
         public void OnMeld(byte seat, MeldKind kind, IReadOnlyList<Tile> tiles, byte targetSeat)
         {
             if (seat < GameState.PlayerCount)
             {
                 _host._lastDrawnTileIds[seat] = null;
                 _host._hasDrawnTile[seat] = false;
+            }
+
+            bool alreadyAnnounced = kind == MeldKind.KongSupplement
+                && _host._pendingSupplementKong is { } pending
+                && pending.Seat == seat;
+            if (alreadyAnnounced)
+            {
+                _host._pendingSupplementKong = null;
             }
 
             if (targetSeat != Meld.NoTargetSeat)
@@ -1025,9 +1061,13 @@ public partial class LocalGame : Control
                 }
             }
 
-            byte relativeSeat = (byte)((seat - HumanSeat + GameState.PlayerCount) % GameState.PlayerCount);
-            _host._table.PlaySkillFx(relativeSeat, kind == MeldKind.Pong ? SkillFxKind.Pong : SkillFxKind.Kong, _host.VoiceGenderOf(seat));
-            _host.RequestPresentationPause(SkillPauseSeconds);
+            if (!alreadyAnnounced)
+            {
+                byte relativeSeat = (byte)((seat - HumanSeat + GameState.PlayerCount) % GameState.PlayerCount);
+                _host._table.PlaySkillFx(relativeSeat, kind == MeldKind.Pong ? SkillFxKind.Pong : SkillFxKind.Kong, _host.VoiceGenderOf(seat));
+                _host.RequestPresentationPause(SkillPauseSeconds);
+            }
+
             _host._lastAction = $"{_host.RelativeName(seat)} {TableViewProjection.MeldAbbreviation(kind)}";
         }
 
@@ -1060,6 +1100,7 @@ public partial class LocalGame : Control
 
         public void OnRoundEnded(RoundResult result)
         {
+            _host._pendingSupplementKong = null;
             if (!result.IsDraw && result.WinnerSeat < GameState.PlayerCount)
             {
                 byte relativeSeat = (byte)((result.WinnerSeat - HumanSeat + GameState.PlayerCount) % GameState.PlayerCount);

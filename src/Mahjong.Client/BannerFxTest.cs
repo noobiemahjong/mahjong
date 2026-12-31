@@ -123,12 +123,9 @@ public partial class BannerFxTest : Control
             avatarIds: avatarIds,
             playerNames: playerNames,
             horseTiles: null,
-            lastDiscardTileId: null,
             countdownSeconds: 15,
             spectatorModeLabel: null,
             revealedBySeat: null,
-            lastDrawnBySeat: null,
-            hasDrawnBySeat: null,
             tenpaiBuilder: null,
             tenpaiInRound: false,
             isBotBySeat: [false, true, true, true]);

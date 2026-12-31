@@ -111,19 +111,15 @@ internal static class TableViewProjection
         IReadOnlyList<ushort>? avatarIds = null,
         IReadOnlyList<string>? playerNames = null,
         IReadOnlyList<TileView>? horseTiles = null,
-        ushort? lastDiscardTileId = null,
         int countdownSeconds = -1,
         string? spectatorModeLabel = null,
         IReadOnlyList<IReadOnlyList<TileView>>? revealedBySeat = null,
-        IReadOnlyList<ushort?>? lastDrawnBySeat = null,
-        IReadOnlyList<bool>? hasDrawnBySeat = null,
         TenpaiHintBuilder? tenpaiBuilder = null,
         bool tenpaiInRound = true,
         ushort? optimisticDiscardTileId = null,
         Func<byte, RoundContinueBadge>? getRoundContinueBadge = null,
         IReadOnlyList<bool>? isBotBySeat = null,
-        bool isRobbingKongPrompt = false,
-        (byte Seat, Tile Tile)? pendingSupplementKong = null)
+        bool isRobbingKongPrompt = false)
     {
         ArgumentNullException.ThrowIfNull(session);
         TileType currentJoker = session.CurrentJoker;
@@ -137,6 +133,17 @@ internal static class TableViewProjection
         TileView? indicatorTile = session.CurrentJokerIndicator is { IsUnknown: false } ind
             ? new TileView(ind.Id, Label(ind.Type), IsJoker: false, ind.Type)
             : null;
+        ushort? lastDiscardTileId = optimisticDiscardTileId
+            ?? (session.LastDiscard is { } last && !last.Tile.IsUnknown ? last.Tile.Id : null);
+        var lastDrawnBySeat = new ushort?[GameState.PlayerCount];
+        var hasDrawnBySeat = new bool[GameState.PlayerCount];
+        for (byte seat = 0; seat < GameState.PlayerCount; seat++)
+        {
+            Tile? drawn = session.GetDrawnTile(seat);
+            hasDrawnBySeat[seat] = drawn is not null;
+            lastDrawnBySeat[seat] = drawn is { IsUnknown: false } known ? known.Id : null;
+        }
+
         return Project(
             session.State,
             session.GetSeatState,
@@ -164,7 +171,66 @@ internal static class TableViewProjection
             getRoundContinueBadge,
             isBotBySeat,
             isRobbingKongPrompt,
-            pendingSupplementKong);
+            session.PendingSupplementKong);
+    }
+
+    /// <summary>
+    /// 从会话桌面提示态投影本局已翻出的马牌视图（过滤未知牌；未翻出或全未知返回 null）。
+    /// </summary>
+    public static IReadOnlyList<TileView>? ProjectHorseViews(
+        GameSession session,
+        ContentCatalog content,
+        sbyte roundWinnerSeat)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(content);
+
+        IReadOnlyList<(byte HorseSeat, Tile Tile)> horses = session.RoundHorses;
+        if (horses.Count == 0)
+        {
+            return null;
+        }
+
+        TileType currentJoker = session.CurrentJoker;
+        bool jokerActive = IsJokerActive(currentJoker);
+        var views = new List<TileView>(horses.Count);
+        for (int index = 0; index < horses.Count; index++)
+        {
+            (byte horseSeat, Tile tile) = horses[index];
+            if (tile.IsUnknown)
+            {
+                continue;
+            }
+
+            TileType type = content.GetTileType((ushort)((tile.Id - 1) / 4));
+            bool isJoker = jokerActive && currentJoker.Id == type.Id;
+            views.Add(new TileView(
+                tile.Id,
+                Label(type),
+                isJoker,
+                type,
+                IsWinning: roundWinnerSeat >= 0 && horseSeat == roundWinnerSeat));
+        }
+
+        return views.Count == 0 ? null : views;
+    }
+
+    /// <summary>统计指定赢家座位在当前局已翻马牌中的中马数。</summary>
+    public static int CountHorseHits(GameSession session, byte winnerSeat)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        IReadOnlyList<(byte HorseSeat, Tile Tile)> horses = session.RoundHorses;
+        int count = 0;
+        for (int index = 0; index < horses.Count; index++)
+        {
+            if (horses[index].HorseSeat == winnerSeat)
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     /// <summary>

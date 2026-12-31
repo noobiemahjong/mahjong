@@ -12,7 +12,7 @@ namespace Mahjong.Client.View;
 /// <summary>
 /// 同构全景回放视图（D25）：彻底移除第二份手牌/副露/弃牌账本，
 /// 直接实例化全景（255）镜像模式 <see cref="GameSession"/>（<see cref="MirrorSyncChannel"/> +
-/// 4 个 <see cref="SpectatorNullProxy"/>），统一经 <see cref="TableViewProjection.Project(GameSession, ContentCatalog, byte, ushort?, string, IReadOnlyList{CommandVerb}, IReadOnlyList{ushort}?, IReadOnlyList{string}?, IReadOnlyList{TileView}?, ushort?, int, string?, IReadOnlyList{IReadOnlyList{TileView}}?, IReadOnlyList{ushort?}?, IReadOnlyList{bool}?, TenpaiHintBuilder?, bool)"/>
+/// 4 个 <see cref="SpectatorNullProxy"/>），统一经 <see cref="TableViewProjection.Project(GameSession, ContentCatalog, byte, ushort?, string, IReadOnlyList{CommandVerb}, IReadOnlyList{ushort}?, IReadOnlyList{string}?, IReadOnlyList{TileView}?, int, string?, IReadOnlyList{IReadOnlyList{TileView}}?, TenpaiHintBuilder?, bool, ushort?, Func{byte, RoundContinueBadge}?, IReadOnlyList{bool}?, bool)"/>
 /// 渲染，并通过 <see cref="MirrorCatchupRunner"/> 完成零表现回调的静默选局与双向拖动追帧。
 /// </summary>
 public sealed class ReplayView
@@ -84,10 +84,26 @@ public sealed class ReplayView
     public IReadOnlyList<bool> IsBotBySeat => _isBotBySeat;
 
     /// <summary>构建当前局已揭示马牌视图列表（未翻马返回 null）。</summary>
-    public IReadOnlyList<TileView>? BuildHorseViews() => _tracker.BuildHorseViews();
+    public IReadOnlyList<TileView>? BuildHorseViews() =>
+        TableViewProjection.ProjectHorseViews(_mirror, _content, ResolveRoundWinnerSeat());
 
     /// <summary>统计指定赢家座位在本局中的中马数。</summary>
-    public int CountHorseHits(byte winnerSeat) => _tracker.CountHorseHits(winnerSeat);
+    public int CountHorseHits(byte winnerSeat) =>
+        TableViewProjection.CountHorseHits(_mirror, winnerSeat);
+
+    private sbyte ResolveRoundWinnerSeat()
+    {
+        if (_mirror.RoundResults.Count > 0)
+        {
+            RoundResult latest = _mirror.RoundResults[^1];
+            if (latest.RoundNo == _mirror.State.RoundNo)
+            {
+                return latest.IsDraw ? (sbyte)-1 : (sbyte)latest.WinnerSeat;
+            }
+        }
+
+        return _tracker.RoundWinnerSeat;
+    }
 
     /// <summary>构建四座局末摊牌视图列表（按绝对座位 0–3）。</summary>
     public IReadOnlyList<IReadOnlyList<TileView>> BuildRevealedViews() => _tracker.BuildRevealedViews();
@@ -178,7 +194,7 @@ public sealed class ReplayView
         _tracker.SetStatusLine(statusLine);
     }
 
-    /// <summary>统一经 <see cref="TableViewProjection.Project(GameSession, ContentCatalog, byte, ushort?, string, IReadOnlyList{CommandVerb}, IReadOnlyList{ushort}?, IReadOnlyList{string}?, IReadOnlyList{TileView}?, ushort?, int, string?, IReadOnlyList{IReadOnlyList{TileView}}?, IReadOnlyList{ushort?}?, IReadOnlyList{bool}?, TenpaiHintBuilder?, bool)"/> 投影全景牌桌快照。</summary>
+    /// <summary>统一经 <see cref="TableViewProjection.Project(GameSession, ContentCatalog, byte, ushort?, string, IReadOnlyList{CommandVerb}, IReadOnlyList{ushort}?, IReadOnlyList{string}?, IReadOnlyList{TileView}?, int, string?, IReadOnlyList{IReadOnlyList{TileView}}?, TenpaiHintBuilder?, bool, ushort?, Func{byte, RoundContinueBadge}?, IReadOnlyList{bool}?, bool)"/> 投影全景牌桌快照。</summary>
     public TableViewState Build() =>
         TableViewProjection.Project(
             _mirror,
@@ -189,15 +205,11 @@ public sealed class ReplayView
             Array.Empty<CommandVerb>(),
             _avatarIds,
             _playerNames,
-            _tracker.BuildHorseViews(),
-            _tracker.LastDiscardTileId == 0 ? null : _tracker.LastDiscardTileId,
+            BuildHorseViews(),
             countdownSeconds: -1,
             spectatorModeLabel: "全景回放",
             revealedBySeat: null,
-            _tracker.LastDrawnTileIds,
-            _tracker.HasDrawnTile,
-            isBotBySeat: _isBotBySeat,
-            pendingSupplementKong: _tracker.PendingSupplementKong);
+            isBotBySeat: _isBotBySeat);
 
     private void EnqueueFrames(IReadOnlyList<ReplayFrame> frames)
     {
@@ -296,7 +308,6 @@ public sealed class ReplayView
         private readonly Action<RoundResult>? _onRoundEnded;
         private readonly Action<byte>? _onFirstRoundFollowDiscard;
         private readonly Action<byte, byte>? _onTwelveCardsContractArmed;
-        private readonly List<(byte HorseSeat, ushort TileId)> _horses = [];
         private readonly List<ushort>[] _revealedIds = [[], [], [], []];
         private sbyte _roundWinnerSeat = -1;
 
@@ -324,56 +335,9 @@ public sealed class ReplayView
 
         internal string StatusLine { get; private set; } = "全景回放";
 
-        internal ushort LastDiscardTileId { get; private set; }
-
-        internal (byte Seat, Tile Tile)? PendingSupplementKong { get; private set; }
-
-        internal ushort?[] LastDrawnTileIds { get; } = new ushort?[GameState.PlayerCount];
-
-        internal bool[] HasDrawnTile { get; } = new bool[GameState.PlayerCount];
+        internal sbyte RoundWinnerSeat => _roundWinnerSeat;
 
         internal void SetStatusLine(string statusLine) => StatusLine = statusLine;
-
-        internal IReadOnlyList<TileView>? BuildHorseViews()
-        {
-            if (_horses.Count == 0)
-            {
-                return null;
-            }
-
-            TileType currentJoker = _jokerProvider();
-            bool jokerActive = currentJoker.Id < 34
-                && (byte)currentJoker.Suit is >= (byte)SuitType.Character and <= (byte)SuitType.Dragon;
-            var views = new TileView[_horses.Count];
-            for (int index = 0; index < _horses.Count; index++)
-            {
-                (byte horseSeat, ushort tileId) = _horses[index];
-                TileType type = _content.GetTileType((ushort)((tileId - 1) / 4));
-                bool isJoker = jokerActive && currentJoker.Id == type.Id;
-                views[index] = new TileView(
-                    tileId,
-                    TableViewProjection.Label(type),
-                    isJoker,
-                    type,
-                    IsWinning: _roundWinnerSeat >= 0 && horseSeat == _roundWinnerSeat);
-            }
-
-            return views;
-        }
-
-        internal int CountHorseHits(byte winnerSeat)
-        {
-            int count = 0;
-            for (int index = 0; index < _horses.Count; index++)
-            {
-                if (_horses[index].HorseSeat == winnerSeat)
-                {
-                    count++;
-                }
-            }
-
-            return count;
-        }
 
         internal IReadOnlyList<IReadOnlyList<TileView>> BuildRevealedViews()
         {
@@ -437,17 +401,12 @@ public sealed class ReplayView
 
         public void OnRoundStarted(byte roundNo, byte bankerSeat, ushort wallCount, byte dealerStreak)
         {
-            _horses.Clear();
             foreach (List<ushort> list in _revealedIds)
             {
                 list.Clear();
             }
 
             _roundWinnerSeat = -1;
-            LastDiscardTileId = 0;
-            PendingSupplementKong = null;
-            Array.Clear(LastDrawnTileIds);
-            Array.Clear(HasDrawnTile);
             StatusLine = $"第 {roundNo} 局开始";
             _onRoundStarted?.Invoke(roundNo, bankerSeat, dealerStreak);
         }
@@ -461,70 +420,25 @@ public sealed class ReplayView
 
         public void OnDrew(byte seat, Tile tile, ushort wallCount)
         {
-            if (seat < GameState.PlayerCount)
-            {
-                LastDrawnTileIds[seat] = tile.IsUnknown ? null : tile.Id;
-                HasDrawnTile[seat] = true;
-            }
-
             StatusLine = $"{PlayerName(seat)} 摸牌";
             _onDrew?.Invoke(seat, tile);
         }
 
         public void OnDiscarded(byte seat, int slot, Tile tile)
         {
-            if (seat < GameState.PlayerCount)
-            {
-                LastDrawnTileIds[seat] = null;
-                HasDrawnTile[seat] = false;
-            }
-
-            LastDiscardTileId = tile.IsUnknown ? (ushort)0 : tile.Id;
             StatusLine = $"{PlayerName(seat)} 打出 {TableViewProjection.LabelOfCardId(_content, tile.Id)}";
             _onDiscarded?.Invoke(seat, tile);
         }
 
         public void OnSupplementKongDeclared(byte seat, Tile tile)
         {
-            if (seat < GameState.PlayerCount)
-            {
-                LastDrawnTileIds[seat] = null;
-                HasDrawnTile[seat] = false;
-            }
-
-            PendingSupplementKong = (seat, tile);
             StatusLine = $"{PlayerName(seat)} 补杠 {TableViewProjection.LabelOfCardId(_content, tile.Id)}";
             _onMeld?.Invoke(seat, MeldKind.KongSupplement);
         }
 
         public void OnMeld(byte seat, MeldKind kind, IReadOnlyList<Tile> tiles, byte targetSeat)
         {
-            if (seat < GameState.PlayerCount)
-            {
-                LastDrawnTileIds[seat] = null;
-                HasDrawnTile[seat] = false;
-            }
-
-            bool alreadyAnnounced = kind == MeldKind.KongSupplement
-                && PendingSupplementKong is { } pending
-                && pending.Seat == seat;
-            if (alreadyAnnounced)
-            {
-                PendingSupplementKong = null;
-            }
-
-            if (targetSeat != Meld.NoTargetSeat)
-            {
-                for (int index = 0; index < tiles.Count; index++)
-                {
-                    if (tiles[index].Id == LastDiscardTileId)
-                    {
-                        LastDiscardTileId = 0;
-                        break;
-                    }
-                }
-            }
-
+            bool alreadyAnnounced = kind == MeldKind.KongSupplement;
             StatusLine = $"{PlayerName(seat)} {TableViewProjection.MeldAbbreviation(kind)}";
             if (!alreadyAnnounced)
             {
@@ -536,7 +450,6 @@ public sealed class ReplayView
         {
             if (!tile.IsUnknown)
             {
-                _horses.Add((horseSeat, tile.Id));
                 StatusLine = $"翻马：{PlayerName(horseSeat)} {TableViewProjection.LabelOfCardId(_content, tile.Id)}";
             }
         }
@@ -561,7 +474,6 @@ public sealed class ReplayView
 
         public void OnRoundEnded(RoundResult result)
         {
-            PendingSupplementKong = null;
             _roundWinnerSeat = result.IsDraw ? (sbyte)-1 : (sbyte)result.WinnerSeat;
             StatusLine = result.IsDraw
                 ? $"第 {result.RoundNo} 局流局"

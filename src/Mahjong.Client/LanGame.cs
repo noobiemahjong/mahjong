@@ -26,7 +26,7 @@ namespace Mahjong.Client;
 /// 局域网对局宿主（M2.6 T-6）：直接运行镜像模式 <see cref="GameSession"/>（<c>IRandomSource == null</c>），
 /// 由 <see cref="NetworkSyncChannel"/> 消费 <see cref="LanConnection"/> 解码出的 <c>SyncBatch</c> 同步原语，
 /// <c>UiDetached</c> 追帧期复用 <see cref="MirrorCatchupRunner"/> 有界高速追帧至 <c>UiAttached</c>，
-/// 常态下与 <see cref="LocalGame"/> 共用同一套 <see cref="TableViewProjection.Project(GameSession, ContentCatalog, byte, ushort?, string, IReadOnlyList{CommandVerb}, IReadOnlyList{ushort}?, IReadOnlyList{string}?, IReadOnlyList{TileView}?, ushort?, int, string?, IReadOnlyList{IReadOnlyList{TileView}}?, IReadOnlyList{ushort?}?, IReadOnlyList{bool}?, TenpaiHintBuilder?, bool)"/>、
+/// 常态下与 <see cref="LocalGame"/> 共用同一套 <see cref="TableViewProjection.Project(GameSession, ContentCatalog, byte, ushort?, string, IReadOnlyList{CommandVerb}, IReadOnlyList{ushort}?, IReadOnlyList{string}?, IReadOnlyList{TileView}?, int, string?, IReadOnlyList{IReadOnlyList{TileView}}?, TenpaiHintBuilder?, bool, ushort?, Func{byte, RoundContinueBadge}?, IReadOnlyList{bool}?, bool)"/>、
 /// <see cref="TenpaiHintBuilder"/> 与 <see cref="IPresentationSink"/>。
 /// </summary>
 public partial class LanGame : Control
@@ -47,10 +47,7 @@ public partial class LanGame : Control
     private readonly MousePointerSource _mouse = new();
     private readonly TouchPointerSource _touch = new();
     private readonly ClickRouter _clickRouter = new();
-    private readonly List<(byte HorseSeat, ushort TileId)> _roundHorses = [];
     private readonly List<ushort>[] _revealedIds = [[], [], [], []];
-    private readonly ushort?[] _lastDrawnTileIds = new ushort?[SeatCount];
-    private readonly bool[] _hasDrawnTile = new bool[SeatCount];
 
     private LanMatch? _match;
     private LanConnection? _connection;
@@ -102,8 +99,6 @@ public partial class LanGame : Control
         TileType TileType,
         double SentAtMono);
 
-    private ushort _lastDiscardedCardId;
-    private (byte Seat, Tile Tile)? _pendingSupplementKong;
     private PendingOptimisticDiscard? _pendingDiscard;
     private sbyte _roundWinnerSeat = -1;
     private byte _finishedRoundNo = 1;
@@ -459,7 +454,7 @@ public partial class LanGame : Control
                 {
                     presentation.ApplyUiAttachMode(UiAttachMode.Attached);
                     _table.SetAnimationsSuppressed(false);
-                    RestoreTableCuesAfterCatchup(session);
+                    RestoreRoundContinueAfterCatchup(session);
                     _lastAction = "已同步";
                 }
                 else
@@ -513,29 +508,11 @@ public partial class LanGame : Control
     }
 
     /// <summary>
-    /// 静默追帧期表现回调全部被屏蔽；追帧完成后从会话桌面提示态重建弃牌浮标、摸牌位、补杠待定牌与马牌，
-    /// 若停在局间结算等待点则补回本局结算层（本座已确认继续时直接进入等待态）。
+    /// 静默追帧期表现回调全部被屏蔽；追帧完成后若停在局间结算等待点，
+    /// 补回本局结算层与摊牌手牌（本座已确认继续时直接进入等待态）。
     /// </summary>
-    private void RestoreTableCuesAfterCatchup(GameSession session)
+    private void RestoreRoundContinueAfterCatchup(GameSession session)
     {
-        _lastDiscardedCardId = session.LastDiscard is { } last && !last.Tile.IsUnknown ? last.Tile.Id : (ushort)0;
-        _pendingSupplementKong = session.PendingSupplementKong;
-        for (byte seat = 0; seat < SeatCount; seat++)
-        {
-            Tile? drawn = session.GetDrawnTile(seat);
-            _hasDrawnTile[seat] = drawn is not null;
-            _lastDrawnTileIds[seat] = drawn is { IsUnknown: false } known ? known.Id : null;
-        }
-
-        _roundHorses.Clear();
-        foreach ((byte horseSeat, Tile horse) in session.RoundHorses)
-        {
-            if (!horse.IsUnknown)
-            {
-                _roundHorses.Add((horseSeat, horse.Id));
-            }
-        }
-
         if (session.ActiveDecision is not { Kind: DecisionKind.RoundContinue } || session.RoundResults.Count == 0)
         {
             return;
@@ -610,7 +587,6 @@ public partial class LanGame : Control
         int countdownSeconds = ComputeCountdownSeconds();
         string statusLine = ComposeStatusLine(BuildBaseStatusLine(enabledActions, isRobbingKongPrompt), countdownSeconds);
         ushort? pendingCardId = _pendingDiscard?.CardId;
-        ushort? effectiveLastDiscard = pendingCardId ?? (_lastDiscardedCardId == 0 ? null : _lastDiscardedCardId);
 
         return TableViewProjection.Project(
             _session!,
@@ -622,19 +598,15 @@ public partial class LanGame : Control
             avatars,
             names!,
             _horsesRevealedOnTable ? BuildHorseViews() : null,
-            effectiveLastDiscard,
             countdownSeconds,
             _spectatorModeLabel,
             BuildRevealedViews(),
-            _lastDrawnTileIds,
-            _hasDrawnTile,
             _tenpaiBuilder,
             tenpaiInRound: !_isSpectator && !_gameOverShown && !_roundShown && !_roundDismissed && !_connectionLost,
             optimisticDiscardTileId: pendingCardId,
             getRoundContinueBadge: GetRoundContinueBadge,
             isBotBySeat: BuildIsBotBySeat(),
-            isRobbingKongPrompt: isRobbingKongPrompt,
-            pendingSupplementKong: _pendingSupplementKong);
+            isRobbingKongPrompt: isRobbingKongPrompt);
     }
 
     private RoundContinueBadge GetRoundContinueBadge(byte seat)
@@ -711,7 +683,7 @@ public partial class LanGame : Control
 
         if (isRobbingKongPrompt && Contains(enabledActions, CommandVerb.Win))
         {
-            return _pendingSupplementKong is { } pk
+            return _session?.PendingSupplementKong is { } pk
                 ? $"{SeatName(pk.Seat)} 补杠 {TileLabel(pk.Tile.Id)} - 抢杠或过"
                 : "抢杠可用 - 抢杠或过";
         }
@@ -1934,11 +1906,8 @@ public partial class LanGame : Control
     {
         _lastClickedTileId = null;
         _lastClickTimeMsec = 0;
-        _lastDiscardedCardId = 0;
-        _pendingSupplementKong = null;
         _pendingDiscard = null;
         _horsesRevealedOnTable = false;
-        _roundHorses.Clear();
         _roundWinnerSeat = -1;
         _roundResult = null;
         _roundDismissed = false;
@@ -1948,9 +1917,6 @@ public partial class LanGame : Control
         {
             revealed.Clear();
         }
-
-        Array.Clear(_lastDrawnTileIds);
-        Array.Clear(_hasDrawnTile);
     }
 
     private void HideOverlay()
@@ -1962,19 +1928,8 @@ public partial class LanGame : Control
         _table.Modulate = Colors.White;
     }
 
-    private int CountHorseHits(byte winnerSeat)
-    {
-        int count = 0;
-        for (int index = 0; index < _roundHorses.Count; index++)
-        {
-            if (_roundHorses[index].HorseSeat == winnerSeat)
-            {
-                count++;
-            }
-        }
-
-        return count;
-    }
+    private int CountHorseHits(byte winnerSeat) =>
+        _session is null ? 0 : TableViewProjection.CountHorseHits(_session, winnerSeat);
 
     private byte SeatOfRelative(int relativeSeat) =>
         _isSpectator ? (byte)relativeSeat : (byte)((_selfSeat + relativeSeat) % SeatCount);
@@ -1999,28 +1954,10 @@ public partial class LanGame : Control
         return active && (ushort)((cardId - 1) / 4) == joker.Id;
     }
 
-    private IReadOnlyList<TileView>? BuildHorseViews()
-    {
-        if (_roundHorses.Count == 0 || _match is null)
-        {
-            return null;
-        }
-
-        var list = new TileView[_roundHorses.Count];
-        for (int index = 0; index < _roundHorses.Count; index++)
-        {
-            (byte horseSeat, ushort tileId) = _roundHorses[index];
-            bool isWinning = _roundWinnerSeat >= 0 && horseSeat == _roundWinnerSeat;
-            list[index] = new TileView(
-                tileId,
-                TileLabel(tileId),
-                IsJokerTile(tileId),
-                TileTypeOf(tileId),
-                IsWinning: isWinning);
-        }
-
-        return list;
-    }
+    private IReadOnlyList<TileView>? BuildHorseViews() =>
+        _session is null || _match is null
+            ? null
+            : TableViewProjection.ProjectHorseViews(_session, _match.Content, _roundWinnerSeat);
 
     private IReadOnlyList<IReadOnlyList<TileView>> BuildRevealedViews()
     {
@@ -2136,7 +2073,7 @@ public partial class LanGame : Control
         return false;
     }
 
-    /// <summary>局域网表现接收器：与单机共口径，驱动状态行、摸牌提示、马牌、摊牌与单局/终局结算层。</summary>
+    /// <summary>局域网表现接收器：只驱动音效、动效、停顿、状态行、摊牌与单局/终局结算层；桌面提示态直接读会话。</summary>
     private sealed class LanPresentationSink : IPresentationSink
     {
         private readonly LanGame _host;
@@ -2145,7 +2082,6 @@ public partial class LanGame : Control
 
         public void OnRoundStarted(byte roundNo, byte bankerSeat, ushort wallCount, byte dealerStreak)
         {
-            _host._pendingSupplementKong = null;
             _host._horseRevealPending = false;
             _host._presentationPauseRemaining = 0;
             _host._table.ResetAnimations();
@@ -2192,12 +2128,6 @@ public partial class LanGame : Control
 
         public void OnDrew(byte seat, Tile tile, ushort wallCount)
         {
-            if (seat < SeatCount)
-            {
-                _host._lastDrawnTileIds[seat] = tile.IsUnknown ? null : tile.Id;
-                _host._hasDrawnTile[seat] = true;
-            }
-
             _host._lastAction = !_host._isSpectator && seat == _host._selfSeat
                 ? "你摸牌"
                 : $"{_host.SeatName(seat)} 摸牌";
@@ -2205,18 +2135,11 @@ public partial class LanGame : Control
 
         public void OnDiscarded(byte seat, int slot, Tile tile)
         {
-            if (seat < SeatCount)
-            {
-                _host._lastDrawnTileIds[seat] = null;
-                _host._hasDrawnTile[seat] = false;
-            }
-
             if (!_host._isSpectator && seat == _host._selfSeat && _host._pendingDiscard is { } pending)
             {
                 _host._pendingDiscard = null;
                 if (!tile.IsUnknown && tile.Id == pending.CardId)
                 {
-                    _host._lastDiscardedCardId = tile.Id;
                     if (_host._channel is not { IsCatchupPending: true })
                     {
                         double elapsed = Math.Max(0.0, NowMonoSeconds() - pending.SentAtMono);
@@ -2229,7 +2152,6 @@ public partial class LanGame : Control
                 }
             }
 
-            _host._lastDiscardedCardId = tile.IsUnknown ? (ushort)0 : tile.Id;
             if (!tile.IsUnknown)
             {
                 _host._table.PlayDiscardAudio(tile.Type, _host.VoiceGenderOf(seat));
@@ -2244,13 +2166,6 @@ public partial class LanGame : Control
 
         public void OnSupplementKongDeclared(byte seat, Tile tile)
         {
-            if (seat < SeatCount)
-            {
-                _host._lastDrawnTileIds[seat] = null;
-                _host._hasDrawnTile[seat] = false;
-            }
-
-            _host._pendingSupplementKong = (seat, tile);
             byte viewer = _host._isSpectator ? (byte)0 : _host._selfSeat;
             byte relativeSeat = (byte)((seat - viewer + SeatCount) % SeatCount);
             _host._table.PlaySkillFx(relativeSeat, SkillFxKind.Kong, _host.VoiceGenderOf(seat));
@@ -2264,32 +2179,7 @@ public partial class LanGame : Control
 
         public void OnMeld(byte seat, MeldKind kind, IReadOnlyList<Tile> tiles, byte targetSeat)
         {
-            if (seat < SeatCount)
-            {
-                _host._lastDrawnTileIds[seat] = null;
-                _host._hasDrawnTile[seat] = false;
-            }
-
-            bool alreadyAnnounced = kind == MeldKind.KongSupplement
-                && _host._pendingSupplementKong is { } pending
-                && pending.Seat == seat;
-            if (alreadyAnnounced)
-            {
-                _host._pendingSupplementKong = null;
-            }
-
-            if (targetSeat != Meld.NoTargetSeat)
-            {
-                for (int index = 0; index < tiles.Count; index++)
-                {
-                    if (tiles[index].Id == _host._lastDiscardedCardId)
-                    {
-                        _host._lastDiscardedCardId = 0;
-                        break;
-                    }
-                }
-            }
-
+            bool alreadyAnnounced = kind == MeldKind.KongSupplement;
             if (!alreadyAnnounced)
             {
                 byte viewer = _host._isSpectator ? (byte)0 : _host._selfSeat;
@@ -2306,10 +2196,6 @@ public partial class LanGame : Control
 
         public void OnHorseRevealed(byte horseSeat, Tile tile)
         {
-            if (!tile.IsUnknown)
-            {
-                _host._roundHorses.Add((horseSeat, tile.Id));
-            }
         }
 
         public void OnTilesRevealed(byte seat, IReadOnlyList<Tile> tiles)
@@ -2332,7 +2218,6 @@ public partial class LanGame : Control
 
         public void OnRoundEnded(RoundResult result)
         {
-            _host._pendingSupplementKong = null;
             bool isCatchup = _host._channel is { IsCatchupPending: true };
             if (!result.IsDraw && result.WinnerSeat < SeatCount)
             {

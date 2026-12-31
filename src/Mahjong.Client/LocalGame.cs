@@ -60,16 +60,11 @@ public partial class LocalGame : Control
     private ushort? _selectedTileId;
     private ushort? _lastClickedTileId;
     private ulong _lastClickTimeMsec;
-    private ushort _lastDiscardedCardId;
-    private (byte Seat, Tile Tile)? _pendingSupplementKong;
     private bool _paused;
     private bool _gameOver;
     private bool _localReadyPrinted;
     private string _lastAction = "发牌中";
-    private readonly List<(byte HorseSeat, ushort TileId)> _roundHorses = [];
     private readonly List<ushort>[] _revealedIds = [[], [], [], []];
-    private readonly ushort?[] _lastDrawnTileIds = new ushort?[4];
-    private readonly bool[] _hasDrawnTile = new bool[4];
     private readonly ushort[] _botAvatarIds = [2, 3, 4];
     private readonly string[] _botNames = ["阿芳", "阿强", "辉哥"];
     private readonly string[] _botVoiceGenders = [ClientSettingsData.FemaleVoice, ClientSettingsData.MaleVoice, ClientSettingsData.MaleVoice];
@@ -151,17 +146,13 @@ public partial class LocalGame : Control
             avatarIds,
             playerNames,
             _horsesRevealedOnTable ? BuildHorseViews() : null,
-            _lastDiscardedCardId == 0 ? null : _lastDiscardedCardId,
             BuildCountdownSeconds(),
             null,
             BuildRevealedViews(),
-            _lastDrawnTileIds,
-            _hasDrawnTile,
             _tenpaiBuilder,
             !_paused && !_gameOver,
             isBotBySeat: SinglePlayerBots,
-            isRobbingKongPrompt: isRobbingKongPrompt,
-            pendingSupplementKong: _pendingSupplementKong);
+            isRobbingKongPrompt: isRobbingKongPrompt);
         _clickRouter.BeginFrame();
         _table.Render(_view, _clickRouter, OnTileClicked, OnActionClicked, OnTileSwipedUp);
         DrainPointers();
@@ -587,18 +578,12 @@ public partial class LocalGame : Control
     {
         _lastClickedTileId = null;
         _lastClickTimeMsec = 0;
-        _lastDiscardedCardId = 0;
-        _pendingSupplementKong = null;
         _horsesRevealedOnTable = false;
-        _roundHorses.Clear();
         _roundWinnerSeat = -1;
         foreach (List<ushort> revealed in _revealedIds)
         {
             revealed.Clear();
         }
-
-        Array.Clear(_lastDrawnTileIds);
-        Array.Clear(_hasDrawnTile);
     }
 
     private static ulong GenerateSessionSeed()
@@ -719,19 +704,8 @@ public partial class LocalGame : Control
         _table.Modulate = Colors.White;
     }
 
-    private int CountHorseHits(byte winnerSeat)
-    {
-        int count = 0;
-        for (int index = 0; index < _roundHorses.Count; index++)
-        {
-            if (_roundHorses[index].HorseSeat == winnerSeat)
-            {
-                count++;
-            }
-        }
-
-        return count;
-    }
+    private int CountHorseHits(byte winnerSeat) =>
+        _session is null ? 0 : TableViewProjection.CountHorseHits(_session, winnerSeat);
 
     private IReadOnlyList<CommandVerb> BuildEnabledActions()
     {
@@ -767,7 +741,7 @@ public partial class LocalGame : Control
 
         if (isRobbingKongPrompt && Contains(enabledActions, CommandVerb.Win))
         {
-            return _pendingSupplementKong is { } pk
+            return _session?.PendingSupplementKong is { } pk
                 ? $"{RelativeName(pk.Seat)} 补杠 {TileLabel(pk.Tile.Id)} - 抢杠或过"
                 : "抢杠可用 - 抢杠或过";
         }
@@ -854,28 +828,10 @@ public partial class LocalGame : Control
         return active && (ushort)((cardId - 1) / 4) == joker.Id;
     }
 
-    private IReadOnlyList<TileView>? BuildHorseViews()
-    {
-        if (_roundHorses.Count == 0 || _content is null)
-        {
-            return null;
-        }
-
-        var list = new TileView[_roundHorses.Count];
-        for (int index = 0; index < _roundHorses.Count; index++)
-        {
-            (byte horseSeat, ushort tileId) = _roundHorses[index];
-            bool isWinning = _roundWinnerSeat >= 0 && horseSeat == _roundWinnerSeat;
-            list[index] = new TileView(
-                tileId,
-                TileLabel(tileId),
-                IsJokerTile(tileId),
-                TileTypeOf(tileId),
-                IsWinning: isWinning);
-        }
-
-        return list;
-    }
+    private IReadOnlyList<TileView>? BuildHorseViews() =>
+        _session is null || _content is null
+            ? null
+            : TableViewProjection.ProjectHorseViews(_session, _content, _roundWinnerSeat);
 
     private IReadOnlyList<IReadOnlyList<TileView>> BuildRevealedViews()
     {
@@ -951,7 +907,6 @@ public partial class LocalGame : Control
 
         public void OnRoundStarted(byte roundNo, byte bankerSeat, ushort wallCount, byte dealerStreak)
         {
-            _host._pendingSupplementKong = null;
             _host._horseRevealPending = false;
             _host._presentationPauseRemaining = 0;
             _host._table.ResetAnimations();
@@ -989,12 +944,6 @@ public partial class LocalGame : Control
 
         public void OnDrew(byte seat, Tile tile, ushort wallCount)
         {
-            if (seat < GameState.PlayerCount)
-            {
-                _host._lastDrawnTileIds[seat] = tile.IsUnknown ? null : tile.Id;
-                _host._hasDrawnTile[seat] = true;
-            }
-
             if (!_host._paused && _host._pendingRoundResult is null)
             {
                 _host._lastAction = seat == HumanSeat ? "你摸牌" : $"{_host.RelativeName(seat)} 摸牌";
@@ -1003,13 +952,6 @@ public partial class LocalGame : Control
 
         public void OnDiscarded(byte seat, int slot, Tile tile)
         {
-            if (seat < GameState.PlayerCount)
-            {
-                _host._lastDrawnTileIds[seat] = null;
-                _host._hasDrawnTile[seat] = false;
-            }
-
-            _host._lastDiscardedCardId = tile.IsUnknown ? (ushort)0 : tile.Id;
             if (!tile.IsUnknown)
             {
                 _host._table.PlayDiscardAudio(tile.Type, _host.VoiceGenderOf(seat));
@@ -1020,13 +962,6 @@ public partial class LocalGame : Control
 
         public void OnSupplementKongDeclared(byte seat, Tile tile)
         {
-            if (seat < GameState.PlayerCount)
-            {
-                _host._lastDrawnTileIds[seat] = null;
-                _host._hasDrawnTile[seat] = false;
-            }
-
-            _host._pendingSupplementKong = (seat, tile);
             byte relativeSeat = (byte)((seat - HumanSeat + GameState.PlayerCount) % GameState.PlayerCount);
             _host._table.PlaySkillFx(relativeSeat, SkillFxKind.Kong, _host.VoiceGenderOf(seat));
             _host.RequestPresentationPause(SkillPauseSeconds);
@@ -1035,32 +970,7 @@ public partial class LocalGame : Control
 
         public void OnMeld(byte seat, MeldKind kind, IReadOnlyList<Tile> tiles, byte targetSeat)
         {
-            if (seat < GameState.PlayerCount)
-            {
-                _host._lastDrawnTileIds[seat] = null;
-                _host._hasDrawnTile[seat] = false;
-            }
-
-            bool alreadyAnnounced = kind == MeldKind.KongSupplement
-                && _host._pendingSupplementKong is { } pending
-                && pending.Seat == seat;
-            if (alreadyAnnounced)
-            {
-                _host._pendingSupplementKong = null;
-            }
-
-            if (targetSeat != Meld.NoTargetSeat)
-            {
-                for (int index = 0; index < tiles.Count; index++)
-                {
-                    if (tiles[index].Id == _host._lastDiscardedCardId)
-                    {
-                        _host._lastDiscardedCardId = 0;
-                        break;
-                    }
-                }
-            }
-
+            bool alreadyAnnounced = kind == MeldKind.KongSupplement;
             if (!alreadyAnnounced)
             {
                 byte relativeSeat = (byte)((seat - HumanSeat + GameState.PlayerCount) % GameState.PlayerCount);
@@ -1075,7 +985,6 @@ public partial class LocalGame : Control
         {
             if (!tile.IsUnknown)
             {
-                _host._roundHorses.Add((horseSeat, tile.Id));
                 _host._lastAction = $"翻马：{_host.RelativeName(horseSeat)} {_host.TileLabel(tile.Id)}";
             }
         }
@@ -1100,7 +1009,6 @@ public partial class LocalGame : Control
 
         public void OnRoundEnded(RoundResult result)
         {
-            _host._pendingSupplementKong = null;
             if (!result.IsDraw && result.WinnerSeat < GameState.PlayerCount)
             {
                 byte relativeSeat = (byte)((result.WinnerSeat - HumanSeat + GameState.PlayerCount) % GameState.PlayerCount);

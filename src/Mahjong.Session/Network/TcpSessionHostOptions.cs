@@ -21,6 +21,7 @@ namespace Mahjong.Session.Network;
 /// <param name="ReturnToLobbyOnGameEnd">终局后是否保持房间与连接并复位为 Waiting 大厅，默认 false。</param>
 /// <param name="ReassignHostOnLeave">Waiting 期房主离开时是否自动顺延给下一个已加入座位，默认 false。</param>
 /// <param name="ReplayHook">可选全景回放录制挂接器；为 null 时不落盘回放。</param>
+/// <param name="EnablePresentationPacing">是否启用服务端非阻塞表现节奏停顿（发牌/碰杠/横幅），默认 false。</param>
 public sealed record TcpSessionHostOptions(
     string RoomCode,
     string Password,
@@ -32,7 +33,8 @@ public sealed record TcpSessionHostOptions(
     int HandshakeTimeoutSeconds = 5,
     bool ReturnToLobbyOnGameEnd = false,
     bool ReassignHostOnLeave = false,
-    ISessionReplayHook? ReplayHook = null);
+    ISessionReplayHook? ReplayHook = null,
+    bool EnablePresentationPacing = false);
 
 /// <summary>
 /// 会话全景回放录制挂接接缝：宿主在开局创建会话时调用 <see cref="BeginRecording"/>，
@@ -73,6 +75,17 @@ public interface ISessionHostFactory
         ulong seed,
         ISyncRecorder? recorder,
         string replayId);
+
+    /// <summary>创建未启动的同构权威会话并可选挂接表现层接收器。</summary>
+    GameSession Create(
+        SessionConfig config,
+        ContentCatalog content,
+        TableCatalog tables,
+        ulong seed,
+        ISyncRecorder? recorder,
+        string replayId,
+        IPresentationSink? presentation) =>
+        Create(config, content, tables, seed, recorder, replayId);
 }
 
 /// <summary>
@@ -89,7 +102,8 @@ public static class NetworkSessionFactory
         ulong seed,
         ISyncRecorder? recorder = null,
         string replayId = "",
-        IBotPolicy? botPolicy = null)
+        IBotPolicy? botPolicy = null,
+        IPresentationSink? presentation = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(content);
@@ -135,7 +149,7 @@ public static class NetworkSessionFactory
             rng,
             channel,
             proxies,
-            presentation: null,
+            presentation: presentation,
             streamHub: hub,
             replayId: replayId,
             traceRecorder: null,

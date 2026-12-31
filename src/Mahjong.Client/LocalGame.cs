@@ -33,6 +33,11 @@ public partial class LocalGame : Control
     private static readonly bool[] SinglePlayerBots = [false, true, true, true];
     private const double SkillPauseSeconds = 1.15;
     private const double RoundRevealPauseSeconds = 1.0;
+    private const double WinFxBeforeWinnerRevealSeconds = 0.75;
+    private const double WinnerRevealBeforeOthersSeconds = 0.55;
+    private const double OthersRevealBeforeSettlementSeconds = 0.90;
+    private const double WinRevealTotalPauseSeconds =
+        WinFxBeforeWinnerRevealSeconds + WinnerRevealBeforeOthersSeconds + OthersRevealBeforeSettlementSeconds;
     private const ulong DoubleClickWindowMsec = 600;
 
     private SessionConfig _sessionConfig = new(HumanSeat, 3, SessionTickRate, RoundContinueTimeoutTicks: -1);
@@ -76,6 +81,10 @@ public partial class LocalGame : Control
     private bool _finalRoundResultDismissed;
     private bool _dealAnimating;
     private double _presentationPauseRemaining;
+    private byte _visibleRevealedMask;
+    private byte _revealStage;
+    private double _revealStageTimer;
+    private byte _revealWinnerSeat;
 
     private bool IsPresentationBusy => _dealAnimating || _presentationPauseRemaining > 0;
 
@@ -130,6 +139,7 @@ public partial class LocalGame : Control
             return;
         }
 
+        AdvanceRevealStage(delta);
         PruneSelection();
         IReadOnlyList<CommandVerb> enabledActions = BuildEnabledActions();
         bool isRobbingKongPrompt = _humanProxy is { IsPromptOpen: true, ActiveDecision: { Kind: DecisionKind.RobbingKongResponse } };
@@ -148,7 +158,7 @@ public partial class LocalGame : Control
             _horsesRevealedOnTable ? BuildHorseViews() : null,
             BuildCountdownSeconds(),
             null,
-            BuildRevealedViews(),
+            BuildRevealedViews(_visibleRevealedMask),
             _tenpaiBuilder,
             !_paused && !_gameOver,
             isBotBySeat: SinglePlayerBots,
@@ -574,12 +584,44 @@ public partial class LocalGame : Control
             ? ClientSettings.Current.VoiceGender
             : (seat is >= 1 and <= 3 ? _botVoiceGenders[seat - 1] : ClientSettings.Current.VoiceGender);
 
+    private void AdvanceRevealStage(double delta)
+    {
+        if (_revealStage == 0)
+        {
+            return;
+        }
+
+        _revealStageTimer -= delta;
+        if (_revealStageTimer > 0)
+        {
+            return;
+        }
+
+        if (_revealStage == 1)
+        {
+            _visibleRevealedMask |= (byte)(1 << _revealWinnerSeat);
+            _table.PlayRevealHandSfx(0f);
+            _revealStage = 2;
+            _revealStageTimer = WinnerRevealBeforeOthersSeconds;
+        }
+        else if (_revealStage == 2)
+        {
+            _visibleRevealedMask = 0x0F;
+            _table.PlayRevealHandSfx(0f);
+            _revealStage = 0;
+            _revealStageTimer = 0;
+        }
+    }
+
     private void ClearRoundVisuals()
     {
         _lastClickedTileId = null;
         _lastClickTimeMsec = 0;
         _horsesRevealedOnTable = false;
         _roundWinnerSeat = -1;
+        _visibleRevealedMask = 0;
+        _revealStage = 0;
+        _revealStageTimer = 0;
         foreach (List<ushort> revealed in _revealedIds)
         {
             revealed.Clear();
@@ -833,11 +875,17 @@ public partial class LocalGame : Control
             ? null
             : TableViewProjection.ProjectHorseViews(_session, _content, _roundWinnerSeat);
 
-    private IReadOnlyList<IReadOnlyList<TileView>> BuildRevealedViews()
+    private IReadOnlyList<IReadOnlyList<TileView>> BuildRevealedViews(byte visibleMask = 0x0F)
     {
         var result = new IReadOnlyList<TileView>[GameState.PlayerCount];
         for (int seat = 0; seat < GameState.PlayerCount; seat++)
         {
+            if ((visibleMask & (1 << seat)) == 0)
+            {
+                result[seat] = Array.Empty<TileView>();
+                continue;
+            }
+
             List<ushort> ids = _revealedIds[seat];
             if (ids.Count == 0 || _content is null)
             {
@@ -1016,11 +1064,17 @@ public partial class LocalGame : Control
                     ? SkillFxKind.RobKong
                     : SkillFxKind.Win;
                 _host._table.PlaySkillFx(relativeSeat, winFx, _host.VoiceGenderOf(result.WinnerSeat));
-                _host._table.PlayRevealHandSfx(0.75f);
-                _host.RequestPresentationPause(RoundRevealPauseSeconds + 1.25);
+                _host._visibleRevealedMask = 0;
+                _host._revealWinnerSeat = result.WinnerSeat;
+                _host._revealStage = 1;
+                _host._revealStageTimer = WinFxBeforeWinnerRevealSeconds;
+                _host.RequestPresentationPause(WinRevealTotalPauseSeconds);
             }
             else
             {
+                _host._visibleRevealedMask = 0x0F;
+                _host._revealStage = 0;
+                _host._revealStageTimer = 0;
                 _host._table.PlayRevealHandSfx(0f);
                 _host.RequestPresentationPause(RoundRevealPauseSeconds);
             }

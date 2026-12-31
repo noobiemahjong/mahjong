@@ -15,15 +15,24 @@ public sealed class TileTextureCatalog
     /// <summary>Godot 资源前缀。</summary>
     public const string ResourcePrefix = "res://content/";
 
+    private readonly record struct PrewarmEntry(byte Seat, TileSpritePose Pose, TileType Type);
+
+    private static readonly TileType BackPlaceholderType = new(0, SuitType.Character, 1);
+    private static readonly PrewarmEntry[] PrewarmEntries = BuildPrewarmEntries();
+
     private readonly Dictionary<string, Texture2D?> _rawCache = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Image?> _sourceImageCache = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Texture2D?> _tileCache = new(StringComparer.Ordinal);
+    private int _prewarmIndex;
 
     /// <summary>当前使用的牌底皮肤目录名。</summary>
     public string Skin { get; private set; } = TileArtPaths.DefaultSkin;
 
     /// <summary>已缓存（含缺图占位）的原始资源路径数，供诊断。</summary>
     public int CachedCount => _rawCache.Count;
+
+    /// <summary>当前皮肤的牌面与牌背是否已全部分帧预热完成。</summary>
+    public bool IsPrewarmed => _prewarmIndex >= PrewarmEntries.Length;
 
     /// <summary>切换牌底皮肤并清空已合成牌面缓存。</summary>
     public void SetSkin(string skin)
@@ -36,6 +45,27 @@ public sealed class TileTextureCatalog
 
         Skin = skin;
         _tileCache.Clear();
+        _prewarmIndex = 0;
+    }
+
+    /// <summary>
+    /// 分帧静默预热牌面贴图：跳过已缓存条目不占预算，本帧最多合成 <paramref name="budget"/> 张未缓存贴图。
+    /// </summary>
+    public void PrewarmStep(int budget = 3)
+    {
+        int warmed = 0;
+        while (_prewarmIndex < PrewarmEntries.Length && warmed < budget)
+        {
+            PrewarmEntry entry = PrewarmEntries[_prewarmIndex++];
+            string cacheKey = BuildTileCacheKey(entry.Seat, entry.Pose, entry.Type);
+            if (_tileCache.ContainsKey(cacheKey))
+            {
+                continue;
+            }
+
+            _ = GetTile(entry.Seat, entry.Pose, entry.Type);
+            warmed++;
+        }
     }
 
     /// <summary>取运行时合成的牌面贴图（牌底 + 透明浮雕牌面，Linear 无 mipmap 保持缩小锐利）。</summary>
@@ -46,14 +76,14 @@ public sealed class TileTextureCatalog
     public Texture2D? GetTile(byte relativeSeat, TileSpritePose pose, TileType type)
     {
         bool isBack = TileArtPaths.IsBackPose(pose);
-        int code = TileArtPaths.ToLegacyCode(type);
-        string cacheKey = $"tile:{Skin}:{relativeSeat}:{(byte)pose}:{(isBack ? 0 : code)}";
+        byte canonicalSeat = CanonicalCacheSeat(relativeSeat, pose);
+        string cacheKey = BuildTileCacheKey(canonicalSeat, pose, type);
         if (_tileCache.TryGetValue(cacheKey, out Texture2D? cached))
         {
             return cached;
         }
 
-        string basePath = TileArtPaths.BasePath(relativeSeat, pose, Skin);
+        string basePath = TileArtPaths.BasePath(canonicalSeat, pose, Skin);
         Image? baseImg = LoadSourceImage(basePath);
         if (baseImg is null)
         {
@@ -157,6 +187,52 @@ public sealed class TileTextureCatalog
 
         _sourceImageCache[relativePath] = img;
         return img;
+    }
+
+    private static byte CanonicalCacheSeat(byte relativeSeat, TileSpritePose pose) =>
+        relativeSeat == 2 && pose == TileSpritePose.Flat ? (byte)0 : relativeSeat;
+
+    private string BuildTileCacheKey(byte relativeSeat, TileSpritePose pose, TileType type)
+    {
+        bool isBack = TileArtPaths.IsBackPose(pose);
+        byte canonicalSeat = CanonicalCacheSeat(relativeSeat, pose);
+        int code = TileArtPaths.ToLegacyCode(type);
+        return $"tile:{Skin}:{canonicalSeat}:{(byte)pose}:{(isBack ? 0 : code)}";
+    }
+
+    private static PrewarmEntry[] BuildPrewarmEntries()
+    {
+        var tileTypes = new List<TileType>(34);
+        for (byte rank = 1; rank <= 9; rank++) tileTypes.Add(new TileType(0, SuitType.Character, rank));
+        for (byte rank = 1; rank <= 9; rank++) tileTypes.Add(new TileType(0, SuitType.Dot, rank));
+        for (byte rank = 1; rank <= 9; rank++) tileTypes.Add(new TileType(0, SuitType.Bamboo, rank));
+        for (byte rank = 1; rank <= 4; rank++) tileTypes.Add(new TileType(0, SuitType.Wind, rank));
+        for (byte rank = 1; rank <= 3; rank++) tileTypes.Add(new TileType(0, SuitType.Dragon, rank));
+
+        ReadOnlySpan<(byte Seat, TileSpritePose Pose)> frontPoses =
+        [
+            (0, TileSpritePose.Flat),
+            (1, TileSpritePose.Flat),
+            (3, TileSpritePose.Flat),
+            (0, TileSpritePose.Standing),
+        ];
+
+        var entries = new List<PrewarmEntry>((frontPoses.Length * tileTypes.Count) + 5);
+        for (int p = 0; p < frontPoses.Length; p++)
+        {
+            (byte seat, TileSpritePose pose) = frontPoses[p];
+            for (int t = 0; t < tileTypes.Count; t++)
+            {
+                entries.Add(new PrewarmEntry(seat, pose, tileTypes[t]));
+            }
+        }
+
+        entries.Add(new PrewarmEntry(0, TileSpritePose.BackFlat, BackPlaceholderType));
+        entries.Add(new PrewarmEntry(1, TileSpritePose.BackFlat, BackPlaceholderType));
+        entries.Add(new PrewarmEntry(1, TileSpritePose.BackStanding, BackPlaceholderType));
+        entries.Add(new PrewarmEntry(2, TileSpritePose.BackStanding, BackPlaceholderType));
+        entries.Add(new PrewarmEntry(3, TileSpritePose.BackStanding, BackPlaceholderType));
+        return entries.ToArray();
     }
 
     private static (float X0, float Y0, float X1, float Y1) GetSafeRect(byte relativeSeat, TileSpritePose pose) =>

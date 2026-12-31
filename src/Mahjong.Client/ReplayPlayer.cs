@@ -30,9 +30,12 @@ public partial class ReplayPlayer : Control
     private const double DrawPauseSeconds = 0.28;
     private const double DiscardPauseSeconds = 0.65;
     private const double SkillPauseSeconds = 1.25;
-    private const double RoundEndWinPauseSeconds = 2.20;
+    private const double WinFxBeforeWinnerRevealSeconds = 0.75;
+    private const double WinnerRevealBeforeOthersSeconds = 0.55;
+    private const double OthersRevealBeforeSettlementSeconds = 0.90;
+    private const double WinRevealTotalPauseSeconds =
+        WinFxBeforeWinnerRevealSeconds + WinnerRevealBeforeOthersSeconds + OthersRevealBeforeSettlementSeconds;
     private const double RoundEndDrawPauseSeconds = 1.50;
-    private const double SettlementPreDelayWinSeconds = 1.40;
     private const double SettlementPreDelayDrawSeconds = 0.90;
     private const double RoundDialogAutoCloseSeconds = 4.00;
     private const int SeekJumpFrames = 10;
@@ -76,6 +79,10 @@ public partial class ReplayPlayer : Control
     private bool _horseRevealPending;
     private bool _roundDialogOpen;
     private double _roundDialogRemaining;
+    private byte _visibleRevealedMask = 0x0F;
+    private byte _revealStage;
+    private double _revealStageTimer;
+    private byte _revealWinnerSeat;
 
     public override void _Ready()
     {
@@ -199,10 +206,19 @@ public partial class ReplayPlayer : Control
 
         if (_pendingSettlementResult is { } pendingResult)
         {
+            if (AdvanceRevealStage(delta, _clock.Speed))
+            {
+                _router.BeginFrame();
+                _table.Render(_view.Build(_visibleRevealedMask), _router, OnTableTileClicked, OnTableActionClicked);
+            }
+
             _settlementPreDelayRemaining = Math.Max(0, _settlementPreDelayRemaining - delta);
             if (_settlementPreDelayRemaining <= 0)
             {
                 _pendingSettlementResult = null;
+                _visibleRevealedMask = 0x0F;
+                _revealStage = 0;
+                _revealStageTimer = 0;
                 BeginHorseRevealAndSettlement(pendingResult);
             }
 
@@ -271,7 +287,7 @@ public partial class ReplayPlayer : Control
 
         UpdateControls();
         _router.BeginFrame();
-        _table.Render(view.Build(), _router, OnTableTileClicked, OnTableActionClicked);
+        _table.Render(view.Build(_visibleRevealedMask), _router, OnTableTileClicked, OnTableActionClicked);
     }
 
     private static bool IsCorruptPayload(Exception exception) =>
@@ -302,6 +318,9 @@ public partial class ReplayPlayer : Control
 
     private void OnReplayRoundStarted(byte roundNo, byte bankerSeat, byte dealerStreak)
     {
+        _visibleRevealedMask = 0;
+        _revealStage = 0;
+        _revealStageTimer = 0;
         double speed = _clock?.Speed ?? 1.0;
         if (speed <= 1.0)
         {
@@ -385,13 +404,19 @@ public partial class ReplayPlayer : Control
                     ? SkillFxKind.RobKong
                     : SkillFxKind.Win;
                 _table.PlaySkillFx(result.WinnerSeat, fx, VoiceGenderOf(result.WinnerSeat));
-                _table.PlayRevealHandSfx(0.75f);
+                _visibleRevealedMask = 0;
+                _revealWinnerSeat = result.WinnerSeat;
+                _revealStage = 1;
+                _revealStageTimer = WinFxBeforeWinnerRevealSeconds / speed;
                 _pendingSettlementResult = result;
-                _settlementPreDelayRemaining = SettlementPreDelayWinSeconds / speed;
-                RegisterEventDelay(RoundEndWinPauseSeconds / speed);
+                _settlementPreDelayRemaining = WinRevealTotalPauseSeconds / speed;
+                RegisterEventDelay(WinRevealTotalPauseSeconds / speed);
             }
             else
             {
+                _visibleRevealedMask = 0x0F;
+                _revealStage = 0;
+                _revealStageTimer = 0;
                 _table.PlayRevealHandSfx(0f);
                 _pendingSettlementResult = result;
                 _settlementPreDelayRemaining = SettlementPreDelayDrawSeconds / speed;
@@ -401,6 +426,9 @@ public partial class ReplayPlayer : Control
             return;
         }
 
+        _visibleRevealedMask = 0x0F;
+        _revealStage = 0;
+        _revealStageTimer = 0;
         RegisterEventDelay(1.0 / speed);
     }
 
@@ -501,10 +529,47 @@ public partial class ReplayPlayer : Control
         _stepDelayRemaining = 0;
     }
 
+    private bool AdvanceRevealStage(double delta, double speed)
+    {
+        if (_revealStage == 0)
+        {
+            return false;
+        }
+
+        _revealStageTimer -= delta;
+        if (_revealStageTimer > 0)
+        {
+            return false;
+        }
+
+        if (_revealStage == 1)
+        {
+            _visibleRevealedMask |= (byte)(1 << _revealWinnerSeat);
+            _table.PlayRevealHandSfx(0f);
+            _revealStage = 2;
+            _revealStageTimer = WinnerRevealBeforeOthersSeconds / speed;
+            return true;
+        }
+
+        if (_revealStage == 2)
+        {
+            _visibleRevealedMask = 0x0F;
+            _table.PlayRevealHandSfx(0f);
+            _revealStage = 0;
+            _revealStageTimer = 0;
+            return true;
+        }
+
+        return false;
+    }
+
     private void DismissRoundSettlementUi()
     {
         _pendingSettlementResult = null;
         _settlementPreDelayRemaining = 0;
+        _visibleRevealedMask = 0x0F;
+        _revealStage = 0;
+        _revealStageTimer = 0;
         _horseRevealPending = false;
         _roundDialogOpen = false;
         _roundDialogRemaining = 0;

@@ -35,6 +35,11 @@ public partial class LanGame : Control
     private const int MaxLiveStepsPerFrame = 256;
     private const double SkillPauseSeconds = 1.15;
     private const double RoundRevealPauseSeconds = 1.0;
+    private const double WinFxBeforeWinnerRevealSeconds = 0.75;
+    private const double WinnerRevealBeforeOthersSeconds = 0.55;
+    private const double OthersRevealBeforeSettlementSeconds = 0.90;
+    private const double WinRevealTotalPauseSeconds =
+        WinFxBeforeWinnerRevealSeconds + WinnerRevealBeforeOthersSeconds + OthersRevealBeforeSettlementSeconds;
     private const double DiscardPauseSeconds = 0.55;
     private const double MinOptimisticDiscardPauseSeconds = 0.12;
     private const double ForegroundProbeTimeoutSeconds = 3.0;
@@ -116,6 +121,10 @@ public partial class LanGame : Control
     private bool _horsesRevealedOnTable;
     private bool _dealAnimating;
     private double _presentationPauseRemaining;
+    private byte _visibleRevealedMask;
+    private byte _revealStage;
+    private double _revealStageTimer;
+    private byte _revealWinnerSeat;
     private bool _connectionLost;
     private bool _connectionClosed;
     private bool _returnToLobby;
@@ -350,10 +359,44 @@ public partial class LanGame : Control
     private TableViewState BuildFrame(double delta)
     {
         DrainAndStep(delta);
+        if (_channel is not { IsCatchupPending: true })
+        {
+            AdvanceRevealStage(delta);
+        }
+
         PruneSelection();
         RefreshResultOverlay();
         _cached = BuildSnapshot();
         return _cached;
+    }
+
+    private void AdvanceRevealStage(double delta)
+    {
+        if (_revealStage == 0)
+        {
+            return;
+        }
+
+        _revealStageTimer -= delta;
+        if (_revealStageTimer > 0)
+        {
+            return;
+        }
+
+        if (_revealStage == 1)
+        {
+            _visibleRevealedMask |= (byte)(1 << _revealWinnerSeat);
+            _table.PlayRevealHandSfx(0f);
+            _revealStage = 2;
+            _revealStageTimer = WinnerRevealBeforeOthersSeconds;
+        }
+        else if (_revealStage == 2)
+        {
+            _visibleRevealedMask = 0x0F;
+            _table.PlayRevealHandSfx(0f);
+            _revealStage = 0;
+            _revealStageTimer = 0;
+        }
     }
 
     private void DrainAndStep(double delta)
@@ -443,6 +486,13 @@ public partial class LanGame : Control
                 _pendingDiscard = null;
                 _dealAnimating = false;
                 _presentationPauseRemaining = 0;
+                if (_revealStage != 0)
+                {
+                    _visibleRevealedMask = 0x0F;
+                    _revealStage = 0;
+                    _revealStageTimer = 0;
+                }
+
                 _table.SetAnimationsSuppressed(true);
                 if (!catchup.IsCatchingUp)
                 {
@@ -523,6 +573,9 @@ public partial class LanGame : Control
         _finishedRoundNo = session.State.RoundNo;
         _roundWinnerSeat = result.IsDraw ? (sbyte)-1 : (sbyte)result.WinnerSeat;
         _horsesRevealedOnTable = true;
+        _visibleRevealedMask = 0x0F;
+        _revealStage = 0;
+        _revealStageTimer = 0;
         for (byte seat = 0; seat < SeatCount; seat++)
         {
             List<ushort> revealed = _revealedIds[seat];
@@ -600,7 +653,7 @@ public partial class LanGame : Control
             _horsesRevealedOnTable ? BuildHorseViews() : null,
             countdownSeconds,
             _spectatorModeLabel,
-            BuildRevealedViews(),
+            BuildRevealedViews(_visibleRevealedMask),
             _tenpaiBuilder,
             tenpaiInRound: !_isSpectator && !_gameOverShown && !_roundShown && !_roundDismissed && !_connectionLost,
             optimisticDiscardTileId: pendingCardId,
@@ -1913,6 +1966,9 @@ public partial class LanGame : Control
         _roundDismissed = false;
         _roundContinuePendingMask = 0;
         _roundContinueReadyMask = 0;
+        _visibleRevealedMask = 0;
+        _revealStage = 0;
+        _revealStageTimer = 0;
         foreach (List<ushort> revealed in _revealedIds)
         {
             revealed.Clear();
@@ -1959,11 +2015,17 @@ public partial class LanGame : Control
             ? null
             : TableViewProjection.ProjectHorseViews(_session, _match.Content, _roundWinnerSeat);
 
-    private IReadOnlyList<IReadOnlyList<TileView>> BuildRevealedViews()
+    private IReadOnlyList<IReadOnlyList<TileView>> BuildRevealedViews(byte visibleMask = 0x0F)
     {
         var result = new IReadOnlyList<TileView>[SeatCount];
         for (int seat = 0; seat < SeatCount; seat++)
         {
+            if ((visibleMask & (1 << seat)) == 0)
+            {
+                result[seat] = Array.Empty<TileView>();
+                continue;
+            }
+
             List<ushort> ids = _revealedIds[seat];
             if (ids.Count == 0 || _match is null)
             {
@@ -2229,14 +2291,29 @@ public partial class LanGame : Control
                 _host._table.PlaySkillFx(relativeSeat, winFx, _host.VoiceGenderOf(result.WinnerSeat));
                 if (!isCatchup)
                 {
-                    _host._table.PlayRevealHandSfx(0.75f);
-                    _host.RequestPresentationPause(RoundRevealPauseSeconds + 1.25);
+                    _host._visibleRevealedMask = 0;
+                    _host._revealWinnerSeat = result.WinnerSeat;
+                    _host._revealStage = 1;
+                    _host._revealStageTimer = WinFxBeforeWinnerRevealSeconds;
+                    _host.RequestPresentationPause(WinRevealTotalPauseSeconds);
+                }
+                else
+                {
+                    _host._visibleRevealedMask = 0x0F;
+                    _host._revealStage = 0;
+                    _host._revealStageTimer = 0;
                 }
             }
-            else if (!isCatchup)
+            else
             {
-                _host._table.PlayRevealHandSfx(0f);
-                _host.RequestPresentationPause(RoundRevealPauseSeconds);
+                _host._visibleRevealedMask = 0x0F;
+                _host._revealStage = 0;
+                _host._revealStageTimer = 0;
+                if (!isCatchup)
+                {
+                    _host._table.PlayRevealHandSfx(0f);
+                    _host.RequestPresentationPause(RoundRevealPauseSeconds);
+                }
             }
 
             _host._finishedRoundNo = _host._session?.State.RoundNo ?? _host._finishedRoundNo;

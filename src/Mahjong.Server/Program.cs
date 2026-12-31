@@ -107,7 +107,7 @@ internal static class Program
                 new ServerSessionFactory(),
                 TimeProvider.System,
                 log,
-                new RoomManagerOptions(MaxRooms: maxRooms),
+                new RoomManagerOptions(MaxRooms: maxRooms, EnablePresentationPacing: true),
                 replayHook: replayStore);
             tcpHost = new MultiRoomTcpHost(rooms, TimeProvider.System, log);
             if (tcpPort > 0)
@@ -227,7 +227,8 @@ internal static class Program
                     ResponseTimeoutTicks: ResponseTimeoutTicks,
                     GraceTicks: GraceTicks),
                 content,
-                tables);
+                tables,
+                EnablePresentationPacing: true);
             host = new TcpSessionHost(options, new ServerSessionFactory(), TimeProvider.System, LogLine);
             host.Bind(gamePort);
             host.Start();
@@ -377,6 +378,17 @@ internal static class Program
             Mahjong.Session.Sync.ISyncRecorder? recorder,
             string replayId) =>
             NetworkSessionFactory.Create(config, content, tables, seed, recorder, replayId);
+
+        /// <summary>建会话并可选挂接服务端表现节奏接收器。</summary>
+        public GameSession Create(
+            SessionConfig config,
+            ContentCatalog content,
+            TableCatalog tables,
+            ulong seed,
+            Mahjong.Session.Sync.ISyncRecorder? recorder,
+            string replayId,
+            Mahjong.Session.Sync.IPresentationSink? presentation) =>
+            NetworkSessionFactory.Create(config, content, tables, seed, recorder, replayId, presentation: presentation);
     }
 
     /// <summary>无头宿主的发现应答快照：房间身份随机 16 字节，人数/对局状态本批固定为 0/false。</summary>

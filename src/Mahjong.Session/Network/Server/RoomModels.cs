@@ -31,6 +31,7 @@ public enum RoomLifecycleState : byte
 /// <param name="MaxCodeGenerationAttempts">房间码冲突重试上限（默认 5）。</param>
 /// <param name="ReturnToLobbyOnGameEnd">终局后是否复位为 Waiting 支持连开（默认 true）。</param>
 /// <param name="GraceTicks">断线宽限 tick（默认 600 = 30s）。</param>
+/// <param name="EnablePresentationPacing">是否启用服务端非阻塞表现节奏停顿（默认 false）。</param>
 public sealed record RoomManagerOptions(
     int MaxRooms = 64,
     int CreatedGraceSeconds = 60,
@@ -43,7 +44,8 @@ public sealed record RoomManagerOptions(
     int SpectatorLimit = 8,
     int MaxCodeGenerationAttempts = 5,
     bool ReturnToLobbyOnGameEnd = true,
-    int GraceTicks = 600);
+    int GraceTicks = 600,
+    bool EnablePresentationPacing = false);
 
 /// <summary>建房请求参数。</summary>
 /// <param name="Name">房间名；为空时回退为房间码。</param>

@@ -202,7 +202,8 @@ public sealed class LanHostMode : IAsyncDisposable
             options.CreateTemplate(),
             content,
             tables,
-            ReturnToLobbyOnGameEnd: true);
+            ReturnToLobbyOnGameEnd: true,
+            EnablePresentationPacing: true);
         var host = new TcpSessionHost(hostOptions, new HostSessionFactory(), TimeProvider.System, LogLine);
         try
         {
@@ -318,6 +319,17 @@ public sealed class LanHostMode : IAsyncDisposable
             ISyncRecorder? recorder,
             string replayId) =>
             NetworkSessionFactory.Create(config, content, tables, seed, recorder, replayId);
+
+        /// <summary>建会话并可选挂接服务端表现节奏接收器。</summary>
+        public GameSession Create(
+            SessionConfig config,
+            ContentCatalog content,
+            TableCatalog tables,
+            ulong seed,
+            ISyncRecorder? recorder,
+            string replayId,
+            IPresentationSink? presentation) =>
+            NetworkSessionFactory.Create(config, content, tables, seed, recorder, replayId, presentation: presentation);
     }
 }
 

@@ -57,6 +57,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     private readonly Dictionary<long, HostedConnection> _connections = [];
     private readonly List<HostedConnection> _pumpScratch = [];
     private GameSession? _session;
+    private PacingPresentationSink? _pacingSink;
     private SessionConfig? _sessionConfig;
     private Thread? _pumpThread;
     private Task? _acceptTask;
@@ -216,7 +217,11 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
             }
 
             _session = value;
-            if (_session is not null)
+            if (_session is null)
+            {
+                _pacingSink = null;
+            }
+            else
             {
                 _session.RoundContinueStateChanged += OnSessionRoundContinueStateChanged;
             }
@@ -523,6 +528,11 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
     private void StepSession()
     {
         if (_session is not { IsStarted: true } session)
+        {
+            return;
+        }
+
+        if (_pacingSink is { } pacing && pacing.TryConsumePauseTick())
         {
             return;
         }
@@ -1683,7 +1693,11 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
                     seatVoiceGenders: seatVoices);
             }
 
-            GameSession session = Sessions.Create(config, _options.Content, _options.Tables, seed, recorder, replayId);
+            PacingPresentationSink? pacingSink = _options.EnablePresentationPacing
+                ? new PacingPresentationSink(config.TickRate)
+                : null;
+            _pacingSink = pacingSink;
+            GameSession session = Sessions.Create(config, _options.Content, _options.Tables, seed, recorder, replayId, pacingSink);
             _activeReplayRecorder = recorder;
             _onReplayClosed = onReplayClosed;
             _sessionConfig = config;
@@ -1691,6 +1705,7 @@ public sealed partial class TcpSessionHost : IAsyncDisposable
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException)
         {
+            _pacingSink = null;
             if (recorder is not null)
             {
                 try

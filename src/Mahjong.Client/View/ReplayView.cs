@@ -105,8 +105,9 @@ public sealed class ReplayView
         return _tracker.RoundWinnerSeat;
     }
 
-    /// <summary>构建四座局末摊牌视图列表（按绝对座位 0–3）。</summary>
-    public IReadOnlyList<IReadOnlyList<TileView>> BuildRevealedViews() => _tracker.BuildRevealedViews();
+    /// <summary>构建四座局末摊牌视图列表（按绝对座位 0–3；<paramref name="visibleMask"/> 为 0 的座位返回空列表）。</summary>
+    public IReadOnlyList<IReadOnlyList<TileView>> BuildRevealedViews(byte visibleMask = 0x0F) =>
+        _tracker.BuildRevealedViews(visibleMask);
 
     /// <summary>正常播放进入新局时触发（<c>roundNo</c>、<c>bankerSeat</c>、<c>dealerStreak</c>）；静默追帧期由 <see cref="DetachablePresentationSink"/> 自动屏蔽。</summary>
     public event Action<byte, byte, byte>? RoundStarted;
@@ -195,7 +196,7 @@ public sealed class ReplayView
     }
 
     /// <summary>统一经 <see cref="TableViewProjection.Project(GameSession, ContentCatalog, byte, ushort?, string, IReadOnlyList{CommandVerb}, IReadOnlyList{ushort}?, IReadOnlyList{string}?, IReadOnlyList{TileView}?, int, string?, IReadOnlyList{IReadOnlyList{TileView}}?, TenpaiHintBuilder?, bool, ushort?, Func{byte, RoundContinueBadge}?, IReadOnlyList{bool}?, bool)"/> 投影全景牌桌快照。</summary>
-    public TableViewState Build() =>
+    public TableViewState Build(byte visibleRevealedMask = 0x0F) =>
         TableViewProjection.Project(
             _mirror,
             _content,
@@ -208,7 +209,7 @@ public sealed class ReplayView
             BuildHorseViews(),
             countdownSeconds: -1,
             spectatorModeLabel: "全景回放",
-            revealedBySeat: null,
+            revealedBySeat: visibleRevealedMask == 0x0F ? null : _tracker.BuildRevealedViews(visibleRevealedMask),
             isBotBySeat: _isBotBySeat);
 
     private void EnqueueFrames(IReadOnlyList<ReplayFrame> frames)
@@ -339,7 +340,7 @@ public sealed class ReplayView
 
         internal void SetStatusLine(string statusLine) => StatusLine = statusLine;
 
-        internal IReadOnlyList<IReadOnlyList<TileView>> BuildRevealedViews()
+        internal IReadOnlyList<IReadOnlyList<TileView>> BuildRevealedViews(byte visibleMask = 0x0F)
         {
             TileType currentJoker = _jokerProvider();
             bool jokerActive = currentJoker.Id < MatchRules.TotalTileTypeCount
@@ -347,6 +348,12 @@ public sealed class ReplayView
             var result = new IReadOnlyList<TileView>[GameState.PlayerCount];
             for (int seat = 0; seat < GameState.PlayerCount; seat++)
             {
+                if ((visibleMask & (1 << seat)) == 0)
+                {
+                    result[seat] = Array.Empty<TileView>();
+                    continue;
+                }
+
                 List<ushort> ids = _revealedIds[seat];
                 if (ids.Count == 0)
                 {

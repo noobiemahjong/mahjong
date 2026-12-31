@@ -150,7 +150,8 @@ public sealed class RoomManager : IDisposable
                 HandshakeTimeoutSeconds: _options.HandshakeTimeoutSeconds,
                 ReturnToLobbyOnGameEnd: _options.ReturnToLobbyOnGameEnd,
                 ReassignHostOnLeave: true,
-                ReplayHook: _replayHook);
+                ReplayHook: _replayHook,
+                EnablePresentationPacing: _options.EnablePresentationPacing);
 
             var host = new TcpSessionHost(hostOptions, _sessions, _clock, _log);
             var room = new ManagedRoom(

@@ -1724,11 +1724,6 @@ public sealed class TableAnimationQueue
         CanvasItemMaterial addMat,
         List<Tween> ownedTweens)
     {
-        if (!Suppressed)
-        {
-            AudioManager.Instance?.PlaySfx(SfxKind.CardDown);
-        }
-
         if (_textures.Get(RingTexturePath) is { } ringTex)
         {
             Vector2 ringSize = new(46f, 46f);

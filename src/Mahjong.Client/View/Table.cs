@@ -212,6 +212,14 @@ public partial class Table : Control
         public required BoxContainer Revealed { get; init; }
     }
 
+    public override void _Process(double delta)
+    {
+        if (!_textures.IsPrewarmed)
+        {
+            _textures.PrewarmStep(3);
+        }
+    }
+
     public override void _Ready()
     {
         LoadSharedTextures();
@@ -1891,7 +1899,7 @@ public partial class Table : Control
                 }
 
                 int mainCount = drawGap ? count - 1 : count;
-                for (int index = 0; index < mainCount; index++)
+                for (int index = mainCount - 1; index >= 0; index--)
                 {
                     TileView tile = tiles[index];
                     container.AddChild(CreateTileNode(relativeSeat, TileSpritePose.Flat, tile.Type, size, tile.IsJoker));
@@ -2265,18 +2273,23 @@ public partial class Table : Control
         Vector2 tileSize = vertical ? SideFlatTileSize : TopHandTileSize;
         int spacerExtent = DrawGapPixels - separation;
 
-        if (hasWinningTail && drawAtHead)
+        if (drawAtHead)
         {
-            TileView winning = revealed[revealed.Count - 1];
-            container.AddChild(CreateTileNode(
-                relativeSeat,
-                TileSpritePose.Flat,
-                winning.Type,
-                tileSize,
-                winning.IsJoker,
-                showWinningMarker: true));
-            container.AddChild(CreateGapSpacer(vertical, spacerExtent));
-            for (int index = 0; index < revealed.Count - 1; index++)
+            if (hasWinningTail)
+            {
+                TileView winning = revealed[revealed.Count - 1];
+                container.AddChild(CreateTileNode(
+                    relativeSeat,
+                    TileSpritePose.Flat,
+                    winning.Type,
+                    tileSize,
+                    winning.IsJoker,
+                    showWinningMarker: true));
+                container.AddChild(CreateGapSpacer(vertical, spacerExtent));
+            }
+
+            int mainCount = hasWinningTail ? revealed.Count - 1 : revealed.Count;
+            for (int index = mainCount - 1; index >= 0; index--)
             {
                 TileView tile = revealed[index];
                 container.AddChild(CreateTileNode(

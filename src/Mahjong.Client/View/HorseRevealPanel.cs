@@ -170,7 +170,7 @@ void fragment() {
                 cardTween.TweenInterval(delay);
             }
 
-            cardTween.TweenCallback(Callable.From(() => AudioManager.Instance?.PlaySfx(SfxKind.CardDown)));
+            cardTween.TweenCallback(Callable.From(() => AudioManager.Instance?.PlaySfx(SfxKind.Discard)));
             if (material is not null)
             {
                 ShaderMaterial capturedMat = material;

@@ -459,6 +459,7 @@ public partial class LanGame : Control
                 {
                     presentation.ApplyUiAttachMode(UiAttachMode.Attached);
                     _table.SetAnimationsSuppressed(false);
+                    RestoreTableCuesAfterCatchup(session);
                     _lastAction = "已同步";
                 }
                 else
@@ -508,6 +509,61 @@ public partial class LanGame : Control
         {
             channel.MarkDesync(exception.Message);
             HandleDesync();
+        }
+    }
+
+    /// <summary>
+    /// 静默追帧期表现回调全部被屏蔽；追帧完成后从会话桌面提示态重建弃牌浮标、摸牌位、补杠待定牌与马牌，
+    /// 若停在局间结算等待点则补回本局结算层（本座已确认继续时直接进入等待态）。
+    /// </summary>
+    private void RestoreTableCuesAfterCatchup(GameSession session)
+    {
+        _lastDiscardedCardId = session.LastDiscard is { } last && !last.Tile.IsUnknown ? last.Tile.Id : (ushort)0;
+        _pendingSupplementKong = session.PendingSupplementKong;
+        for (byte seat = 0; seat < SeatCount; seat++)
+        {
+            Tile? drawn = session.GetDrawnTile(seat);
+            _hasDrawnTile[seat] = drawn is not null;
+            _lastDrawnTileIds[seat] = drawn is { IsUnknown: false } known ? known.Id : null;
+        }
+
+        _roundHorses.Clear();
+        foreach ((byte horseSeat, Tile horse) in session.RoundHorses)
+        {
+            if (!horse.IsUnknown)
+            {
+                _roundHorses.Add((horseSeat, horse.Id));
+            }
+        }
+
+        if (session.ActiveDecision is not { Kind: DecisionKind.RoundContinue } || session.RoundResults.Count == 0)
+        {
+            return;
+        }
+
+        RoundResult result = session.RoundResults[^1];
+        _roundResult = result;
+        _finishedRoundNo = session.State.RoundNo;
+        _roundWinnerSeat = result.IsDraw ? (sbyte)-1 : (sbyte)result.WinnerSeat;
+        _horsesRevealedOnTable = true;
+        for (byte seat = 0; seat < SeatCount; seat++)
+        {
+            List<ushort> revealed = _revealedIds[seat];
+            revealed.Clear();
+            IReadOnlyList<Tile> hand = session.State.Players[seat].Hand.Items;
+            for (int index = 0; index < hand.Count; index++)
+            {
+                if (!hand[index].IsUnknown)
+                {
+                    revealed.Add(hand[index].Id);
+                }
+            }
+        }
+
+        if (!_isSpectator && (_roundContinueReadyMask & (1 << _selfSeat)) != 0)
+        {
+            _roundShown = true;
+            _roundDismissed = true;
         }
     }
 

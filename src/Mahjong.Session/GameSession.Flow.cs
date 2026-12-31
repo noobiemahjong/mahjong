@@ -47,6 +47,7 @@ public sealed partial class GameSession
             }
 
             DealRound(bankerSeat);
+            ResetTableCues();
             _recorder?.OnRoundStarted(roundNo, LogicalTick);
             _presentation.OnRoundStarted(roundNo, bankerSeat, (ushort)_state.Wall.Count, dealerStreak);
 
@@ -117,6 +118,7 @@ public sealed partial class GameSession
                 Tile resolvedDiscard = _syncedTile;
                 _state.Discard(seat, discardSlot);
                 _lastDrawSource = DrawSource.Normal;
+                NoteDiscarded(seat, resolvedDiscard);
                 _presentation.OnDiscarded(seat, player.Discards.Count - 1, resolvedDiscard);
                 hasDrawn = false;
 
@@ -302,6 +304,7 @@ public sealed partial class GameSession
         int drawnSlot = _state.Players[seat].Hand.Count - 1;
 
         yield return SyncReveal(ZoneKind.Hand, seat, drawnSlot, drawn, reason, privateViewerSeat: seat);
+        NoteDrew(seat, _syncedTile);
         _presentation.OnDrew(seat, _syncedTile, (ushort)_state.Wall.Count);
     }
 
@@ -807,6 +810,7 @@ public sealed partial class GameSession
 
         if (IsSupplementKongSlot(player, slot))
         {
+            NoteSupplementKongDeclared(seat, resolvedAnchor);
             _presentation.OnSupplementKongDeclared(seat, resolvedAnchor);
             if (_robbingKong)
             {
@@ -831,12 +835,14 @@ public sealed partial class GameSession
             _kongSkill.CommitSupplementAt(_state, player, slot);
             Meld upgraded = FindUpgradedPong(pongsBefore);
 
+            NoteMeld(seat, MeldKind.KongSupplement, upgraded.Tiles, Meld.NoTargetSeat);
             _presentation.OnMeld(seat, MeldKind.KongSupplement, upgraded.Tiles, Meld.NoTargetSeat);
             _scores.ApplyKong(seat, MeldKind.KongSupplement);
 
             int supplementSlot = player.Hand.Count - 1;
             _lastDrawSource = DrawSource.KongSupplement;
             yield return SyncReveal(ZoneKind.Hand, seat, supplementSlot, player.Hand[supplementSlot], RevealReason.KongDraw, privateViewerSeat: seat);
+            NoteDrew(seat, _syncedTile);
             _presentation.OnDrew(seat, _syncedTile, (ushort)_state.Wall.Count);
             yield break;
         }
@@ -871,6 +877,7 @@ public sealed partial class GameSession
         Array.Sort(concealedSlots);
         Meld concealedMeld = _state.DeclareMeld(seat, MeldKind.KongConcealed, concealedSlots, Meld.NoTargetSeat, null);
         _state.CurrentSeat = seat;
+        NoteMeld(seat, MeldKind.KongConcealed, concealedMeld.Tiles, Meld.NoTargetSeat);
         _presentation.OnMeld(seat, MeldKind.KongConcealed, concealedMeld.Tiles, Meld.NoTargetSeat);
         _scores.ApplyKong(seat, MeldKind.KongConcealed);
 
@@ -914,6 +921,7 @@ public sealed partial class GameSession
         }
 
         Meld meld = player.Melds[meldsBefore];
+        NoteMeld(winnerSeat, kind, meld.Tiles, discarderSeat);
         _presentation.OnMeld(winnerSeat, kind, meld.Tiles, discarderSeat);
         if (TryGetTwelveCardsPayer(player, out byte twelveCardsPayer))
         {
@@ -926,6 +934,7 @@ public sealed partial class GameSession
             int supplementSlot = player.Hand.Count - 1;
             _lastDrawSource = DrawSource.KongExposed;
             yield return SyncReveal(ZoneKind.Hand, winnerSeat, supplementSlot, player.Hand[supplementSlot], RevealReason.KongDraw, privateViewerSeat: winnerSeat);
+            NoteDrew(winnerSeat, _syncedTile);
             _presentation.OnDrew(winnerSeat, _syncedTile, (ushort)_state.Wall.Count);
         }
         else
@@ -1040,6 +1049,7 @@ public sealed partial class GameSession
                 byte horseSeat = IsJoker(resolvedHorse)
                     ? winnerSeat
                     : (byte)((bankerSeat + (resolvedHorse.Type.Rank - 1)) % GameState.PlayerCount);
+                NoteHorseRevealed(horseSeat, resolvedHorse);
                 _presentation.OnHorseRevealed(horseSeat, resolvedHorse);
                 if (horseSeat == winnerSeat)
                 {
@@ -1062,6 +1072,7 @@ public sealed partial class GameSession
         }
 
         _recorder?.OnRoundEnded(result);
+        NoteRoundEnded();
         _presentation.OnRoundEnded(result);
         _settledNextBanker = result.WinnerSeat;
     }
@@ -1086,6 +1097,7 @@ public sealed partial class GameSession
         }
 
         _recorder?.OnRoundEnded(result);
+        NoteRoundEnded();
         _presentation.OnRoundEnded(result);
     }
 

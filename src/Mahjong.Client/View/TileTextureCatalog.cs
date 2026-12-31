@@ -7,7 +7,7 @@ namespace Mahjong.Client.View;
 /// <summary>
 /// 牌底/牌面分离懒合成缓存（方案 B）与标记/头像贴图缓存：
 /// 牌底与透明浮雕牌面路径由 <see cref="TileArtPaths"/> 给出，按 <c>res://content/</c> 前缀加载，
-/// 首次请求时在 CPU 端合成并生成 mipmap，缓存为 <see cref="ImageTexture"/>；缺图返回 null 并只告警一次。
+/// 首次请求时在 CPU 端合成并缓存为 <see cref="ImageTexture"/>（不开 mipmap，避免 GL Compatibility 缩小窗口发糊）；缺图返回 null 并只告警一次。
 /// 仅限主线程使用。
 /// </summary>
 public sealed class TileTextureCatalog
@@ -38,7 +38,7 @@ public sealed class TileTextureCatalog
         _tileCache.Clear();
     }
 
-    /// <summary>取运行时合成的牌面贴图（牌底 + 透明浮雕牌面，含 mipmap）。</summary>
+    /// <summary>取运行时合成的牌面贴图（牌底 + 透明浮雕牌面，Linear 无 mipmap 保持缩小锐利）。</summary>
     /// <param name="relativeSeat">相对座位 0–3。</param>
     /// <param name="pose">姿态。</param>
     /// <param name="type">逻辑牌种；牌背姿态下仍会校验其合法性。</param>
@@ -98,7 +98,6 @@ public sealed class TileTextureCatalog
             }
         }
 
-        composed.GenerateMipmaps();
         var texture = ImageTexture.CreateFromImage(composed);
         _tileCache[cacheKey] = texture;
         return texture;

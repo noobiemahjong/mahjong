@@ -1,43 +1,43 @@
 [
   {
-    "source": "ai_scheme_b/bases/emerald/standing_0.png",
-    "target": "art/cards/bases/emerald/standing_0.png",
-    "usage": "card base emerald standing_0"
+    "source": "ai_scheme_b/bases/cobalt/standing_0.png",
+    "target": "art/cards/bases/cobalt/standing_0.png",
+    "usage": "card base cobalt standing_0"
   },
   {
-    "source": "ai_scheme_b/bases/emerald/flat_v.png",
-    "target": "art/cards/bases/emerald/flat_v.png",
-    "usage": "card base emerald flat_v"
+    "source": "ai_scheme_b/bases/cobalt/flat_v.png",
+    "target": "art/cards/bases/cobalt/flat_v.png",
+    "usage": "card base cobalt flat_v"
   },
   {
-    "source": "ai_scheme_b/bases/emerald/back_flat_v.png",
-    "target": "art/cards/bases/emerald/back_flat_v.png",
-    "usage": "card base emerald back_flat_v"
+    "source": "ai_scheme_b/bases/cobalt/back_flat_v.png",
+    "target": "art/cards/bases/cobalt/back_flat_v.png",
+    "usage": "card base cobalt back_flat_v"
   },
   {
-    "source": "ai_scheme_b/bases/emerald/flat_h.png",
-    "target": "art/cards/bases/emerald/flat_h.png",
-    "usage": "card base emerald flat_h"
+    "source": "ai_scheme_b/bases/cobalt/flat_h.png",
+    "target": "art/cards/bases/cobalt/flat_h.png",
+    "usage": "card base cobalt flat_h"
   },
   {
-    "source": "ai_scheme_b/bases/emerald/back_flat_h.png",
-    "target": "art/cards/bases/emerald/back_flat_h.png",
-    "usage": "card base emerald back_flat_h"
+    "source": "ai_scheme_b/bases/cobalt/back_flat_h.png",
+    "target": "art/cards/bases/cobalt/back_flat_h.png",
+    "usage": "card base cobalt back_flat_h"
   },
   {
-    "source": "ai_scheme_b/bases/emerald/back_standing_top.png",
-    "target": "art/cards/bases/emerald/back_standing_top.png",
-    "usage": "card base emerald back_standing_top"
+    "source": "ai_scheme_b/bases/cobalt/back_standing_top.png",
+    "target": "art/cards/bases/cobalt/back_standing_top.png",
+    "usage": "card base cobalt back_standing_top"
   },
   {
-    "source": "ai_scheme_b/bases/emerald/back_standing_right.png",
-    "target": "art/cards/bases/emerald/back_standing_right.png",
-    "usage": "card base emerald back_standing_right"
+    "source": "ai_scheme_b/bases/cobalt/back_standing_right.png",
+    "target": "art/cards/bases/cobalt/back_standing_right.png",
+    "usage": "card base cobalt back_standing_right"
   },
   {
-    "source": "ai_scheme_b/bases/emerald/back_standing_left.png",
-    "target": "art/cards/bases/emerald/back_standing_left.png",
-    "usage": "card base emerald back_standing_left"
+    "source": "ai_scheme_b/bases/cobalt/back_standing_left.png",
+    "target": "art/cards/bases/cobalt/back_standing_left.png",
+    "usage": "card base cobalt back_standing_left"
   },
   {
     "source": "ai_scheme_b/faces/11.png",

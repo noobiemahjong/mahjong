@@ -2687,7 +2687,6 @@ public partial class Table : Control
             Texture = _textures.GetTile(0, TileSpritePose.Standing, wait.Type),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-            TextureFilter = TextureFilterEnum.LinearWithMipmaps,
             MouseFilter = MouseFilterEnum.Ignore,
         };
         cell.AddChild(face);
@@ -2823,7 +2822,6 @@ public partial class Table : Control
             Texture = _textures.GetTile(relativeSeat, pose, type),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-            TextureFilter = TextureFilterEnum.LinearWithMipmaps,
             MouseFilter = MouseFilterEnum.Ignore,
         };
         holder.AddChild(sprite);

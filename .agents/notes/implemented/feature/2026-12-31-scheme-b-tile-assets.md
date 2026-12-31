@@ -1,6 +1,6 @@
 # Agent Note: 方案 B 麻将牌底 / 牌面分离与 3× 浮雕重制
 
-Status: implemented — 旧版 177 张预烘培低分牌图替换为 8 张 3× 空白牌底 + 34 张 4× 超采样阴刻浮雕透明牌面，运行时按 `(skin, seat, pose, type)` 懒合成带 mipmap 的 `ImageTexture`。
+Status: implemented — 旧版 177 张预烘培低分牌图替换为 8 张 3× 景泰蓝空白牌底 + 34 张 4× 超采样阴刻浮雕透明牌面，运行时按 `(skin, seat, pose, type)` 懒合成无 mipmap 的 `ImageTexture`。
 
 ## Problem
 
@@ -9,14 +9,14 @@ Status: implemented — 旧版 177 张预烘培低分牌图替换为 8 张 3× �
 ## Decision
 
 1. **牌底 / 牌面分离（共 42 张替代 177 张）**：
-   - `content/art/cards/bases/emerald/` 存放 8 张 3× 原亮空白 2.5D 牌底：`standing_0`、`flat_v`、`back_flat_v`（`228×354`），`flat_h`、`back_flat_h`（`372×324`，匹配 `Table.cs` 横置侧家倒牌宽高比），`back_standing_top`（`237×360`），`back_standing_right` / `back_standing_left`（`150×360`）。
+   - `content/art/cards/bases/cobalt/` 存放 8 张 3× 原亮空白 2.5D 牌底（景泰蓝 / 琉璃玉蓝纯色去斜向渐变，与翡翠绿牌桌拉开对比）：`standing_0`、`flat_v`、`back_flat_v`（`228×354`），`flat_h`、`back_flat_h`（`372×324`，匹配 `Table.cs` 横置侧家倒牌宽高比），`back_standing_top`（`237×360`），`back_standing_right` / `back_standing_left`（`150×360`）。
    - `content/art/cards/faces/` 存放 34 张 `256×320` 4× 超采样透明牌面（`11.png`–`53.png`）：万/风/中/發为书法楷体，筒子与白板内部留白透明镂空，一条为传统三色扁平阴刻孔雀纹样；统一施加左上槽内暗影、槽外浅凹折痕与右下槽外暖白瓷沿高光的阴刻浮雕效果，因此保留牌底原始亮度亦不刺眼。
 2. **纯字符串路径映射（`Mahjong.Core/Content/TileArtPaths.cs`）**：
    - 提供 `DefaultSkin`、`IsBackPose`、`BasePath(relativeSeat, pose, skin)`、`FacePath(type)` 与 `FaceRotationQuarterTurns(relativeSeat, pose)`，预留多皮肤扩展目录。
    - 左右家倒牌采用横置 2.5D 底图（翡翠底座朝向屏幕下方），仅在合成阶段旋转透明牌面（右家逆时针 90°、左家顺时针 90°）。
-3. **运行时懒合成与 mipmap（`Mahjong.Client/View/TileTextureCatalog.cs`）**：
+3. **运行时懒合成与采样（`Mahjong.Client/View/TileTextureCatalog.cs`）**：
    - 保持 `GetTile(relativeSeat, pose, type)` 签名不变，复用 `Table`、`RoundResultDialog` 与 `HorseRevealPanel`（包括翻马 shader）。
-   - 源图读出后若处于压缩态先 `Decompress()` 并统一为 `Rgba8`，合成后执行 `GenerateMipmaps()` 生成 `ImageTexture` 并按 `(skin, seat, pose, code)` 缓存；`Table`、`RoundResultDialog`、`HorseRevealPanel` 的牌面 `TextureRect` 开启 `TextureFilterEnum.LinearWithMipmaps`。
+   - 源图读出后若处于压缩态先 `Decompress()` 并统一为 `Rgba8`，合成后直接创建 `ImageTexture` 并按 `(skin, seat, pose, code)` 缓存；不生成 mipmap（与头像 `256×256` 导入设置一致），避免 Godot `GL Compatibility` 缩小窗口时触发盒式滤波低级 mipmap 导致牌面发糊。
 4. **保持服务端兼容**：`content/manifest.json` 的 `contentHash` 维持不变，仅更新 `content/art/manifest.json` 并通过 `tools/sync-content.ps1` 镜像至客户端。
 
 ## Alternatives considered
@@ -29,4 +29,4 @@ Status: implemented — 旧版 177 张预烘培低分牌图替换为 8 张 3× �
 
 - 牌面素材文件数从 177 降至 42，后续新增牌背皮肤只需添加 `content/art/cards/bases/<skin>/` 下 8 张牌底并调用 `TileTextureCatalog.SetSkin`。
 - `ClientAssetManifestTests` 覆盖 8 种 `(seat, pose)` 牌底、34 张牌面及 `PinnedServerContentHash` 校验。
-- 首次请求某 `(seat, pose, type)` 组合时有一次轻量 CPU `BlendRect` + `GenerateMipmaps` 开销，之后完全命中 `_tileCache`；单局内组合有限且按需懒加载。
+- 首次请求某 `(seat, pose, type)` 组合时有一次轻量 CPU `BlendRect` 开销，之后完全命中 `_tileCache`；单局内组合有限且按需懒加载。

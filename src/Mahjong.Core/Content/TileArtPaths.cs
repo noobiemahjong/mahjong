@@ -29,7 +29,7 @@ public static class TileArtPaths
     public const int RelativeSeatCount = 4;
 
     /// <summary>默认牌底皮肤目录名。</summary>
-    public const string DefaultSkin = "emerald";
+    public const string DefaultSkin = "cobalt";
 
     /// <summary>头像编号下界（含）。</summary>
     public const ushort MinAvatarId = 1;

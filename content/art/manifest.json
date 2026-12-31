@@ -1,888 +1,213 @@
 [
   {
-    "source": "Textures/Cards/0/0_11.png",
-    "target": "art/cards/0/0_11.png",
-    "usage": "card seat=0 0_11"
+    "source": "ai_scheme_b/bases/emerald/standing_0.png",
+    "target": "art/cards/bases/emerald/standing_0.png",
+    "usage": "card base emerald standing_0"
   },
   {
-    "source": "Textures/Cards/0/0_12.png",
-    "target": "art/cards/0/0_12.png",
-    "usage": "card seat=0 0_12"
+    "source": "ai_scheme_b/bases/emerald/flat_v.png",
+    "target": "art/cards/bases/emerald/flat_v.png",
+    "usage": "card base emerald flat_v"
   },
   {
-    "source": "Textures/Cards/0/0_13.png",
-    "target": "art/cards/0/0_13.png",
-    "usage": "card seat=0 0_13"
+    "source": "ai_scheme_b/bases/emerald/back_flat_v.png",
+    "target": "art/cards/bases/emerald/back_flat_v.png",
+    "usage": "card base emerald back_flat_v"
   },
   {
-    "source": "Textures/Cards/0/0_14.png",
-    "target": "art/cards/0/0_14.png",
-    "usage": "card seat=0 0_14"
+    "source": "ai_scheme_b/bases/emerald/flat_h.png",
+    "target": "art/cards/bases/emerald/flat_h.png",
+    "usage": "card base emerald flat_h"
   },
   {
-    "source": "Textures/Cards/0/0_15.png",
-    "target": "art/cards/0/0_15.png",
-    "usage": "card seat=0 0_15"
+    "source": "ai_scheme_b/bases/emerald/back_flat_h.png",
+    "target": "art/cards/bases/emerald/back_flat_h.png",
+    "usage": "card base emerald back_flat_h"
   },
   {
-    "source": "Textures/Cards/0/0_16.png",
-    "target": "art/cards/0/0_16.png",
-    "usage": "card seat=0 0_16"
+    "source": "ai_scheme_b/bases/emerald/back_standing_top.png",
+    "target": "art/cards/bases/emerald/back_standing_top.png",
+    "usage": "card base emerald back_standing_top"
   },
   {
-    "source": "Textures/Cards/0/0_17.png",
-    "target": "art/cards/0/0_17.png",
-    "usage": "card seat=0 0_17"
+    "source": "ai_scheme_b/bases/emerald/back_standing_right.png",
+    "target": "art/cards/bases/emerald/back_standing_right.png",
+    "usage": "card base emerald back_standing_right"
   },
   {
-    "source": "Textures/Cards/0/0_18.png",
-    "target": "art/cards/0/0_18.png",
-    "usage": "card seat=0 0_18"
+    "source": "ai_scheme_b/bases/emerald/back_standing_left.png",
+    "target": "art/cards/bases/emerald/back_standing_left.png",
+    "usage": "card base emerald back_standing_left"
   },
   {
-    "source": "Textures/Cards/0/0_19.png",
-    "target": "art/cards/0/0_19.png",
-    "usage": "card seat=0 0_19"
+    "source": "ai_scheme_b/faces/11.png",
+    "target": "art/cards/faces/11.png",
+    "usage": "card face 11"
   },
   {
-    "source": "Textures/Cards/0/0_21.png",
-    "target": "art/cards/0/0_21.png",
-    "usage": "card seat=0 0_21"
+    "source": "ai_scheme_b/faces/12.png",
+    "target": "art/cards/faces/12.png",
+    "usage": "card face 12"
   },
   {
-    "source": "Textures/Cards/0/0_22.png",
-    "target": "art/cards/0/0_22.png",
-    "usage": "card seat=0 0_22"
+    "source": "ai_scheme_b/faces/13.png",
+    "target": "art/cards/faces/13.png",
+    "usage": "card face 13"
   },
   {
-    "source": "Textures/Cards/0/0_23.png",
-    "target": "art/cards/0/0_23.png",
-    "usage": "card seat=0 0_23"
+    "source": "ai_scheme_b/faces/14.png",
+    "target": "art/cards/faces/14.png",
+    "usage": "card face 14"
   },
   {
-    "source": "Textures/Cards/0/0_24.png",
-    "target": "art/cards/0/0_24.png",
-    "usage": "card seat=0 0_24"
+    "source": "ai_scheme_b/faces/15.png",
+    "target": "art/cards/faces/15.png",
+    "usage": "card face 15"
   },
   {
-    "source": "Textures/Cards/0/0_25.png",
-    "target": "art/cards/0/0_25.png",
-    "usage": "card seat=0 0_25"
+    "source": "ai_scheme_b/faces/16.png",
+    "target": "art/cards/faces/16.png",
+    "usage": "card face 16"
   },
   {
-    "source": "Textures/Cards/0/0_26.png",
-    "target": "art/cards/0/0_26.png",
-    "usage": "card seat=0 0_26"
+    "source": "ai_scheme_b/faces/17.png",
+    "target": "art/cards/faces/17.png",
+    "usage": "card face 17"
   },
   {
-    "source": "Textures/Cards/0/0_27.png",
-    "target": "art/cards/0/0_27.png",
-    "usage": "card seat=0 0_27"
+    "source": "ai_scheme_b/faces/18.png",
+    "target": "art/cards/faces/18.png",
+    "usage": "card face 18"
   },
   {
-    "source": "Textures/Cards/0/0_28.png",
-    "target": "art/cards/0/0_28.png",
-    "usage": "card seat=0 0_28"
+    "source": "ai_scheme_b/faces/19.png",
+    "target": "art/cards/faces/19.png",
+    "usage": "card face 19"
   },
   {
-    "source": "Textures/Cards/0/0_29.png",
-    "target": "art/cards/0/0_29.png",
-    "usage": "card seat=0 0_29"
+    "source": "ai_scheme_b/faces/21.png",
+    "target": "art/cards/faces/21.png",
+    "usage": "card face 21"
   },
   {
-    "source": "Textures/Cards/0/0_31.png",
-    "target": "art/cards/0/0_31.png",
-    "usage": "card seat=0 0_31"
+    "source": "ai_scheme_b/faces/22.png",
+    "target": "art/cards/faces/22.png",
+    "usage": "card face 22"
   },
   {
-    "source": "Textures/Cards/0/0_32.png",
-    "target": "art/cards/0/0_32.png",
-    "usage": "card seat=0 0_32"
+    "source": "ai_scheme_b/faces/23.png",
+    "target": "art/cards/faces/23.png",
+    "usage": "card face 23"
   },
   {
-    "source": "Textures/Cards/0/0_33.png",
-    "target": "art/cards/0/0_33.png",
-    "usage": "card seat=0 0_33"
+    "source": "ai_scheme_b/faces/24.png",
+    "target": "art/cards/faces/24.png",
+    "usage": "card face 24"
   },
   {
-    "source": "Textures/Cards/0/0_34.png",
-    "target": "art/cards/0/0_34.png",
-    "usage": "card seat=0 0_34"
+    "source": "ai_scheme_b/faces/25.png",
+    "target": "art/cards/faces/25.png",
+    "usage": "card face 25"
   },
   {
-    "source": "Textures/Cards/0/0_35.png",
-    "target": "art/cards/0/0_35.png",
-    "usage": "card seat=0 0_35"
+    "source": "ai_scheme_b/faces/26.png",
+    "target": "art/cards/faces/26.png",
+    "usage": "card face 26"
   },
   {
-    "source": "Textures/Cards/0/0_36.png",
-    "target": "art/cards/0/0_36.png",
-    "usage": "card seat=0 0_36"
+    "source": "ai_scheme_b/faces/27.png",
+    "target": "art/cards/faces/27.png",
+    "usage": "card face 27"
   },
   {
-    "source": "Textures/Cards/0/0_37.png",
-    "target": "art/cards/0/0_37.png",
-    "usage": "card seat=0 0_37"
+    "source": "ai_scheme_b/faces/28.png",
+    "target": "art/cards/faces/28.png",
+    "usage": "card face 28"
   },
   {
-    "source": "Textures/Cards/0/0_38.png",
-    "target": "art/cards/0/0_38.png",
-    "usage": "card seat=0 0_38"
+    "source": "ai_scheme_b/faces/29.png",
+    "target": "art/cards/faces/29.png",
+    "usage": "card face 29"
   },
   {
-    "source": "Textures/Cards/0/0_39.png",
-    "target": "art/cards/0/0_39.png",
-    "usage": "card seat=0 0_39"
+    "source": "ai_scheme_b/faces/31.png",
+    "target": "art/cards/faces/31.png",
+    "usage": "card face 31"
   },
   {
-    "source": "Textures/Cards/0/0_41.png",
-    "target": "art/cards/0/0_41.png",
-    "usage": "card seat=0 0_41"
+    "source": "ai_scheme_b/faces/32.png",
+    "target": "art/cards/faces/32.png",
+    "usage": "card face 32"
   },
   {
-    "source": "Textures/Cards/0/0_42.png",
-    "target": "art/cards/0/0_42.png",
-    "usage": "card seat=0 0_42"
+    "source": "ai_scheme_b/faces/33.png",
+    "target": "art/cards/faces/33.png",
+    "usage": "card face 33"
   },
   {
-    "source": "Textures/Cards/0/0_43.png",
-    "target": "art/cards/0/0_43.png",
-    "usage": "card seat=0 0_43"
+    "source": "ai_scheme_b/faces/34.png",
+    "target": "art/cards/faces/34.png",
+    "usage": "card face 34"
   },
   {
-    "source": "Textures/Cards/0/0_44.png",
-    "target": "art/cards/0/0_44.png",
-    "usage": "card seat=0 0_44"
+    "source": "ai_scheme_b/faces/35.png",
+    "target": "art/cards/faces/35.png",
+    "usage": "card face 35"
   },
   {
-    "source": "Textures/Cards/0/0_51.png",
-    "target": "art/cards/0/0_51.png",
-    "usage": "card seat=0 0_51"
+    "source": "ai_scheme_b/faces/36.png",
+    "target": "art/cards/faces/36.png",
+    "usage": "card face 36"
   },
   {
-    "source": "Textures/Cards/0/0_52.png",
-    "target": "art/cards/0/0_52.png",
-    "usage": "card seat=0 0_52"
+    "source": "ai_scheme_b/faces/37.png",
+    "target": "art/cards/faces/37.png",
+    "usage": "card face 37"
   },
   {
-    "source": "Textures/Cards/0/0_53.png",
-    "target": "art/cards/0/0_53.png",
-    "usage": "card seat=0 0_53"
+    "source": "ai_scheme_b/faces/38.png",
+    "target": "art/cards/faces/38.png",
+    "usage": "card face 38"
   },
   {
-    "source": "Textures/Cards/0/1_00.png",
-    "target": "art/cards/0/1_00.png",
-    "usage": "card seat=0 1_00"
+    "source": "ai_scheme_b/faces/39.png",
+    "target": "art/cards/faces/39.png",
+    "usage": "card face 39"
   },
   {
-    "source": "Textures/Cards/0/1_11.png",
-    "target": "art/cards/0/1_11.png",
-    "usage": "card seat=0 1_11"
+    "source": "ai_scheme_b/faces/41.png",
+    "target": "art/cards/faces/41.png",
+    "usage": "card face 41"
   },
   {
-    "source": "Textures/Cards/0/1_12.png",
-    "target": "art/cards/0/1_12.png",
-    "usage": "card seat=0 1_12"
+    "source": "ai_scheme_b/faces/42.png",
+    "target": "art/cards/faces/42.png",
+    "usage": "card face 42"
   },
   {
-    "source": "Textures/Cards/0/1_13.png",
-    "target": "art/cards/0/1_13.png",
-    "usage": "card seat=0 1_13"
+    "source": "ai_scheme_b/faces/43.png",
+    "target": "art/cards/faces/43.png",
+    "usage": "card face 43"
   },
   {
-    "source": "Textures/Cards/0/1_14.png",
-    "target": "art/cards/0/1_14.png",
-    "usage": "card seat=0 1_14"
+    "source": "ai_scheme_b/faces/44.png",
+    "target": "art/cards/faces/44.png",
+    "usage": "card face 44"
   },
   {
-    "source": "Textures/Cards/0/1_15.png",
-    "target": "art/cards/0/1_15.png",
-    "usage": "card seat=0 1_15"
+    "source": "ai_scheme_b/faces/51.png",
+    "target": "art/cards/faces/51.png",
+    "usage": "card face 51"
   },
   {
-    "source": "Textures/Cards/0/1_16.png",
-    "target": "art/cards/0/1_16.png",
-    "usage": "card seat=0 1_16"
+    "source": "ai_scheme_b/faces/52.png",
+    "target": "art/cards/faces/52.png",
+    "usage": "card face 52"
   },
   {
-    "source": "Textures/Cards/0/1_17.png",
-    "target": "art/cards/0/1_17.png",
-    "usage": "card seat=0 1_17"
-  },
-  {
-    "source": "Textures/Cards/0/1_18.png",
-    "target": "art/cards/0/1_18.png",
-    "usage": "card seat=0 1_18"
-  },
-  {
-    "source": "Textures/Cards/0/1_19.png",
-    "target": "art/cards/0/1_19.png",
-    "usage": "card seat=0 1_19"
-  },
-  {
-    "source": "Textures/Cards/0/1_21.png",
-    "target": "art/cards/0/1_21.png",
-    "usage": "card seat=0 1_21"
-  },
-  {
-    "source": "Textures/Cards/0/1_22.png",
-    "target": "art/cards/0/1_22.png",
-    "usage": "card seat=0 1_22"
-  },
-  {
-    "source": "Textures/Cards/0/1_23.png",
-    "target": "art/cards/0/1_23.png",
-    "usage": "card seat=0 1_23"
-  },
-  {
-    "source": "Textures/Cards/0/1_24.png",
-    "target": "art/cards/0/1_24.png",
-    "usage": "card seat=0 1_24"
-  },
-  {
-    "source": "Textures/Cards/0/1_25.png",
-    "target": "art/cards/0/1_25.png",
-    "usage": "card seat=0 1_25"
-  },
-  {
-    "source": "Textures/Cards/0/1_26.png",
-    "target": "art/cards/0/1_26.png",
-    "usage": "card seat=0 1_26"
-  },
-  {
-    "source": "Textures/Cards/0/1_27.png",
-    "target": "art/cards/0/1_27.png",
-    "usage": "card seat=0 1_27"
-  },
-  {
-    "source": "Textures/Cards/0/1_28.png",
-    "target": "art/cards/0/1_28.png",
-    "usage": "card seat=0 1_28"
-  },
-  {
-    "source": "Textures/Cards/0/1_29.png",
-    "target": "art/cards/0/1_29.png",
-    "usage": "card seat=0 1_29"
-  },
-  {
-    "source": "Textures/Cards/0/1_31.png",
-    "target": "art/cards/0/1_31.png",
-    "usage": "card seat=0 1_31"
-  },
-  {
-    "source": "Textures/Cards/0/1_32.png",
-    "target": "art/cards/0/1_32.png",
-    "usage": "card seat=0 1_32"
-  },
-  {
-    "source": "Textures/Cards/0/1_33.png",
-    "target": "art/cards/0/1_33.png",
-    "usage": "card seat=0 1_33"
-  },
-  {
-    "source": "Textures/Cards/0/1_34.png",
-    "target": "art/cards/0/1_34.png",
-    "usage": "card seat=0 1_34"
-  },
-  {
-    "source": "Textures/Cards/0/1_35.png",
-    "target": "art/cards/0/1_35.png",
-    "usage": "card seat=0 1_35"
-  },
-  {
-    "source": "Textures/Cards/0/1_36.png",
-    "target": "art/cards/0/1_36.png",
-    "usage": "card seat=0 1_36"
-  },
-  {
-    "source": "Textures/Cards/0/1_37.png",
-    "target": "art/cards/0/1_37.png",
-    "usage": "card seat=0 1_37"
-  },
-  {
-    "source": "Textures/Cards/0/1_38.png",
-    "target": "art/cards/0/1_38.png",
-    "usage": "card seat=0 1_38"
-  },
-  {
-    "source": "Textures/Cards/0/1_39.png",
-    "target": "art/cards/0/1_39.png",
-    "usage": "card seat=0 1_39"
-  },
-  {
-    "source": "Textures/Cards/0/1_41.png",
-    "target": "art/cards/0/1_41.png",
-    "usage": "card seat=0 1_41"
-  },
-  {
-    "source": "Textures/Cards/0/1_42.png",
-    "target": "art/cards/0/1_42.png",
-    "usage": "card seat=0 1_42"
-  },
-  {
-    "source": "Textures/Cards/0/1_43.png",
-    "target": "art/cards/0/1_43.png",
-    "usage": "card seat=0 1_43"
-  },
-  {
-    "source": "Textures/Cards/0/1_44.png",
-    "target": "art/cards/0/1_44.png",
-    "usage": "card seat=0 1_44"
-  },
-  {
-    "source": "Textures/Cards/0/1_51.png",
-    "target": "art/cards/0/1_51.png",
-    "usage": "card seat=0 1_51"
-  },
-  {
-    "source": "Textures/Cards/0/1_52.png",
-    "target": "art/cards/0/1_52.png",
-    "usage": "card seat=0 1_52"
-  },
-  {
-    "source": "Textures/Cards/0/1_53.png",
-    "target": "art/cards/0/1_53.png",
-    "usage": "card seat=0 1_53"
-  },
-  {
-    "source": "Textures/Cards/1/0_00.png",
-    "target": "art/cards/1/0_00.png",
-    "usage": "card seat=1 0_00"
-  },
-  {
-    "source": "Textures/Cards/1/1_00.png",
-    "target": "art/cards/1/1_00.png",
-    "usage": "card seat=1 1_00"
-  },
-  {
-    "source": "Textures/Cards/1/1_11.png",
-    "target": "art/cards/1/1_11.png",
-    "usage": "card seat=1 1_11"
-  },
-  {
-    "source": "Textures/Cards/1/1_12.png",
-    "target": "art/cards/1/1_12.png",
-    "usage": "card seat=1 1_12"
-  },
-  {
-    "source": "Textures/Cards/1/1_13.png",
-    "target": "art/cards/1/1_13.png",
-    "usage": "card seat=1 1_13"
-  },
-  {
-    "source": "Textures/Cards/1/1_14.png",
-    "target": "art/cards/1/1_14.png",
-    "usage": "card seat=1 1_14"
-  },
-  {
-    "source": "Textures/Cards/1/1_15.png",
-    "target": "art/cards/1/1_15.png",
-    "usage": "card seat=1 1_15"
-  },
-  {
-    "source": "Textures/Cards/1/1_16.png",
-    "target": "art/cards/1/1_16.png",
-    "usage": "card seat=1 1_16"
-  },
-  {
-    "source": "Textures/Cards/1/1_17.png",
-    "target": "art/cards/1/1_17.png",
-    "usage": "card seat=1 1_17"
-  },
-  {
-    "source": "Textures/Cards/1/1_18.png",
-    "target": "art/cards/1/1_18.png",
-    "usage": "card seat=1 1_18"
-  },
-  {
-    "source": "Textures/Cards/1/1_19.png",
-    "target": "art/cards/1/1_19.png",
-    "usage": "card seat=1 1_19"
-  },
-  {
-    "source": "Textures/Cards/1/1_21.png",
-    "target": "art/cards/1/1_21.png",
-    "usage": "card seat=1 1_21"
-  },
-  {
-    "source": "Textures/Cards/1/1_22.png",
-    "target": "art/cards/1/1_22.png",
-    "usage": "card seat=1 1_22"
-  },
-  {
-    "source": "Textures/Cards/1/1_23.png",
-    "target": "art/cards/1/1_23.png",
-    "usage": "card seat=1 1_23"
-  },
-  {
-    "source": "Textures/Cards/1/1_24.png",
-    "target": "art/cards/1/1_24.png",
-    "usage": "card seat=1 1_24"
-  },
-  {
-    "source": "Textures/Cards/1/1_25.png",
-    "target": "art/cards/1/1_25.png",
-    "usage": "card seat=1 1_25"
-  },
-  {
-    "source": "Textures/Cards/1/1_26.png",
-    "target": "art/cards/1/1_26.png",
-    "usage": "card seat=1 1_26"
-  },
-  {
-    "source": "Textures/Cards/1/1_27.png",
-    "target": "art/cards/1/1_27.png",
-    "usage": "card seat=1 1_27"
-  },
-  {
-    "source": "Textures/Cards/1/1_28.png",
-    "target": "art/cards/1/1_28.png",
-    "usage": "card seat=1 1_28"
-  },
-  {
-    "source": "Textures/Cards/1/1_29.png",
-    "target": "art/cards/1/1_29.png",
-    "usage": "card seat=1 1_29"
-  },
-  {
-    "source": "Textures/Cards/1/1_31.png",
-    "target": "art/cards/1/1_31.png",
-    "usage": "card seat=1 1_31"
-  },
-  {
-    "source": "Textures/Cards/1/1_32.png",
-    "target": "art/cards/1/1_32.png",
-    "usage": "card seat=1 1_32"
-  },
-  {
-    "source": "Textures/Cards/1/1_33.png",
-    "target": "art/cards/1/1_33.png",
-    "usage": "card seat=1 1_33"
-  },
-  {
-    "source": "Textures/Cards/1/1_34.png",
-    "target": "art/cards/1/1_34.png",
-    "usage": "card seat=1 1_34"
-  },
-  {
-    "source": "Textures/Cards/1/1_35.png",
-    "target": "art/cards/1/1_35.png",
-    "usage": "card seat=1 1_35"
-  },
-  {
-    "source": "Textures/Cards/1/1_36.png",
-    "target": "art/cards/1/1_36.png",
-    "usage": "card seat=1 1_36"
-  },
-  {
-    "source": "Textures/Cards/1/1_37.png",
-    "target": "art/cards/1/1_37.png",
-    "usage": "card seat=1 1_37"
-  },
-  {
-    "source": "Textures/Cards/1/1_38.png",
-    "target": "art/cards/1/1_38.png",
-    "usage": "card seat=1 1_38"
-  },
-  {
-    "source": "Textures/Cards/1/1_39.png",
-    "target": "art/cards/1/1_39.png",
-    "usage": "card seat=1 1_39"
-  },
-  {
-    "source": "Textures/Cards/1/1_41.png",
-    "target": "art/cards/1/1_41.png",
-    "usage": "card seat=1 1_41"
-  },
-  {
-    "source": "Textures/Cards/1/1_42.png",
-    "target": "art/cards/1/1_42.png",
-    "usage": "card seat=1 1_42"
-  },
-  {
-    "source": "Textures/Cards/1/1_43.png",
-    "target": "art/cards/1/1_43.png",
-    "usage": "card seat=1 1_43"
-  },
-  {
-    "source": "Textures/Cards/1/1_44.png",
-    "target": "art/cards/1/1_44.png",
-    "usage": "card seat=1 1_44"
-  },
-  {
-    "source": "Textures/Cards/1/1_51.png",
-    "target": "art/cards/1/1_51.png",
-    "usage": "card seat=1 1_51"
-  },
-  {
-    "source": "Textures/Cards/1/1_52.png",
-    "target": "art/cards/1/1_52.png",
-    "usage": "card seat=1 1_52"
-  },
-  {
-    "source": "Textures/Cards/1/1_53.png",
-    "target": "art/cards/1/1_53.png",
-    "usage": "card seat=1 1_53"
-  },
-  {
-    "source": "Textures/Cards/2/0_00.png",
-    "target": "art/cards/2/0_00.png",
-    "usage": "card seat=2 0_00"
-  },
-  {
-    "source": "Textures/Cards/2/1_00.png",
-    "target": "art/cards/2/1_00.png",
-    "usage": "card seat=2 1_00"
-  },
-  {
-    "source": "Textures/Cards/2/1_11.png",
-    "target": "art/cards/2/1_11.png",
-    "usage": "card seat=2 1_11"
-  },
-  {
-    "source": "Textures/Cards/2/1_12.png",
-    "target": "art/cards/2/1_12.png",
-    "usage": "card seat=2 1_12"
-  },
-  {
-    "source": "Textures/Cards/2/1_13.png",
-    "target": "art/cards/2/1_13.png",
-    "usage": "card seat=2 1_13"
-  },
-  {
-    "source": "Textures/Cards/2/1_14.png",
-    "target": "art/cards/2/1_14.png",
-    "usage": "card seat=2 1_14"
-  },
-  {
-    "source": "Textures/Cards/2/1_15.png",
-    "target": "art/cards/2/1_15.png",
-    "usage": "card seat=2 1_15"
-  },
-  {
-    "source": "Textures/Cards/2/1_16.png",
-    "target": "art/cards/2/1_16.png",
-    "usage": "card seat=2 1_16"
-  },
-  {
-    "source": "Textures/Cards/2/1_17.png",
-    "target": "art/cards/2/1_17.png",
-    "usage": "card seat=2 1_17"
-  },
-  {
-    "source": "Textures/Cards/2/1_18.png",
-    "target": "art/cards/2/1_18.png",
-    "usage": "card seat=2 1_18"
-  },
-  {
-    "source": "Textures/Cards/2/1_19.png",
-    "target": "art/cards/2/1_19.png",
-    "usage": "card seat=2 1_19"
-  },
-  {
-    "source": "Textures/Cards/2/1_21.png",
-    "target": "art/cards/2/1_21.png",
-    "usage": "card seat=2 1_21"
-  },
-  {
-    "source": "Textures/Cards/2/1_22.png",
-    "target": "art/cards/2/1_22.png",
-    "usage": "card seat=2 1_22"
-  },
-  {
-    "source": "Textures/Cards/2/1_23.png",
-    "target": "art/cards/2/1_23.png",
-    "usage": "card seat=2 1_23"
-  },
-  {
-    "source": "Textures/Cards/2/1_24.png",
-    "target": "art/cards/2/1_24.png",
-    "usage": "card seat=2 1_24"
-  },
-  {
-    "source": "Textures/Cards/2/1_25.png",
-    "target": "art/cards/2/1_25.png",
-    "usage": "card seat=2 1_25"
-  },
-  {
-    "source": "Textures/Cards/2/1_26.png",
-    "target": "art/cards/2/1_26.png",
-    "usage": "card seat=2 1_26"
-  },
-  {
-    "source": "Textures/Cards/2/1_27.png",
-    "target": "art/cards/2/1_27.png",
-    "usage": "card seat=2 1_27"
-  },
-  {
-    "source": "Textures/Cards/2/1_28.png",
-    "target": "art/cards/2/1_28.png",
-    "usage": "card seat=2 1_28"
-  },
-  {
-    "source": "Textures/Cards/2/1_29.png",
-    "target": "art/cards/2/1_29.png",
-    "usage": "card seat=2 1_29"
-  },
-  {
-    "source": "Textures/Cards/2/1_31.png",
-    "target": "art/cards/2/1_31.png",
-    "usage": "card seat=2 1_31"
-  },
-  {
-    "source": "Textures/Cards/2/1_32.png",
-    "target": "art/cards/2/1_32.png",
-    "usage": "card seat=2 1_32"
-  },
-  {
-    "source": "Textures/Cards/2/1_33.png",
-    "target": "art/cards/2/1_33.png",
-    "usage": "card seat=2 1_33"
-  },
-  {
-    "source": "Textures/Cards/2/1_34.png",
-    "target": "art/cards/2/1_34.png",
-    "usage": "card seat=2 1_34"
-  },
-  {
-    "source": "Textures/Cards/2/1_35.png",
-    "target": "art/cards/2/1_35.png",
-    "usage": "card seat=2 1_35"
-  },
-  {
-    "source": "Textures/Cards/2/1_36.png",
-    "target": "art/cards/2/1_36.png",
-    "usage": "card seat=2 1_36"
-  },
-  {
-    "source": "Textures/Cards/2/1_37.png",
-    "target": "art/cards/2/1_37.png",
-    "usage": "card seat=2 1_37"
-  },
-  {
-    "source": "Textures/Cards/2/1_38.png",
-    "target": "art/cards/2/1_38.png",
-    "usage": "card seat=2 1_38"
-  },
-  {
-    "source": "Textures/Cards/2/1_39.png",
-    "target": "art/cards/2/1_39.png",
-    "usage": "card seat=2 1_39"
-  },
-  {
-    "source": "Textures/Cards/2/1_41.png",
-    "target": "art/cards/2/1_41.png",
-    "usage": "card seat=2 1_41"
-  },
-  {
-    "source": "Textures/Cards/2/1_42.png",
-    "target": "art/cards/2/1_42.png",
-    "usage": "card seat=2 1_42"
-  },
-  {
-    "source": "Textures/Cards/2/1_43.png",
-    "target": "art/cards/2/1_43.png",
-    "usage": "card seat=2 1_43"
-  },
-  {
-    "source": "Textures/Cards/2/1_44.png",
-    "target": "art/cards/2/1_44.png",
-    "usage": "card seat=2 1_44"
-  },
-  {
-    "source": "Textures/Cards/2/1_51.png",
-    "target": "art/cards/2/1_51.png",
-    "usage": "card seat=2 1_51"
-  },
-  {
-    "source": "Textures/Cards/2/1_52.png",
-    "target": "art/cards/2/1_52.png",
-    "usage": "card seat=2 1_52"
-  },
-  {
-    "source": "Textures/Cards/2/1_53.png",
-    "target": "art/cards/2/1_53.png",
-    "usage": "card seat=2 1_53"
-  },
-  {
-    "source": "Textures/Cards/3/0_00.png",
-    "target": "art/cards/3/0_00.png",
-    "usage": "card seat=3 0_00"
-  },
-  {
-    "source": "Textures/Cards/3/1_00.png",
-    "target": "art/cards/3/1_00.png",
-    "usage": "card seat=3 1_00"
-  },
-  {
-    "source": "Textures/Cards/3/1_11.png",
-    "target": "art/cards/3/1_11.png",
-    "usage": "card seat=3 1_11"
-  },
-  {
-    "source": "Textures/Cards/3/1_12.png",
-    "target": "art/cards/3/1_12.png",
-    "usage": "card seat=3 1_12"
-  },
-  {
-    "source": "Textures/Cards/3/1_13.png",
-    "target": "art/cards/3/1_13.png",
-    "usage": "card seat=3 1_13"
-  },
-  {
-    "source": "Textures/Cards/3/1_14.png",
-    "target": "art/cards/3/1_14.png",
-    "usage": "card seat=3 1_14"
-  },
-  {
-    "source": "Textures/Cards/3/1_15.png",
-    "target": "art/cards/3/1_15.png",
-    "usage": "card seat=3 1_15"
-  },
-  {
-    "source": "Textures/Cards/3/1_16.png",
-    "target": "art/cards/3/1_16.png",
-    "usage": "card seat=3 1_16"
-  },
-  {
-    "source": "Textures/Cards/3/1_17.png",
-    "target": "art/cards/3/1_17.png",
-    "usage": "card seat=3 1_17"
-  },
-  {
-    "source": "Textures/Cards/3/1_18.png",
-    "target": "art/cards/3/1_18.png",
-    "usage": "card seat=3 1_18"
-  },
-  {
-    "source": "Textures/Cards/3/1_19.png",
-    "target": "art/cards/3/1_19.png",
-    "usage": "card seat=3 1_19"
-  },
-  {
-    "source": "Textures/Cards/3/1_21.png",
-    "target": "art/cards/3/1_21.png",
-    "usage": "card seat=3 1_21"
-  },
-  {
-    "source": "Textures/Cards/3/1_22.png",
-    "target": "art/cards/3/1_22.png",
-    "usage": "card seat=3 1_22"
-  },
-  {
-    "source": "Textures/Cards/3/1_23.png",
-    "target": "art/cards/3/1_23.png",
-    "usage": "card seat=3 1_23"
-  },
-  {
-    "source": "Textures/Cards/3/1_24.png",
-    "target": "art/cards/3/1_24.png",
-    "usage": "card seat=3 1_24"
-  },
-  {
-    "source": "Textures/Cards/3/1_25.png",
-    "target": "art/cards/3/1_25.png",
-    "usage": "card seat=3 1_25"
-  },
-  {
-    "source": "Textures/Cards/3/1_26.png",
-    "target": "art/cards/3/1_26.png",
-    "usage": "card seat=3 1_26"
-  },
-  {
-    "source": "Textures/Cards/3/1_27.png",
-    "target": "art/cards/3/1_27.png",
-    "usage": "card seat=3 1_27"
-  },
-  {
-    "source": "Textures/Cards/3/1_28.png",
-    "target": "art/cards/3/1_28.png",
-    "usage": "card seat=3 1_28"
-  },
-  {
-    "source": "Textures/Cards/3/1_29.png",
-    "target": "art/cards/3/1_29.png",
-    "usage": "card seat=3 1_29"
-  },
-  {
-    "source": "Textures/Cards/3/1_31.png",
-    "target": "art/cards/3/1_31.png",
-    "usage": "card seat=3 1_31"
-  },
-  {
-    "source": "Textures/Cards/3/1_32.png",
-    "target": "art/cards/3/1_32.png",
-    "usage": "card seat=3 1_32"
-  },
-  {
-    "source": "Textures/Cards/3/1_33.png",
-    "target": "art/cards/3/1_33.png",
-    "usage": "card seat=3 1_33"
-  },
-  {
-    "source": "Textures/Cards/3/1_34.png",
-    "target": "art/cards/3/1_34.png",
-    "usage": "card seat=3 1_34"
-  },
-  {
-    "source": "Textures/Cards/3/1_35.png",
-    "target": "art/cards/3/1_35.png",
-    "usage": "card seat=3 1_35"
-  },
-  {
-    "source": "Textures/Cards/3/1_36.png",
-    "target": "art/cards/3/1_36.png",
-    "usage": "card seat=3 1_36"
-  },
-  {
-    "source": "Textures/Cards/3/1_37.png",
-    "target": "art/cards/3/1_37.png",
-    "usage": "card seat=3 1_37"
-  },
-  {
-    "source": "Textures/Cards/3/1_38.png",
-    "target": "art/cards/3/1_38.png",
-    "usage": "card seat=3 1_38"
-  },
-  {
-    "source": "Textures/Cards/3/1_39.png",
-    "target": "art/cards/3/1_39.png",
-    "usage": "card seat=3 1_39"
-  },
-  {
-    "source": "Textures/Cards/3/1_41.png",
-    "target": "art/cards/3/1_41.png",
-    "usage": "card seat=3 1_41"
-  },
-  {
-    "source": "Textures/Cards/3/1_42.png",
-    "target": "art/cards/3/1_42.png",
-    "usage": "card seat=3 1_42"
-  },
-  {
-    "source": "Textures/Cards/3/1_43.png",
-    "target": "art/cards/3/1_43.png",
-    "usage": "card seat=3 1_43"
-  },
-  {
-    "source": "Textures/Cards/3/1_44.png",
-    "target": "art/cards/3/1_44.png",
-    "usage": "card seat=3 1_44"
-  },
-  {
-    "source": "Textures/Cards/3/1_51.png",
-    "target": "art/cards/3/1_51.png",
-    "usage": "card seat=3 1_51"
-  },
-  {
-    "source": "Textures/Cards/3/1_52.png",
-    "target": "art/cards/3/1_52.png",
-    "usage": "card seat=3 1_52"
-  },
-  {
-    "source": "Textures/Cards/3/1_53.png",
-    "target": "art/cards/3/1_53.png",
-    "usage": "card seat=3 1_53"
+    "source": "ai_scheme_b/faces/53.png",
+    "target": "art/cards/faces/53.png",
+    "usage": "card face 53"
   },
   {
     "source": "Textures/Cards/ui_card_any.png",

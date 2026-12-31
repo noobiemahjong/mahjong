@@ -2,7 +2,7 @@ using Mahjong.Core.Rules;
 
 namespace Mahjong.Core.Content;
 
-/// <summary>牌面贴图的姿态；决定取立牌/倒牌/牌背哪一张图。</summary>
+/// <summary>牌面贴图的姿态；决定取立牌/倒牌/牌背哪一张底图。</summary>
 public enum TileSpritePose : byte
 {
     /// <summary>立牌正面。</summary>
@@ -19,13 +19,17 @@ public enum TileSpritePose : byte
 }
 
 /// <summary>
-/// 客户端美术路径映射：逻辑牌种 + 相对座位 + 姿态 → 相对 <c>content/</c> 的资源路径。
-/// 纯字符串计算，不触碰磁盘、不引用 Godot；Godot 侧按 <c>res://content/</c> 前缀加载。
+/// 客户端美术路径映射（方案 B：牌底 / 牌面分离）：
+/// 牌底按皮肤目录与（相对座位、姿态）选取；牌面按逻辑牌种选取；
+/// 纯字符串与纯枚举计算，不触碰磁盘、不引用 Godot；Godot 侧按 <c>res://content/</c> 前缀加载。
 /// </summary>
 public static class TileArtPaths
 {
     /// <summary>相对座位个数（0 己方下、1 右、2 上、3 左）。</summary>
     public const int RelativeSeatCount = 4;
+
+    /// <summary>默认牌底皮肤目录名。</summary>
+    public const string DefaultSkin = "emerald";
 
     /// <summary>头像编号下界（含）。</summary>
     public const ushort MinAvatarId = 1;
@@ -33,8 +37,9 @@ public static class TileArtPaths
     /// <summary>头像编号上界（含）。</summary>
     public const ushort MaxAvatarId = 18;
 
-    /// <summary>牌面贴图文件名里的牌背编码。</summary>
-    private const string BackCode = "00";
+    /// <summary>是否为牌背姿态。</summary>
+    public static bool IsBackPose(TileSpritePose pose) =>
+        pose is TileSpritePose.BackStanding or TileSpritePose.BackFlat;
 
     /// <summary>
     /// 把牌种映射为贴图文件名里的两位编码：11–19 万、21–29 筒、31–39 条、41–44 风、51–53 箭。
@@ -63,33 +68,56 @@ public static class TileArtPaths
     }
 
     /// <summary>
-    /// 牌面贴图路径，相对 <c>content/</c>，分隔符为 <c>/</c>。
-    /// 己方（座位 0）立牌/倒牌有独立正面图；其余座位的正面一律用倒牌图，牌背区分立/倒。
+    /// 空白牌底路径，相对 <c>content/</c>，分隔符为 <c>/</c>。
+    /// 左右家倒牌采用横置 2.5D 底图（翡翠底座朝向屏幕下方），立牌背面区分左/右/对家透视。
     /// </summary>
     /// <param name="relativeSeat">相对座位 0–3。</param>
     /// <param name="pose">姿态。</param>
-    /// <param name="type">逻辑牌种；牌背姿态下仍会校验其合法性。</param>
-    /// <exception cref="ArgumentOutOfRangeException">座位、姿态或牌种非法。</exception>
-    public static string RelativePath(byte relativeSeat, TileSpritePose pose, TileType type)
+    /// <param name="skin">皮肤目录名，默认 <see cref="DefaultSkin"/>。</param>
+    /// <exception cref="ArgumentOutOfRangeException">座位或姿态非法。</exception>
+    /// <exception cref="ArgumentException">皮肤名为空或全空白。</exception>
+    public static string BasePath(byte relativeSeat, TileSpritePose pose, string skin = DefaultSkin)
     {
-        if (relativeSeat >= RelativeSeatCount)
-        {
-            throw new ArgumentOutOfRangeException(nameof(relativeSeat), relativeSeat, "relative seat must be 0..3");
-        }
+        ValidateSeatAndPose(relativeSeat, pose);
+        ArgumentException.ThrowIfNullOrWhiteSpace(skin);
 
-        var code = ToLegacyCode(type).ToString("D2", System.Globalization.CultureInfo.InvariantCulture);
         var file = (relativeSeat, pose) switch
         {
-            (0, TileSpritePose.Standing) => $"0_{code}",
-            (0, TileSpritePose.Flat) => $"1_{code}",
-            (0, TileSpritePose.BackStanding or TileSpritePose.BackFlat) => $"1_{BackCode}",
-            (_, TileSpritePose.BackStanding) => $"0_{BackCode}",
-            (_, TileSpritePose.BackFlat) => $"1_{BackCode}",
-            (_, TileSpritePose.Standing or TileSpritePose.Flat) => $"1_{code}",
+            (0, TileSpritePose.Standing) => "standing_0",
+            (0 or 2, TileSpritePose.Flat) or (2, TileSpritePose.Standing) => "flat_v",
+            (0, TileSpritePose.BackStanding or TileSpritePose.BackFlat) or (2, TileSpritePose.BackFlat) => "back_flat_v",
+            (2, TileSpritePose.BackStanding) => "back_standing_top",
+            (1, TileSpritePose.BackStanding) => "back_standing_right",
+            (3, TileSpritePose.BackStanding) => "back_standing_left",
+            (1 or 3, TileSpritePose.BackFlat) => "back_flat_h",
+            (1 or 3, TileSpritePose.Standing or TileSpritePose.Flat) => "flat_h",
             _ => throw new ArgumentOutOfRangeException(nameof(pose), pose, "unknown pose"),
         };
 
-        return $"art/cards/{relativeSeat}/{file}.png";
+        return $"art/cards/bases/{skin}/{file}.png";
+    }
+
+    /// <summary>透明浮雕牌面路径，相对 <c>content/</c>。</summary>
+    /// <param name="type">逻辑牌种。</param>
+    public static string FacePath(TileType type)
+    {
+        var code = ToLegacyCode(type).ToString("D2", System.Globalization.CultureInfo.InvariantCulture);
+        return $"art/cards/faces/{code}.png";
+    }
+
+    /// <summary>
+    /// 合成时牌面旋转的四分之一圈数：右家正面逆时针 90°（<c>-1</c>），左家正面顺时针 90°（<c>+1</c>），其余 <c>0</c>。
+    /// </summary>
+    public static int FaceRotationQuarterTurns(byte relativeSeat, TileSpritePose pose)
+    {
+        ValidateSeatAndPose(relativeSeat, pose);
+
+        return (relativeSeat, pose) switch
+        {
+            (1, TileSpritePose.Standing or TileSpritePose.Flat) => -1,
+            (3, TileSpritePose.Standing or TileSpritePose.Flat) => 1,
+            _ => 0,
+        };
     }
 
     /// <summary>标记贴图路径：joker / winning / discard / any / hand。</summary>
@@ -114,5 +142,18 @@ public static class TileArtPaths
     {
         var id = avatarId is >= MinAvatarId and <= MaxAvatarId ? avatarId : MinAvatarId;
         return $"art/avatars/avatar{id:D2}.png";
+    }
+
+    private static void ValidateSeatAndPose(byte relativeSeat, TileSpritePose pose)
+    {
+        if (relativeSeat >= RelativeSeatCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(relativeSeat), relativeSeat, "relative seat must be 0..3");
+        }
+
+        if (pose is not (TileSpritePose.Standing or TileSpritePose.Flat or TileSpritePose.BackStanding or TileSpritePose.BackFlat))
+        {
+            throw new ArgumentOutOfRangeException(nameof(pose), pose, "unknown pose");
+        }
     }
 }

@@ -58,12 +58,12 @@ public sealed class ClientAssetManifestTests
         }
 
         Assert.Equal(art.Count, art.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(289, art.Count(t => t.EndsWith(".png", StringComparison.Ordinal)));
+        Assert.Equal(154, art.Count(t => t.EndsWith(".png", StringComparison.Ordinal)));
         Assert.Equal(4, art.Count(t => t.EndsWith(".jpg", StringComparison.Ordinal)));
         Assert.Equal(4, fonts.Count(t => t.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase)));
         Assert.Equal(85, audio.Count(t => t.EndsWith(".mp3", StringComparison.Ordinal)));
         Assert.Equal(1, audio.Count(t => t.EndsWith(".wav", StringComparison.Ordinal)));
-        Assert.Equal(293, art.Count);
+        Assert.Equal(158, art.Count);
         Assert.Equal(4, fonts.Count);
         Assert.Equal(86, audio.Count);
 
@@ -85,39 +85,52 @@ public sealed class ClientAssetManifestTests
     }
 
     [Fact]
-    public void TileArtPaths_CoversAll34TilesAcross4RelativeSeats()
+    public void TileArtPaths_CoversAll34FacesAndAllSeatPoseBases()
     {
         var types = AllTileTypes();
         Assert.Equal(34, types.Count);
+
+        for (byte seat = 0; seat < TileArtPaths.RelativeSeatCount; seat++)
+        {
+            foreach (var pose in Poses)
+            {
+                var basePath = TileArtPaths.BasePath(seat, pose);
+                Assert.True(File.Exists(ContentFile(basePath)), $"missing base {basePath} (seat {seat}, {pose})");
+            }
+        }
 
         var codes = new HashSet<int>();
         foreach (var type in types)
         {
             Assert.True(codes.Add(TileArtPaths.ToLegacyCode(type)), $"duplicate code for tile {type.Id}");
-            for (byte seat = 0; seat < TileArtPaths.RelativeSeatCount; seat++)
-            {
-                foreach (var pose in Poses)
-                {
-                    var path = TileArtPaths.RelativePath(seat, pose, type);
-                    Assert.True(File.Exists(ContentFile(path)), $"missing sprite {path} (tile {type.Id}, seat {seat}, {pose})");
-                }
-            }
+            var facePath = TileArtPaths.FacePath(type);
+            Assert.True(File.Exists(ContentFile(facePath)), $"missing face {facePath} (tile {type.Id})");
         }
     }
 
     [Theory]
-    [InlineData(0, TileSpritePose.Standing, "art/cards/0/0_11.png")]
-    [InlineData(0, TileSpritePose.Flat, "art/cards/0/1_11.png")]
-    [InlineData(0, TileSpritePose.BackStanding, "art/cards/0/1_00.png")]
-    [InlineData(0, TileSpritePose.BackFlat, "art/cards/0/1_00.png")]
-    [InlineData(1, TileSpritePose.BackStanding, "art/cards/1/0_00.png")]
-    [InlineData(2, TileSpritePose.BackFlat, "art/cards/2/1_00.png")]
-    [InlineData(3, TileSpritePose.Standing, "art/cards/3/1_11.png")]
-    [InlineData(3, TileSpritePose.Flat, "art/cards/3/1_11.png")]
-    public void TileArtPaths_FollowsPoseRules(byte seat, TileSpritePose pose, string expected)
+    [InlineData(0, TileSpritePose.Standing, "art/cards/bases/emerald/standing_0.png", false, 0)]
+    [InlineData(0, TileSpritePose.Flat, "art/cards/bases/emerald/flat_v.png", false, 0)]
+    [InlineData(0, TileSpritePose.BackStanding, "art/cards/bases/emerald/back_flat_v.png", true, 0)]
+    [InlineData(0, TileSpritePose.BackFlat, "art/cards/bases/emerald/back_flat_v.png", true, 0)]
+    [InlineData(1, TileSpritePose.Standing, "art/cards/bases/emerald/flat_h.png", false, -1)]
+    [InlineData(1, TileSpritePose.Flat, "art/cards/bases/emerald/flat_h.png", false, -1)]
+    [InlineData(1, TileSpritePose.BackStanding, "art/cards/bases/emerald/back_standing_right.png", true, 0)]
+    [InlineData(1, TileSpritePose.BackFlat, "art/cards/bases/emerald/back_flat_h.png", true, 0)]
+    [InlineData(2, TileSpritePose.Standing, "art/cards/bases/emerald/flat_v.png", false, 0)]
+    [InlineData(2, TileSpritePose.Flat, "art/cards/bases/emerald/flat_v.png", false, 0)]
+    [InlineData(2, TileSpritePose.BackStanding, "art/cards/bases/emerald/back_standing_top.png", true, 0)]
+    [InlineData(2, TileSpritePose.BackFlat, "art/cards/bases/emerald/back_flat_v.png", true, 0)]
+    [InlineData(3, TileSpritePose.Standing, "art/cards/bases/emerald/flat_h.png", false, 1)]
+    [InlineData(3, TileSpritePose.Flat, "art/cards/bases/emerald/flat_h.png", false, 1)]
+    [InlineData(3, TileSpritePose.BackStanding, "art/cards/bases/emerald/back_standing_left.png", true, 0)]
+    [InlineData(3, TileSpritePose.BackFlat, "art/cards/bases/emerald/back_flat_h.png", true, 0)]
+    public void TileArtPaths_FollowsPoseRules(byte seat, TileSpritePose pose, string expectedBase, bool expectedBack, int expectedTurns)
     {
-        var oneCharacter = new TileType(0, SuitType.Character, 1);
-        Assert.Equal(expected, TileArtPaths.RelativePath(seat, pose, oneCharacter));
+        Assert.Equal(expectedBase, TileArtPaths.BasePath(seat, pose));
+        Assert.Equal(expectedBack, TileArtPaths.IsBackPose(pose));
+        Assert.Equal(expectedTurns, TileArtPaths.FaceRotationQuarterTurns(seat, pose));
+        Assert.Equal("art/cards/faces/11.png", TileArtPaths.FacePath(new TileType(0, SuitType.Character, 1)));
     }
 
     [Fact]
@@ -135,9 +148,12 @@ public sealed class ClientAssetManifestTests
     [Fact]
     public void TileArtPaths_RejectsOutOfRangeInputs()
     {
-        var tile = new TileType(0, SuitType.Character, 1);
-        Assert.Throws<ArgumentOutOfRangeException>(() => TileArtPaths.RelativePath(4, TileSpritePose.Flat, tile));
-        Assert.Throws<ArgumentOutOfRangeException>(() => TileArtPaths.RelativePath(0, (TileSpritePose)9, tile));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TileArtPaths.BasePath(4, TileSpritePose.Flat));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TileArtPaths.BasePath(0, (TileSpritePose)9));
+        Assert.Throws<ArgumentException>(() => TileArtPaths.BasePath(0, TileSpritePose.Flat, "   "));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TileArtPaths.FaceRotationQuarterTurns(4, TileSpritePose.Flat));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TileArtPaths.FaceRotationQuarterTurns(0, (TileSpritePose)9));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TileArtPaths.FacePath(new TileType(0, SuitType.Dragon, 4)));
         Assert.Throws<ArgumentOutOfRangeException>(() => TileArtPaths.ToLegacyCode(new TileType(0, SuitType.Dragon, 4)));
         Assert.Throws<ArgumentOutOfRangeException>(() => TileArtPaths.ToLegacyCode(default));
     }

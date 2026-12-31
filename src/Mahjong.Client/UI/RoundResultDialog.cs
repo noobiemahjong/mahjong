@@ -564,6 +564,7 @@ public partial class RoundResultDialog : Control
                 Texture = texture,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.Scale,
+                TextureFilter = TextureFilterEnum.LinearWithMipmaps,
                 Position = Vector2.Zero,
                 Size = new Vector2(width, height),
             };

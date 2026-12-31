@@ -74,7 +74,7 @@ public partial class Table : Control
     private const float DiscardFlyDurationSeconds = 0.15f;
     private const float DiscardFlyStartScale = 1.12f;
 
-    /// <summary>用合法的哨兵牌种生成牌背路径（<see cref="TileArtPaths.RelativePath"/> 牌背下忽略牌种但仍校验合法性）。</summary>
+    /// <summary>用合法的哨兵牌种生成牌背路径（牌背姿态下忽略牌种但仍校验合法性）。</summary>
     private static readonly TileType BackPlaceholderType = new(0, SuitType.Character, 1);
 
     private readonly TileTextureCatalog _textures = new();
@@ -2687,6 +2687,7 @@ public partial class Table : Control
             Texture = _textures.GetTile(0, TileSpritePose.Standing, wait.Type),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            TextureFilter = TextureFilterEnum.LinearWithMipmaps,
             MouseFilter = MouseFilterEnum.Ignore,
         };
         cell.AddChild(face);
@@ -2822,6 +2823,7 @@ public partial class Table : Control
             Texture = _textures.GetTile(relativeSeat, pose, type),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            TextureFilter = TextureFilterEnum.LinearWithMipmaps,
             MouseFilter = MouseFilterEnum.Ignore,
         };
         holder.AddChild(sprite);

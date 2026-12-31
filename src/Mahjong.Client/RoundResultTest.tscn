@@ -1,0 +1,33 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Theme" path="res://Theme/MahjongTheme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://RoundResultTest.cs" id="2_script"]
+[ext_resource type="PackedScene" path="res://Table.tscn" id="3_table"]
+[ext_resource type="PackedScene" path="res://UI/RoundResultDialog.tscn" id="4_dialog"]
+
+[node name="RoundResultTest" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_script")
+
+[node name="Stage" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Table" parent="Stage" instance=ExtResource("3_table")]
+layout_mode = 1
+
+[node name="RoundResultDialog" parent="Stage" instance=ExtResource("4_dialog")]
+layout_mode = 1

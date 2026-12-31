@@ -13,7 +13,6 @@ namespace Mahjong.Client.UI;
 /// </summary>
 public partial class RoundResultDialog : Control
 {
-    private const string AvatarBorderPath = "art/ui/ui_avatar_border.png";
     private const string BankerMarkPath = "art/ui/ui_game_over_banker.png";
     private const string HeaderWinTexPath = "art/ui_v2/header_win_filigree.png";
     private const string HeaderLoseTexPath = "art/ui_v2/header_emerald_filigree.png";
@@ -22,6 +21,9 @@ public partial class RoundResultDialog : Control
     private const string RowWinnerTexPath = "art/ui_v2/row_winner.png";
     private const string RibbonHuTexPath = "art/ui_v2/ribbon_hu.png";
 
+    private const float AvatarCardWidth = 84f;
+    private const float AvatarCardHeight = 86f;
+    private const int AvatarCardCornerRadius = 11;
     private const float BaseTileWidth = 38f;
     private const float BaseTileHeight = 59f;
     private const float MaxTilesRowWidth = 710f;
@@ -36,6 +38,9 @@ public partial class RoundResultDialog : Control
     private static readonly Color RowBgWinner = new(1.000f, 0.992f, 0.961f, 1f);
     private static readonly Color RowBorderColor = new(0.863f, 0.925f, 0.894f, 1f);
     private static readonly Color RowWinnerBorder = new(0.949f, 0.788f, 0.298f, 1f);
+    private static readonly Color AvatarBorderGold = new(0.86f, 0.76f, 0.45f, 0.90f);
+    private static readonly Color AvatarNameColor = new(0.96f, 0.97f, 0.94f, 1f);
+    private static readonly Color AvatarNameOutlineColor = new(0.03f, 0.08f, 0.06f, 0.95f);
     private static readonly Color ScorePositiveColor = new(0.910f, 0.329f, 0.267f, 1f);
     private static readonly Color ScoreNegativeColor = new(0.106f, 0.478f, 0.345f, 1f);
     private static readonly Color ScoreZeroColor = new(0.357f, 0.510f, 0.451f, 1f);
@@ -55,7 +60,7 @@ public partial class RoundResultDialog : Control
     private Button _continueButton = null!;
     private Label _countdownLabel = null!;
 
-    private Texture2D? _avatarBorderTex;
+    private GradientTexture2D? _avatarNameScrimTex;
     private Texture2D? _bankerMarkTex;
     private Texture2D? _jokerMarkTex;
     private Texture2D? _winningMarkTex;
@@ -81,7 +86,25 @@ public partial class RoundResultDialog : Control
         _continueButton = GetNode<Button>("%ContinueButton");
         _countdownLabel = GetNode<Label>("%CountdownLabel");
 
-        _avatarBorderTex = _textures.Get(AvatarBorderPath);
+        var scrimGradient = new Gradient
+        {
+            Offsets = [0.0f, 0.50f, 1.0f],
+            Colors =
+            [
+                new Color(0.02f, 0.08f, 0.06f, 0.0f),
+                new Color(0.03f, 0.10f, 0.07f, 0.65f),
+                new Color(0.02f, 0.08f, 0.06f, 0.90f),
+            ],
+        };
+        _avatarNameScrimTex = new GradientTexture2D
+        {
+            Width = 1,
+            Height = 64,
+            Fill = GradientTexture2D.FillEnum.Linear,
+            FillFrom = new Vector2(0, 0),
+            FillTo = new Vector2(0, 1),
+            Gradient = scrimGradient,
+        };
         _bankerMarkTex = _textures.Get(BankerMarkPath);
         _jokerMarkTex = _textures.GetMark("joker");
         _winningMarkTex = _textures.GetMark("winning");
@@ -207,7 +230,7 @@ public partial class RoundResultDialog : Control
         var panel = new PanelContainer
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, 96),
+            CustomMinimumSize = new Vector2(0, 102),
         };
         Texture2D? rowTex = row.IsWinner ? _rowWinnerTex : _rowWhiteTex;
         StyleBox rowStyle = rowTex is not null
@@ -220,8 +243,8 @@ public partial class RoundResultDialog : Control
                 TextureMarginBottom = 14,
                 ContentMarginLeft = 14,
                 ContentMarginRight = 14,
-                ContentMarginTop = 10,
-                ContentMarginBottom = 10,
+                ContentMarginTop = 9,
+                ContentMarginBottom = 9,
             }
             : MakeBox(
                 row.IsWinner ? RowBgWinner : RowBgNormal,
@@ -229,7 +252,7 @@ public partial class RoundResultDialog : Control
                 row.IsWinner ? 2 : 1,
                 10,
                 8,
-                6);
+                9);
         panel.AddThemeStyleboxOverride("panel", rowStyle);
 
         var root = new HBoxContainer
@@ -248,49 +271,124 @@ public partial class RoundResultDialog : Control
 
     private Control BuildAvatarColumn(RoundSettlementRow row)
     {
-        var frame = new PanelContainer
+        var wrapper = new Control
         {
-            CustomMinimumSize = new Vector2(104, 82),
-            SizeFlagsVertical = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(96f, AvatarCardHeight),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
-        frame.AddThemeStyleboxOverride("panel", MakeBox(Colors.Transparent, Colors.Transparent, 0, 0, 6, 4));
 
-        var stack = new VBoxContainer
+        var card = new Control
         {
-            Alignment = BoxContainer.AlignmentMode.Center,
+            Position = new Vector2(6f, 0f),
+            Size = new Vector2(AvatarCardWidth, AvatarCardHeight),
         };
-        stack.AddThemeConstantOverride("separation", 2);
-        frame.AddChild(stack);
+        wrapper.AddChild(card);
 
-        var avatarHost = new Control
+        var dropShadow = new Panel
         {
-            CustomMinimumSize = new Vector2(58, 58),
-            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Position = Vector2.Zero,
+            Size = new Vector2(AvatarCardWidth, AvatarCardHeight),
         };
-        stack.AddChild(avatarHost);
+        dropShadow.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+        {
+            BgColor = new Color(0f, 0f, 0f, 0.18f),
+            CornerRadiusTopLeft = AvatarCardCornerRadius,
+            CornerRadiusTopRight = AvatarCardCornerRadius,
+            CornerRadiusBottomLeft = AvatarCardCornerRadius,
+            CornerRadiusBottomRight = AvatarCardCornerRadius,
+            ShadowColor = new Color(0f, 0f, 0f, 0.28f),
+            ShadowSize = 3,
+            ShadowOffset = new Vector2(0f, 2f),
+        });
+        card.AddChild(dropShadow);
+
+        var clipPanel = new Panel
+        {
+            ClipChildren = CanvasItem.ClipChildrenMode.AndDraw,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Position = Vector2.Zero,
+            Size = new Vector2(AvatarCardWidth, AvatarCardHeight),
+        };
+        clipPanel.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+        {
+            BgColor = new Color(0.95f, 0.91f, 0.82f, 1.0f),
+            CornerRadiusTopLeft = AvatarCardCornerRadius,
+            CornerRadiusTopRight = AvatarCardCornerRadius,
+            CornerRadiusBottomLeft = AvatarCardCornerRadius,
+            CornerRadiusBottomRight = AvatarCardCornerRadius,
+        });
+        card.AddChild(clipPanel);
 
         var avatar = new TextureRect
         {
             Texture = _textures.GetAvatar(row.AvatarId),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-            Position = Vector2.Zero,
-            Size = new Vector2(58, 58),
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
+            MouseFilter = MouseFilterEnum.Ignore,
         };
-        avatarHost.AddChild(avatar);
+        clipPanel.AddChild(avatar);
+        avatar.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        avatar.OffsetTop = -4f;
+        avatar.OffsetBottom = -4f;
 
-        if (_avatarBorderTex is not null)
+        if (_avatarNameScrimTex is not null)
         {
-            var border = new TextureRect
+            var scrim = new TextureRect
             {
-                Texture = _avatarBorderTex,
+                Texture = _avatarNameScrimTex,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.Scale,
-                Position = Vector2.Zero,
-                Size = new Vector2(58, 58),
+                MouseFilter = MouseFilterEnum.Ignore,
             };
-            avatarHost.AddChild(border);
+            clipPanel.AddChild(scrim);
+            scrim.AnchorLeft = 0f;
+            scrim.AnchorRight = 1f;
+            scrim.AnchorTop = 0.64f;
+            scrim.AnchorBottom = 1f;
         }
+
+        var nameLabel = new Label
+        {
+            Text = row.Name,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            ClipText = true,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        nameLabel.AddThemeFontSizeOverride("font_size", 13);
+        nameLabel.AddThemeColorOverride("font_color", AvatarNameColor);
+        nameLabel.AddThemeColorOverride("font_outline_color", AvatarNameOutlineColor);
+        nameLabel.AddThemeConstantOverride("outline_size", 2);
+        clipPanel.AddChild(nameLabel);
+        nameLabel.AnchorLeft = 0f;
+        nameLabel.AnchorRight = 1f;
+        nameLabel.AnchorTop = 0.73f;
+        nameLabel.AnchorBottom = 0.97f;
+        nameLabel.OffsetLeft = 4f;
+        nameLabel.OffsetRight = -4f;
+
+        var border = new Panel
+        {
+            MouseFilter = MouseFilterEnum.Ignore,
+            Position = Vector2.Zero,
+            Size = new Vector2(AvatarCardWidth, AvatarCardHeight),
+        };
+        border.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+        {
+            DrawCenter = false,
+            BorderColor = row.IsWinner ? RowWinnerBorder : AvatarBorderGold,
+            BorderWidthLeft = 2,
+            BorderWidthTop = 2,
+            BorderWidthRight = 2,
+            BorderWidthBottom = 2,
+            CornerRadiusTopLeft = AvatarCardCornerRadius,
+            CornerRadiusTopRight = AvatarCardCornerRadius,
+            CornerRadiusBottomLeft = AvatarCardCornerRadius,
+            CornerRadiusBottomRight = AvatarCardCornerRadius,
+        });
+        card.AddChild(border);
 
         if (row.IsBanker && _bankerMarkTex is not null)
         {
@@ -299,10 +397,11 @@ public partial class RoundResultDialog : Control
                 Texture = _bankerMarkTex,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-                Position = new Vector2(-6, 34),
-                Size = new Vector2(28, 28),
+                MouseFilter = MouseFilterEnum.Ignore,
+                Position = new Vector2(-6f, -6f),
+                Size = new Vector2(26f, 26f),
             };
-            avatarHost.AddChild(banker);
+            card.AddChild(banker);
         }
 
         if (row.IsBot)
@@ -310,26 +409,14 @@ public partial class RoundResultDialog : Control
             var botBadge = new BotBadgeIcon
             {
                 Animate = true,
-                Position = new Vector2(37f, -9f),
+                Position = new Vector2(AvatarCardWidth - 28f + 6f, -8f),
                 Size = new Vector2(28f, 28f),
             };
             botBadge.Configure(_textures);
-            avatarHost.AddChild(botBadge);
+            card.AddChild(botBadge);
         }
 
-        var nameLabel = new Label
-        {
-            Text = row.Name,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            ClipText = true,
-            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
-            CustomMinimumSize = new Vector2(92, 0),
-        };
-        nameLabel.AddThemeFontSizeOverride("font_size", 14);
-        nameLabel.AddThemeColorOverride("font_color", NameTextColor);
-        stack.AddChild(nameLabel);
-
-        return frame;
+        return wrapper;
     }
 
     private Control BuildCenterColumn(RoundSettlementRow row)

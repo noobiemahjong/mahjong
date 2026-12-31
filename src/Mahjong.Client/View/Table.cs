@@ -3,11 +3,13 @@ using System.Collections.Generic;
 using Godot;
 using Mahjong.Client.Audio;
 using Mahjong.Client.Input;
+using Mahjong.Client.Settings;
 using Mahjong.Client.UI;
 using Mahjong.Core.Content;
 using Mahjong.Core.Flow;
 using Mahjong.Core.Rules;
 using Mahjong.Session;
+using Mahjong.Session.Settings;
 
 namespace Mahjong.Client.View;
 
@@ -222,6 +224,8 @@ public partial class Table : Control
 
     public override void _Ready()
     {
+        _textures.SetSkin(ClientSettings.Current.TileSkin);
+        ClientSettings.Changed += OnClientSettingsChanged;
         LoadSharedTextures();
 
         _safeArea = GetNode<SafeAreaContainer>("%SafeArea");
@@ -304,6 +308,7 @@ public partial class Table : Control
     /// <summary>退出场景树时彻底清理所有在途动画与特效节点。</summary>
     public override void _ExitTree()
     {
+        ClientSettings.Changed -= OnClientSettingsChanged;
         if (_boardRoot is not null && GodotObject.IsInstanceValid(_boardRoot))
         {
             _boardRoot.Resized -= UpdatePlayfieldLayout;
@@ -315,6 +320,22 @@ public partial class Table : Control
         StopDiscardFly();
         _animations?.KillAllTweens();
         _horseRevealPanel?.Cancel();
+    }
+
+    private void OnClientSettingsChanged(ClientSettingsData settings)
+    {
+        if (string.Equals(_textures.Skin, settings.TileSkin, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _textures.SetSkin(settings.TileSkin);
+        _dealDirty = true;
+        if (_lastState is not null && GodotObject.IsInstanceValid(this))
+        {
+            _dealDirty = false;
+            Apply(_lastState);
+        }
     }
 
     /// <summary>按可用区域等比缩放核心牌桌；高屏（如 3:2 平板）垂直偏下便于拇指操作，超宽屏水平居中避免拉散。</summary>

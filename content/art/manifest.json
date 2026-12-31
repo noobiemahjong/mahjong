@@ -40,6 +40,46 @@
     "usage": "card base cobalt back_standing_left"
   },
   {
+    "source": "ai_scheme_b/bases/inkgreen/standing_0.png",
+    "target": "art/cards/bases/inkgreen/standing_0.png",
+    "usage": "card base inkgreen standing_0"
+  },
+  {
+    "source": "ai_scheme_b/bases/inkgreen/flat_v.png",
+    "target": "art/cards/bases/inkgreen/flat_v.png",
+    "usage": "card base inkgreen flat_v"
+  },
+  {
+    "source": "ai_scheme_b/bases/inkgreen/back_flat_v.png",
+    "target": "art/cards/bases/inkgreen/back_flat_v.png",
+    "usage": "card base inkgreen back_flat_v"
+  },
+  {
+    "source": "ai_scheme_b/bases/inkgreen/flat_h.png",
+    "target": "art/cards/bases/inkgreen/flat_h.png",
+    "usage": "card base inkgreen flat_h"
+  },
+  {
+    "source": "ai_scheme_b/bases/inkgreen/back_flat_h.png",
+    "target": "art/cards/bases/inkgreen/back_flat_h.png",
+    "usage": "card base inkgreen back_flat_h"
+  },
+  {
+    "source": "ai_scheme_b/bases/inkgreen/back_standing_top.png",
+    "target": "art/cards/bases/inkgreen/back_standing_top.png",
+    "usage": "card base inkgreen back_standing_top"
+  },
+  {
+    "source": "ai_scheme_b/bases/inkgreen/back_standing_right.png",
+    "target": "art/cards/bases/inkgreen/back_standing_right.png",
+    "usage": "card base inkgreen back_standing_right"
+  },
+  {
+    "source": "ai_scheme_b/bases/inkgreen/back_standing_left.png",
+    "target": "art/cards/bases/inkgreen/back_standing_left.png",
+    "usage": "card base inkgreen back_standing_left"
+  },
+  {
     "source": "ai_scheme_b/faces/11.png",
     "target": "art/cards/faces/11.png",
     "usage": "card face 11"

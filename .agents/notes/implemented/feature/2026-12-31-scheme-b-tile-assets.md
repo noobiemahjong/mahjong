@@ -9,7 +9,8 @@ Status: implemented — 旧版 177 张预烘培低分牌图替换为 8 张 3× �
 ## Decision
 
 1. **牌底 / 牌面分离（共 42 张替代 177 张）**：
-   - `content/art/cards/bases/cobalt/` 存放 8 张 3× 原亮空白 2.5D 牌底（景泰蓝 / 琉璃玉蓝纯色去斜向渐变，与翡翠绿牌桌拉开对比）：`standing_0`、`flat_v`、`back_flat_v`（`228×354`），`flat_h`、`back_flat_h`（`372×324`，匹配 `Table.cs` 横置侧家倒牌宽高比），`back_standing_top`（`237×360`），`back_standing_right` / `back_standing_left`（`150×360`）。
+   - `content/art/cards/bases/cobalt/` 存放 8 张 3× 原生青花琉璃蓝空白 2.5D 牌底：`standing_0`、`flat_v`、`back_flat_v`（`228×354`），`flat_h`、`back_flat_h`（`372×324`，匹配 `Table.cs` 横置侧家倒牌宽高比），`back_standing_top`（`237×360`），`back_standing_right` / `back_standing_left`（`150×360`）。
+   - `content/art/cards/bases/inkgreen/` 存放 8 张同尺寸**深碧玉绿（A 档）**空白牌底（默认皮肤；仅替换蓝釉区域，精修 `flat_h` 底部接缝平滑度并同步修净 `cobalt/flat_h.png`）；`ClientSettingsData.TileSkin` 持久化至 `user://settings.json`，支持在设置页「牌背样式」实时切换 `墨玉绿` / `青花蓝`。
    - `content/art/cards/faces/` 存放 34 张 `256×320` 4× 超采样透明牌面（`11.png`–`53.png`）：万/风/中/發为书法楷体，筒子与白板内部留白透明镂空，一条为传统三色扁平阴刻孔雀纹样；统一施加左上槽内暗影、槽外浅凹折痕与右下槽外暖白瓷沿高光的阴刻浮雕效果，因此保留牌底原始亮度亦不刺眼。
 2. **纯字符串路径映射（`Mahjong.Core/Content/TileArtPaths.cs`）**：
    - 提供 `DefaultSkin`、`IsBackPose`、`BasePath(relativeSeat, pose, skin)`、`FacePath(type)` 与 `FaceRotationQuarterTurns(relativeSeat, pose)`，预留多皮肤扩展目录。
@@ -27,6 +28,6 @@ Status: implemented — 旧版 177 张预烘培低分牌图替换为 8 张 3× �
 
 ## Consequences
 
-- 牌面素材文件数从 177 降至 42，后续新增牌背皮肤只需添加 `content/art/cards/bases/<skin>/` 下 8 张牌底并调用 `TileTextureCatalog.SetSkin`。
+- 牌面素材文件数从 177 降至 50（34 张共用浮雕牌面 + 2 套 × 8 张牌底），新增皮肤只需添加 `content/art/cards/bases/<skin>/` 下 8 张牌底并接入 `TileArtPaths.IsKnownSkin`。
 - `ClientAssetManifestTests` 覆盖 8 种 `(seat, pose)` 牌底、34 张牌面及 `PinnedServerContentHash` 校验。
 - 首次请求某 `(seat, pose, type)` 组合时有一次轻量 CPU `BlendRect` 开销，之后完全命中 `_tileCache`；单局内组合有限且按需懒加载。

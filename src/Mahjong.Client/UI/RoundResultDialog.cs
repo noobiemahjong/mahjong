@@ -1,5 +1,6 @@
 using Godot;
 using Mahjong.Client.Audio;
+using Mahjong.Client.Settings;
 using Mahjong.Client.View;
 using Mahjong.Core.Content;
 using Mahjong.Core.Rules;
@@ -157,6 +158,7 @@ public partial class RoundResultDialog : Control
                 ContentMarginBottom = 10,
             };
         _headerBar.AddThemeStyleboxOverride("panel", headerStyle);
+        _textures.SetSkin(ClientSettings.Current.TileSkin);
         _roundBadge.Text = $"第 {data.RoundNo} 局";
 
         ClearChildren(_playerRows);

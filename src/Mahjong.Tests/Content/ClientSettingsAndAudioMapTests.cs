@@ -47,6 +47,16 @@ public sealed class ClientSettingsAndAudioMapTests
         // 旧 settings.json 缺失 matchBotDifficulty 时默认回退 Normal。
         File.WriteAllText(path, "{\"playerName\":\"旧玩家\"}");
         Assert.Equal(BotDifficulty.Normal, ClientSettingsStore.Load(path).ToMatchRules().BotDifficulty);
+        Assert.Equal(TileArtPaths.DefaultSkin, ClientSettingsStore.Load(path).TileSkin);
+
+        // TileSkin 默认墨玉绿（inkgreen），支持切换青花蓝（cobalt）并持久化，非法或空值回退默认皮肤。
+        Assert.Equal(TileArtPaths.InkGreenSkin, TileArtPaths.DefaultSkin);
+        Assert.Equal(TileArtPaths.CobaltSkin, new ClientSettingsData(TileSkin: TileArtPaths.CobaltSkin).Normalize().TileSkin);
+        Assert.Equal(TileArtPaths.InkGreenSkin, new ClientSettingsData(TileSkin: "unknown_skin").Normalize().TileSkin);
+        Assert.Equal(TileArtPaths.InkGreenSkin, new ClientSettingsData(TileSkin: "  ").Normalize().TileSkin);
+        var withCobalt = new ClientSettingsData(TileSkin: TileArtPaths.CobaltSkin);
+        Assert.True(ClientSettingsStore.Save(path, withCobalt));
+        Assert.Equal(TileArtPaths.CobaltSkin, ClientSettingsStore.Load(path).TileSkin);
     }
 
     [Fact]

@@ -28,8 +28,18 @@ public static class TileArtPaths
     /// <summary>相对座位个数（0 己方下、1 右、2 上、3 左）。</summary>
     public const int RelativeSeatCount = 4;
 
-    /// <summary>默认牌底皮肤目录名。</summary>
-    public const string DefaultSkin = "cobalt";
+    /// <summary>墨玉绿牌底皮肤目录名。</summary>
+    public const string InkGreenSkin = "inkgreen";
+
+    /// <summary>青花蓝牌底皮肤目录名。</summary>
+    public const string CobaltSkin = "cobalt";
+
+    /// <summary>默认牌底皮肤目录名（墨玉绿）。</summary>
+    public const string DefaultSkin = InkGreenSkin;
+
+    /// <summary>判断皮肤名是否在内置可用集合内。</summary>
+    public static bool IsKnownSkin(string? skin) =>
+        skin is InkGreenSkin or CobaltSkin;
 
     /// <summary>头像编号下界（含）。</summary>
     public const ushort MinAvatarId = 1;

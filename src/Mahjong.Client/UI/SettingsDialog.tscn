@@ -144,13 +144,13 @@ theme_type_variation = &"SubCard"
 
 [node name="AudioRows" type="VBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/Columns/AudioCard"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 10
 
 [node name="AudioHeading" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/Columns/AudioCard/AudioRows"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.067, 0.420, 0.294, 1)
 theme_override_font_sizes/font_size = 20
-text = "音频与语音"
+text = "音频与外观"
 
 [node name="MusicRow" type="PanelContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/Columns/AudioCard/AudioRows"]
 layout_mode = 2
@@ -298,7 +298,7 @@ theme_override_constants/separation = 6
 
 [node name="FemaleButton" type="Button" parent="Center/Panel/Root/BodyMargin/BodyVBox/Columns/AudioCard/AudioRows/GenderBlock/GenderShell/GenderOption"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 38)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
@@ -308,13 +308,52 @@ text = "女声"
 
 [node name="MaleButton" type="Button" parent="Center/Panel/Root/BodyMargin/BodyVBox/Columns/AudioCard/AudioRows/GenderBlock/GenderShell/GenderOption"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 38)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
 mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 18
 text = "男声"
+
+[node name="TileSkinBlock" type="VBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/Columns/AudioCard/AudioRows"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TileSkinLabel" type="Label" parent="Center/Panel/Root/BodyMargin/BodyVBox/Columns/AudioCard/AudioRows/TileSkinBlock"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.094, 0.220, 0.173, 1)
+theme_override_font_sizes/font_size = 18
+text = "牌背样式"
+
+[node name="TileSkinShell" type="PanelContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/Columns/AudioCard/AudioRows/TileSkinBlock"]
+layout_mode = 2
+theme_type_variation = &"WhiteRowCard"
+
+[node name="TileSkinOption" type="HBoxContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/Columns/AudioCard/AudioRows/TileSkinBlock/TileSkinShell"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="InkGreenSkinButton" type="Button" parent="Center/Panel/Root/BodyMargin/BodyVBox/Columns/AudioCard/AudioRows/TileSkinBlock/TileSkinShell/TileSkinOption"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 18
+text = "墨玉绿"
+
+[node name="CobaltSkinButton" type="Button" parent="Center/Panel/Root/BodyMargin/BodyVBox/Columns/AudioCard/AudioRows/TileSkinBlock/TileSkinShell/TileSkinOption"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 18
+text = "青花蓝"
 
 [node name="ProfileCard" type="PanelContainer" parent="Center/Panel/Root/BodyMargin/BodyVBox/Columns"]
 custom_minimum_size = Vector2(470, 0)

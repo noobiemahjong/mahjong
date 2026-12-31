@@ -82,6 +82,8 @@ public partial class SettingsDialog : Control
         GetNode<HSlider>("%SfxSlider").ValueChanged += v => Change(s => s with { SfxVolume = (float)v / 100f });
         GetNode<Button>("%FemaleButton").Pressed += () => Change(s => s with { VoiceGender = ClientSettingsData.FemaleVoice }, click: true);
         GetNode<Button>("%MaleButton").Pressed += () => Change(s => s with { VoiceGender = ClientSettingsData.MaleVoice }, click: true);
+        GetNode<Button>("%CobaltSkinButton").Pressed += () => Change(s => s with { TileSkin = TileArtPaths.CobaltSkin }, click: true);
+        GetNode<Button>("%InkGreenSkinButton").Pressed += () => Change(s => s with { TileSkin = TileArtPaths.InkGreenSkin }, click: true);
 
         LineEdit name = GetNode<LineEdit>("%NameInput");
         name.TextSubmitted += _ => CommitName();
@@ -509,6 +511,10 @@ public partial class SettingsDialog : Control
         bool isMale = settings.VoiceGender == ClientSettingsData.MaleVoice;
         StyleSegment(GetNode<Button>("%FemaleButton"), !isMale);
         StyleSegment(GetNode<Button>("%MaleButton"), isMale);
+
+        bool isInkGreen = settings.TileSkin == TileArtPaths.InkGreenSkin;
+        StyleSegment(GetNode<Button>("%CobaltSkinButton"), !isInkGreen);
+        StyleSegment(GetNode<Button>("%InkGreenSkinButton"), isInkGreen);
 
         LineEdit name = GetNode<LineEdit>("%NameInput");
         if (!name.HasFocus())

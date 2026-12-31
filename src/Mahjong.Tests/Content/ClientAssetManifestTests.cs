@@ -58,12 +58,12 @@ public sealed class ClientAssetManifestTests
         }
 
         Assert.Equal(art.Count, art.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(154, art.Count(t => t.EndsWith(".png", StringComparison.Ordinal)));
+        Assert.Equal(162, art.Count(t => t.EndsWith(".png", StringComparison.Ordinal)));
         Assert.Equal(4, art.Count(t => t.EndsWith(".jpg", StringComparison.Ordinal)));
         Assert.Equal(4, fonts.Count(t => t.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase)));
         Assert.Equal(85, audio.Count(t => t.EndsWith(".mp3", StringComparison.Ordinal)));
         Assert.Equal(1, audio.Count(t => t.EndsWith(".wav", StringComparison.Ordinal)));
-        Assert.Equal(158, art.Count);
+        Assert.Equal(166, art.Count);
         Assert.Equal(4, fonts.Count);
         Assert.Equal(86, audio.Count);
 
@@ -95,7 +95,9 @@ public sealed class ClientAssetManifestTests
             foreach (var pose in Poses)
             {
                 var basePath = TileArtPaths.BasePath(seat, pose);
-                Assert.True(File.Exists(ContentFile(basePath)), $"missing base {basePath} (seat {seat}, {pose})");
+                Assert.True(File.Exists(ContentFile(basePath)), $"missing default base {basePath} (seat {seat}, {pose})");
+                var cobaltPath = TileArtPaths.BasePath(seat, pose, TileArtPaths.CobaltSkin);
+                Assert.True(File.Exists(ContentFile(cobaltPath)), $"missing cobalt base {cobaltPath} (seat {seat}, {pose})");
             }
         }
 
@@ -109,22 +111,22 @@ public sealed class ClientAssetManifestTests
     }
 
     [Theory]
-    [InlineData(0, TileSpritePose.Standing, "art/cards/bases/cobalt/standing_0.png", false, 0)]
-    [InlineData(0, TileSpritePose.Flat, "art/cards/bases/cobalt/flat_v.png", false, 0)]
-    [InlineData(0, TileSpritePose.BackStanding, "art/cards/bases/cobalt/back_flat_v.png", true, 0)]
-    [InlineData(0, TileSpritePose.BackFlat, "art/cards/bases/cobalt/back_flat_v.png", true, 0)]
-    [InlineData(1, TileSpritePose.Standing, "art/cards/bases/cobalt/flat_h.png", false, -1)]
-    [InlineData(1, TileSpritePose.Flat, "art/cards/bases/cobalt/flat_h.png", false, -1)]
-    [InlineData(1, TileSpritePose.BackStanding, "art/cards/bases/cobalt/back_standing_right.png", true, 0)]
-    [InlineData(1, TileSpritePose.BackFlat, "art/cards/bases/cobalt/back_flat_h.png", true, 0)]
-    [InlineData(2, TileSpritePose.Standing, "art/cards/bases/cobalt/flat_v.png", false, 0)]
-    [InlineData(2, TileSpritePose.Flat, "art/cards/bases/cobalt/flat_v.png", false, 0)]
-    [InlineData(2, TileSpritePose.BackStanding, "art/cards/bases/cobalt/back_standing_top.png", true, 0)]
-    [InlineData(2, TileSpritePose.BackFlat, "art/cards/bases/cobalt/back_flat_v.png", true, 0)]
-    [InlineData(3, TileSpritePose.Standing, "art/cards/bases/cobalt/flat_h.png", false, 1)]
-    [InlineData(3, TileSpritePose.Flat, "art/cards/bases/cobalt/flat_h.png", false, 1)]
-    [InlineData(3, TileSpritePose.BackStanding, "art/cards/bases/cobalt/back_standing_left.png", true, 0)]
-    [InlineData(3, TileSpritePose.BackFlat, "art/cards/bases/cobalt/back_flat_h.png", true, 0)]
+    [InlineData(0, TileSpritePose.Standing, "art/cards/bases/inkgreen/standing_0.png", false, 0)]
+    [InlineData(0, TileSpritePose.Flat, "art/cards/bases/inkgreen/flat_v.png", false, 0)]
+    [InlineData(0, TileSpritePose.BackStanding, "art/cards/bases/inkgreen/back_flat_v.png", true, 0)]
+    [InlineData(0, TileSpritePose.BackFlat, "art/cards/bases/inkgreen/back_flat_v.png", true, 0)]
+    [InlineData(1, TileSpritePose.Standing, "art/cards/bases/inkgreen/flat_h.png", false, -1)]
+    [InlineData(1, TileSpritePose.Flat, "art/cards/bases/inkgreen/flat_h.png", false, -1)]
+    [InlineData(1, TileSpritePose.BackStanding, "art/cards/bases/inkgreen/back_standing_right.png", true, 0)]
+    [InlineData(1, TileSpritePose.BackFlat, "art/cards/bases/inkgreen/back_flat_h.png", true, 0)]
+    [InlineData(2, TileSpritePose.Standing, "art/cards/bases/inkgreen/flat_v.png", false, 0)]
+    [InlineData(2, TileSpritePose.Flat, "art/cards/bases/inkgreen/flat_v.png", false, 0)]
+    [InlineData(2, TileSpritePose.BackStanding, "art/cards/bases/inkgreen/back_standing_top.png", true, 0)]
+    [InlineData(2, TileSpritePose.BackFlat, "art/cards/bases/inkgreen/back_flat_v.png", true, 0)]
+    [InlineData(3, TileSpritePose.Standing, "art/cards/bases/inkgreen/flat_h.png", false, 1)]
+    [InlineData(3, TileSpritePose.Flat, "art/cards/bases/inkgreen/flat_h.png", false, 1)]
+    [InlineData(3, TileSpritePose.BackStanding, "art/cards/bases/inkgreen/back_standing_left.png", true, 0)]
+    [InlineData(3, TileSpritePose.BackFlat, "art/cards/bases/inkgreen/back_flat_h.png", true, 0)]
     public void TileArtPaths_FollowsPoseRules(byte seat, TileSpritePose pose, string expectedBase, bool expectedBack, int expectedTurns)
     {
         Assert.Equal(expectedBase, TileArtPaths.BasePath(seat, pose));

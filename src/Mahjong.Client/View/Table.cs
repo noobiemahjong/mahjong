@@ -36,6 +36,7 @@ public partial class Table : Control
     private static readonly Vector2 PlayfieldDesignSize = new(1256f, 708f);
 
     private static readonly Vector2 SelfHandTileSize = new(74, 114);
+    private static readonly Vector2 SelfRevealedTileSize = new(72, 110);
     private static readonly Vector2 SelfSpectatorTileSize = new(46, 70);
     private static readonly Vector2 SelfSpectatorMeldTileSize = new(38, 58);
     private static readonly Vector2 TopHandTileSize = new(44, 66);
@@ -2261,7 +2262,7 @@ public partial class Table : Control
         bool hasWinningTail = revealed.Count >= 2 && revealed[revealed.Count - 1].IsWinning;
         if (relativeSeat == 0)
         {
-            Vector2 selfRevealedSize = isSpectatorView ? SelfSpectatorTileSize : SelfMeldTileSize;
+            Vector2 selfRevealedSize = isSpectatorView ? SelfSpectatorTileSize : SelfRevealedTileSize;
             int horzSpacer = DrawGapPixels - HorzHandSeparation;
             for (int index = 0; index < revealed.Count; index++)
             {

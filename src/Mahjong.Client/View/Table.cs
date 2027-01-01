@@ -28,7 +28,7 @@ public partial class Table : Control
     private const int HorzHandSeparation = -1;
     private const int SideFlatSeparation = -18;
     private const int SideHandFlatSeparation = -16;
-    private const int SideBackSeparation = -36;
+    private const int SideBackSeparation = -60;
     private const float SelfHandMaxWidth = 1150f;
     private const float TopHandMaxWidth = 726f;
     private const float RightSideHandMaxHeight = 532f;
@@ -39,7 +39,7 @@ public partial class Table : Control
     private static readonly Vector2 SelfSpectatorTileSize = new(46, 70);
     private static readonly Vector2 SelfSpectatorMeldTileSize = new(38, 58);
     private static readonly Vector2 TopHandTileSize = new(44, 66);
-    private static readonly Vector2 SideBackTileSize = new(30, 64);
+    private static readonly Vector2 SideBackTileSize = new(36, 86);
     private static readonly Vector2 SideHandFlatTileSize = new(54, 46);
     private static readonly Vector2 SideFlatTileSize = new(62, 54);
     private static readonly Vector2 HorzFlatTileSize = new(44, 66);
